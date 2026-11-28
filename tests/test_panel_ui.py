@@ -2673,3 +2673,46 @@ def test_tablet_zeichnet_sparsam(tablet):
     p.js(f"{EL}._saverHide()")
     p.wait(200)
     assert not p.js(f"{EL}._renderStale")
+
+
+def test_heizwerk_sonne_heizkurve_ersparnis(panel):
+    """Sonne mitrechnen (Einstellung, Raum), Heizkurve begleiten (Vorschlag übernehmen), Kraftwerk-Jahresbilanz,
+    Bewässerung mit Verbrauch und Hinweis, Gartenjahr in der Wartung."""
+    p = panel
+    p.page.on("dialog", lambda d: d.accept())
+    # Therme: Heizkurve begleiten
+    p.view("boiler")
+    p.wait(800)
+    p.js(f"{EL}._renderMain()")
+    p.wait(300)
+    assert p.has(".ctrial") and "Steilheit senken" in p.js(f"{EL}.shadowRoot.querySelector('.ctrial').textContent")
+    p.click('.ctrial [data-action="curve-do"][data-a="start"]')
+    p.wait(300)
+    m = [x for x in p.sent() if x["type"] == "hauswerk/heizen/curve" and x.get("action") == "start"]
+    assert m and m[-1]["value"] == 1.1
+    assert "Test läuft" in p.js(f"{EL}.shadowRoot.querySelector('.ctrial').textContent")
+    # Einstellung Sonne mitrechnen
+    p.js(f"{EL}._openPop('solar')")
+    p.wait(300)
+    assert p.has('#pop [data-set="solar_drop"]')
+    p.js(f"{EL}._closePop()")
+    # Kraftwerk: Jahresbilanz
+    p.view("kwrep")
+    p.wait(1200)
+    p.js(f"{EL}._renderMain()")
+    p.wait(300)
+    assert p.has(".kyear") and "Hochrechnung" in p.js(f"{EL}.shadowRoot.querySelector('.kyear').textContent")
+    # Garten: Verbrauch und Hinweis
+    p.view("garden")
+    p.wait(500)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.bw-zones')?.textContent || ''")
+    assert "Boden wurde nicht feuchter" in txt and "Diese Saison" in txt
+    # Wartung: Wetter-Hinweis und Vorlagen Gartenjahr
+    p.view("maint")
+    p.wait(300)
+    p.js(f"() => {EL}.shadowRoot.querySelectorAll('.msec details').forEach((d) => d.open = true)")
+    assert "Regen ab" in p.js(f"{EL}.shadowRoot.getElementById('main').textContent")
+    p.js(f"{EL}._openPop('mtask:new')")
+    p.wait(300)
+    assert "Gartenjahr" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
+    p.js(f"{EL}._closePop()")

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.111.0";
+const VERSION = "0.112.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -111,7 +111,7 @@ const LEGEND = [
 const NK_EMOJI_WORDS = [[["regen"], "🌧️"], [["sturm"], "💨"], [["winterpause", "frost"], "❄️"], [["saison starten"], "🌱"], [["bleibt kalt"], "🌡️"], [["batterie", "akku"], "🪫"],
   [["nicht erreichbar"], "📡"], [["fenster"], "🪟"], [["lüften"], "🌬️"], [["braucht hilfe"], "🆘"], [["fährt heim"], "🧒"], [["nachts"], "🌙"], [["messer", "wartung"], "🔧"],
   [["mähroboter", "mäher"], "🤖"], [["licht", "leuchte"], "💡"], [["müll"], "🗑️"], [["waschmaschine"], "🧺"], [["trockner"], "👕"], [["spül", "geschirr"], "🍽️"], [["meldungen"], "📬"], [[" fertig"], "✅"], [["testnachricht", "hauswerk"], "👋"]];
-const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
+const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
 const nkEmoji = (title, kind) => {
   const low = ` ${String(title).toLowerCase()}`;
   const hit = NK_EMOJI_WORDS.find(([w]) => w.some((x) => low.includes(x)));
@@ -125,6 +125,7 @@ const NK_KINDS = [
   { k: "frost", g: "Heizwerk", icon: "mdi:snowflake-thermometer", c: C.cool, title: "Frost erwartet", def: "normal", ex: ["Frost erwartet", "Tiefstwert −4 °C morgen (Grenze 0 °C)"], text: "Die Vorhersage der nächsten 3 Tage liegt unter der Grenze „Kälteeinbruch“ (Hauswerk › Wetter)." },
   { k: "battery", g: "Heizwerk", icon: "mdi:battery-alert-variant-outline", c: C.alert, title: "Batterie schwach", def: "normal", ex: ["Batterie schwach", "Fensterkontakt Bad (Bad): 12 %"], text: "Batterien an Thermostaten, Fensterkontakten und Raumsensoren. Die Grenze gilt auch für die Glocke." },
   { k: "cold", g: "Heizwerk", icon: "mdi:radiator-off", c: C.alert, title: "Heizkörper bleibt kalt", def: "normal", ex: ["Heizkörper bleibt kalt", "Küche: Ventil seit 1 Std. offen, Raum wird nicht wärmer"], text: "Ventil eine Stunde ≥ 90 % offen, Raum unter Soll und wird nicht wärmer – Luft, Ventilstift oder Heizung prüfen." },
+  { k: "curve", g: "Heizwerk", icon: "mdi:chart-bell-curve-cumulative", c: C.warm, title: "Heizkurve: Test beendet", def: "normal", ex: ["Heizkurve: Test beendet", "Steilheit 1,1 passt – alle Räume werden so warm wie vorher."], text: "Eine Woche nach dem Ändern der Heizkurve (Heizwerk › Therme): passt sie, oder wird ein Raum seltener warm?" },
   { k: "vent", g: "Lüften", icon: "mdi:weather-windy", c: C.air, title: "Lüften empfohlen", def: "off", ex: ["Lüften empfohlen", "Bad: Luftfeuchte 72 % – 10 Min. stoßlüften"], text: "Feucht, Schimmelgefahr, CO₂ oder morgens – mit empfohlener Dauer, einmal je Anlass." },
   { k: "vent_done", g: "Lüften", icon: "mdi:window-closed-variant", c: C.alert, title: "Fenster schließen", def: "normal", ex: ["Fenster schließen", "Bad: genug gelüftet (10 Min. um)"], text: "Zeit um, Feuchte gesunken oder Raum ausgekühlt. Je Raum höchstens 2× am Tag gesendet, danach nur unter der Glocke." },
   { k: "storm", g: "Rollwerk", icon: "mdi:weather-windy-variant", c: C.alert, title: "Sturm", def: "normal", ex: ["Sturm – Rollläden fahren hoch", "Böen 82 km/h (Grenze 70 km/h)"], text: "Der Sturmschutz fährt alle Rollläden hoch. Erledigt, sobald er endet." },
@@ -149,7 +150,7 @@ const NK_KINDS = [
 const NK_BTNS = {
   light_away: ["Alle aus", "Gesehen"], leave: ["Lichter aus", "Gesehen"], window: ["In 30 Min.", "Gesehen"], vent_done: ["10 Min. später", "Gesehen"],
   storm: ["In 30 Min.", "Gesehen"], door: ["Schließen (Tor)", "In 30 Min.", "Gesehen"], mower_guard: ["Garten frei", "2 Std. belegt"], mower: ["Gesehen"],
-  maint: ["Erledigt", "In 1 Woche"], weekly: ["Hauswerk öffnen"], power: ["Gesehen"], bell: ["Wachwerk öffnen"], waste: ["Erledigt"], battery: ["Gesehen"],
+  maint: ["Erledigt", "In 1 Woche"], curve: ["Gesehen"], weekly: ["Hauswerk öffnen"], power: ["Gesehen"], bell: ["Wachwerk öffnen"], waste: ["Erledigt"], battery: ["Gesehen"],
 };
 const NK_GROUPS = { Heizwerk: ["#f97316", "logo:heizen"], "Lüften": ["#22d3ee", "mdi:weather-windy"], Rollwerk: ["#0ea5e9", "logo:rollwerk"], Kraftwerk: ["#eab308", "logo:kraftwerk"], Lichtwerk: ["#6366f1", "logo:lichtwerk"], Beetwerk: ["#16a34a", "logo:beetwerk"], Wachwerk: ["#dc2626", "logo:wachwerk"], Hauswerk: ["#14b8a6", "mdi:home-outline"] };
 const NK_GICON = { App: "mdi:cellphone", Pushover: "mdi:message-badge-outline", Telegram: "mdi:send-circle-outline", "E-Mail": "mdi:email-outline", Sprachausgabe: "mdi:account-voice", Bildschirm: "mdi:tablet", Weitere: "mdi:bell-outline", "Home Assistant": "mdi:home-assistant" };
@@ -2586,6 +2587,17 @@ class HauswerkPanel extends HTMLElement {
     return ["mdi:fireplace", "", "#fdba74", `Nachwärme – der Raum ist noch wärmer als gewollt${keep}`];
   }
 
+  /** Sonne erwartet: Raum wird etwas weniger aufgeheizt. */
+  _dirName(deg) {
+    if (deg == null) return "–";
+    return ["Nord", "Nordost", "Ost", "Südost", "Süd", "Südwest", "West", "Nordwest"][Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+  }
+
+  _sunChip(s) {
+    const d = s?.sun?.drop;
+    return d > 0 ? ["mdi:weather-sunny", "", "#f59e0b", `Sonne erwartet – ${fmt(d)} °C weniger aufheizen, die Sonne holt den Rest`] : null;
+  }
+
   _ventChip(s) {
     const a = s?.air || {};
     if (a.open?.night) return ["mdi:weather-night", "Nacht", "#6366f1", `Nachts bei offenem Fenster – gewollt, keine Erinnerung bis ${new Date(a.open.night_until).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`];
@@ -3687,6 +3699,7 @@ class HauswerkPanel extends HTMLElement {
       appt ? `<span class="mtag ok"><ha-icon icon="mdi:calendar-check"></ha-icon>Termin ${appt.toLocaleDateString("de-DE", { day: "numeric", month: "short" })}${t.appt_next.length > 10 ? ` ${t.appt_next.slice(11, 16)}` : ""}${t.pro_name ? ` · ${esc(t.pro_name)}` : ""}</span>` : "",
       t.book ? `<span class="mtag warn"><ha-icon icon="mdi:phone-outline"></ha-icon>Termin vereinbaren${t.pro_name ? ` · ${esc(t.pro_name)}` : ""}</span>` : "",
       t.derived ? `<span class="mtag"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon>aus Meldung</span>` : "",
+      t.wx_hint ? `<span class="mtag ${t.wx_hint.ok === true ? "ok" : t.wx_hint.ok === false ? "warn" : ""}"><ha-icon icon="${t.wx_hint.ok === true ? "mdi:weather-partly-cloudy" : t.wx_hint.ok === false ? "mdi:weather-cloudy-alert" : "mdi:weather-cloudy"}"></ha-icon>${esc(t.wx_hint.text)}</span>` : "",
       t.dev && t.reset ? `<span class="mtag"><ha-icon icon="mdi:restore"></ha-icon>${t.bat ? "setzt „Batterie ersetzt“" : "wird im Gerät zurückgesetzt"}</span>` : "",
     ].filter(Boolean).join("");
     const detail = !t.auto && (t.unit || t.pro);
@@ -3726,6 +3739,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="mtile-h"><span class="mtile-ic"><ha-icon icon="${t.icon || "mdi:wrench-outline"}"></ha-icon></span>
           <span class="grow"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${when ? `<span class="mtile-when">${esc(when)}</span>` : ""}</div>
         ${info ? `<div class="mtile-info">${esc(info)}</div>` : ""}
+        ${t.wx_hint ? `<div class="mtile-wx ${t.wx_hint.ok === true ? "ok" : t.wx_hint.ok === false ? "warn" : ""}"><ha-icon icon="${t.wx_hint.ok === true ? "mdi:weather-partly-cloudy" : "mdi:weather-cloudy-alert"}"></ha-icon>${esc(t.wx_hint.text)}</div>` : ""}
         ${frac != null ? `<i class="mtile-bar"><i style="width:${Math.max(0, Math.min(100, frac * 100)).toFixed(0)}%"></i></i>` : ""}
         <div class="mtile-btns"><button class="${isDue ? "primary" : "secondary"}" data-action="${detail ? "pop-open" : "maint-done"}" ${detail ? `data-pop="mdone:${esc(t.id)}"` : ""} data-id="${esc(t.id)}"><ha-icon icon="${t.dev && t.reset ? "mdi:restore" : "mdi:check"}"></ha-icon>${label}</button>
           ${t.book && t.phone ? `<a class="secondary btnlink mtile-call" href="tel:${esc(t.phone.replace(/[^0-9+]/g, ""))}"><ha-icon icon="mdi:phone"></ha-icon>Anrufen</a>` : ""}
@@ -3865,7 +3879,7 @@ class HauswerkPanel extends HTMLElement {
     const fn = (e) => st[e]?.attributes?.friendly_name || e;
     const own = new Set((p.hd_tasks || []).map((x) => x.name));
     const tpl = isNew ? (this._status?.dienste?.templates || []).filter((x) => !own.has(x.name)) : [];
-    const rooms = [...new Set([...this._rooms().map((r) => r.name), ...Object.values(this._hass?.areas || {}).map((a) => a.name)])].sort((a, b) => a.localeCompare(b, "de"));
+    const rooms = [...new Set([...this._rooms().map((r) => r.name), ...Object.values(this._hass?.areas || {}).map((a) => a.name), "Garten", ...(d.room ? [d.room] : [])])].sort((a, b) => a.localeCompare(b, "de"));
     const iv = [[0, "ohne festes Intervall"], [7, "1 Woche"], [14, "2 Wochen"], [30, "1 Monat"], [60, "2 Monate"], [90, "3 Monate"], [180, "6 Monate"], [365, "1 Jahr"], [730, "2 Jahre"], [1825, "5 Jahre"]];
     const M = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
     const months = new Set(d.months || []);
@@ -3879,7 +3893,7 @@ class HauswerkPanel extends HTMLElement {
     const sec = (title, icon, open, body) => `<details class="mt-sec" ${open ? "open" : ""}><summary><ha-icon icon="${icon}"></ha-icon><b>${title}</b><span class="grow"></span><ha-icon icon="mdi:chevron-down"></ha-icon></summary><div class="mt-body">${body}</div></details>`;
     const inp = (k, label, type = "text", extra = "", cls = "narrow") => `<label class="field ${cls}"><span>${label}</span><input type="${type}" data-mt="${k}" value="${esc(d[k] ?? "")}" ${extra}></label>`;
     return { icon: d.icon || "mdi:wrench-outline", c: "#14b8a6", title: isNew ? "Aufgabe anlegen" : "Aufgabe bearbeiten", sub: "Hauswerk · Wartung",
-      body: `${tpl.length ? `<div class="lbl">Vorlagen</div><div class="rq-quick">${tpl.map((x, i) => `<button class="pill" data-action="mt-tpl" data-i="${i}"><ha-icon icon="${x.icon}"></ha-icon>${esc(x.name)}</button>`).join("")}</div>` : ""}
+      body: `${tpl.length ? [["", "Vorlagen · Haus"], ["garten", "Vorlagen · Gartenjahr (mit Wetter)"]].map(([g, title]) => { const l = tpl.map((x, i) => [x, i]).filter(([x]) => (x.group || "") === g); return l.length ? `<div class="lbl">${title}</div><div class="rq-quick">${l.map(([x, i]) => `<button class="pill" data-action="mt-tpl" data-i="${i}"><ha-icon icon="${x.icon}"></ha-icon>${esc(x.name)}</button>`).join("")}</div>` : ""; }).join("") : ""}
         ${inp("name", "Aufgabe", "text", `maxlength="80" placeholder="z. B. Pelletlager prüfen"`, "")}
         ${sec("Wann", "mdi:calendar-clock", true, `
           <label class="field narrow"><span>Wie oft</span><select data-mt="days">${iv.map(([v, l]) => `<option value="${v}" ${Number(d.days || 0) === v ? "selected" : ""}>${l}</option>`).join("")}${iv.some(([v]) => v === Number(d.days || 0)) ? "" : `<option value="${d.days}" selected>${d.days} Tage</option>`}</select></label>
@@ -4797,6 +4811,8 @@ class HauswerkPanel extends HTMLElement {
     else if (s.windows_open) icons.push(si("mdi:window-open-variant", "#22d3ee", s.window_pending ? "Fenster offen – Pause beginnt gleich" : "Fenster offen"));
     const fc = this._fireChip(s);
     if (fc) icons.push(si(fc[0], fc[2], fc[3], fc[1]));
+    const sc = this._sunChip(s);
+    if (sc) icons.push(si(sc[0], sc[2], sc[3], sc[1]));
     if (s.occupied === true) icons.push(si("mdi:account-check-outline", "#fbbf24", "Präsenzmelder: jemand im Raum"));
     else if (s.occupied === false) icons.push(si("mdi:account-off-outline", "var(--muted)", "Präsenzmelder: niemand im Raum"));
     const dv = this._devIndicators(room);
@@ -5157,6 +5173,8 @@ class HauswerkPanel extends HTMLElement {
     if (vc) fl.push(`<ha-icon icon="${vc[0]}" style="color:${vc[2]}" title="${esc(vc[3])}"></ha-icon>`);
     const fc = this._fireChip(s);
     if (fc) fl.push(`<ha-icon icon="${fc[0]}" style="color:${fc[2]}" title="${esc(fc[3])}"></ha-icon>`);
+    const sc = this._sunChip(s);
+    if (sc) fl.push(`<ha-icon icon="${sc[0]}" style="color:${sc[2]}" title="${esc(sc[3])}"></ha-icon>`);
     return this._wallTile({
       act: `id="room-${room.id}" data-action="room-quick" data-id="${room.id}"`, color: s.windows_open && (s.window_hmip || s.mode === "fenster") ? C.air : m.c,
       ic: `<span class="wt-ic"><ha-icon icon="${esc(roomIcon(room))}"></ha-icon></span>`, name: room.name, flags: fl.join(""),
@@ -6607,7 +6625,14 @@ class HauswerkPanel extends HTMLElement {
       ${bs.water_until ? `<div class="bw-timer"><ha-icon icon="mdi:timer-sand"></ha-icon><span>Fertig in <b data-lw-until="${esc(bs.water_until)}">${this._lwLeft(bs.water_until)}</b></span><small>alle Ventile nacheinander</small></div>` : ""}
       <div class="bw-act">${zones.some((z) => z.running_until) || bs.queue ? `<button class="qbtn" data-action="bw-stop"><ha-icon icon="mdi:stop"></ha-icon>Gießen stoppen</button>`
         : zones.some((z) => (z.duration || 0) > 0 && (z.valves || []).length) ? `<button class="qbtn hot" data-action="bw-water"><ha-icon icon="mdi:sprinkler-variant"></ha-icon>Alle mit Bedarf gießen</button>` : ""}</div>
+      ${(() => {
+        const ws = bs.water_stats || {};
+        const fs = ws.findings || [];
+        return fs.map((f) => `<div class="bw-warn"><ha-icon icon="mdi:water-alert-outline"></ha-icon><span><b>${esc(f.name)}: Boden wurde nicht feuchter</b><small>${esc(f.text)}</small></span></div>`).join("")
+          + (ws.l_season ? `<div class="bw-wsum"><ha-icon icon="mdi:water-outline"></ha-icon><span>Diese Saison <b>${ws.l_season >= 1000 ? `${fmt(ws.l_season / 1000, 1)} m³` : `${fmt(ws.l_season, 0)} l`}</b>${ws.eur_season != null ? ` · ca. <b>${fmt(ws.eur_season, 2)} €</b>` : ""}</span><small>seit ${new Date(ws.since).toLocaleDateString("de-DE", { day: "numeric", month: "long" })}${ws.price ? ` · ${fmt(ws.price, 2)} €/m³` : ""}</small></div>` : "");
+      })()}
       ${zones.map((z) => {
+        const wz = (bs.water_stats?.zones || {})[z.zone];
         const min = z.duration ? Math.max(1, Math.round(z.duration / 60)) : 0;
         const vl = z.valves || [];
         const bad = vl.filter((v) => this._hass.states[v]?.state === "unavailable");
@@ -6615,6 +6640,7 @@ class HauswerkPanel extends HTMLElement {
         return `<div class="bwz ${z.running_until ? "run" : ""}">
           <div class="bwz-h"><b>${esc(z.name)}</b><small>${z.running_until ? `<span style="color:#0ea5e9">gießt${z.parts > 1 ? ` Ventil ${z.part}/${z.parts} (${esc(this._entityName(z.running_valve))})` : ""} noch <span data-lw-until="${esc(z.running_until)}">${this._lwLeft(z.running_until)}</span>${z.parts > 1 && z.zone_until ? ` · Zone fertig in <span data-lw-until="${esc(z.zone_until)}">${this._lwLeft(z.zone_until)}</span>` : ""}</span>`
             : z.waiting ? `<span style="color:#0ea5e9">wartet – kommt gleich dran</span>` : min ? `braucht ${min} Min. Wasser${vl.length > 1 ? ` je Ventil (${vl.length * min} Min.)` : ""}` : "kein Bedarf"}${bucket != null ? ` · Bilanz ${bucket > 0 ? "+" : ""}${fmt(bucket, 1)} mm` : ""}${vl.length ? ` · ${vl.map((v) => esc(this._entityName(v))).join(" → ")}${bad.length ? " (nicht erreichbar)" : ""}` : ` · <button class="link inline" data-action="tab" data-tab="gardenset">Ventil zuordnen</button>`}</small></div>
+          ${wz ? `<small class="bwz-w"><ha-icon icon="mdi:water-outline"></ha-icon>${wz.unknown && !wz.l_season ? `${wz.runs}× gegossen, ${wz.min_season} Min. – Durchfluss fehlt (Einstellungen › Beetwerk › Zonen)` : `7 Tage ${fmt(wz.l_week, 0)} l · Saison ${wz.l_season >= 1000 ? `${fmt(wz.l_season / 1000, 1)} m³` : `${fmt(wz.l_season, 0)} l`}${wz.eur_season != null ? ` ≈ ${fmt(wz.eur_season, 2)} €` : ""}`}</small>` : ""}
           <div class="bwz-a">
             ${vl.length && !z.running_until && !z.waiting ? `<button class="qbtn ${min ? "hot" : ""}" data-action="bw-water" data-zone="${esc(z.zone)}" data-min="${min || 10}"><ha-icon icon="mdi:water-outline"></ha-icon>${min || 10} Min. gießen</button>` : ""}
             ${z.multiplier != null && z.multiplier_entity ? `<span class="bwz-m" title="Multiplikator: mehr oder weniger Wasser als berechnet"><button class="sbtn" data-action="bw-mult" data-e="${esc(z.multiplier_entity)}" data-v="${Math.max(0.1, Math.round((Number(z.multiplier) - 0.05) * 100) / 100)}">−</button><b>×${fmt(Number(z.multiplier), 2)}</b><button class="sbtn" data-action="bw-mult" data-e="${esc(z.multiplier_entity)}" data-v="${Math.round((Number(z.multiplier) + 0.05) * 100) / 100}">+</button></span>` : ""}
@@ -6909,11 +6935,12 @@ class HauswerkPanel extends HTMLElement {
   _bwZoneCfg(zid) {
     const old = (this._settings.bw_zones || []).find((x) => x.zone === zid);
     const st = (this._status?.beetwerk?.zones || []).find((x) => x.zone === zid) || {};
-    return { zone: zid, valves: [...(old?.valves || (old?.valve ? [old.valve] : st.valves || []))], auto: old ? old.auto !== false : st.auto !== false };
+    return { zone: zid, valves: [...(old?.valves || (old?.valve ? [old.valve] : st.valves || []))], auto: old ? old.auto !== false : st.auto !== false,
+      soil: old?.soil || null, flow: old?.flow ?? null };
   }
 
   _bwZoneSave(cur) {
-    this._settings.bw_zones = [...(this._settings.bw_zones || []).filter((x) => x.zone !== cur.zone), { zone: cur.zone, valves: cur.valves, auto: cur.auto }];
+    this._settings.bw_zones = [...(this._settings.bw_zones || []).filter((x) => x.zone !== cur.zone), { zone: cur.zone, valves: cur.valves, auto: cur.auto, ...(cur.soil ? { soil: cur.soil } : {}), ...(cur.flow ? { flow: cur.flow } : {}) }];
     this._instantSave("bw_zones");
     this._refreshSettings();
   }
@@ -8262,6 +8289,70 @@ class HauswerkPanel extends HTMLElement {
     </section>`;
   }
 
+  /** Jahresbilanz: dieses Jahr bis heute gegen das Vorjahr (gleicher Zeitraum) und Hochrechnung bis Jahresende. */
+  _kwYearCard() {
+    const now = new Date();
+    const st = this._kwFetch("all", new Date(2015, 0, 1), now, "month");
+    const head = this._sectionHead("mdi:calendar-star", `Jahresbilanz ${now.getFullYear()}`);
+    if (!st) return `<section class="card">${head}<div class="chart-empty"><div class="spinner"></div></div></section>`;
+    const P = this._kwPrefs();
+    const Y = now.getFullYear(), M = now.getMonth();
+    const by = new Map(st.buckets.map((b) => { const d = new Date(b.start); return [`${d.getFullYear()}-${d.getMonth()}`, b]; }));
+    const get = (y, m) => by.get(`${y}-${m}`);
+    const cur = Array.from({ length: 12 }, (_, m) => get(Y, m)), prev = Array.from({ length: 12 }, (_, m) => get(Y - 1, m));
+    if (!cur.some(Boolean)) return "";
+    // Anteil des laufenden Monats (für den Vorjahresvergleich und die Hochrechnung)
+    const dim = new Date(Y, M + 1, 0).getDate();
+    const frac = Math.min(1, (now.getDate() - 1 + now.getHours() / 24) / dim);
+    const sum = (arr, k, upto, lastFrac = 1) => arr.slice(0, upto + 1).reduce((a, b, i) => a + (b ? (b[k] || 0) * (i === upto ? lastFrac : 1) : 0), 0);
+    const pr = this._kwPrices(st.total);
+    const adv = (b) => (b && pr.imp != null ? b.selfUse * pr.imp + b.exp * (pr.exp ?? 0) : 0);
+    const ytd = { solar: sum(cur, "solar", M), use: sum(cur, "use", M), imp: sum(cur, "imp", M), exp: sum(cur, "exp", M), self: sum(cur, "selfUse", M) };
+    const pYtd = { solar: sum(prev, "solar", M, frac), use: sum(prev, "use", M, frac), imp: sum(prev, "imp", M, frac) };
+    const hasPrev = prev.slice(0, M + 1).filter(Boolean).length >= Math.min(M + 1, 3);
+    const advY = cur.slice(0, M + 1).reduce((a, b) => a + adv(b), 0);
+    const autark = ytd.use > 0.1 ? Math.max(0, Math.min(100, ((ytd.use - ytd.imp) / ytd.use) * 100)) : null;
+    const own = ytd.solar > 0.1 ? Math.min(100, (ytd.self / ytd.solar) * 100) : null;
+    // Hochrechnung: Rest des Jahres aus dem Vorjahr (skaliert mit dem Verhältnis bis heute), sonst aus der typischen Verteilung (Solar) bzw. dem Schnitt (Verbrauch)
+    const PV = [2.5, 4.5, 8, 11, 13, 13.5, 13.5, 12, 9, 6.5, 3.5, 2];
+    const restMonths = (arr, k) => arr.slice(M + 1).reduce((a, b) => a + (b ? b[k] || 0 : 0), 0) + (arr[M] ? (arr[M][k] || 0) * (1 - frac) : 0);
+    let fSolar = null, fUse = null;
+    if (P.solar.length) {
+      if (hasPrev && pYtd.solar > 1) fSolar = ytd.solar + restMonths(prev, "solar") * Math.max(0.6, Math.min(1.5, ytd.solar / pYtd.solar));
+      else { const done = PV.slice(0, M).reduce((a, b) => a + b, 0) + PV[M] * frac; fSolar = done > 5 ? (ytd.solar / done) * 100 : null; }
+    }
+    if (hasPrev && pYtd.use > 1) fUse = ytd.use + restMonths(prev, "use") * Math.max(0.6, Math.min(1.5, ytd.use / pYtd.use));
+    else { const days = (now - new Date(Y, 0, 1)) / 86400000; fUse = days > 20 ? (ytd.use / days) * (365 + (Y % 4 === 0 ? 1 : 0)) : null; }
+    const pct = (a, b) => (b > 0.5 ? Math.round((100 * (a - b)) / b) : null);
+    const cmp = (a, b, good) => { const p = pct(a, b); return p == null ? "" : `<em class="${(p >= 0) === good ? "up" : "down"}">${p > 0 ? "+" : ""}${p} % zum Vorjahr</em>`; };
+    const k = (icon, c, val, cap, sub) => `<div class="kk" style="--c:${c}"><ha-icon icon="${icon}"></ha-icon><b>${val}</b><small>${cap}</small>${sub || ""}</div>`;
+    // Balken je Monat: Solar dieses Jahr gegen Vorjahr
+    const mx = Math.max(1, ...cur.map((b) => b?.solar || 0), ...prev.map((b) => b?.solar || 0));
+    const mx2 = Math.max(1, ...cur.map((b) => b?.use || 0), ...prev.map((b) => b?.use || 0));
+    const MN = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+    const showSolar = P.solar.length > 0;
+    const bars = MN.map((n, m) => {
+      const a = cur[m], b = prev[m], key = showSolar ? "solar" : "use", top = showSolar ? mx : mx2;
+      const tip = `${new Date(Y, m, 1).toLocaleDateString("de-DE", { month: "long" })}: ${showSolar ? "Solar" : "Verbrauch"} ${a ? fmt(a[key], 0) : "–"} kWh${b ? ` · Vorjahr ${fmt(b[key], 0)} kWh` : ""}`;
+      return `<div class="ky-m ${m > M ? "future" : ""}" title="${esc(tip)}"><span class="ky-bars"><i class="p" style="height:${b ? ((b[key] / top) * 100).toFixed(1) : 0}%"></i><i class="c" style="height:${a ? ((a[key] / top) * 100).toFixed(1) : 0}%"></i></span><small>${n}</small></div>`;
+    }).join("");
+    return `<section class="card kyear">${head}
+      <div class="kks">
+        ${showSolar ? k("mdi:solar-power-variant", "#f59e0b", this._kwKwh(ytd.solar), "erzeugt bis heute", hasPrev ? cmp(ytd.solar, pYtd.solar, true) : "") : ""}
+        ${k("mdi:home-lightning-bolt-outline", "#0ea5e9", this._kwKwh(ytd.use), "verbraucht bis heute", hasPrev ? cmp(ytd.use, pYtd.use, false) : "")}
+        ${autark != null ? k("mdi:shield-sun-outline", "#22c55e", `${fmt(autark, 0)} %`, "autark", own != null ? `<em>${fmt(own, 0)} % selbst genutzt</em>` : "") : ""}
+        ${pr.imp != null && showSolar ? k("mdi:piggy-bank-outline", "#ec4899", this._kwEur(advY), "Vorteil durch Solar", "") : ""}
+      </div>
+      <div class="ky-chart">${bars}</div>
+      <div class="klegend"><span><i class="ky-c"></i>${Y}</span>${prev.some(Boolean) ? `<span><i class="ky-p"></i>${Y - 1}</span>` : ""}<span class="muted">${showSolar ? "Solar je Monat" : "Verbrauch je Monat"}</span></div>
+      ${fSolar != null || fUse != null ? `<div class="lbl">Hochrechnung bis Jahresende</div><div class="kv-list">
+        ${fSolar != null ? `<div class="kv"><span>Solar ${Y}</span><b>ca. ${fmt(fSolar, 0)} kWh</b></div>` : ""}
+        ${fUse != null ? `<div class="kv"><span>Verbrauch ${Y}</span><b>ca. ${fmt(fUse, 0)} kWh</b></div>` : ""}
+        ${fSolar != null && pr.imp != null && ytd.solar > 1 ? `<div class="kv"><span>Vorteil durch Solar ${Y}</span><b>ca. ${this._kwEur((advY / ytd.solar) * fSolar)}</b></div>` : ""}
+      </div><p class="muted small">${hasPrev ? `Rest des Jahres wie im Vorjahr, angepasst an das Verhältnis bis heute.` : `Noch ohne Vorjahr: Solar nach der typischen Verteilung übers Jahr, Verbrauch nach dem Schnitt bis heute.`} Grob – das Wetter entscheidet.</p>` : ""}
+    </section>`;
+  }
+
   /** Sparschwein: Vorteil durch Solar seit Beginn der Aufzeichnung – mit Anschaffungskosten: wie viel schon bezahlt ist. */
   _kwPiggyCard() {
     const now = new Date();
@@ -8398,7 +8489,7 @@ class HauswerkPanel extends HTMLElement {
   /** Monatsberichte: Energie pro Tag, Kosten und Vorteil, Geräte aus dem Energie-Dashboard, Sparschwein. */
   _kwMonthHtml() {
     const m = this._kwMonthCard();
-    return m.html + (m.st ? this._kwCostCard(m.st.total, m.title) + this._kwDevCard(m.st, m.title) : "") + this._kwStandbyCard() + this._kwBillCard() + this._kwPiggyCard();
+    return m.html + (m.st ? this._kwCostCard(m.st.total, m.title) + this._kwDevCard(m.st, m.title) : "") + this._kwYearCard() + this._kwStandbyCard() + this._kwBillCard() + this._kwPiggyCard();
   }
 
   // ---- Einstellungen
@@ -9658,7 +9749,50 @@ class HauswerkPanel extends HTMLElement {
         ...(pressure != null ? [{ icon: "mdi:gauge", text: `Anlagendruck ${fmt(pressure, 1)} bar${pressure < 1 ? " – zu niedrig, Wasser nachfüllen" : pressure > 2.5 ? " – hoch" : ""}` }] : []),
       ],
     });
-    return head + `<section class="card">${this._sectionHead("mdi:pipe", "Anlage jetzt")}${this._bGraphic(E, { burning, dhwOn, trouble })}</section>` + this._bCurveCard(E, c, out) + this._bAdvice(E, c, out);
+    return head + `<section class="card">${this._sectionHead("mdi:pipe", "Anlage jetzt")}${this._bGraphic(E, { burning, dhwOn, trouble })}</section>` + this._bCurveCard(E, c, out) + this._bCurveTrial() + this._bAdvice(E, c, out);
+  }
+
+  /** Heizkurve begleiten: konkreter Vorschlag aus dem Bericht › Heizleistung, übernehmen und eine Woche prüfen. */
+  _bCurveTrial() {
+    const ci = this._curveInfo;
+    if (!ci || Date.now() - ci.at > 120000) {
+      if (!this._curveBusy) {
+        this._curveBusy = true;
+        this._hass.callWS({ type: "hauswerk/heizen/curve", action: "get" }).then((r) => { this._curveInfo = { ...r, at: Date.now() }; })
+          .catch(() => { this._curveInfo = { at: Date.now(), error: true }; }).finally(() => { this._curveBusy = false; this._tab === "boiler" && this._renderMain(); });
+      }
+      if (!ci) return `<section class="card">${this._sectionHead("mdi:chart-timeline-variant-shimmer", "Heizkurve begleiten")}<div class="chart-empty"><div class="spinner"></div></div></section>`;
+    }
+    if (ci.error || (!ci.entity && !ci.trial)) return "";
+    const sg = ci.suggestion || {};
+    const t = ci.trial;
+    const d1 = (v) => (v == null ? "?" : fmt(v, 1));
+    const head = this._sectionHead("mdi:chart-timeline-variant-shimmer", "Heizkurve begleiten", ci.value != null ? `<span class="muted small">Steilheit jetzt ${d1(ci.value)}</span>` : "");
+    if (t) {
+      const at = new Date(t.at * 1000), until = new Date(t.until * 1000);
+      const day = Math.min(7, Math.max(0, Math.floor((Date.now() - at) / 86400000)));
+      const r = t.result;
+      const rooms = r ? Object.entries(r.rooms || {}) : [];
+      return `<section class="card ctrial">${head}
+        <div class="ct-head"><span class="ct-step">${d1(t.old)} <ha-icon icon="mdi:arrow-right"></ha-icon> <b>${d1(t.new)}</b></span>
+          <span class="grow"><b>${r ? (r.verdict === "ok" ? "Test beendet – passt" : "Test beendet – ein Raum leidet") : `Test läuft · Tag ${day} von 7`}</b>
+          <small>seit ${at.toLocaleDateString("de-DE", { day: "numeric", month: "short" })}${t.applied ? " · an der Therme gestellt" : " · an der Therme selbst eingestellt"}${r ? "" : ` · Bewertung am ${until.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "short" })}`}</small></span></div>
+        ${r ? "" : `<div class="ct-bar"><i style="width:${(day / 7) * 100}%"></i></div>`}
+        ${rooms.length ? `<div class="ct-rooms">${rooms.map(([n, [a, b]]) => `<div class="kv"><span>${esc(n)}</span><b style="color:${b != null && a != null && b < a - 5 && b < 95 ? "#ef4444" : "var(--text)"}">${a ?? "–"} % → ${b ?? "–"} %</b></div>`).join("")}<small class="muted">Warm genug in der Komfortzeit: vorher → im Test</small></div>`
+          : `<p class="muted small">Heizwerk vergleicht nach 7 Tagen je Raum, wie oft er in der Komfortzeit warm genug war (vorher → im Test). Wird ein Raum deutlich seltener warm, kommt der Vorschlag, zurückzugehen.</p>`}
+        ${this._admin ? `<div class="ct-btns">${r?.verdict === "ok" || !r ? `<button class="${r ? "primary" : "secondary"}" data-action="curve-do" data-a="end"><ha-icon icon="mdi:check"></ha-icon>${r ? "Übernehmen" : "Beibehalten"}</button>` : ""}
+          <button class="${r?.verdict === "revert" ? "primary" : "secondary"}" data-action="curve-do" data-a="revert"><ha-icon icon="mdi:undo"></ha-icon>Zurück auf ${d1(t.old)}</button></div>` : ""}
+      </section>`;
+    }
+    const c = { up: "#f97316", down: "#22c55e", keep: "#64748b", wait: "#64748b", none: "#64748b" }[sg.action] || "#64748b";
+    const act = sg.action === "up" || sg.action === "down";
+    return `<section class="card ctrial">${head}
+      <div class="ct-head" style="--c:${c}"><span class="ct-step">${act ? `${d1(sg.from)} <ha-icon icon="mdi:arrow-right"></ha-icon> <b>${d1(sg.to)}</b>` : `<ha-icon icon="${sg.action === "keep" ? "mdi:check-circle-outline" : "mdi:timer-sand"}"></ha-icon>`}</span>
+        <span class="grow"><b>${{ up: "Steilheit anheben", down: "Steilheit senken", keep: "So lassen", wait: "Noch warten", none: "Keine Heizkurve" }[sg.action] || ""}</b><small>${esc(sg.why || "")}</small></span></div>
+      ${act && this._admin ? `<div class="ct-btns">${ci.settable ? `<button class="primary" data-action="curve-do" data-a="start" data-v="${sg.to}"><ha-icon icon="mdi:play"></ha-icon>${d1(sg.to)} einstellen und 7 Tage prüfen</button>`
+        : `<button class="primary" data-action="curve-do" data-a="start" data-v="${sg.to}"><ha-icon icon="mdi:check"></ha-icon>An der Therme auf ${d1(sg.to)} gestellt – prüfen</button>`}</div>
+        <p class="muted small">Immer nur 0,1 je Schritt. Heizwerk merkt sich, wie oft jeder Raum vorher warm genug war, und meldet sich nach einer Woche mit dem Ergebnis.${ci.settable ? "" : " Die Heizkurve lässt sich hier nicht stellen – bitte an der Therme bzw. in der App ändern."}</p>` : ""}
+    </section>`;
   }
 
   /** Thermengrafik: Therme mit Flamme und Druck, Vorlauf/Rücklauf, Heizkörper, Mischer zur Fußbodenheizung, Warmwasser. */
@@ -9842,7 +9976,20 @@ class HauswerkPanel extends HTMLElement {
         ${diff == null ? this._todo("info", "Für den Vergleich braucht es zwei Zeiträume mit genug Heiztagen – kommt von selbst.")
           : Math.abs(diff) < 5 ? this._todo("ok", `Wetterbereinigt gleich wie im Zeitraum davor (${diff > 0 ? "+" : ""}${diff} %).`)
           : diff < 0 ? this._todo("ok", `Wetterbereinigt <b>${-diff} % sparsamer</b> als im Zeitraum davor – Änderungen wirken.`)
-          : this._todo("warn", `Wetterbereinigt <b>${diff} % mehr</b> als im Zeitraum davor – lag es am Lüften, an Gästen oder an einer geänderten Einstellung?`)}`;
+          : this._todo("warn", `Wetterbereinigt <b>${diff} % mehr</b> als im Zeitraum davor – lag es am Lüften, an Gästen oder an einer geänderten Einstellung?`)}
+        ${(() => {
+          const py = ex.prev_year;
+          if (!py) return "";
+          const span = `${new Date(py.from).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" })} – ${new Date(py.to).toLocaleDateString("de-DE", { day: "numeric", month: "short" })}`;
+          const line = `<div class="lbl">Vorjahr (${span})</div><div class="kpis">
+            ${this._kpi("#a78bfa", "mdi:history", "Verbrauch damals", fmt(py.kwh, 0), "kWh", py.out != null ? `Ø ${fmt(py.out)} °C außen` : "")}
+            ${this._kpi("#a78bfa", "mdi:scale-balance", "Je Gradtag damals", py.per_gt != null ? fmt(py.per_gt, 1) : "–", "kWh", n.per_gt != null ? `jetzt ${fmt(n.per_gt, 1)} kWh` : "")}
+            ${py.eur_saved != null || py.kwh_saved != null ? this._kpi(py.kwh_saved >= 0 ? "#22c55e" : "#ef4444", "mdi:piggy-bank-outline", py.kwh_saved >= 0 ? "Gespart zum Vorjahr" : "Mehr als im Vorjahr", py.eur_saved != null ? fmt(Math.abs(py.eur_saved), 0) : fmt(Math.abs(py.kwh_saved), 0), py.eur_saved != null ? "€" : "kWh", "bei gleichem Wetter") : ""}</div>`;
+          if (py.pct == null) return line + this._todo("info", py.gt == null ? "Für den wetterbereinigten Vergleich fehlt die Außentemperatur vom Vorjahr (Statistik des Außenfühlers)." : "Zu wenig Heiztage für einen wetterbereinigten Vergleich.");
+          return line + (Math.abs(py.pct) < 5 ? this._todo("ok", `Wetterbereinigt etwa wie im Vorjahr (${py.pct > 0 ? "+" : ""}${py.pct} %).`)
+            : py.pct < 0 ? this._todo("ok", `Wetterbereinigt <b>${-py.pct} % sparsamer als im Vorjahr</b>${py.eur_saved != null ? ` – ca. ${fmt(py.eur_saved, 0)} € in ${days} Tagen` : ""}.`)
+            : this._todo("warn", `Wetterbereinigt <b>${py.pct} % mehr als im Vorjahr</b>${py.eur_saved != null ? ` – ca. ${fmt(-py.eur_saved, 0)} € mehr in ${days} Tagen` : ""}.`));
+        })()}`;
     }
     const sh = ex.share || [];
     const share = sh.length ? `<div class="rp-share">${sh.map((x) => `<div class="rp-s"><span class="rdot" style="background:${this._roomColor(x.room)}"></span><b>${esc(name(x.room))}</b>
@@ -9879,15 +10026,18 @@ class HauswerkPanel extends HTMLElement {
   _savingsReport(days) {
     const sv = this._extra?.[days]?.savings;
     if (!sv || !(sv.items || []).length) return "";
-    const ICON = { eco: "mdi:leaf", abwesend: "mdi:home-export-outline", urlaub: "mdi:palm-tree", fenster: "mdi:window-open-variant" };
+    const ICON = { eco: "mdi:leaf", abwesend: "mdi:home-export-outline", urlaub: "mdi:palm-tree", fenster: "mdi:window-open-variant", sonne: "mdi:weather-sunny" };
+    const eur = (v) => `${fmt(v, v < 10 ? 2 : 0)} €`;
     const maxH = Math.max(1, ...sv.items.map((x) => x.deg_h));
     const best = [...sv.items].sort((a, b) => b.deg_h - a.deg_h)[0];
     return `<section class="card">${this._sectionHead("mdi:piggy-bank-outline", `Was das Absenken bringt · ${days} Tage`)}
-      ${sv.kwh != null ? `<div class="kpis">${this._kpi("#22c55e", "mdi:piggy-bank-outline", "Gespart (geschätzt)", fmt(sv.kwh, 0), "kWh", "gegenüber immer Komfort")}</div>` : ""}
+      ${sv.kwh != null ? `<div class="kpis">${this._kpi("#22c55e", "mdi:piggy-bank-outline", "Gespart (geschätzt)", sv.eur != null ? fmt(sv.eur, 0) : fmt(sv.kwh, 0), sv.eur != null ? "€" : "kWh", sv.eur != null ? `${fmt(sv.kwh, 0)} kWh gegenüber immer Komfort` : "gegenüber immer Komfort")}
+        ${sv.eur_week != null ? this._kpi("#16a34a", "mdi:calendar-week", "Je Woche", fmt(sv.eur_week, 2), "€", `bei ${fmt(sv.price * 100, 1)} ct/kWh`) : ""}</div>` : ""}
       <div class="rp-share">${sv.items.map((x) => `<div class="rp-s"><ha-icon icon="${ICON[x.key]}" style="color:#22c55e"></ha-icon><b>${esc(x.name)}</b>
-        <span class="rp-sb"><i style="width:${(100 * x.deg_h) / maxH}%;background:#22c55e"></i></span><em>${fmt(x.hours, 0)} Std.</em><small>${x.kwh != null ? `ca. ${fmt(x.kwh, 0)} kWh` : `${fmt(x.deg_h, 0)} Grad-Std.`}</small></div>`).join("")}</div>
+        <span class="rp-sb"><i style="width:${(100 * x.deg_h) / maxH}%;background:#22c55e"></i></span><em>${fmt(x.hours, 0)} Std.</em><small>${x.kwh != null ? `ca. ${fmt(x.kwh, 0)} kWh${x.eur != null ? ` · ${eur(x.eur)}${x.eur_week != null ? ` (${eur(x.eur_week)}/Woche)` : ""}` : ""}` : `${fmt(x.deg_h, 0)} Grad-Std.`}</small></div>`).join("")}</div>
       <p class="muted small">Stunden = Summe aller Räume. Gezählt wird nur, wie viel kühler der Raum wirklich war – nicht der eingestellte Wert. kWh grob aus dem Verbrauch je Gradtag des Hauses.</p>
-      ${this._todo("ok", `Am meisten bringt <b>${esc(best.name)}</b>${best.kwh != null ? ` (ca. ${fmt(best.kwh, 0)} kWh)` : ""}.`)}</section>`;
+      ${sv.kwh != null && sv.eur == null ? this._todo("info", "Für Euro fehlt ein Gaspreis – im Energie-Dashboard beim Gas einen Preis eintragen oder unter Heizwerk › Einstellungen › Gaszähler.") : ""}
+      ${this._todo("ok", `Am meisten bringt <b>${esc(best.name)}</b>${best.eur != null ? ` (ca. ${eur(best.eur)})` : best.kwh != null ? ` (ca. ${fmt(best.kwh, 0)} kWh)` : ""}.`)}</section>`;
   }
 
   /** Geräte: was in den letzten Tagen aufgefallen ist und was jetzt zu tun ist. */
@@ -10453,6 +10603,9 @@ class HauswerkPanel extends HTMLElement {
       { g: "Heizen", id: "heatmeter", t: "fein", icon: "mdi:meter-gas-outline", c: "#f97316", title: "Gaszähler für den Bericht",
         sum: p.heat_meter ? `${this._entityName(p.heat_meter)} · ${fmt(p.gas_factor ?? 10.3, 1)} kWh je m³` : "automatisch: Energie-Dashboard bzw. erster Gaszähler",
         words: "gas zähler gaszähler wärmemenge verbrauch gradtag kosten bericht kwh m3 brennwert" },
+      { g: "Heizen", id: "solar", val: Number(p.solar_drop ?? 1) > 0 ? `−${fmt(p.solar_drop ?? 1)} °C` : "aus", icon: "mdi:weather-sunny", c: "#f59e0b", title: "Sonne mitrechnen",
+        sum: Number(p.solar_drop ?? 1) > 0 ? `Räume mit Fenster zur Sonne bei Sonnenprognose ${fmt(p.solar_drop ?? 1)} °C weniger aufheizen` : "Aus",
+        words: "sonne solar süd fenster prognose wärmegewinn überheizen sparen" },
       { g: "Heizen", id: "protect", val: `${fmt(p.frost_temp)} °C`, icon: "mdi:snowflake-thermometer", c: "#38bdf8", title: "Frostschutz", sum: `${fmt(p.frost_temp)} °C bei offenem Fenster und in der Sommerpause`, words: "fenster frost" },
       { g: "Heizen", id: "boost", val: `${p.boost_minutes || 30} Min.`, icon: "mdi:rocket-launch-outline", c: "#f43f5e", title: "Boost", sum: `${p.boost_minutes || 30} Min. volle Leistung`, words: "boost schnell" },
       { g: "Heizen", id: "liming", val: p.liming ? `${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][p.liming_day ?? 0]} ${p.liming_time || "10:00"}` : "aus", icon: "mdi:water-sync", c: "#38bdf8", title: "Entkalkungsschutz",
@@ -11625,6 +11778,7 @@ class HauswerkPanel extends HTMLElement {
           icon: "mdi:meter-gas-outline", c: "#f97316", title: "Gaszähler für den Bericht", sub: "Heizwerk › Bericht",
           body: `<div class="field"><span><ha-icon icon="mdi:meter-gas-outline"></ha-icon> Gas- bzw. Wärmezähler (leer = aus dem Energie-Dashboard, sonst erster Gaszähler)</span>${this._picker("heat_meter", p.heat_meter ? [p.heat_meter] : [])}</div>
             <label class="field narrow"><span><ha-icon icon="mdi:calculator-variant-outline"></ha-icon> kWh je m³ Gas (steht auf der Gasrechnung: Brennwert × Zustandszahl)</span>${minutes("gas_factor", 10.3, 5, 15, 0.1, "kWh/m³")}</label>
+            <label class="field narrow"><span><ha-icon icon="mdi:currency-eur"></ha-icon> Gaspreis je kWh (nur, wenn das Energie-Dashboard keinen kennt)</span>${minutes("gas_price", "", 1, 100, 0.1, "ct/kWh")}</label>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Für „Verbrauch nach Wetter“, „Anteil je Raum“ und „Was das Absenken bringt“. Kosten kommen aus dem Energie-Dashboard, wenn dort ein Preis eingetragen ist.</p>` };
 
       case "demand": {
@@ -11656,6 +11810,20 @@ class HauswerkPanel extends HTMLElement {
               return `<div class="ev ${hot ? "live" : ""}"><ha-icon icon="${hot ? "mdi:fire" : "mdi:valve-closed"}"></ha-icon><span class="grow"><b>${esc(r.name)}</b><small>${v != null ? `Ventil ${fmt(v, 0)} %` : "ohne Ventilwert"}${["vorheizen", "boost"].includes(m) ? ` · ${MODE[m]?.label || m}` : ""}</small></span>${hot ? `<em class="badge">BRAUCHT WÄRME</em>` : ""}</div>`;
             }).join("") || `<p class="muted small">Kein Raum meldet eine Ventilöffnung – dann entscheidet die Raumtemperatur.</p>`}</div>
             <p class="muted small"><ha-icon icon="mdi:alert-outline"></ha-icon>Bitte vorsichtig einstellen: Absenken wirkt über die Heizkurve auf die Vorlauftemperatur. Bei Vaillant (myVaillant) setzt Hauswerk dafür eine zeitlich begrenzte Temperatur-Schnellwahl und erneuert sie bei Bedarf alle 30 Min. Alles steht im Protokoll unter „Ziel & Heizung“.</p>` : ""}`,
+        };
+      }
+
+      case "solar": {
+        const st = this._status?.rooms || {};
+        const list = rooms.map((r) => ({ r, sun: st[r.id]?.sun })).filter((x) => x.sun?.facing != null);
+        return {
+          icon: "mdi:weather-sunny", c: "#f59e0b", title: "Sonne mitrechnen", sub: "Heizwerk · Wärme von der Sonne", foot: null,
+          body: `<p class="muted">Scheint laut Stunden-Vorhersage in den nächsten 3 Stunden die Sonne aufs Fenster eines Raums, heizt Heizwerk ihn bei Komfort und beim Vorheizen etwas weniger auf – die Sonne holt den Rest. Nur, wenn der Raum schon fast warm ist (höchstens 1 °C unter Komfort) und nie unter Eco. Bei wenig Sonne (teils bewölkt) die Hälfte.</p>
+            <label class="field"><span>Weniger aufheizen um</span><select data-set="solar_drop">${[[0, "Aus"], [0.5, "0,5 °C"], [1, "1 °C"], [1.5, "1,5 °C"], [2, "2 °C"]].map(([v, l]) => `<option value="${v}" ${Number(p.solar_drop ?? 1) === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+            <div class="lbl">Räume mit Fenster zur Sonne</div>
+            ${list.length ? `<div class="evlist">${list.map(({ r, sun }) => `<div class="ev ${sun.drop > 0 ? "live" : ""}"><ha-icon icon="${sun.drop > 0 ? "mdi:weather-sunny" : "mdi:compass-outline"}" style="color:${sun.drop > 0 ? "#f59e0b" : "var(--muted)"}"></ha-icon><span class="grow"><b>${esc(r.name)}</b><small>Fenster nach ${this._dirName(sun.facing)} · ${sun.src === "Rollwerk" ? "aus Rollwerk" : "selbst gewählt"}${sun.drop > 0 ? ` · gerade ${fmt(sun.drop)} °C weniger` : ""}</small></span></div>`).join("")}</div>`
+              : `<p class="muted small">Noch kein Raum mit Himmelsrichtung. Sie kommt aus den Rollwerk-Profilen (Fensterrichtung) der Rollläden im Raum – oder je Raum unter Raum › Lüften „Fenster zur Sonne“.</p>`}
+            <p class="muted small">Was es bringt, steht im Bericht unter „Was das Absenken bringt“ (Sonne mitgerechnet).</p>`,
         };
       }
 
@@ -11882,7 +12050,12 @@ class HauswerkPanel extends HTMLElement {
                     ${list.map((val, i) => `<div class="bwz-v"><span class="bwz-n">${list.length > 1 ? `${i + 1}.` : ""}</span><select data-bwz="valve" data-zone="${esc(z.zone)}" data-i="${i}" ${dis}><option value="">– keins –</option>${valves.map((v) => `<option value="${esc(v)}" ${val === v ? "selected" : ""}>${esc(this._entityName(v))}</option>`).join("")}</select>${list.length > 1 ? `<button class="icon" data-action="bw-zv-del" data-zone="${esc(z.zone)}" data-i="${i}" title="Ventil entfernen" ${dis}><ha-icon icon="mdi:close"></ha-icon></button>` : ""}</div>`).join("")}
                     ${cur.length && cur.length < 6 ? `<button class="link" data-action="bw-zv-add" data-zone="${esc(z.zone)}" ${dis}><ha-icon icon="mdi:plus"></ha-icon>Weiteres Ventil (bei zu wenig Wasserdruck)</button>` : ""}</div>`;
                 })()}
+                <div class="row2"><label class="field"><span>Bodenfeuchte in dieser Zone <span class="muted small">· prüft, ob Gießen wirkt</span></span><select data-bwz="soil" data-zone="${esc(z.zone)}" ${dis}><option value="">${z.soil_auto ? `automatisch (${esc(this._entityName(z.soil_auto))})` : "– keiner –"}</option>${Object.keys(this._hass.states).filter((e) => e.startsWith("sensor.") && (this._hass.states[e].attributes.device_class === "moisture" || /boden|soil|moisture/i.test(e))).sort().map((e) => `<option value="${esc(e)}" ${cfg(z.zone).soil === e ? "selected" : ""}>${esc(this._entityName(e))}</option>`).join("")}</select></label>
+                  <label class="field narrow"><span>Durchfluss</span><div class="unit"><input type="number" min="0.1" step="0.1" data-bwz="flow" data-zone="${esc(z.zone)}" value="${cfg(z.zone).flow ?? ""}" placeholder="${z.throughput ? fmt(z.throughput, 1) : "?"}" ${dis}><i>l/min</i></div></label></div>
                 <label class="check small"><span>Im Gießplan</span><span class="switch"><input type="checkbox" data-bwz="auto" data-zone="${esc(z.zone)}" ${z.auto ? "checked" : ""} ${dis}><span></span></span></label></div>`).join("")}
+              ${head("mdi:water-check-outline", "Verbrauch und Rückmeldung")}
+              <div class="wxrows">${this._setRow("bwcheck", "Gießen prüfen", "2 Std. nach dem Gießen: ist der Boden feuchter?", sw("bw_water_check"), "Ist der Zone ein Bodenfeuchte-Sensor zugeordnet (oder gibt es nur eine Zone und einen Sensor), vergleicht Beetwerk die Feuchte vor dem Gießen mit der 2 Std. danach. Steigt sie kaum, kommt ein Hinweis – unter der Glocke und als Aufgabe in der Wartung: Leck, verstopfte Düse, Ventil – oder der Sensor steckt nicht im Gießbereich.")}</div>
+              <label class="field narrow"><span><ha-icon icon="mdi:currency-eur"></ha-icon> Wasserpreis (mit Abwasser; mit Gartenwasserzähler nur Frischwasser)</span><div class="unit"><input type="number" min="0" max="20" step="0.01" data-set="bw_water_price" value="${p.bw_water_price ?? 4.5}" ${dis}><i>€/m³</i></div></label>
               <p class="muted small"><ha-icon icon="mdi:open-in-new"></ha-icon>Wetterquellen, Berechnung, Fläche, Durchfluss und Bodenart stellst du in <a href="/smart-irrigation" target="_top">Smart Irrigation</a> ein.</p>
               ${(bs.automations || []).length ? `${head("mdi:robot-outline", "Bisherige Bewässerungs-Automationen")}
               <div class="evlist">${bs.automations.map((a) => `<div class="ev"><ha-icon icon="mdi:robot-outline" style="color:${a.on ? "#16a34a" : "#94a3b8"}"></ha-icon><span class="grow"><b>${esc(a.name)}</b><small>${a.on ? "aktiv" : "aus"}</small></span>
@@ -12370,6 +12543,7 @@ class HauswerkPanel extends HTMLElement {
           <label class="field"><span>Lüften ab Luftfeuchte</span><div class="unit"><input type="number" step="1" min="40" max="90" data-room="vent_rh" value="${r.vent_rh ?? ""}" placeholder="${fmt(this._ventLimitOf(r), 0)}"><i>%</i></div></label>
         </div>
         <div class="row2">
+          <label class="field"><span>Fenster zur Sonne <span class="muted small">· Sonne mitrechnen</span></span><select data-room="sun_dir">${[["", `Automatisch${this._status?.rooms?.[r.id]?.sun?.src === "Rollwerk" ? ` (Rollwerk: ${this._dirName(this._status.rooms[r.id].sun.facing)})` : " (aus Rollwerk)"}`], ["0", "Nord"], ["45", "Nordost"], ["90", "Ost"], ["135", "Südost"], ["180", "Süd"], ["225", "Südwest"], ["270", "West"], ["315", "Nordwest"], ["-1", "Aus"]].map(([v, l]) => `<option value="${v}" ${String(r.sun_dir ?? "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
           <label class="field"><span>Nachts bei offenem Fenster schlafen</span><select data-room="vent_night">${[["", "Automatisch (Schlafzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_night == null ? "" : r.vent_night ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
           <label class="field"><span>Morgens lüften</span><select data-room="vent_morning">${[["", "Automatisch (Schlaf-/Kinderzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_morning == null ? "" : r.vent_morning ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
           <div class="field"><span><ha-icon icon="mdi:molecule-co2"></ha-icon> CO₂-Sensor <span class="muted small">· optional</span></span>${this._picker("co2_sensor", r.co2_sensor ? [r.co2_sensor] : [])}</div>
@@ -12994,6 +13168,7 @@ class HauswerkPanel extends HTMLElement {
       else v = t.value;
       if (key === "plan_id" || key === "use") v = v || null;
       if (key === "vent_morning" || key === "vent_night") v = v === "" ? null : v === "1";
+      if (key === "sun_dir") v = v === "" ? null : Number(v);
       this._dialog.room[key] = v;
       if (["name", "valve_control", "calibration", "window_detect", "fireplace"].includes(key) && isChange) this._renderDialog();
       return;
@@ -13102,7 +13277,9 @@ class HauswerkPanel extends HTMLElement {
       if (t.dataset.bwz === "valve") {
         cur.valves[Number(t.dataset.i || 0)] = t.value || "";
         cur.valves = cur.valves.filter((v, i, a) => v && a.indexOf(v) === i);
-      } else cur.auto = t.checked;
+      } else if (t.dataset.bwz === "soil") cur.soil = t.value || null;
+      else if (t.dataset.bwz === "flow") cur.flow = t.value === "" ? null : Number(String(t.value).replace(",", "."));
+      else cur.auto = t.checked;
       this._bwZoneSave(cur);
       return;
     }
@@ -14521,7 +14698,8 @@ class HauswerkPanel extends HTMLElement {
         const x = (this._status?.dienste?.templates || []).filter((y) => !own.has(y.name))[Number(el.dataset.i)];
         if (x) {
           const d = this._mtCollect();
-          Object.assign(d, { name: x.name, icon: x.icon, days: x.days ?? 0, months: x.months || null, unit: x.unit || null, pro: !!x.pro });
+          Object.assign(d, { name: x.name, icon: x.icon, days: x.days ?? 0, months: x.months || null, unit: x.unit || null, pro: !!x.pro, wx: x.wx || null });
+          if (x.group === "garten" && !d.room) d.room = "Garten";
           if (x.months && !x.days) d.last = ""; // Saison: noch nicht erledigt
           if (x.use) {
             const kind = x.use.kind;
@@ -14560,7 +14738,7 @@ class HauswerkPanel extends HTMLElement {
           months: d.months?.length ? d.months : null, person: str(d.person, 80), device: str(d.device, 80), bought: str(d.bought, 10), warranty: str(d.warranty, 10),
           part: str(d.part, 120), manual: /^(https?:\/\/|\/)/.test(d.manual || "") ? str(d.manual, 300) : null, unit: str(d.unit, 12), pro: !!d.pro,
           pro_name: d.pro ? str(d.pro_name, 80) : null, phone: d.pro ? str(d.phone, 40) : null, lead: d.pro ? Number(d.lead) || 42 : null,
-          appt: str(d.appt, 16), once: d.once || undefined, due_on: d.due_on || undefined,
+          appt: str(d.appt, 16), once: d.once || undefined, due_on: d.due_on || undefined, wx: d.wx || null,
           use: d.use?.kind ? { kind: d.use.kind, src: str(d.use.src, 120), every: Math.max(0.1, Number(String(d.use.every).replace(",", ".")) || 1) } : null };
         if (!rec.days && !rec.months && !rec.use && !rec.once) return this._toast("Bitte ein Intervall, eine Saison oder eine Nutzung wählen");
         for (const k of Object.keys(rec)) if (rec[k] === undefined) delete rec[k];
@@ -14572,6 +14750,15 @@ class HauswerkPanel extends HTMLElement {
         this._closePop();
         this._toast("Gespeichert");
         await this._maintReload();
+        break;
+      }
+      case "curve-do": {
+        const a = el.dataset.a;
+        if (a === "start" && !confirm(`Heizkurve auf ${fmt(Number(el.dataset.v), 1)} ändern und eine Woche prüfen?`)) break;
+        const res = await this._ws({ type: "hauswerk/heizen/curve", action: a, ...(el.dataset.v ? { value: Number(el.dataset.v) } : {}) });
+        this._curveInfo = { ...res, at: Date.now() };
+        this._toast({ start: "Test gestartet – Ergebnis in 7 Tagen", revert: "Zurückgenommen", end: "Übernommen" }[a] || "OK");
+        this._renderMain();
         break;
       }
       case "mw-later":
@@ -15197,7 +15384,7 @@ function morph(target, html) {
 const EXPERT_MOD = { house: "haus", sys: "haus", heat: "heizen", rw: "rollwerk", kw: "kraftwerk" };
 // Einstellungen: oben unter „Oft gebraucht“ bzw. unten zugeklappt unter „Feinheiten“
 const SET_OFT = ["presence", "vacation", "notify", "plans", "tablet", "rwcovers"];
-const SET_FINE = ["calibration", "liming", "demand", "radio", "protect", "boost", "rwrecovery"];
+const SET_FINE = ["calibration", "liming", "demand", "radio", "protect", "boost", "rwrecovery", "solar"];
 // Lüft-Bilanz je Raum: Ampel
 const VB = { ok: ["#22c55e", "gut gelüftet"], warn: ["#f59e0b", "bald lüften"], bad: ["#ef4444", "zu selten gelüftet"] };
 const LW_POPS = ["lwadd", "lwgeneral", "lwauto", "lwlinks"];
@@ -17192,6 +17379,22 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .pf-t { font-size:13px; margin:4px 0 10px; } .pf-h, .pf-r { display:grid; grid-template-columns:minmax(0,1fr) 44px 48px 48px 48px; gap:6px; padding:5px 0; border-bottom:1px solid var(--line); align-items:center; }
 .pf-h { color:var(--muted); font-size:12px; } .pf-r > span:not(:first-child), .pf-h > span:not(:first-child) { text-align:right; font-variant-numeric:tabular-nums; }
 .pf-r > span:first-child { overflow-wrap:anywhere; line-height:1.25; }
+.bw-warn { display:flex; gap:10px; align-items:flex-start; margin:8px 0; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, #f59e0b 14%, transparent); --mdc-icon-size:20px; }
+.bw-warn > ha-icon { color:#d97706; flex:none; } .bw-warn b { display:block; } .bw-warn small { display:block; color:var(--muted); line-height:1.35; }
+.bw-wsum { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin:6px 0 4px; --mdc-icon-size:18px; } .bw-wsum > ha-icon { color:#0ea5e9; } .bw-wsum small { color:var(--muted); width:100%; padding-left:26px; }
+.bwz-w { display:flex; align-items:center; gap:4px; color:var(--muted); margin:2px 0 6px; --mdc-icon-size:14px; }
+.ky-chart { display:grid; grid-template-columns:repeat(12, 1fr); gap:6px; height:130px; align-items:end; margin:10px 0 6px; }
+.ky-m { display:flex; flex-direction:column; align-items:center; gap:4px; height:100%; } .ky-m small { color:var(--muted); font-size:11px; }
+.ky-bars { flex:1; width:100%; display:flex; align-items:flex-end; justify-content:center; gap:2px; }
+.ky-bars i { display:block; width:44%; border-radius:4px 4px 0 0; min-height:0; } .ky-bars i.c { background:#f59e0b; } .ky-bars i.p { background:color-mix(in srgb, var(--muted) 45%, transparent); }
+.ky-m.future .ky-bars i.c { opacity:.3; }
+.klegend i.ky-c { background:#f59e0b; } .klegend i.ky-p { background:color-mix(in srgb, var(--muted) 45%, transparent); }
+.kk em.up { color:#16a34a; font-style:normal; } .kk em.down { color:#ef4444; font-style:normal; }
+.ctrial .ct-head { display:flex; align-items:center; gap:14px; padding:4px 0 10px; }
+.ct-step { display:inline-flex; align-items:center; gap:6px; font-size:22px; font-weight:700; color:var(--c, #f97316); white-space:nowrap; --mdc-icon-size:22px; }
+.ctrial .ct-head .grow b { display:block; font-size:16px; } .ctrial .ct-head small { display:block; color:var(--muted); line-height:1.35; margin-top:2px; }
+.ct-bar { height:8px; border-radius:99px; background:var(--card2); margin:2px 0 10px; } .ct-bar > i { display:block; height:100%; border-radius:99px; background:#f97316; }
+.ct-btns { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 8px; } .ct-rooms { margin:4px 0 8px; }
 .mwall { display:flex; flex-direction:column; gap:12px; }
 .mw-head { padding:12px 16px; } .mw-head b { font-size:22px; } .mw-head small { font-size:15px; } .mw-head button { min-height:48px; font-size:16px; }
 .mw-more { align-self:flex-start; min-height:48px; padding:0 18px; font-size:16px; border-radius:14px; }
@@ -17204,6 +17407,9 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .mtile-when { flex:none; padding:4px 10px; border-radius:99px; font-size:14px; font-weight:700; background:var(--c); color:#111; white-space:nowrap; }
 .mtile:not(.due) .mtile-when { background:var(--card2); color:var(--text); }
 .mtile-info { font-size:15px; line-height:1.35; color:var(--text); opacity:.85; }
+.mtile-wx { display:flex; align-items:center; gap:6px; font-size:14px; padding:6px 10px; border-radius:10px; background:var(--card2); --mdc-icon-size:18px; }
+.mtile-wx.ok { background:color-mix(in srgb, #22c55e 15%, transparent); } .mtile-wx.ok ha-icon { color:#16a34a; }
+.mtile-wx.warn { background:color-mix(in srgb, #f59e0b 15%, transparent); } .mtile-wx.warn ha-icon { color:#d97706; }
 .mtile-bar { display:block; height:6px; border-radius:99px; background:var(--card2); } .mtile-bar > i { display:block; height:100%; border-radius:99px; background:var(--c); }
 .mtile-btns { display:flex; align-items:center; justify-content:flex-start; gap:8px; margin-top:auto; flex-wrap:wrap; }
 .mtile-btns > button:not(.icon), .mtile-call { min-height:48px; padding:0 16px; font-size:16px; border-radius:14px; }

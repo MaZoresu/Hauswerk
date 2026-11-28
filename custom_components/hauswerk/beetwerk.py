@@ -10,7 +10,7 @@ Gewählte Entitäten stehen in den Einstellungen (bw_…); leer = automatisch ge
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -35,6 +35,8 @@ BW_DEFAULTS: dict[str, Any] = {
     "bw_valve": None,        # Ventil der Bewässerung (valve.* oder switch.*), leer = automatisch
     "bw_pause": ["rain", "soil", "frost", "water"],  # Mähpause bei …
     "bw_soil_wet": 85,       # Boden zu nass ab … %
+    "bw_water_price": 4.5,   # Wasserpreis € je m³ (mit Abwasser; mit Gartenwasserzähler weniger)
+    "bw_water_check": True,  # nach dem Gießen prüfen, ob die Bodenfeuchte steigt
     "bw_frost": 3,           # Frost: Außentemperatur unter … °C
     "bw_water_after": 60,    # nach dem Bewässern … Min. nicht mähen
     "bw_resume": True,       # nach der Pause selbst wieder starten (nur wenn Beetwerk pausiert hat)
@@ -79,6 +81,14 @@ PAUSE_TEXT = {"rain": "es regnet", "soil": "Boden zu nass", "frost": "Frost", "w
 WEATHER_REASONS = ("rain", "soil", "frost", "water", "heat", "storm")
 UNSAFE = ("mowing", "paused", "returning", "error")
 DAY_KEYS = ("mo", "tu", "we", "th", "fr", "sa", "su")
+
+
+def _num_attr(state, key: str) -> float | None:
+    try:
+        v = (state.attributes or {}).get(key) if state is not None else None
+        return float(v) if v is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _num(state) -> float | None:
@@ -421,6 +431,7 @@ class Beetwerk:
 
     async def async_evaluate(self) -> None:
         await self._async_water_step()
+        self._water_check_eval(dt_util.utcnow().timestamp())
         await self._async_water_plan()
         ent = self.entities()
         mower = ent.get("mower")
@@ -861,8 +872,100 @@ class Beetwerk:
                 g = self._guess_valve(zid)
                 valves = [g] if g else []
             out.append({"zone": zid, "valves": valves, "valve": valves[0] if valves else None, "guessed": guessed,
-                        "auto": cfg.get("auto", True) is not False})
+                        "auto": cfg.get("auto", True) is not False, "soil": cfg.get("soil"), "flow": cfg.get("flow")})
+        # ein gemeinsamer Bodenfeuchte-Sensor gilt nur bei genau einer Zone
+        glob = self.entities().get("soil")
+        if glob and len(out) == 1 and not out[0]["soil"]:
+            out[0]["soil_auto"] = glob
         return out
+
+    # ------------------------------------------------------------ Bewässerung: Verbrauch und Rückmeldung
+    def _zone_flow(self, zone: str, cfg_flow: float | None = None) -> float | None:
+        """Durchfluss in l/min: selbst eingetragen, sonst aus Smart Irrigation (Attribut throughput)."""
+        if cfg_flow:
+            return float(cfg_flow)
+        st = self.hass.states.get(zone)
+        return _num_attr(st, "throughput")
+
+    def _zone_soil(self, zone: str) -> str | None:
+        z = next((x for x in self.zones() if x["zone"] == zone), None)
+        return (z or {}).get("soil") or (z or {}).get("soil_auto")
+
+    def _water_logged(self, cur: dict, seconds: float) -> None:
+        z = next((x for x in self.zones() if x["zone"] == cur["zone"]), {}) or {}
+        flow = self._zone_flow(cur["zone"], z.get("flow"))
+        log = self._persist.setdefault("water_log", [])
+        log.append({"d": dt_util.now().date().isoformat(), "zone": cur["zone"], "s": round(seconds), "l": round(flow * seconds / 60, 1) if flow else None})
+        del log[:-600]
+
+    def _water_check_start(self, cur: dict) -> None:
+        if not self.settings.get("bw_water_check", True):
+            return
+        soil = self._zone_soil(cur["zone"])
+        val = _num(self.hass.states.get(soil)) if soil else None
+        if val is not None:
+            self._persist.setdefault("soil0", {})[cur["zone"]] = val
+
+    def _water_check_end(self, cur: dict, now: float) -> None:
+        soil0 = (self._persist.get("soil0") or {}).pop(cur["zone"], None)
+        if soil0 is None:
+            return
+        self._persist.setdefault("water_checks", {})[cur["zone"]] = {"t": now, "soil0": soil0, "min": round((now - cur["start"]) / 60) * cur.get("parts", 1)}
+
+    def _water_check_eval(self, now: float) -> None:
+        """2 Std. nach dem Gießen: ist der Boden feuchter geworden? Wenn kaum, Hinweis (Leck, Düse, Ventil)."""
+        checks = self._persist.get("water_checks") or {}
+        findings = self._persist.setdefault("water_findings", {})
+        for zone, c in list(checks.items()):
+            if now - c["t"] < 7200:
+                continue
+            checks.pop(zone)
+            soil = self._zone_soil(zone)
+            val = _num(self.hass.states.get(soil)) if soil else None
+            if val is None:
+                continue
+            rise = val - float(c["soil0"])
+            name = self._name(zone).removesuffix(" Dauer")
+            if rise < 2 and float(c["soil0"]) < 80 and not self._rain_since(c["t"] - 3600):
+                txt = (f"Nach dem Gießen ({c.get('min', '?')} Min.) stieg die Bodenfeuchte nur um {str(round(rise, 1)).replace('.', ',')} Punkte "
+                       f"({str(round(float(c['soil0']))).replace('.', ',')} → {str(round(val))} %) – Leck, verstopfte Düse oder Ventil prüfen; "
+                       "oder der Sensor steckt nicht im Gießbereich.")
+                findings[zone] = {"zone": zone, "name": name, "text": txt, "at": now}
+                self.log.add("garden", f"{name}: Boden wurde nicht feuchter", txt, module="beetwerk")
+            else:
+                if findings.pop(zone, None):
+                    self.log.add("garden", f"{name}: Bewässerung wirkt wieder", f"Bodenfeuchte +{str(round(rise, 1)).replace('.', ',')} Punkte", module="beetwerk")
+        self._persist["water_checks"] = checks
+
+    def _rain_since(self, ts: float) -> bool:
+        now = dt_util.utcnow().timestamp()
+        return any(h.get("rain") and ts <= (h.get("ts") or 0) <= now for h in getattr(self.haus, "hourly", None) or [])
+
+    def water_stats(self) -> dict[str, Any]:
+        """Wasser je Zone: 7 Tage und diese Saison (ab 1. März) in Litern und Euro."""
+        today = dt_util.now().date()
+        season0 = date(today.year if today.month >= 3 else today.year - 1, 3, 1).isoformat()
+        week0 = (today - timedelta(days=6)).isoformat()
+        price = float(self.settings.get("bw_water_price") or 0)
+        per: dict[str, dict] = {}
+        for e in self._persist.get("water_log") or []:
+            if e["d"] < season0:
+                continue
+            p = per.setdefault(e["zone"], {"l_week": 0.0, "l_season": 0.0, "min_season": 0, "runs": 0, "unknown": False})
+            if e.get("l") is None:
+                p["unknown"] = True
+            else:
+                p["l_season"] += e["l"]
+                if e["d"] >= week0:
+                    p["l_week"] += e["l"]
+            p["min_season"] += round(e["s"] / 60)
+            p["runs"] += 1
+        for p in per.values():
+            p["l_week"], p["l_season"] = round(p["l_week"]), round(p["l_season"])
+            p["eur_season"] = round(p["l_season"] / 1000 * price, 2) if price else None
+        tot = sum(p["l_season"] for p in per.values())
+        return {"zones": per, "l_season": tot, "eur_season": round(tot / 1000 * price, 2) if price else None, "price": price, "since": season0,
+                "findings": list((self._persist.get("water_findings") or {}).values())}
 
     def _guess_valve(self, zone: str) -> str | None:
         """Ventil mit gleichem Namen wie die Zone (z. B. Zone „Beet Links“ ↔ Ventil „Beet_Links“) – nicht die Ventile von Smart Irrigation selbst."""
@@ -957,6 +1060,8 @@ class Beetwerk:
         self._persist["run"] = None
         if cur:
             await self._valve(cur["valve"], False)
+            self._water_logged(cur, dt_util.utcnow().timestamp() - cur["start"])
+            (self._persist.get("soil0") or {}).pop(cur["zone"], None)
             self.log.add("garden", "Bewässerung gestoppt", (self._name(cur["zone"]).removesuffix(" Dauer")) + (f" · {by}" if by else ""), module="beetwerk")
         self._save()
 
@@ -967,6 +1072,9 @@ class Beetwerk:
         cur = run.get("cur")
         if cur and now >= cur["until"] - 1:
             await self._valve(cur["valve"], False)
+            self._water_logged(cur, now - cur["start"])
+            if cur.get("part", 1) >= cur.get("parts", 1):
+                self._water_check_end(cur, now)
             if cur.get("reset"):
                 await self._call_data("smart_irrigation", "set_bucket", {"entity_id": cur["zone"]})
             part = f" · Ventil {cur['part']}/{cur['parts']} {self._name(cur['valve'])}" if cur.get("parts", 1) > 1 else ""
@@ -975,6 +1083,8 @@ class Beetwerk:
             run["cur"] = cur = None
         if not cur and run.get("queue"):
             nxt = run["queue"].pop(0)
+            if nxt.get("part", 1) == 1:
+                self._water_check_start(nxt)
             await self._valve(nxt["valve"], True)
             run["cur"] = {**nxt, "start": now, "until": now + nxt["seconds"]}
             if self._stop_timer:
@@ -1068,6 +1178,7 @@ class Beetwerk:
             "watering": self._watering(ent),
             "water_end": dt_util.utc_from_timestamp(self._water_end).isoformat() if self._water_end and now - self._water_end < 86400 else None,
             "zones": [self._zone_info(z) for z in self.zones()],
+            "water_stats": self.water_stats(),
             "queue": len(((self._persist.get("run") or {}).get("queue")) or []),
             "water_until": self._water_until(),
             "next_water": self.next_water(),

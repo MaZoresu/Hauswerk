@@ -61,7 +61,21 @@ TASK_TEMPLATES = [
     {"name": "Gaszähler ablesen", "icon": "mdi:meter-gas-outline", "days": 365, "months": [12], "unit": "m³"},
     {"name": "Stromzähler ablesen", "icon": "mdi:meter-electric-outline", "days": 365, "months": [12], "unit": "kWh"},
     {"name": "Anlagendruck Heizung prüfen", "icon": "mdi:gauge", "days": 90, "months": [9, 10, 11, 12, 1, 2, 3], "unit": "bar"},
+    # Gartenjahr – mit Wetterbezug (wx): wann es gerade gut passt
+    {"name": "Rasen düngen (Frühjahr)", "icon": "mdi:grass", "days": 0, "months": [3, 4], "wx": "before_rain", "group": "garten"},
+    {"name": "Rasen düngen (Sommer)", "icon": "mdi:grass", "days": 0, "months": [6], "wx": "before_rain", "group": "garten"},
+    {"name": "Rasen düngen (Herbst, kaliumbetont)", "icon": "mdi:grass", "days": 0, "months": [9], "wx": "before_rain", "group": "garten"},
+    {"name": "Vertikutieren", "icon": "mdi:rake", "days": 0, "months": [4, 5], "wx": "dry_mild", "group": "garten"},
+    {"name": "Rasen nachsäen", "icon": "mdi:seed-outline", "days": 0, "months": [4, 5, 9], "wx": "mild_moist", "group": "garten"},
+    {"name": "Obstbäume schneiden", "icon": "mdi:tree-outline", "days": 0, "months": [2, 3], "wx": "dry_nofrost", "group": "garten"},
+    {"name": "Rosen schneiden (zur Forsythienblüte)", "icon": "mdi:flower-outline", "days": 0, "months": [3, 4], "wx": "nofrost", "group": "garten"},
+    {"name": "Hecke schneiden (Formschnitt)", "icon": "mdi:hedge", "days": 0, "months": [6], "wx": "dry_mild", "group": "garten"},
+    {"name": "Kübelpflanzen ins Winterquartier", "icon": "mdi:flower-pollen-outline", "days": 0, "months": [10, 11], "wx": "frost_soon", "group": "garten"},
+    {"name": "Kübelpflanzen rausstellen (nach den Eisheiligen)", "icon": "mdi:flower-outline", "days": 0, "months": [5], "wx": "nofrost", "group": "garten"},
+    {"name": "Laub rechen", "icon": "mdi:leaf", "days": 0, "months": [11], "wx": "dry", "group": "garten"},
+    {"name": "Beete mulchen und Stauden zurückschneiden", "icon": "mdi:sprout-outline", "days": 0, "months": [3], "wx": "dry_nofrost", "group": "garten"},
 ]
+WX_KINDS = ("before_rain", "dry_mild", "mild_moist", "dry_nofrost", "nofrost", "frost_soon", "dry")
 USE_UNITS = {"runs": "Durchläufe", "on": "Std."}
 WARRANTY_DAYS = 30            # so lange vor Ende der Garantie erinnern
 BOOK_LEAD = 42                # Fachbetrieb: so viele Tage vor Fälligkeit „Termin vereinbaren“
@@ -320,6 +334,55 @@ class Dienste:
         rate = used / days if days >= 1 and used > 0 else None
         return {"used": used, "every": every, "unit": unit, "rate": rate}
 
+    def _wx(self, kind: str | None) -> dict | None:
+        """Passt das Wetter für eine Gartenarbeit gerade? Aus der Stunden-Vorhersage (72 Std.): {ok, text}."""
+        if not kind:
+            return None
+        hours = getattr(self.haus, "hourly", None) or []
+        now = dt_util.utcnow().timestamp()
+        nxt = [h for h in hours if now - 3600 <= (h.get("ts") or 0) <= now + 72 * 3600]
+        if not nxt:
+            return None
+        def win(a, b):
+            return [h for h in nxt if now + a * 3600 <= h["ts"] <= now + b * 3600]
+        temps = [h["temp"] for h in nxt if h.get("temp") is not None]
+        tmin = min(temps) if temps else None
+        tmax24 = max((h["temp"] for h in win(0, 24) if h.get("temp") is not None), default=None)
+        rain_now = any(h.get("rain") for h in win(-1, 3))
+        rain_12 = any(h.get("rain") for h in win(0, 12))
+        rain_48 = next((h for h in win(3, 48) if h.get("rain")), None)
+        de = lambda v: f"{v:.0f}".replace("-", "−")  # noqa: E731
+        when = lambda h: dt_util.as_local(dt_util.utc_from_timestamp(h["ts"])).strftime("%a %H Uhr").replace("Mon", "Mo").replace("Tue", "Di").replace("Wed", "Mi").replace("Thu", "Do").replace("Fri", "Fr").replace("Sat", "Sa").replace("Sun", "So")  # noqa: E731
+        frost = tmin is not None and tmin <= 0
+        if kind == "before_rain":
+            if rain_now:
+                return {"ok": False, "text": "Jetzt regnet es – danach düngen, wenn wieder Regen angesagt ist"}
+            if rain_48:
+                return {"ok": True, "text": f"Gute Zeit: Regen ab {when(rain_48)} wäscht den Dünger ein"}
+            return {"ok": None, "text": "Am besten vor Regen – keiner in Sicht (sonst danach wässern)"}
+        if kind in ("dry_mild", "dry"):
+            if rain_12:
+                return {"ok": False, "text": "Regen in den nächsten 12 Std. – lieber an einem trockenen Tag"}
+            if kind == "dry_mild" and tmax24 is not None and tmax24 < 10:
+                return {"ok": False, "text": f"Noch zu kühl (höchstens {de(tmax24)} °C) – ab etwa 10 °C"}
+            return {"ok": True, "text": "Gute Zeit: trocken" + (" und mild" if kind == "dry_mild" else "")}
+        if kind == "mild_moist":
+            if tmax24 is not None and tmax24 < 10:
+                return {"ok": False, "text": f"Noch zu kühl (höchstens {de(tmax24)} °C) – Samen keimen ab etwa 10 °C"}
+            return {"ok": True, "text": "Gute Zeit: mild" + (f", Regen ab {when(rain_48)} hält feucht" if rain_48 else " – danach feucht halten")}
+        if kind in ("nofrost", "dry_nofrost"):
+            if frost:
+                return {"ok": False, "text": f"Frost erwartet (bis {de(tmin)} °C) – noch warten"}
+            if kind == "dry_nofrost" and rain_12:
+                return {"ok": False, "text": "Regen in den nächsten 12 Std. – lieber an einem trockenen Tag"}
+            return {"ok": True, "text": "Gute Zeit: kein Frost in Sicht" + (" und trocken" if kind == "dry_nofrost" else "")}
+        if kind == "frost_soon":
+            if frost:
+                first = next(h for h in nxt if h.get("temp") is not None and h["temp"] <= 0)
+                return {"ok": True, "urgent": True, "text": f"Jetzt erledigen: Frost ab {when(first)} (bis {de(tmin)} °C)"}
+            return {"ok": None, "text": "Noch kein Frost in Sicht – vor dem ersten Frost erledigen"}
+        return None
+
     def _due(self, t: dict, today: date) -> tuple[date | None, int | None]:
         """Fällig am, Tage bis dahin (negativ = überfällig) – nach Intervall, Saison und Nutzung (das Früheste)."""
         cands: list[date] = []
@@ -388,6 +451,13 @@ class Dienste:
                 rec["appt_next"] = appt
             if t.get("pro") and left is not None and 0 < left <= int(t.get("lead") or BOOK_LEAD) and not rec.get("appt_next"):
                 rec["book"] = True
+            if t.get("wx") and left is not None and left <= 30:
+                wx = self._wx(t["wx"])
+                if wx:
+                    rec["wx_hint"] = wx
+                    # Frost kommt: Kübelpflanzen & Co. sofort fällig, auch wenn die Saison noch nicht begonnen hat
+                    if wx.get("urgent") and left > 0:
+                        rec["left"], rec["due"] = 0, today.isoformat()
             if t.get("person"):
                 st = self.hass.states.get(t["person"])
                 rec["person_name"] = getattr(st, "name", None) if st is not None else None
@@ -649,6 +719,14 @@ class Dienste:
                 name = title.replace(" braucht mehr Strom", "")
                 active[f"fridge:{key[7:]}"] = {"name": f"{name}: abtauen, Dichtung und Lüftungsgitter prüfen", "icon": "mdi:fridge-alert-outline",
                                                "note": f.get("text")}
+        bw = self._mod(MODULE_GARDEN)
+        try:
+            wf = (bw.water_stats() or {}).get("findings") or [] if bw is not None and hasattr(bw, "water_stats") else []
+        except Exception:  # noqa: BLE001
+            wf = []
+        for f in wf:
+            active[f"water:{f['zone']}"] = {"name": f"Bewässerung prüfen: {f['name']}", "icon": "mdi:sprinkler-variant", "room": "Garten",
+                                            "note": f.get("text")}
         derived = self._persist.setdefault("derived", {})
         prev = self._derived_prev
         changed = False
@@ -683,6 +761,8 @@ class Dienste:
             who = f" ({t['person_name']})" if t.get("person_name") else ""
             if left is not None and left <= 0 and not t.get("appt_next"):
                 text = (t.get("name") or "Aufgabe") + (f" · {t['room']}" if t.get("room") else "") + who
+                if (t.get("wx_hint") or {}).get("text"):
+                    text += f" – {t['wx_hint']['text']}"
                 self.haus.notify(key, "maint", "Wartung fällig", text, channels=chans,
                                  actions=[{"title": "Erledigt", "do": "hd_done", "data": {"id": tid}},
                                           {"title": "In 1 Woche", "do": "snooze", "minutes": 7 * 1440}])

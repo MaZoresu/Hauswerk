@@ -3121,6 +3121,126 @@ def test_beetwerk_zone_mit_zwei_ventilen(hw):
     asyncio.run(run())
 
 
+def test_bewaesserung_rueckmeldung(hw):
+    """Gießen: Wasser je Zone (Durchfluss × Zeit) und Kosten; 2 Std. danach: Boden nicht feuchter → Hinweis und Wartungsaufgabe."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 6, 10, 10, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("sensor.smart_irrigation_rasen_1", "600", {"bucket": -4.2, "throughput": 12, "unit_of_measurement": "s"}, "Rasen 1 Dauer")
+        hass.set("valve.rasen", "closed", {}, "Rasen 1")
+        hass.set("sensor.bodenfeuchte_rasen", "30", {"device_class": "moisture", "unit_of_measurement": "%"}, "Bodenfeuchte Rasen")
+        log, haus, ctl = await _setup(hw, hass)
+        bw = hw.Beetwerk(hass, log, haus)
+        await bw.async_load()
+        await bw.async_save_settings({"bw_zones": [{"zone": "sensor.smart_irrigation_rasen_1", "valves": ["valve.rasen"], "auto": True,
+                                                    "soil": "sensor.bodenfeuchte_rasen"}], "bw_water_price": 5.0})
+        await bw.async_water("sensor.smart_irrigation_rasen_1")
+        NOW[0] += timedelta(minutes=10, seconds=2)
+        await bw.async_evaluate()
+        ws = bw.water_stats()
+        z = ws["zones"]["sensor.smart_irrigation_rasen_1"]
+        assert z["l_season"] == 120 and z["l_week"] == 120 and z["eur_season"] == 0.6  # 12 l/min × 10 Min., 5 €/m³
+        # 2 Std. später: Boden kaum feuchter
+        NOW[0] += timedelta(hours=2, minutes=1)
+        hass.set("sensor.bodenfeuchte_rasen", "30.5", {"device_class": "moisture", "unit_of_measurement": "%"}, "Bodenfeuchte Rasen")
+        await bw.async_evaluate()
+        f = bw.water_stats()["findings"]
+        assert f and f[0]["name"] == "Rasen 1" and "Leck" in f[0]["text"]
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hass.data.setdefault("hauswerk", {}).update({"beetwerk": bw, "heizen": ctl})
+        hd._derive()
+        assert any(t["name"] == "Bewässerung prüfen: Rasen 1" for t in hd.tasks())
+        # nächstes Gießen wirkt: Hinweis weg
+        await bw.async_water("sensor.smart_irrigation_rasen_1")
+        NOW[0] += timedelta(minutes=10, seconds=2)
+        await bw.async_evaluate()
+        NOW[0] += timedelta(hours=2, minutes=1)
+        hass.set("sensor.bodenfeuchte_rasen", "38", {"device_class": "moisture", "unit_of_measurement": "%"}, "Bodenfeuchte Rasen")
+        await bw.async_evaluate()
+        assert not bw.water_stats()["findings"] and 239 <= bw.water_stats()["zones"]["sensor.smart_irrigation_rasen_1"]["l_season"] <= 242
+        await bw.async_stop()
+    asyncio.run(run())
+
+
+def test_gartenjahr_wetter(hw):
+    """Gartenjahr: Vorlagen mit Wetterbezug – vor Regen düngen, bei Frost warten, Kübelpflanzen vor dem ersten Frost sofort fällig."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 9, 20, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        now = NOW[0].timestamp()
+        haus.hourly = [{"ts": now + h * 3600, "temp": 14 - h * 0.1, "rain": 30 <= h <= 34} for h in range(72)]
+        tpl = {t["name"]: t for t in hw.const and __import__("hw.dienste").dienste.TASK_TEMPLATES}
+        assert tpl["Vertikutieren"]["wx"] == "dry_mild" and tpl["Rasen düngen (Herbst, kaliumbetont)"]["months"] == [9]
+        await hd.async_save_settings({"hd_tasks": [
+            {"name": "Rasen düngen (Herbst)", "days": 0, "months": [9], "wx": "before_rain"},
+            {"name": "Kübelpflanzen ins Winterquartier", "days": 0, "months": [10, 11], "wx": "frost_soon"},
+        ]}, by="Test")
+        by = {t["name"]: t for t in hd.tasks()}
+        d = by["Rasen düngen (Herbst)"]
+        assert d["wx_hint"]["ok"] is True and "Regen ab" in d["wx_hint"]["text"]
+        k = by["Kübelpflanzen ins Winterquartier"]
+        assert k["left"] > 0 and k["wx_hint"]["ok"] is None  # noch kein Frost: Saison beginnt im Oktober
+        # Frost in 2 Tagen: sofort fällig
+        haus.hourly = [{"ts": now + h * 3600, "temp": 6 - h * 0.2, "rain": False} for h in range(72)]
+        k = next(t for t in hd.tasks() if t["name"] == "Kübelpflanzen ins Winterquartier")
+        assert k["left"] == 0 and k["wx_hint"]["urgent"] and "Frost ab" in k["wx_hint"]["text"]
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False, "notify_maint": "normal"})
+        hd._check_tasks()
+        await asyncio.sleep(0)
+        assert any("Frost ab" in (d.get("message") or "") for dom, _s, d in hass.calls if dom == "notify")
+        await hd.async_stop()
+    asyncio.run(run())
+
+
+def test_sonne_und_heizkurve(hw):
+    """Heizwerk: Sonne mitrechnen (Fenster nach Süden, Sonne vorhergesagt → 1 °C weniger) und Heizkurve begleiten
+    (Vorschlag, an der Therme stellen, nach 7 Tagen auswerten, zurücknehmen)."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 28, 10, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.config = types.SimpleNamespace(latitude=51.3, longitude=12.4)
+        hass.set("climate.wz", "heat", {"current_temperature": 20.8, "temperature": 21.0, "target_temp_step": 0.5}, "Thermostat Wohnzimmer")
+        hass.set("number.zone_circuit_0_heating_curve", "1.2", {"min": 0.2, "max": 4.0}, "Heizkurve")
+        log, haus, ctl = await _setup(hw, hass)
+        await ctl.async_save_room({"id": "wz", "name": "Wohnzimmer", "type": "heizkoerper", "comfort": 21, "eco": 18, "sun_dir": 180,
+                                   "climates": ["climate.wz"], "windows": [], "enabled": True,
+                                   "schedule": [{"days": [0, 1, 2, 3, 4, 5, 6], "start": "06:00", "end": "22:00"}]}, by="Test")
+        now = NOW[0].timestamp()
+        haus.hourly = [{"ts": now + h * 3600, "cond": "sunny", "temp": 4} for h in range(6)]
+        await ctl.async_evaluate()
+        r = ctl.status()["rooms"]["wz"]
+        assert r["target"] == 20.0 and "Sonne erwartet" in r["cause"] and r["sun"]["drop"] == 1.0 and r["sun"]["facing"] == 180
+        haus.hourly = [{"ts": now + h * 3600, "cond": "cloudy", "temp": 4} for h in range(6)]
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["wz"]["target"] == 21.0
+        # Heizkurve: Test starten → number.set_value, nach 7 Tagen auswerten
+        info = ctl.curve_info(with_suggestion=True)
+        assert info["value"] == 1.2 and info["settable"] and info["suggestion"]["action"] in ("wait", "keep", "up", "down")
+        await ctl.async_curve("start", 1.1, by="Test")
+        assert ("number", "set_value", {"entity_id": "number.zone_circuit_0_heating_curve", "value": 1.1}) in hass.calls
+        t = ctl.settings["curve_trial"]
+        assert t["old"] == 1.2 and t["new"] == 1.1 and t["applied"]
+        NOW[0] += timedelta(days=7, minutes=1)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        ctl._curve_check()
+        await asyncio.sleep(0)
+        assert ctl.settings["curve_trial"]["result"]["verdict"] in ("ok", "revert") and "Heizkurve: Test beendet" in hass.sent()
+        await ctl.async_curve("revert", by="Test")
+        assert ("number", "set_value", {"entity_id": "number.zone_circuit_0_heating_curve", "value": 1.2}) in hass.calls
+        assert ctl.settings["curve_trial"] is None
+    asyncio.run(run())
+
+
 def test_lueften_uebersteht_neustart(hw):
     """Neustart: Fenster-Öffnungszeit und laufende Lüftung bleiben – kein neuer Lüft-Timer, kein neues „morgens lüften“."""
     async def run():

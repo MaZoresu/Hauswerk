@@ -324,6 +324,7 @@ def compute_target(
     long_away: bool = False,
     schedule_on: bool | None = None,
     schedule_next_on: int | None = None,
+    solar_drop: float = 0.0,
 ) -> dict[str, Any]:
     """Ermittelt Solltemperatur und Betriebsart eines Raums – die eine, zentrale Vorrang-Logik.
 
@@ -424,6 +425,13 @@ def compute_target(
             target, mode, cause = comfort, "belegt", "Präsenzmelder: jemand im Raum – Komfort"
         elif not occupied and mode in ("komfort", "vorheizen"):
             target, mode, cause = eco, "leer", f"Präsenzmelder: niemand im Raum – Eco ({plan_text})"
+
+    # Sonne erwartet: Raum mit Fenster zur Sonne bei Komfort bzw. Vorheizen etwas weniger aufheizen – die Sonne holt den Rest
+    if solar_drop > 0 and mode in ("komfort", "vorheizen") and target > eco:
+        new = max(eco, round(target - solar_drop, 1))
+        if new < target:
+            cause += f" · Sonne erwartet – {_de(target - new)} °C weniger"
+            target = new
 
     max_setback = float(room_setting(room, "max_setback") or 0)
     if max_setback > 0 and mode in ("eco", "abwesend", "urlaub", "leer") and target < comfort - max_setback:
@@ -1613,7 +1621,7 @@ EMOJI_WORDS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("müll",), "🗑️"), (("waschmaschine",), "🧺"), (("trockner",), "👕"), (("spül", "geschirr"), "🍽️"),
     (("meldungen",), "📬"), ((" fertig",), "✅"), (("testnachricht", "hauswerk"), "👋"),
 )
-EMOJI_KINDS = {"window": "🪟", "offline": "📡", "frost": "❄️", "battery": "🪫", "cold": "🌡️", "vent": "🌬️",
+EMOJI_KINDS = {"window": "🪟", "offline": "📡", "frost": "❄️", "battery": "🪫", "cold": "🌡️", "curve": "📈", "vent": "🌬️",
                "vent_done": "🪟", "storm": "💨", "cover": "📡", "light_away": "💡", "light_offline": "📡",
                "mower": "🤖", "mower_care": "🔧", "mower_guard": "🧒", "waste": "🗑️", "appliance": "✅",
                "smoke": "🔥", "water": "💧", "warn": "⚠️", "door": "🚪", "leave": "🏠", "bell": "🔔", "maint": "🔧", "weekly": "📰"}
@@ -1774,7 +1782,7 @@ def plan_mowing(now_local, hours: list[dict], cfg: dict, done: dict[str, float],
 
 
 # ---------------------------------------------------------------- Heizwerk: weitere Berichte
-SAVE_NAMES = {"eco": "Eco laut Heizplan", "abwesend": "Niemand zu Hause", "urlaub": "Urlaub", "fenster": "Fensterpause"}
+SAVE_NAMES = {"eco": "Eco laut Heizplan", "abwesend": "Niemand zu Hause", "urlaub": "Urlaub", "fenster": "Fensterpause", "sonne": "Sonne mitgerechnet"}
 
 
 def _median(vals: list[float]) -> float | None:
@@ -1822,7 +1830,7 @@ def degree_days(out_avg: float | None, inside: float = 20.0, limit: float = 15.0
     return round(inside - out_avg, 1)
 
 
-def savings_summary(rooms_rows: dict[str, list[dict]], per_gt: float | None) -> dict:
+def savings_summary(rooms_rows: dict[str, list[dict]], per_gt: float | None, price: float | None = None, days: int | None = None) -> dict:
     """Was das Absenken bringt: je Anlass Stunden (Summe aller Räume) und Gradstunden; mit Verbrauch je Gradtag
     grob in kWh (Haus-Wärmeverlust je Grad, gleichmäßig auf die Räume verteilt)."""
     n_rooms = max(1, len(rooms_rows))
@@ -1834,11 +1842,102 @@ def savings_summary(rooms_rows: dict[str, list[dict]], per_gt: float | None) -> 
                 o["min"] += m
                 o["deg_min"] += dm
     res = []
-    for k in ("eco", "abwesend", "urlaub", "fenster"):
+    for k in ("eco", "abwesend", "urlaub", "fenster", "sonne"):
         if k not in out:
             continue
         o = out[k]
         deg_days = o["deg_min"] / 1440 / n_rooms  # Gradtage, auf das ganze Haus umgerechnet
+        kwh = round(deg_days * per_gt, 1) if per_gt else None
+        eur = round(kwh * price, 2) if kwh is not None and price else None
         res.append({"key": k, "name": SAVE_NAMES[k], "hours": round(o["min"] / 60, 1), "deg_h": round(o["deg_min"] / 60, 1),
-                    "kwh": round(deg_days * per_gt, 1) if per_gt else None})
-    return {"items": res, "kwh": round(sum(x["kwh"] or 0 for x in res), 1) if per_gt else None}
+                    "kwh": kwh, "eur": eur, "eur_week": round(eur / days * 7, 2) if eur is not None and days else None})
+    tot_kwh = round(sum(x["kwh"] or 0 for x in res), 1) if per_gt else None
+    tot_eur = round(sum(x["eur"] or 0 for x in res), 2) if per_gt and price else None
+    return {"items": res, "kwh": tot_kwh, "eur": tot_eur, "eur_week": round(tot_eur / days * 7, 2) if tot_eur is not None and days else None,
+            "price": price}
+
+
+# ---------------------------------------------------------------- Sonne mitrechnen
+def sun_position(ts: float, lat: float, lon: float) -> tuple[float, float]:
+    """Sonnenstand (Azimut von Nord im Uhrzeigersinn, Höhe in Grad) zu einem Zeitpunkt – NOAA-Näherung, auf etwa 1° genau."""
+    import math  # noqa: PLC0415
+    jd = ts / 86400.0 + 2440587.5
+    n = jd - 2451545.0
+    L = (280.460 + 0.9856474 * n) % 360
+    g = math.radians((357.528 + 0.9856003 * n) % 360)
+    lam = math.radians(L + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g))
+    eps = math.radians(23.439 - 0.0000004 * n)
+    ra = math.atan2(math.cos(eps) * math.sin(lam), math.cos(lam))
+    dec = math.asin(math.sin(eps) * math.sin(lam))
+    gmst = (18.697374558 + 24.06570982441908 * n) % 24
+    ha = math.radians((gmst * 15 + lon) % 360) - ra
+    la = math.radians(lat)
+    el = math.asin(math.sin(la) * math.sin(dec) + math.cos(la) * math.cos(dec) * math.cos(ha))
+    az = math.atan2(-math.sin(ha), math.tan(dec) * math.cos(la) - math.sin(la) * math.cos(ha))
+    return (math.degrees(az) % 360, math.degrees(el))
+
+
+SUNNY = {"sunny": 1.0, "clear-night": 0.0, "partlycloudy": 0.5}
+
+
+def solar_gain_hours(hours: list[dict], now_ts: float, lat: float, lon: float, facing: float, horizon_h: float = 3.0,
+                     min_elev: float = 8.0, half_angle: float = 65.0) -> float:
+    """Sonnenstunden aufs Fenster in den nächsten Stunden (gewichtet: sonnig 1, teils bewölkt ½, Bewölkung aus der Vorhersage)."""
+    score = 0.0
+    for h in hours or []:
+        ts = h.get("ts")
+        if ts is None or ts < now_ts - 3600 or ts > now_ts + horizon_h * 3600:
+            continue
+        w = SUNNY.get(h.get("cond") or "", 0.0)
+        cloud = h.get("cloud")
+        if cloud is not None:
+            w = max(0.0, min(1.0, 1 - float(cloud) / 100)) if h.get("cond") in SUNNY or w == 0 else min(w, 1 - float(cloud) / 100)
+        if w <= 0.05:
+            continue
+        # Stundenmitte; die laufende Stunde nur mit dem Rest
+        mid = ts + 1800
+        part = 1.0 if ts >= now_ts else max(0.0, (ts + 3600 - now_ts) / 3600)
+        az, el = sun_position(mid, lat, lon)
+        diff = abs((az - facing + 180) % 360 - 180)
+        if el >= min_elev and diff <= half_angle:
+            score += w * part * max(0.3, math.cos(math.radians(diff)))
+    return round(score, 2)
+
+
+# ---------------------------------------------------------------- Heizkurve begleiten
+def curve_suggestion(analysis: dict[str, dict], steep: float | None, names: dict[str, str] | None = None,
+                     lo: float = 0.2, hi: float = 3.5, step: float = 0.1) -> dict:
+    """Vorschlag für die Steilheit der Heizkurve aus dem Bericht › Heizleistung (14 Tage).
+
+    Ein Raum zu schwach/knapp → steiler; mindestens die Hälfte der Räume mit Reserve und alle sonst warm → flacher;
+    sonst so lassen. Immer in kleinen Schritten (0,1) – danach eine Woche beobachten.
+    """
+    names = names or {}
+    nm = lambda rids: ", ".join(names.get(r, r) for r in rids)  # noqa: E731
+    if steep is None:
+        return {"action": "none", "why": "Die Steilheit der Heizkurve ist nicht bekannt (keine Therme mit Heizkurve gefunden)."}
+    rooms = {rid: a for rid, a in analysis.items() if a and a.get("verdict") not in ("nodata", "sensor", None)}
+    if len(rooms) < 2:
+        return {"action": "wait", "from": steep, "why": "Noch zu wenig Daten – es braucht mindestens 2 Räume mit genug Komfortzeit im Bericht."}
+    weak = [rid for rid, a in rooms.items() if a["verdict"] in ("weak", "tight")]
+    reserve = [rid for rid, a in rooms.items() if a["verdict"] == "reserve"]
+    warm = all((a.get("facts") or {}).get("ok_pct") is None or a["facts"]["ok_pct"] >= 95 for a in rooms.values())
+    if weak:
+        to = round(min(hi, steep + step), 1)
+        return {"action": "up" if to > steep else "keep", "from": steep, "to": to, "rooms": weak,
+                "why": f"{nm(weak)} {'wird' if len(weak) == 1 else 'werden'} nicht immer warm genug – Steilheit um {str(step).replace('.', ',')} anheben. "
+                       "Vorher prüfen, ob es am Raum liegt (Heizkörper entlüften, Ventil, Abgleich)."}
+    if len(reserve) * 2 >= len(rooms) and warm:
+        to = round(max(lo, steep - step), 1)
+        return {"action": "down" if to < steep else "keep", "from": steep, "to": to, "rooms": reserve,
+                "why": f"Alle Räume werden warm, {nm(reserve)} mit Reserve – die Kurve darf flacher. Niedriger Vorlauf spart Gas (mehr Brennwertnutzung)."}
+    return {"action": "keep", "from": steep, "to": steep, "rooms": [],
+            "why": "Die Räume werden warm, ohne viel Reserve – die Heizkurve passt so."}
+
+
+def curve_trial_verdict(base: dict[str, float | None], now: dict[str, float | None], names: dict[str, str] | None = None) -> dict:
+    """Test einer neuen Heizkurve auswerten: Ist ein Raum deutlich seltener warm genug als vorher (−5 Punkte und unter 95 %)?"""
+    names = names or {}
+    worse = [rid for rid, v in now.items() if v is not None and base.get(rid) is not None and v < base[rid] - 5 and v < 95]
+    return {"verdict": "revert" if worse else "ok", "worse": [names.get(r, r) for r in worse],
+            "rooms": {names.get(r, r): [base.get(r), now.get(r)] for r in now}}

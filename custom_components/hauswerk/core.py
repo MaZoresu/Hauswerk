@@ -88,7 +88,7 @@ async def async_calendar_events(hass: HomeAssistant, entity_id: str, start, end)
 
 # Benachrichtigung → Modul (für das Logo in der Mitteilung)
 KIND_MODULE = {
-    "window": "heizwerk", "offline": "heizwerk", "frost": "heizwerk", "battery": "heizwerk", "cold": "heizwerk", "vent": "heizwerk",
+    "window": "heizwerk", "offline": "heizwerk", "frost": "heizwerk", "battery": "heizwerk", "cold": "heizwerk", "curve": "heizwerk", "vent": "heizwerk",
     "vent_done": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
     "mower": "beetwerk", "mower_guard": "beetwerk", "mower_care": "beetwerk", "smoke": "wachwerk", "water": "wachwerk",
     "warn": "wachwerk", "door": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "appliance": "kraftwerk", "power": "kraftwerk",
@@ -1188,7 +1188,7 @@ class Haus:
             out.append({"ts": moment.timestamp(), "hour": local.hour, "temp": _float(h.get("temperature")), "rh": _float(h.get("humidity")),
                         "rain": h.get("condition") in rainy or (prob is not None and prob >= 60) or (amount is not None and amount >= 0.3),
                         "thunder": h.get("condition") in ("lightning", "lightning-rainy", "hail"),
-                        "gust": _float(h.get("wind_gust_speed"))})
+                        "gust": _float(h.get("wind_gust_speed")), "cond": h.get("condition"), "cloud": _float(h.get("cloud_coverage"))})
         self.hourly = out
 
     # ------------------------------------------------------------ Für das Panel

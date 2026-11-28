@@ -26,6 +26,8 @@ from homeassistant.util import dt as dt_util
 from . import perf
 from .const import (
     CALENDAR_REFRESH,
+    DOMAIN,
+    MODULE_SHUTTER,
     HEAT_DEFAULTS,
     HOUSE_KEYS,
     LEGACY_STORAGE_KEY,
@@ -74,6 +76,9 @@ from .logic import (
     extra_heat_rise,
     fireplace_phase,
     room_analysis,
+    curve_suggestion,
+    curve_trial_verdict,
+    solar_gain_hours,
     liming_active,
     minutes_until,
     next_comfort,
@@ -1180,6 +1185,134 @@ class Heizen:
         await self._async_refresh_plan_calendars()
         await self.async_evaluate()
         self._record_stats()
+        self._curve_check()
+
+    # ------------------------------------------------------------ Heizkurve begleiten
+    @staticmethod
+    def _de1(v) -> str:
+        return "?" if v is None else f"{float(v):.1f}".replace(".", ",")
+
+    def _ok_pcts(self, days: int) -> dict[str, float | None]:
+        an = self.report(days).get("_analysis") or {}
+        return {rid: (a.get("facts") or {}).get("ok_pct") for rid, a in an.items() if a.get("verdict") not in ("nodata",)}
+
+    def curve_info(self, with_suggestion: bool = False) -> dict[str, Any]:
+        """Heizkurve der Therme: Entität, Steilheit jetzt, ob Hauswerk sie stellen kann, laufender Test und (auf Wunsch) Vorschlag."""
+        eid = self.boiler()["entities"].get("curve")
+        st = self.hass.states.get(eid) if eid else None
+        try:
+            steep = float(st.state) if st is not None else None
+        except (TypeError, ValueError):
+            steep = None
+        out: dict[str, Any] = {"entity": eid, "value": steep, "settable": bool(eid and eid.startswith("number.")),
+                               "min": (st.attributes.get("min") if st is not None else None), "max": (st.attributes.get("max") if st is not None else None),
+                               "trial": self.settings.get("curve_trial")}
+        if with_suggestion:
+            an = self.report(14).get("_analysis") or {}
+            names = {rid: r.get("name") or rid for rid, r in self.rooms.items()}
+            sug = curve_suggestion(an, steep, names, lo=float(out["min"] or 0.2), hi=float(out["max"] or 3.5))
+            out["suggestion"] = sug
+        return out
+
+    async def async_curve(self, action: str, value: float | None = None, by: str | None = None) -> dict[str, Any]:
+        """Heizkurve begleiten: Test starten (neue Steilheit, auf Wunsch an der Therme stellen), zurücknehmen oder beenden."""
+        info = self.curve_info()
+        trial = self.settings.get("curve_trial")
+        now = dt_util.utcnow().timestamp()
+        names = {rid: r.get("name") or rid for rid, r in self.rooms.items()}
+        if action == "start" and value is not None:
+            old = info["value"]
+            applied = False
+            if info["settable"]:
+                await self.hass.services.async_call("number", "set_value", {"entity_id": info["entity"], "value": float(value)},
+                                                    blocking=True, context=self.haus.own_context("Heizwerk") if hasattr(self.haus, "own_context") else None)
+                applied = True
+            self.settings["curve_trial"] = {"at": now, "until": now + 7 * 86400, "old": old, "new": float(value), "entity": info["entity"],
+                                            "applied": applied, "base": self._ok_pcts(7)}
+            self.log.add("settings", "Heizkurve: Test gestartet",
+                         f"Steilheit {self._de1(old) if old is not None else '?'} → {self._de1(float(value))}" + (" · an der Therme gestellt" if applied else " · an der Therme selbst einstellen")
+                         + f" · Bewertung in 7 Tagen{f' · {by}' if by else ''}")
+        elif action == "revert" and trial:
+            if trial.get("entity", "").startswith("number.") and trial.get("old") is not None:
+                await self.hass.services.async_call("number", "set_value", {"entity_id": trial["entity"], "value": float(trial["old"])}, blocking=True)
+            self.settings["curve_trial"] = None
+            self.log.add("settings", "Heizkurve: zurückgenommen", f"Steilheit wieder {self._de1(trial.get('old'))}{f' · {by}' if by else ''}")
+            self.haus.clear("curve")
+        elif action == "end" and trial:
+            self.settings["curve_trial"] = None
+            self.log.add("settings", "Heizkurve: übernommen", f"Steilheit bleibt {self._de1(trial.get('new'))}{f' · {by}' if by else ''}")
+            self.haus.clear("curve")
+        self._save()
+        self.push()
+        return self.curve_info(with_suggestion=True)
+
+    def _curve_check(self) -> None:
+        """Nach 7 Tagen Test: werden alle Räume noch so oft warm wie vorher? Ergebnis merken und melden."""
+        trial = self.settings.get("curve_trial")
+        now = dt_util.utcnow().timestamp()
+        if not trial or trial.get("result") or now < float(trial.get("until") or 0):
+            return
+        days = max(7, min(14, int((now - float(trial["at"])) // 86400)))
+        names = {rid: r.get("name") or rid for rid, r in self.rooms.items()}
+        res = curve_trial_verdict(trial.get("base") or {}, self._ok_pcts(days), names)
+        trial["result"] = {**res, "at": now}
+        self.settings["curve_trial"] = trial
+        new, old = self._de1(trial.get("new")), self._de1(trial.get("old"))
+        if res["verdict"] == "ok":
+            text = f"Steilheit {new} passt – alle Räume werden so warm wie vorher. Übernehmen oder den nächsten Schritt testen."
+        else:
+            text = f"Mit Steilheit {new} {'wird' if len(res['worse']) == 1 else 'werden'} {', '.join(res['worse'])} seltener warm – zurück auf {old}?"
+        self.log.add("settings", "Heizkurve: Test ausgewertet", text)
+        self.haus.notify("curve", "curve", "Heizkurve: Test beendet", text, actions=[{"title": "Gesehen", "do": "ack"}])
+        self._save()
+
+    # ------------------------------------------------------------ Sonne mitrechnen
+    def room_facing(self, room_id: str, room: dict) -> tuple[float | None, str]:
+        """Himmelsrichtung der Fenster eines Raums: selbst gewählt, sonst aus den Rollwerk-Profilen der Rollläden im Raum."""
+        own = room.get("sun_dir")
+        if own is not None:
+            return (None, "aus") if float(own) < 0 else (float(own) % 360, "gewählt")
+        now = dt_util.utcnow().timestamp()
+        if now - getattr(self, "_facing_at", 0) > 600:
+            self._facing_at = now
+            found: dict[str, list[float]] = {}
+            rw = (self.hass.data.get(DOMAIN) or {}).get(MODULE_SHUTTER)
+            for eid, cfg in (getattr(rw, "covers", None) or {}).items():
+                try:
+                    rid, _r, _auto = rw.room_of(eid)
+                except Exception:  # noqa: BLE001
+                    continue
+                prof = (getattr(rw, "profiles", None) or {}).get((cfg or {}).get("profile") or "standard") or {}
+                if rid and prof.get("window_dir") is not None:
+                    found.setdefault(rid, []).append(float(prof["window_dir"]))
+            self._facing = {rid: v for rid, v in found.items()}
+        dirs = (getattr(self, "_facing", None) or {}).get(room_id)
+        if not dirs:
+            return None, ""
+        import math  # noqa: PLC0415
+        x = sum(math.cos(math.radians(d)) for d in dirs)
+        y = sum(math.sin(math.radians(d)) for d in dirs)
+        return (math.degrees(math.atan2(y, x)) % 360, "Rollwerk")
+
+    def _solar_drop(self, room_id: str, room: dict, room_temp: float | None, now: float) -> float:
+        """Um wie viel °C weniger heizen, weil in den nächsten 3 Stunden Sonne aufs Fenster scheint (0 = nicht)."""
+        drop = float(self.settings.get("solar_drop") or 0)
+        if drop <= 0 or self._summer:
+            return 0.0
+        facing, _src = self.room_facing(room_id, room)
+        if facing is None:
+            return 0.0
+        # nur, wenn der Raum schon fast warm ist – ein kalter Raum wird normal aufgeheizt
+        comfort = float(room.get("comfort", 21))
+        if room_temp is None or room_temp < comfort - 1.0:
+            return 0.0
+        lat, lon = getattr(self.hass.config, "latitude", None), getattr(self.hass.config, "longitude", None)
+        if lat is None or lon is None:
+            return 0.0
+        score = solar_gain_hours(getattr(self.haus, "hourly", None) or [], now, float(lat), float(lon), facing)
+        if score < 1.0:
+            return 0.0
+        return drop if score >= 2.0 else round(drop / 2, 1)
 
     # ------------------------------------------------------------ Messwerte
     def _windows_open_since(self, room: dict) -> tuple[float | None, float | None]:
@@ -1512,6 +1645,7 @@ class Heizen:
             rt["occupied"] = self._occupancy(room, rt, now)
             schedule_on, schedule_next_on = self._schedule_entity(room, now)
             lead, rate, upcoming = self._preheat(room_id, room, room_temp, plan_min, schedule_next_on)
+            solar = self._solar_drop(room_id, room, room_temp, now)
             result = compute_target(
                 room,
                 self.settings,
@@ -1532,7 +1666,11 @@ class Heizen:
                 long_away=long_away,
                 schedule_on=schedule_on,
                 schedule_next_on=schedule_next_on,
+                solar_drop=solar,
             )
+            if solar and "Sonne erwartet" in (result.get("cause") or ""):
+                rt["solar_min"] = rt.get("solar_min", 0) + 1
+            rt["sun"] = solar if "Sonne erwartet" in (result.get("cause") or "") else 0
             rt["warm"] = result["mode"] == "warm"
             valve, valve_all = self._valves(room_id)
             run, cold = cold_radiator(valve, room_temp, result["target"], result["mode"], open_since is not None,
@@ -1592,6 +1730,7 @@ class Heizen:
                 valve=valve,
                 valve_all=valve_all,
                 fireplace=fire,
+                sun={"drop": rt.get("sun") or 0, "facing": self.room_facing(room_id, room)[0], "src": self.room_facing(room_id, room)[1]},
                 cold_radiator={"minutes": int((now - run["since"]) // 60), "valve": valve,
                                "rise": round(room_temp - run["t0"], 1)} if cold else None,
             )
@@ -2519,6 +2658,13 @@ class Heizen:
         mode = result.get("mode")
         room = self.rooms[room_id]
         target = result.get("target")
+        sun = float(self._rt(room_id).get("sun") or 0)
+        if sun > 0 and target is not None and mode in ("komfort", "vorheizen"):
+            drop = sun if temp is None else max(0.0, min(sun, target + sun - temp))
+            sav = bucket.setdefault("sav", {})
+            m, dm = sav.get("sonne", [0, 0.0])
+            sav["sonne"] = [m + 1, round(dm + drop, 1)]
+            return
         if mode == "eco":
             ref = float(room.get("comfort", 21))
         elif mode in ("fenster", "abwesend", "urlaub", "frost", "leer", "eco_fix"):
@@ -2638,7 +2784,7 @@ class Heizen:
                 return eid
         return None
 
-    async def _async_heat_energy(self, start_day, days: int) -> dict[str, Any] | None:
+    async def _async_heat_energy(self, start_day, days: int, end_day=None) -> dict[str, Any] | None:
         """Wärme (Gas) je Tag in kWh aus den Statistiken, dazu Kosten aus dem Energie-Dashboard, wenn dort eingetragen."""
         try:
             from homeassistant.components.recorder import get_instance  # noqa: PLC0415
@@ -2663,7 +2809,8 @@ class Heizen:
         ids = {meter} | ({src["stat_cost"]} if src.get("stat_cost") else set())
         try:
             stats = await get_instance(self.hass).async_add_executor_job(
-                statistics_during_period, self.hass, start, dt_util.utcnow(), ids, "day", None, {"change"})
+                statistics_during_period, self.hass, start,
+                dt_util.start_of_local_day(datetime.combine(end_day, datetime.min.time())) if end_day else dt_util.utcnow(), ids, "day", None, {"change"})
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Wärmestatistik nicht lesbar: %s", err)
             return None
@@ -2737,8 +2884,23 @@ class Heizen:
         # Pünktlich warm
         out["punctual"] = {rid: x for rid, rows in cur.items()
                            if (x := punctual_summary(rows, self._preheat_mode(self.rooms[rid]), self.rooms[rid].get("type") == "flaeche"))}
-        # Was das Absenken bringt
-        out["savings"] = savings_summary(cur, per_gt)
+        # Preis je kWh Wärme: aus dem Energie-Dashboard (Kosten/Verbrauch), sonst selbst eingetragen (ct/kWh)
+        en = (out.get("energy") or {}).get("now") or {}
+        price = (en["cost"] / en["kwh"]) if en.get("cost") and en.get("kwh") else (float(self.settings["gas_price"]) / 100 if self.settings.get("gas_price") else None)
+        if price and out.get("share"):
+            for x in out["share"]:
+                if x.get("cost") is None and x.get("kwh") is not None:
+                    x["cost"] = round(x["kwh"] * price, 2)
+        # Was das Absenken bringt – in kWh und Euro, auch je Woche
+        out["savings"] = savings_summary(cur, per_gt, price, days)
+        out["price"] = round(price, 4) if price else None
+        # Vorjahr: gleicher Zeitraum, wetterbereinigt (Verbrauch je Gradtag)
+        try:
+            gt_now = sum(degree_days(outs[i]) for i in range(days2 - days, days2))
+            out["prev_year"] = await self._async_prev_year(today, days, per_gt, price, gt_now)
+        except Exception:  # noqa: BLE001 - Statistik fehlt
+            _LOGGER.debug("Vorjahresvergleich nicht möglich", exc_info=True)
+            out["prev_year"] = None
         # Geräte: Probleme aus dem Protokoll und der Stand jetzt
         cut = dt_util.utcnow().timestamp() - days * 86400
         groups: dict[str, dict] = {}
@@ -2765,6 +2927,40 @@ class Heizen:
                     now_bad.append({"kind": "offline", "room": room.get("name"), "name": self._name(c)})
         out["devices"] = {"issues": issues, "now": now_bad}
         return out
+
+    async def _async_prev_year(self, today, days: int, per_gt_now: float | None, price: float | None, gt_now: float = 0) -> dict[str, Any] | None:
+        """Gleicher Zeitraum im Vorjahr: Wärme (kWh) und Gradtage aus der Außentemperatur-Statistik; wetterbereinigter Vergleich."""
+        start = today - timedelta(days=days - 1 + 365)
+        end = today + timedelta(days=1 - 365)
+        energy = await self._async_heat_energy(start, days, end_day=end)
+        if not energy or not energy["kwh"]:
+            return None
+        out_id = self.haus.settings.get("outside_sensor") or self.boiler()["entities"].get("outside")
+        temps: dict[str, float] = {}
+        if out_id:
+            from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+            from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+            s0 = dt_util.start_of_local_day(datetime.combine(start, datetime.min.time()))
+            s1 = dt_util.start_of_local_day(datetime.combine(end, datetime.min.time()))
+            stats = await get_instance(self.hass).async_add_executor_job(statistics_during_period, self.hass, s0, s1, {out_id}, "day", None, {"mean"})
+            for r in stats.get(out_id) or []:
+                t = r.get("start")
+                t = dt_util.utc_from_timestamp(t) if isinstance(t, (int, float)) else t
+                if r.get("mean") is not None:
+                    temps[dt_util.as_local(t).date().isoformat()] = r["mean"]
+        kwh = sum(energy["kwh"].values())
+        gt = sum(degree_days(v) for v in temps.values())
+        per_gt = round(kwh / gt, 2) if gt >= 5 and len(temps) >= days * 0.7 else None
+        res: dict[str, Any] = {"kwh": round(kwh, 1), "gt": round(gt, 1) if temps else None, "per_gt": per_gt,
+                               "out": round(sum(temps.values()) / len(temps), 1) if temps else None, "from": start.isoformat(), "to": (end - timedelta(days=1)).isoformat()}
+        if per_gt and per_gt_now:
+            res["pct"] = round(100 * (per_gt_now - per_gt) / per_gt)
+            # was der Unterschied im aktuellen Zeitraum ausmacht (bei gleichem Wetter wie jetzt)
+            if gt_now:
+                diff_kwh = (per_gt - per_gt_now) * gt_now
+                res["kwh_saved"] = round(diff_kwh, 1)
+                res["eur_saved"] = round(diff_kwh * price, 2) if price else None
+        return res
 
     def report(self, days: int) -> dict[str, list[dict[str, Any]]]:
         start = dt_util.now().date() - timedelta(days=days - 1)

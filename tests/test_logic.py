@@ -758,3 +758,42 @@ def test_room_analysis_fussbodenheizung_und_mischbetrieb():
     # Heizkörper unverändert
     a = L.room_analysis(_rows(under=120), 1.0)
     assert a["verdict"] == "weak"
+
+
+def test_sonne_mitrechnen():
+    from datetime import datetime, timezone
+    # Leipzig, 28.11. 12:30 Uhr: Sonne im Süden, ca. 17° hoch
+    az, el = L.sun_position(datetime(2026, 11, 28, 11, 30, tzinfo=timezone.utc).timestamp(), 51.3, 12.4)
+    assert 180 < az < 195 and 14 < el < 20
+    now = datetime(2026, 11, 28, 10, 0, tzinfo=timezone.utc).timestamp()
+    sunny = [{"ts": now + i * 3600, "cond": "sunny"} for i in range(4)]
+    assert L.solar_gain_hours(sunny, now, 51.3, 12.4, 180) >= 2
+    assert L.solar_gain_hours(sunny, now, 51.3, 12.4, 0) == 0  # Nordfenster
+    assert L.solar_gain_hours([{**h, "cond": "cloudy"} for h in sunny], now, 51.3, 12.4, 180) == 0
+    room = {"comfort": 21, "eco": 18, "schedule": [{"start": "00:00", "end": "24:00", "days": [0, 1, 2, 3, 4, 5, 6]}]}
+    r = L.compute_target(room, {}, 600, window_paused=False, away=False, vacation=False, override=None, solar_drop=1.0)
+    assert r["target"] == 20.0 and "Sonne erwartet" in r["cause"] and r["mode"] == "komfort"
+    r = L.compute_target({**room, "schedule": []}, {}, 600, window_paused=False, away=False, vacation=False, override=None, solar_drop=1.0)
+    assert r["target"] == 18.0 and "Sonne" not in r["cause"]  # Eco bleibt Eco
+
+
+def test_heizkurve_vorschlag_und_test():
+    an = {"a": {"verdict": "good", "facts": {"ok_pct": 98}}, "b": {"verdict": "weak", "facts": {"ok_pct": 80}}}
+    s = L.curve_suggestion(an, 1.2, {"b": "Bad"})
+    assert s["action"] == "up" and s["to"] == 1.3 and "Bad" in s["why"]
+    an = {"a": {"verdict": "reserve", "facts": {"ok_pct": 99}}, "b": {"verdict": "good", "facts": {"ok_pct": 97}}}
+    assert L.curve_suggestion(an, 1.2)["to"] == 1.1
+    an = {"a": {"verdict": "good", "facts": {"ok_pct": 99}}, "b": {"verdict": "good", "facts": {"ok_pct": 97}}}
+    assert L.curve_suggestion(an, 1.2)["action"] == "keep"
+    assert L.curve_suggestion({"a": {"verdict": "nodata"}}, 1.2)["action"] == "wait"
+    v = L.curve_trial_verdict({"a": 98, "b": 97}, {"a": 97, "b": 88}, {"b": "Bad"})
+    assert v["verdict"] == "revert" and v["worse"] == ["Bad"]
+    assert L.curve_trial_verdict({"a": 98}, {"a": 96})["verdict"] == "ok"
+
+
+def test_ersparnis_in_euro():
+    rows = {"a": [{"savings": {"eco": [600, 1200.0], "sonne": [120, 60.0]}}] * 7}
+    s = L.savings_summary(rows, 10.0, 0.12, 7)
+    eco = next(x for x in s["items"] if x["key"] == "eco")
+    assert eco["kwh"] and eco["eur"] == round(eco["kwh"] * 0.12, 2) and eco["eur_week"] == eco["eur"]
+    assert any(x["key"] == "sonne" for x in s["items"]) and s["eur"] > 0

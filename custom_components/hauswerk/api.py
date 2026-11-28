@@ -132,6 +132,7 @@ ROOM_SCHEMA = vol.Schema(
         vol.Optional("vent_night"): _opt(bool),
         # Kamin im Raum: vorhanden; optional ein Signal „in Betrieb“ (Schalter, Binärsensor, Ofen-/Rohrtemperatur, Leistung)
         vol.Optional("fireplace"): _opt(bool),
+        vol.Optional("sun_dir"): _opt(vol.All(vol.Coerce(int), vol.Range(min=-1, max=359))),
         # Fensterpause der CCU überlassen, wenn der Fensterkontakt direkt mit dem Thermostat verknüpft ist (Standard an)
         vol.Optional("window_ccu"): _opt(bool),
         vol.Optional("fireplace_entity"): _opt(ENTITY),
@@ -166,6 +167,7 @@ WIDGET_SCHEMA = vol.Schema(
 SETTINGS_SCHEMA = vol.Schema(
     {
         vol.Optional("frost_temp"): TEMP,
+        vol.Optional("solar_drop"): vol.All(vol.Coerce(float), vol.Range(min=0, max=3)),
         vol.Optional("away_temp"): TEMP,
         vol.Optional("away_delay"): vol.All(vol.Coerce(int), vol.Range(min=0, max=240)),
         vol.Optional("vacation_temp"): TEMP,
@@ -269,11 +271,14 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("bw_resume_until"): _hm,
         vol.Optional("bw_blades_days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=365)),
         vol.Optional("bw_zones"): vol.All([vol.Schema({vol.Required("zone"): ENTITY, vol.Optional("valve"): _opt(ENTITY),
-                                                      vol.Optional("valves"): vol.All([ENTITY], vol.Length(max=6)), vol.Optional("auto"): bool},
+                                                      vol.Optional("valves"): vol.All([ENTITY], vol.Length(max=6)), vol.Optional("auto"): bool,
+                                                      vol.Optional("soil"): _opt(ENTITY), vol.Optional("flow"): _opt(vol.All(vol.Coerce(float), vol.Range(min=0.1, max=200)))},
                                                       extra=vol.REMOVE_EXTRA)], vol.Length(max=16)),
         vol.Optional("bw_water_auto"): bool,
         vol.Optional("bw_water_time"): _hm,
         vol.Optional("bw_water_skip"): bool,
+        vol.Optional("bw_water_price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=20)),
+        vol.Optional("bw_water_check"): bool,
         vol.Optional("bw_guard"): bool,
         vol.Optional("bw_guard_sensors"): vol.All([ENTITY], vol.Length(max=10)),
         vol.Optional("bw_guard_wait"): vol.All(vol.Coerce(int), vol.Range(min=1, max=240)),
@@ -337,7 +342,8 @@ SETTINGS_SCHEMA = vol.Schema(
                                             vol.Optional("pro_name"): _opt(vol.All(str, vol.Length(max=80))),
                                             vol.Optional("phone"): _opt(vol.All(str, vol.Length(max=40))),
                                             vol.Optional("lead"): _opt(vol.All(vol.Coerce(int), vol.Range(min=1, max=180))),
-                                            vol.Optional("appt"): _opt(vol.All(str, vol.Match(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$")))}], vol.Length(max=120)),
+                                            vol.Optional("appt"): _opt(vol.All(str, vol.Match(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$"))),
+                                            vol.Optional("wx"): _opt(vol.In(["before_rain", "dry_mild", "mild_moist", "dry_nofrost", "nofrost", "frost_soon", "dry"]))}], vol.Length(max=120)),
         vol.Optional("hd_calendar"): _opt(vol.All(str, vol.Match(r"^calendar\.[a-z0-9_]+$"))),
         vol.Optional("hd_dev"): bool,
         vol.Optional("hd_dev_pct"): vol.All(vol.Coerce(int), vol.Range(min=1, max=50)),
@@ -363,6 +369,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("frost_time"): vol.Any(None, "", _hm),
         vol.Optional("notify_battery"): NOTIFY_MODE,
         vol.Optional("notify_cold"): NOTIFY_MODE,
+        vol.Optional("notify_curve"): NOTIFY_MODE,
         vol.Optional("notify_vent"): NOTIFY_MODE,
         vol.Optional("notify_vent_done"): NOTIFY_MODE,
         # Rollwerk
@@ -403,6 +410,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("demand_entity"): _opt(vol.All(str, vol.Match(r"^climate\.[a-z0-9_]+$"))),
         vol.Optional("heat_meter"): _opt(vol.All(str, vol.Match(r"^sensor\.[a-z0-9_]+$"))),
         vol.Optional("gas_factor"): vol.All(vol.Coerce(float), vol.Range(min=5, max=15)),
+        vol.Optional("gas_price"): _opt(vol.All(vol.Coerce(float), vol.Range(min=1, max=100))),
         vol.Optional("curve_design_flow"): vol.All(vol.Coerce(float), vol.Range(min=25, max=80)),
         vol.Optional("curve_design_out"): vol.All(vol.Coerce(float), vol.Range(min=-25, max=0)),
         vol.Optional("curve_room"): vol.All(vol.Coerce(float), vol.Range(min=16, max=25)),
@@ -1327,6 +1335,28 @@ async def ws_perf_reset(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], perf.summary())
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/heizen/curve", vol.Required("action"): vol.In(["get", "start", "revert", "end"]),
+                                  vol.Optional("value"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=4))})
+@websocket_api.async_response
+async def ws_curve(hass: HomeAssistant, connection, msg) -> None:
+    """Heizkurve begleiten: Vorschlag und laufender Test; starten, zurücknehmen, beenden (Admin)."""
+    ctl = _ctl(hass)
+    if ctl is None:
+        return _not_ready(connection, msg)
+    if msg["action"] != "get" and not _may_edit(hass, connection):
+        connection.send_error(msg["id"], "unauthorized", "Nur Administratoren dürfen die Heizkurve ändern")
+        return
+    if msg["action"] == "get":
+        connection.send_result(msg["id"], ctl.curve_info(with_suggestion=True))
+        return
+    try:
+        res = await ctl.async_curve(msg["action"], msg.get("value"), by=_who(connection))
+    except Exception as err:  # noqa: BLE001
+        connection.send_error(msg["id"], "failed", str(err))
+        return
+    connection.send_result(msg["id"], res)
+
+
 COMMANDS = (
     ws_get,
     ws_subscribe,
@@ -1370,6 +1400,7 @@ COMMANDS = (
     ws_log_get,
     ws_log_subscribe,
     ws_perf,
+    ws_curve,
     ws_perf_report,
     ws_perf_reset,
     ws_appliance_action,

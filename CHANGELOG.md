@@ -2,6 +2,24 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.112.0 – 2026-11-28
+
+### Neu – Heizwerk
+- **Sonne mitrechnen:** Scheint laut Stunden-Vorhersage in den nächsten 3 Stunden die Sonne aufs Fenster eines Raums, heizt Heizwerk ihn bei Komfort und beim Vorheizen um 1 °C weniger auf (teils bewölkt: ½ °C) – die Sonne holt den Rest. Nur, wenn der Raum schon fast warm ist, nie unter Eco. Die Himmelsrichtung kommt aus den Rollwerk-Profilen der Rollläden im Raum oder je Raum unter Lüften „Fenster zur Sonne“. Sonnensymbol an der Raumkachel; einstellbar unter Heizwerk › Einstellungen › Sonne mitrechnen (aus, 0,5–2 °C).
+- **Heizkurve begleiten** (Heizwerk › Therme): konkreter Vorschlag aus dem Bericht › Heizleistung – „Steilheit 1,2 → 1,1“, wenn alle Räume warm werden und Reserve haben; „→ 1,3“, wenn ein Raum zu knapp ist; sonst „so lassen“. Ein Tipp stellt die Heizkurve an der Therme (myVaillant) und startet einen Test: Heizwerk merkt sich, wie oft jeder Raum vorher warm genug war, und meldet sich nach 7 Tagen mit dem Ergebnis – „passt, übernehmen“ oder „Bad wird seltener warm – zurück auf 1,2?“. Neuer Anlass „Heizkurve: Test beendet“.
+- **Ersparnis in Euro** (Bericht): „Was das Absenken bringt“ in € und € je Woche (Preis aus dem Energie-Dashboard bzw. Gaspreis unter Gaszähler), mit „Sonne mitgerechnet“ als eigenem Posten; Kosten je Raum auch ohne Kosten-Zähler; **Vorjahresvergleich**: gleicher Zeitraum im Vorjahr, wetterbereinigt über den Verbrauch je Gradtag – „8 % sparsamer als im Vorjahr – ca. 42 € in 14 Tagen“.
+
+### Neu – Kraftwerk
+- **Jahresbilanz** (Bericht): erzeugt, verbraucht, autark, selbst genutzt und Vorteil durch Solar bis heute – mit Vergleich zum gleichen Zeitraum im Vorjahr, Solar je Monat gegen das Vorjahr und Hochrechnung bis Jahresende (Rest wie im Vorjahr, angepasst; ohne Vorjahr nach der typischen Verteilung).
+
+### Neu – Beetwerk
+- **Bewässerung mit Rückmeldung:** 2 Std. nach dem Gießen prüft Beetwerk, ob die Bodenfeuchte der Zone gestiegen ist. Wenn kaum: Hinweis „Boden wurde nicht feuchter – Leck, verstopfte Düse oder Ventil prüfen“ auf der Seite Garten und als Aufgabe „Bewässerung prüfen“ in der Wartung. Bodenfeuchte je Zone wählbar (bei einer Zone automatisch).
+- **Wasserverbrauch und Kosten** je Zone: 7 Tage und Saison (ab März) in Litern bzw. m³ und Euro – aus Durchfluss (Smart Irrigation oder selbst eingetragen) × Gießzeit; Wasserpreis einstellbar (Standard 4,50 €/m³).
+
+### Neu – Wartung: Gartenjahr
+- **Vorlagen mit Wetterbezug:** Rasen düngen (Frühjahr, Sommer, Herbst), Vertikutieren, Rasen nachsäen, Obstbäume und Rosen schneiden, Hecke, Beete mulchen, Laub, Kübelpflanzen raus und ins Winterquartier.
+- Jede zeigt, ob das Wetter gerade passt – „Gute Zeit: Regen ab Mo 14 Uhr wäscht den Dünger ein“, „Noch zu kühl – ab etwa 10 °C“, „Frost erwartet – noch warten“ – auch in der Nachricht. **Kübelpflanzen ins Winterquartier** wird sofort fällig, sobald Frost in Sicht ist.
+
 ## 0.111.0 – 2026-11-28
 
 ### Schneller – nach den ersten Messwerten (System › Leistung)

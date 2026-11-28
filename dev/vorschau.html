@@ -190,6 +190,7 @@ const status = {
       { id: "auto:dev:sensor.automower_mower_blades_quality", name: "Automower: Messer", icon: "mdi:saw-blade", auto: true, dev: true, left: 0, room: "Garten", note: "verbraucht · 70 Std. in Gebrauch", frac: 0, reset: true, group: "blades" },
       { id: "auto:dev:sensor.s7_verbleibende_zeit_der_hauptburste", name: "Robiboter: Hauptbürste", icon: "mdi:brush", auto: true, dev: true, left: null, note: "noch 219 Std. (≈ 9 Tage Betrieb)", frac: 0.73, reset: false, group: "main_brush" },
       { id: "auto:bat:kt", name: "Batterie wechseln: S_Klingeltaster", icon: "mdi:battery-alert-variant-outline", auto: true, dev: true, bat: true, left: 0, note: "2× AAA · fast leer", reset: true },
+      { id: "t6", name: "Rasen düngen (Herbst, kaliumbetont)", icon: "mdi:grass", days: 0, months: [9], wx: "before_rain", auto: false, left: 0, due: "2026-09-01", room: "Garten", wx_hint: { ok: true, text: "Gute Zeit: Regen ab Mo 14 Uhr wäscht den Dünger ein" } },
       { id: "t5", name: "Gartenwasser und Bewässerung in Betrieb nehmen", icon: "mdi:sprinkler-variant", days: 0, months: [4], auto: false, left: 124, due: "2027-04-01", season: ["2027-04-01", "2027-04-30"] }],
     history: [{ name: "Wasserfilter wechseln", icon: "mdi:water-check-outline", at: "2026-11-02T10:00:00Z", by: "Jens", what: "erledigt – 24,90 €", cost: 24.9, task: "t9" },
       { name: "Anlagendruck Heizung prüfen", icon: "mdi:gauge", at: "2026-10-12T10:00:00Z", by: "Jens", what: "erledigt – 1,6 bar", reading: 1.6, unit: "bar", task: "t8", photo: "p1" }],
@@ -198,7 +199,8 @@ const status = {
     costs: { years: { "2026": 213.9, "2025": 340 }, tasks: { "Heizungswartung (Therme)": 189, "Wasserfilter wechseln": 24.9 } },
     templates: [{ name: "Heizkörper entlüften", icon: "mdi:radiator", days: 365, months: [9, 10] }, { name: "Wasserfilter wechseln", icon: "mdi:water-check-outline", days: 180 },
       { name: "Waschmaschine reinigen (Kochwäsche, Flusensieb)", icon: "mdi:washing-machine", days: 90, use: { kind: "runs", every: 30 } },
-      { name: "Heizungswartung (Therme)", icon: "mdi:water-boiler", days: 365, pro: true, unit: "bar" }] },
+      { name: "Heizungswartung (Therme)", icon: "mdi:water-boiler", days: 365, pro: true, unit: "bar" },
+      { name: "Vertikutieren", icon: "mdi:rake", days: 0, months: [4, 5], wx: "dry_mild", group: "garten" }] },
   boiler: { found: true, entities: { climate: "climate.gauch_zone_zone_1_circuit_0_climate", flow_set: "sensor.gauch_circuit_0_flow_temperature_setpoint", curve: "number.gauch_circuit_0_heating_curve",
     min_flow: "number.gauch_circuit_0_min_flow_temperature_setpoint", limit_out: "number.gauch_circuit_0_heat_demand_limited_by_outside_temperature", outside: "sensor.gauch_outdoor_temperature",
     pressure: "sensor.gauch_system_water_pressure", state: "sensor.gauch_circuit_0_state", burner: "sensor.gauch_energy_manager_state", room_set: "sensor.gauch_zone_zone_1_circuit_0_desired_heating_temperature",
@@ -209,6 +211,8 @@ const status = {
     error: null, soil: "sensor.bodenfeuchte_rasen", need: "binary_sensor.smart_irrigation_rasen_1_irrigation_needed", watering: "binary_sensor.smart_irrigation_rasen_1_watering_now",
     valve: "valve.rasen", bucket: null }, reasons: [], paused: null, error: null, watering: false, water_end: null, queue: 0,
     next_water: new Date(Date.now() + 9 * 3600e3).toISOString(), automations: [{ id: "automation.rasenbewasserung", name: "Bewässerung_Rasen", on: true }],
+    water_stats: { zones: { "sensor.smart_irrigation_rasen_1": { l_week: 360, l_season: 8400, min_season: 560, runs: 46, unknown: false, eur_season: 37.8 } }, l_season: 8400, eur_season: 37.8, price: 4.5, since: "2026-03-01",
+      findings: [{ zone: "sensor.smart_irrigation_rasen_1", name: "Rasen 1", text: "Nach dem Gießen (12 Min.) stieg die Bodenfeuchte nur um 0,5 Punkte (31 → 32 %) – Leck, verstopfte Düse oder Ventil prüfen; oder der Sensor steckt nicht im Gießbereich.", at: 0 }] },
     zones: [{ zone: "sensor.smart_irrigation_rasen_1", valve: "valve.rasen", valves: ["valve.rasen"], guessed: true, auto: true, name: "Rasen 1", duration: 720, bucket: -4.2, max_bucket: 15, multiplier: 0.85,
       multiplier_entity: "number.smart_irrigation_rasen_1_multiplier", need: true, state: "automatic", throughput: 15, size: 50, valve_state: "closed", running_until: null },
       { zone: "sensor.smart_irrigation_beet_links", valve: null, valves: [], guessed: false, auto: true, name: "Beet Links", duration: 0, bucket: 9.9, multiplier: 0.9,
@@ -309,6 +313,9 @@ const hass = {
     if (msg.type === "hauswerk/heizen/get") return { settings, rooms, plans: {}, target_sensors: {}, status, defaults, modes: {}, is_admin: true, user_admin: true, rollwerk: { covers: rwCovers, profiles: rwProfiles, status: rwStatus }, lichtwerk: { lights: lwLights, profiles: lwProfiles, status: lwStatus, automations: [{ entity_id: "automation.nachtlicht", name: "Auto_Nachtlicht", state: "on" }] } };
     if (msg.type === "hauswerk/rollwerk/command") return null;
     if (["hauswerk/beetwerk/water", "hauswerk/beetwerk/stop", "hauswerk/beetwerk/timer"].includes(msg.type)) return { result: "gestartet", status: status.beetwerk };
+    if (msg.type === "hauswerk/heizen/curve") return { entity: "number.zone_circuit_0_heating_curve", value: 1.2, settable: true, min: 0.2, max: 4,
+      trial: msg.action === "start" ? { at: Date.now() / 1000, until: Date.now() / 1000 + 7 * 86400, old: 1.2, new: msg.value, applied: true, base: {} } : null,
+      suggestion: { action: "down", from: 1.2, to: 1.1, rooms: ["wz"], why: "Alle Räume werden warm, Wohnzimmer, Küche mit Reserve – die Kurve darf flacher. Niedriger Vorlauf spart Gas (mehr Brennwertnutzung)." } };
     if (msg.type === "hauswerk/heizen/boiler/history") {
       const pts = [];
       for (let i = 0; i < 300; i++) { const out = 12 - 14 * Math.random(); const set = Math.min(75, 23.5 + 1.4 * (23.5 - out)) - 1 + 2 * Math.random();
