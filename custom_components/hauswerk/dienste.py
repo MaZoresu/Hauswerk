@@ -62,7 +62,7 @@ TASK_TEMPLATES = [
     {"name": "Stromzähler ablesen", "icon": "mdi:meter-electric-outline", "days": 365, "months": [12], "unit": "kWh"},
     {"name": "Anlagendruck Heizung prüfen", "icon": "mdi:gauge", "days": 90, "months": [9, 10, 11, 12, 1, 2, 3], "unit": "bar"},
     # Gartenjahr – mit Wetterbezug (wx): wann es gerade gut passt
-    {"name": "Rasen düngen (Frühjahr)", "icon": "mdi:grass", "days": 0, "months": [3, 4], "wx": "before_rain", "group": "garten"},
+    {"name": "Rasen düngen (Frühjahr)", "icon": "mdi:grass", "days": 0, "months": [3, 4], "gts": 200, "wx": "before_rain", "group": "garten"},
     {"name": "Rasen düngen (Sommer)", "icon": "mdi:grass", "days": 0, "months": [6], "wx": "before_rain", "group": "garten"},
     {"name": "Rasen düngen (Herbst, kaliumbetont)", "icon": "mdi:grass", "days": 0, "months": [9], "wx": "before_rain", "group": "garten"},
     {"name": "Vertikutieren", "icon": "mdi:rake", "days": 0, "months": [4, 5], "wx": "dry_mild", "group": "garten"},
@@ -389,6 +389,13 @@ class Dienste:
         days = int(t.get("days") or 0)
         last = date.fromisoformat(t["last"]) if t.get("last") else None
         season = self._season(t, today)
+        # Grünlandtemperatursumme (Beetwerk): fällig, sobald die Summe dieses Jahr die Grenze erreicht – bzw. voraussichtlich
+        if t.get("gts") and not (last and last.year == today.year):
+            bw = self._mod(MODULE_GARDEN)
+            when = bw.gts_when(float(t["gts"])) if bw is not None and hasattr(bw, "gts_when") else None
+            if when and (when[0] or when[1]):
+                due = date.fromisoformat(when[0] or when[1])
+                return due, (due - today).days
         if t.get("months"):
             if season is None:
                 return None, None
@@ -446,6 +453,11 @@ class Dienste:
             if t.get("months"):
                 win = self._season(t, today)
                 rec["season"] = [win[0].isoformat(), win[1].isoformat()] if win else None
+            if t.get("gts"):
+                bw = self._mod(MODULE_GARDEN)
+                g = bw.gts() if bw is not None and hasattr(bw, "gts") else {}
+                when = bw.gts_when(float(t["gts"])) if g.get("value") is not None else None
+                rec["gts_info"] = {"limit": t["gts"], "value": g.get("value"), "reached": when[0] if when else None, "forecast": when[1] if when else None}
             appt = t.get("appt")
             if appt and appt[:10] >= today.isoformat():
                 rec["appt_next"] = appt

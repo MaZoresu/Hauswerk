@@ -3200,6 +3200,48 @@ def test_gartenjahr_wetter(hw):
     asyncio.run(run())
 
 
+def test_gruenlandtemperatursumme(hw):
+    """Beetwerk: Grünlandtemperatursumme aus den Tagesmitteln, Vegetationsbeginn mit Nachricht (einmal im Jahr),
+    Vorjahr zum Vergleich; Wartung „Rasen düngen (Frühjahr)“ wird bei 200 °C fällig."""
+    async def run():
+        from datetime import date as _date
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 3, 10, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False, "notify_mower_care": "normal"})
+        bw = hw.Beetwerk(hass, log, haus)
+        await bw.async_load()
+        daily = {(_date(2025, 1, 1) + timedelta(days=i)).isoformat(): 4.0 for i in range(365)}
+        daily.update({(_date(2026, 1, 1) + timedelta(days=i)).isoformat(): 5.0 for i in range(68)})
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hass.data.setdefault("hauswerk", {}).update({"beetwerk": bw, "heizen": ctl})
+        await hd.async_save_settings({"hd_tasks": [{"name": "Rasen düngen (Frühjahr)", "days": 0, "months": [3, 4], "gts": 200}]}, by="Test")
+        bw._gts_calc(daily, _date(2026, 3, 1))
+        g = bw.gts()
+        assert g["value"] == 182.5 and not g["reached"] and g["forecast"] and g["prev_reached"]
+        t = next(x for x in hd.tasks() if x["name"].startswith("Rasen düngen"))
+        assert t["due"] == g["forecast"] and t["gts_info"]["value"] == 182.5
+        bw._gts_calc(daily, _date(2026, 3, 10))
+        g = bw.gts()
+        assert g["reached"] == "2026-03-04" and g["value"] > 200
+        await asyncio.sleep(0)
+        assert "Vegetationsbeginn – der Rasen wächst" in hass.sent()
+        n = len(hass.sent())
+        bw._gts_calc(daily, _date(2026, 3, 10))
+        await asyncio.sleep(0)
+        assert len(hass.sent()) == n  # nur einmal im Jahr
+        t = next(x for x in hd.tasks() if x["name"].startswith("Rasen düngen"))
+        assert t["due"] == "2026-03-04" and t["left"] < 0
+        await hd.async_task_done(t["id"], by="Test")
+        t = next(x for x in hd.tasks() if x["name"].startswith("Rasen düngen"))
+        assert t["left"] is None or t["left"] > 200  # erledigt: nächstes Jahr
+        await bw.async_stop()
+    asyncio.run(run())
+
+
 def test_sonne_und_heizkurve(hw):
     """Heizwerk: Sonne mitrechnen (Fenster nach Süden, Sonne vorhergesagt → 1 °C weniger) und Heizkurve begleiten
     (Vorschlag, an der Therme stellen, nach 7 Tagen auswerten, zurücknehmen)."""

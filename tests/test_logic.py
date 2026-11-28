@@ -797,3 +797,19 @@ def test_ersparnis_in_euro():
     eco = next(x for x in s["items"] if x["key"] == "eco")
     assert eco["kwh"] and eco["eur"] == round(eco["kwh"] * 0.12, 2) and eco["eur_week"] == eco["eur"]
     assert any(x["key"] == "sonne" for x in s["items"]) and s["eur"] > 0
+
+
+def test_gruenlandtemperatursumme():
+    daily = {"2026-01-01": 4.0, "2026-01-02": -3.0, "2026-02-01": 4.0, "2026-03-01": 4.0}
+    s = L.gts_series(daily)
+    assert s == [("2026-01-01", 2.0), ("2026-01-02", 2.0), ("2026-02-01", 5.0), ("2026-03-01", 9.0)]
+    # 1.1.–31.3. mit 5 °C: Jan 31×2,5 + Feb 28×3,75 + Mär 31×5 = 77,5 + 105 + 155 = 337,5 → 200 im März
+    from datetime import date, timedelta
+    d0 = date(2026, 1, 1)
+    daily = {(d0 + timedelta(days=i)).isoformat(): 5.0 for i in range(90)}
+    s = L.gts_series(daily)
+    assert s[-1][1] == 337.5 and L.gts_reached(s) == "2026-03-04"  # 182,5 Ende Februar + 4 × 5 = 202,5
+    part = [p for p in s if p[0] <= "2026-02-28"]
+    f = L.gts_forecast(part, 200, "2026-02-28", [6.0, 6.0])
+    assert f == "2026-03-04"  # 182,5 + 6 + 6 = 194,5, dann 5 °C/Tag (Zuwachs der letzten Tage 3,75) → 2 weitere Tage
+    assert L.gts_forecast([("2026-01-05", 1.0), ("2026-01-06", 1.0)], 200, "2026-01-06") is None  # kaum Zuwachs

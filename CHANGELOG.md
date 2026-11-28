@@ -2,6 +2,14 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.113.0 – 2026-11-28
+
+### Neu – Beetwerk › Grünlandtemperatursumme
+- **Wann der Rasen wieder wächst:** Ab 1. Januar summiert Beetwerk die positiven Tagesmittel der Außentemperatur – im Januar zur Hälfte, im Februar zu drei Vierteln (aus der Statistik des Außenfühlers unter Hauswerk › Wetter). Ab **200 °C** beginnt die Vegetation: Zeit für die erste Düngung und den Saisonstart des Mähroboters.
+- **Karte auf der Seite Garten:** Summe jetzt, Vegetationsbeginn („am 9. März“) bzw. „noch 75 °C – voraussichtlich um den 12. März“ (aus Stunden-Vorhersage und Zuwachs der letzten Tage), das Vorjahr zum Vergleich und die Kurve Januar–Mai gegen das Vorjahr.
+- **Nachricht bei 200 °C** – einmal im Jahr: „Vegetationsbeginn – der Rasen wächst“ (Benachrichtigungen › Beetwerk › Mähroboter-Pflege; abschaltbar unter Beetwerk › Hitze, Saison & Wächter).
+- **Wartung:** „Rasen düngen (Frühjahr)“ wird fällig, sobald die Summe 200 °C erreicht – vorher steht das voraussichtliche Datum da. Für jede Aufgabe wählbar unter Wann › „Nach Grünlandtemperatursumme“.
+
 ## 0.112.0 – 2026-11-28
 
 ### Neu – Heizwerk

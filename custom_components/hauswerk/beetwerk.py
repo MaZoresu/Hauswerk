@@ -10,7 +10,7 @@ Gewählte Entitäten stehen in den Einstellungen (bw_…); leer = automatisch ge
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from . import perf
 from .const import GARDEN_STORAGE_KEY
-from .logic import MOW_DAYS, plan_mowing
+from .logic import GTS_START, MOW_DAYS, gts_forecast, gts_reached, gts_series, plan_mowing
 from .core import Haus
 from .log import Protokoll, log_settings
 
@@ -37,6 +37,7 @@ BW_DEFAULTS: dict[str, Any] = {
     "bw_soil_wet": 85,       # Boden zu nass ab … %
     "bw_water_price": 4.5,   # Wasserpreis € je m³ (mit Abwasser; mit Gartenwasserzähler weniger)
     "bw_water_check": True,  # nach dem Gießen prüfen, ob die Bodenfeuchte steigt
+    "bw_gts": True,          # Grünlandtemperatursumme: Nachricht bei 200 °C (Vegetationsbeginn)
     "bw_frost": 3,           # Frost: Außentemperatur unter … °C
     "bw_water_after": 60,    # nach dem Bewässern … Min. nicht mähen
     "bw_resume": True,       # nach der Pause selbst wieder starten (nur wenn Beetwerk pausiert hat)
@@ -114,6 +115,8 @@ class Beetwerk:
         self._was_watering = False
         self._calm_since: float | None = None
         self._stop_timer = None
+        self._gts: dict[str, Any] = {}
+        self._gts_at: float = 0
         self._plan: dict | None = None
         self._plan_at = 0.0
         haus.extra_status["beetwerk"] = self.status
@@ -429,8 +432,91 @@ class Beetwerk:
         except Exception:  # noqa: BLE001 - Beetwerk darf den Takt nicht stoppen
             _LOGGER.exception("Beetwerk: Auswertung fehlgeschlagen")
 
+    # ------------------------------------------------------------ Grünlandtemperatursumme
+    async def _async_gts(self, force: bool = False) -> None:
+        """Tagesmittel der Außentemperatur seit 1. Januar (Statistik) – einmal je Stunde; dazu das Vorjahr zum Vergleich."""
+        now = dt_util.utcnow().timestamp()
+        if not force and now - self._gts_at < 3600:
+            return
+        self._gts_at = now
+        sensor = self.haus.settings.get("outside_sensor")
+        if not sensor:
+            self._gts = {"error": "Kein Außentemperatur-Sensor gewählt (Hauswerk › Wetter)."}
+            return
+        try:
+            from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+            from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+        except ImportError:
+            return
+        today = dt_util.now().date()
+        start = dt_util.start_of_local_day(datetime(today.year - 1, 1, 1))
+        try:
+            stats = await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period, self.hass, start, None, {sensor}, "day", None, {"mean"})
+        except Exception as err:  # noqa: BLE001
+            self._gts = {"error": f"Statistik nicht lesbar: {err}"}
+            return
+        daily: dict[str, float] = {}
+        for r in stats.get(sensor) or []:
+            t = r.get("start")
+            t = dt_util.utc_from_timestamp(t) if isinstance(t, (int, float)) else t
+            if r.get("mean") is not None:
+                daily[dt_util.as_local(t).date().isoformat()] = float(r["mean"])
+        self._gts_calc(daily, today)
+
+    def _gts_calc(self, daily: dict[str, float], today) -> None:
+        y = str(today.year)
+        cur = gts_series({d: v for d, v in daily.items() if d.startswith(y) and d < today.isoformat()})
+        prev = gts_series({d: v for d, v in daily.items() if d.startswith(str(today.year - 1))})
+        # Vorhersage: Tagesmittel der nächsten Tage aus der Stunden-Vorhersage
+        ahead: list[float] = []
+        byday: dict[str, list[float]] = {}
+        for h in getattr(self.haus, "hourly", None) or []:
+            if h.get("temp") is None:
+                continue
+            d = dt_util.as_local(dt_util.utc_from_timestamp(h["ts"])).date().isoformat()
+            if d >= today.isoformat():
+                byday.setdefault(d, []).append(h["temp"])
+        ahead = [sum(v) / len(v) for d, v in sorted(byday.items()) if len(v) >= 12]
+        self._gts_full = (cur, ahead)
+        value = cur[-1][1] if cur else 0.0
+        reached = gts_reached(cur)
+        missing = today.timetuple().tm_yday - 1 - len(cur)
+        self._gts = {
+            "value": value, "reached": reached, "forecast": gts_forecast(cur, GTS_START, cur[-1][0] if cur else today.isoformat(), ahead) if cur and not reached else None,
+            "prev_reached": gts_reached(prev), "prev_value": next((v for d, v in reversed(prev) if d[5:] <= today.isoformat()[5:]), None),
+            # für die Kurve: je Woche ein Punkt (Tag im Jahr, Summe)
+            "series": [[i + 1, v] for i, (d, v) in enumerate(cur) if i % 3 == 0 or i == len(cur) - 1],
+            "prev_series": [[i + 1, v] for i, (d, v) in enumerate(prev) if i % 3 == 0],
+            "missing": max(0, missing), "limit": GTS_START, "year": today.year,
+        }
+        # Nachricht einmal im Jahr, wenn 200 erreicht (nur im Frühjahr)
+        if reached and self.settings.get("bw_gts", True) and self._persist.get("gts_sent") != y and today.month <= 6:
+            self._persist["gts_sent"] = y
+            self.log.add("garden", "Vegetationsbeginn", f"Grünlandtemperatursumme {GTS_START:.0f} °C am {reached[8:10]}.{reached[5:7]}. erreicht", module="beetwerk")
+            self.haus.notify("bw_gts", "mower_care", "Vegetationsbeginn – der Rasen wächst",
+                             f"Grünlandtemperatursumme {GTS_START:.0f} °C erreicht: Zeit für die erste Düngung"
+                             + (" und den Saisonstart des Mähroboters" if self.mower() else "") + ".", actions=[{"title": "Gesehen", "do": "ack"}])
+            self._save()
+
+    def gts(self) -> dict[str, Any]:
+        return dict(self._gts or {})
+
+    def gts_when(self, limit: float) -> tuple[str | None, str | None] | None:
+        """Für die Wartung: an welchem Tag dieses Jahr die Summe die Grenze erreicht hat bzw. voraussichtlich erreicht."""
+        full = getattr(self, "_gts_full", None)
+        if not full or not full[0]:
+            return None
+        cur, ahead = full
+        reached = gts_reached(cur, limit)
+        return reached, (None if reached else gts_forecast(cur, limit, cur[-1][0], ahead))
+
     async def async_evaluate(self) -> None:
         await self._async_water_step()
+        try:
+            await self._async_gts()
+        except Exception:  # noqa: BLE001 - die Summe darf nichts anderes stören
+            _LOGGER.debug("Grünlandtemperatursumme nicht berechenbar", exc_info=True)
         self._water_check_eval(dt_util.utcnow().timestamp())
         await self._async_water_plan()
         ent = self.entities()
@@ -1179,6 +1265,7 @@ class Beetwerk:
             "water_end": dt_util.utc_from_timestamp(self._water_end).isoformat() if self._water_end and now - self._water_end < 86400 else None,
             "zones": [self._zone_info(z) for z in self.zones()],
             "water_stats": self.water_stats(),
+            "gts": self.gts(),
             "queue": len(((self._persist.get("run") or {}).get("queue")) or []),
             "water_until": self._water_until(),
             "next_water": self.next_water(),

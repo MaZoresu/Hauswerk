@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.112.0";
+const VERSION = "0.113.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3699,6 +3699,7 @@ class HauswerkPanel extends HTMLElement {
       appt ? `<span class="mtag ok"><ha-icon icon="mdi:calendar-check"></ha-icon>Termin ${appt.toLocaleDateString("de-DE", { day: "numeric", month: "short" })}${t.appt_next.length > 10 ? ` ${t.appt_next.slice(11, 16)}` : ""}${t.pro_name ? ` · ${esc(t.pro_name)}` : ""}</span>` : "",
       t.book ? `<span class="mtag warn"><ha-icon icon="mdi:phone-outline"></ha-icon>Termin vereinbaren${t.pro_name ? ` · ${esc(t.pro_name)}` : ""}</span>` : "",
       t.derived ? `<span class="mtag"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon>aus Meldung</span>` : "",
+      t.gts_info?.value != null ? `<span class="mtag ${t.gts_info.reached ? "ok" : ""}"><ha-icon icon="mdi:sprout-outline"></ha-icon>Grünland ${fmt(t.gts_info.value, 0)} / ${fmt(t.gts_info.limit, 0)} °C${t.gts_info.reached ? " erreicht" : t.gts_info.forecast ? ` · ca. ${new Date(`${t.gts_info.forecast}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "short" })}` : ""}</span>` : "",
       t.wx_hint ? `<span class="mtag ${t.wx_hint.ok === true ? "ok" : t.wx_hint.ok === false ? "warn" : ""}"><ha-icon icon="${t.wx_hint.ok === true ? "mdi:weather-partly-cloudy" : t.wx_hint.ok === false ? "mdi:weather-cloudy-alert" : "mdi:weather-cloudy"}"></ha-icon>${esc(t.wx_hint.text)}</span>` : "",
       t.dev && t.reset ? `<span class="mtag"><ha-icon icon="mdi:restore"></ha-icon>${t.bat ? "setzt „Batterie ersetzt“" : "wird im Gerät zurückgesetzt"}</span>` : "",
     ].filter(Boolean).join("");
@@ -3901,6 +3902,7 @@ class HauswerkPanel extends HTMLElement {
           <div class="lbl">Nur in diesen Monaten (Saison)</div>
           <div class="mt-months">${M.map((m, i) => `<button class="pill ${months.has(i + 1) ? "on" : ""}" data-action="mt-month" data-m="${i + 1}">${m}</button>`).join("")}</div>
           <small class="muted">Fällig zu Beginn der Saison, einmal je Saison. Mit Intervall: frühestens nach dem Intervall, aber nur in der Saison.</small>
+          <label class="field narrow"><span>Nach Grünlandtemperatursumme (Beetwerk)</span><select data-mt="gts"><option value="">nein</option><option value="200" ${Number(d.gts) === 200 ? "selected" : ""}>ab 200 °C – Vegetationsbeginn</option>${d.gts && Number(d.gts) !== 200 ? `<option value="${d.gts}" selected>ab ${d.gts} °C</option>` : ""}</select></label>
           <div class="lbl">Nach Nutzung</div>
           <div class="rq-quick">${[["", "Aus"], ["runs", "Durchläufe"], ["on", "Betriebsstunden"], ["counter", "Zählerstand"]].map(([k, l]) => `<button class="pill ${(use?.kind || "") === k ? "on" : ""}" data-action="mt-use" data-k="${k}">${l}</button>`).join("")}</div>
           ${use ? `<label class="field"><span>${use.kind === "runs" ? "Gerät (Kraftwerk › Geräte)" : use.kind === "on" ? "Gerät, das läuft (an = zählt)" : "Zähler (z. B. Betriebsstunden des Mähers)"}</span>
@@ -6601,8 +6603,44 @@ class HauswerkPanel extends HTMLElement {
     });
     const mower = !E.mower ? "" : this._bwMowerCard(bs, svc);
     const water = this._bwWaterCard(bs);
-    if (this._wall()) return head + this._bwWall(bs);
-    return head + `<div class="bw-grid">${mower}${water}</div>`;
+    if (this._wall()) return head + this._bwWall(bs) + this._bwGtsCard(bs);
+    return head + `<div class="bw-grid">${mower}${water}${this._bwGtsCard(bs)}</div>`;
+  }
+
+  /** Grünlandtemperatursumme: Wert, Vegetationsbeginn (200 °C), Kurve gegen das Vorjahr. */
+  _bwGtsCard(bs) {
+    const g = bs.gts || {};
+    const head = (sub) => `<div class="bw-h"><span class="bw-ic" style="--c:#16a34a"><ha-icon icon="mdi:sprout-outline"></ha-icon></span><span class="grow"><b>Grünlandtemperatursumme</b><small>${sub}</small></span></div>`;
+    if (g.error) return `<section class="card bw-c gts">${head(esc(g.error))}</section>`;
+    if (g.value == null) return "";
+    const d = (iso) => (iso ? new Date(`${iso}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "long" }) : "");
+    const lim = g.limit || 200;
+    const prevTxt = g.prev_reached ? ` · Vorjahr: ${d(g.prev_reached)}` : "";
+    const now = new Date();
+    const late = now.getMonth() >= 6;
+    const status = g.reached ? `Vegetationsbeginn am <b>${d(g.reached)}</b>${prevTxt}`
+      : g.forecast ? `noch ${fmt(lim - g.value, 0)} °C – voraussichtlich um den <b>${d(g.forecast)}</b>${prevTxt}`
+      : `Vegetationsbeginn ab ${fmt(lim, 0)} °C${prevTxt}`;
+    if (late && g.reached) return `<section class="card bw-c gts">${head(`${fmt(g.value, 0)} °C seit 1. Januar · ${status}`)}</section>`;
+    // Kurve Januar bis Juni
+    const W = 320, H = 130, D = 151;
+    const top = Math.max(lim * 2, ...(g.series || []).filter((p) => p[0] <= D).map((p) => p[1] * 1.1));
+    const x = (doy) => (Math.min(D, doy) / D) * W, y = (v) => H - (Math.min(v, top) / top) * H;
+    const line = (pts) => pts.filter((p) => p[0] <= D).map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+    const MON = ["Jan", "Feb", "Mär", "Apr", "Mai"].map((m, i) => `<text x="${x([1, 32, 60, 91, 121][i]) + 2}" y="${H + 14}" class="gts-t">${m}</text>`).join("");
+    const last = (g.series || []).slice(-1)[0];
+    return `<section class="card bw-c gts">${head(`${status}${g.missing > 3 ? ` · ${g.missing} Tage ohne Messwert` : ""}`)}
+      <div class="gts-v"><b>${fmt(g.value, 0)}</b><span>°C</span><small>${g.prev_value != null ? `Vorjahr zum gleichen Tag: ${fmt(g.prev_value, 0)} °C` : "seit 1. Januar"}</small></div>
+      <svg class="gts-c" viewBox="0 0 ${W} ${H + 18}" preserveAspectRatio="none" role="img" aria-label="Grünlandtemperatursumme">
+        <line x1="0" x2="${W}" y1="${y(lim)}" y2="${y(lim)}" class="gts-l"></line><text x="${W - 2}" y="${y(lim) - 4}" class="gts-t e">${fmt(lim, 0)} °C</text>
+        ${g.prev_series?.length ? `<path d="${line(g.prev_series)}" class="gts-p"></path>` : ""}
+        <path d="${line(g.series || [])}" class="gts-s"></path>
+        ${last && last[0] <= D ? `<circle cx="${x(last[0])}" cy="${y(last[1])}" r="4" class="gts-dot"></circle>` : ""}
+        ${MON}
+      </svg>
+      <div class="klegend"><span><i style="background:#16a34a"></i>${g.year}</span>${g.prev_series?.length ? `<span><i style="background:var(--muted)"></i>${g.year - 1}</span>` : ""}</div>
+      <p class="muted small">Summe der positiven Tagesmittel seit 1. Januar (Januar × 0,5, Februar × 0,75). Ab ${fmt(lim, 0)} °C wächst der Rasen wieder: erste Düngung und Saisonstart des Mähers.</p>
+    </section>`;
   }
 
   _bwSvcBtn(d, sv, e, label, icon, cls = "") {
@@ -12111,6 +12149,7 @@ class HauswerkPanel extends HTMLElement {
             <div class="wxrows">${this._setRow("bwh", "Hitzepause", "Rasen verbrennt sonst", sw("bw_heat"), "Ist es draußen so heiß, fährt der Mäher in die Station; 2 °C kühler darf er nach der Wartezeit der Mähpause wieder.")}</div>
             <label class="field narrow"><span><ha-icon icon="mdi:thermometer"></ha-icon> Ab</span>${minutes("bw_heat_temp", 30, 20, 45, 1, "°C")}</label>
             ${head("mdi:calendar-sync-outline", "Saison")}
+            <div class="wxrows">${this._setRow("bwgts", "Grünlandtemperatursumme", "Nachricht bei 200 °C – Vegetationsbeginn", sw("bw_gts"), "Ab 1. Januar werden die positiven Tagesmittel der Außentemperatur addiert – im Januar zur Hälfte, im Februar zu drei Vierteln. Ab 200 °C beginnt das Wachstum: Zeit für die erste Düngung und den Saisonstart des Mähroboters. Braucht die Statistik des Außenfühlers (Hauswerk › Wetter). Die Wartung „Rasen düngen (Frühjahr)“ richtet sich danach.")}</div>
             <div class="wxrows">${this._setRow("bws", "Saison-Hinweise", "Winterpause einlegen bzw. Saison starten", sw("bw_season"), "Herbst: 3 Tage kaum über 5 °C → „Winterpause einlegen?“. Frühjahr in der Winterpause: 5 Nächte über 5 °C → „Saison starten?“. Als Hinweis unter der Glocke (Benachrichtigungen › Beetwerk › Wartung).")}</div>
             ${head("mdi:shield-search", "Wächter")}
             <div class="wxrows">${this._setRow("bww", "Mäher überwachen", "Diebstahl und Stillstand", sw("bw_watch"), "Nachricht mit Kamerabild (Anlass „Mähroboter braucht Hilfe“), wenn der Mäher außerhalb der Station keine Verbindung mehr hat, so lange im Garten steht oder nachts ab 22 Uhr nicht in der Station ist.")}</div>
@@ -14698,7 +14737,7 @@ class HauswerkPanel extends HTMLElement {
         const x = (this._status?.dienste?.templates || []).filter((y) => !own.has(y.name))[Number(el.dataset.i)];
         if (x) {
           const d = this._mtCollect();
-          Object.assign(d, { name: x.name, icon: x.icon, days: x.days ?? 0, months: x.months || null, unit: x.unit || null, pro: !!x.pro, wx: x.wx || null });
+          Object.assign(d, { name: x.name, icon: x.icon, days: x.days ?? 0, months: x.months || null, unit: x.unit || null, pro: !!x.pro, wx: x.wx || null, gts: x.gts || null });
           if (x.group === "garten" && !d.room) d.room = "Garten";
           if (x.months && !x.days) d.last = ""; // Saison: noch nicht erledigt
           if (x.use) {
@@ -14738,7 +14777,7 @@ class HauswerkPanel extends HTMLElement {
           months: d.months?.length ? d.months : null, person: str(d.person, 80), device: str(d.device, 80), bought: str(d.bought, 10), warranty: str(d.warranty, 10),
           part: str(d.part, 120), manual: /^(https?:\/\/|\/)/.test(d.manual || "") ? str(d.manual, 300) : null, unit: str(d.unit, 12), pro: !!d.pro,
           pro_name: d.pro ? str(d.pro_name, 80) : null, phone: d.pro ? str(d.phone, 40) : null, lead: d.pro ? Number(d.lead) || 42 : null,
-          appt: str(d.appt, 16), once: d.once || undefined, due_on: d.due_on || undefined, wx: d.wx || null,
+          appt: str(d.appt, 16), once: d.once || undefined, due_on: d.due_on || undefined, wx: d.wx || null, gts: Number(d.gts) || null,
           use: d.use?.kind ? { kind: d.use.kind, src: str(d.use.src, 120), every: Math.max(0.1, Number(String(d.use.every).replace(",", ".")) || 1) } : null };
         if (!rec.days && !rec.months && !rec.use && !rec.once) return this._toast("Bitte ein Intervall, eine Saison oder eine Nutzung wählen");
         for (const k of Object.keys(rec)) if (rec[k] === undefined) delete rec[k];
@@ -17383,6 +17422,11 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .bw-warn > ha-icon { color:#d97706; flex:none; } .bw-warn b { display:block; } .bw-warn small { display:block; color:var(--muted); line-height:1.35; }
 .bw-wsum { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin:6px 0 4px; --mdc-icon-size:18px; } .bw-wsum > ha-icon { color:#0ea5e9; } .bw-wsum small { color:var(--muted); width:100%; padding-left:26px; }
 .bwz-w { display:flex; align-items:center; gap:4px; color:var(--muted); margin:2px 0 6px; --mdc-icon-size:14px; }
+.gts-v { display:flex; align-items:baseline; gap:4px; margin:4px 0 2px; } .gts-v b { font-size:34px; color:#16a34a; } .gts-v span { font-size:16px; color:var(--muted); } .gts-v small { margin-left:10px; color:var(--muted); }
+.gts-c { width:100%; height:150px; display:block; margin-top:4px; } .gts-s { fill:none; stroke:#16a34a; stroke-width:2.5; vector-effect:non-scaling-stroke; }
+.gts-p { fill:none; stroke:var(--muted); stroke-width:1.5; stroke-dasharray:4 4; vector-effect:non-scaling-stroke; opacity:.7; }
+.gts-l { stroke:#f59e0b; stroke-dasharray:3 4; vector-effect:non-scaling-stroke; } .gts-dot { fill:#16a34a; }
+.gts-t { font-size:10px; fill:var(--muted); } .gts-t.e { text-anchor:end; }
 .ky-chart { display:grid; grid-template-columns:repeat(12, 1fr); gap:6px; height:130px; align-items:end; margin:10px 0 6px; }
 .ky-m { display:flex; flex-direction:column; align-items:center; gap:4px; height:100%; } .ky-m small { color:var(--muted); font-size:11px; }
 .ky-bars { flex:1; width:100%; display:flex; align-items:flex-end; justify-content:center; gap:2px; }

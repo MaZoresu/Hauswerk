@@ -2008,7 +2008,7 @@ def test_beetwerk_maeher_erweitert(panel):
     assert "Mäht seit 42 Min." in txt and "Garten frei" in txt and "Zeitplan" in txt and "Mähzeiten" in txt and "3× Mäher steckt fest" in txt, txt
     # Zeitplan und Mähzeiten stehen in der Karte des Mähers – keine eigenen Kacheln
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bw-mow .bw-sub').length") == 2
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bw-grid > section').length") == 2
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bw-grid > section:not(.gts)').length") == 2
     assert "Messer drehen 14 %" in txt
     assert p.js(f"{EL}.shadowRoot.querySelector('.bw-art.st-mowing svg') != null")
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bwt-r').length") == 7
@@ -2716,3 +2716,16 @@ def test_heizwerk_sonne_heizkurve_ersparnis(panel):
     p.wait(300)
     assert "Gartenjahr" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
     p.js(f"{EL}._closePop()")
+
+
+def test_gruenlandtemperatursumme(panel):
+    """Garten: Karte Grünlandtemperatursumme mit Wert, Vegetationsbeginn und Kurve; Einstellung."""
+    p = panel
+    p.view("garden")
+    p.wait(500)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.gts')?.textContent || ''")
+    assert "Grünlandtemperatursumme" in txt and "Vegetationsbeginn" in txt  # ab Juli kurz: nur die Zeile
+    # im Frühjahr vor dem Beginn: Wert, Prognose und Kurve
+    p.js(f"() => {{ const g = {EL}._status.beetwerk.gts; g.reached = null; g.forecast = '2026-03-12'; g.series = g.series.filter((x) => x[0] < 60); g.value = g.series.slice(-1)[0][1]; {EL}._renderMain(); }}")
+    p.wait(300)
+    assert p.has(".gts svg .gts-s") and "voraussichtlich" in p.js(f"{EL}.shadowRoot.querySelector('.gts').textContent")

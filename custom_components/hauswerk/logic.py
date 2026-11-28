@@ -1941,3 +1941,54 @@ def curve_trial_verdict(base: dict[str, float | None], now: dict[str, float | No
     worse = [rid for rid, v in now.items() if v is not None and base.get(rid) is not None and v < base[rid] - 5 and v < 95]
     return {"verdict": "revert" if worse else "ok", "worse": [names.get(r, r) for r in worse],
             "rooms": {names.get(r, r): [base.get(r), now.get(r)] for r in now}}
+
+
+# ---------------------------------------------------------------- Grünlandtemperatursumme
+GTS_FACTOR = {1: 0.5, 2: 0.75}   # Januar halb, Februar drei Viertel, ab März voll
+GTS_START = 200.0                # Vegetationsbeginn (erste Düngung, Rasen wächst wieder)
+
+
+def gts_series(daily: dict[str, float]) -> list[tuple[str, float]]:
+    """Grünlandtemperatursumme: ab 1. Januar die positiven Tagesmittel aufsummiert (Januar × 0,5, Februar × 0,75).
+    daily: Datum (ISO) → Tagesmittel. Ergebnis: [(Datum, Summe)] je Tag, aufsteigend."""
+    out: list[tuple[str, float]] = []
+    total = 0.0
+    for day in sorted(daily):
+        t = daily[day]
+        if t is None:
+            continue
+        month = int(day[5:7])
+        if t > 0:
+            total += t * GTS_FACTOR.get(month, 1.0)
+        out.append((day, round(total, 1)))
+    return out
+
+
+def gts_reached(series: list[tuple[str, float]], limit: float = GTS_START) -> str | None:
+    return next((d for d, v in series if v >= limit), None)
+
+
+def gts_forecast(series: list[tuple[str, float]], limit: float, today: str, ahead: list[float] | None = None) -> str | None:
+    """Voraussichtlicher Tag, an dem die Summe die Grenze erreicht: erst die vorhergesagten Tagesmittel (ahead),
+    danach der Zuwachs der letzten 7 Tage. None, wenn es kaum vorangeht (< 0,5 °C je Tag)."""
+    from datetime import date, timedelta  # noqa: PLC0415
+    if not series:
+        return None
+    cur = series[-1][1]
+    if cur >= limit:
+        return None
+    d = date.fromisoformat(series[-1][0])
+    for t in ahead or []:
+        d += timedelta(days=1)
+        if t and t > 0:
+            cur += t * GTS_FACTOR.get(d.month, 1.0)
+        if cur >= limit:
+            return d.isoformat()
+    last = [v for _d, v in series[-8:]]
+    rate = (last[-1] - last[0]) / max(1, len(last) - 1) if len(last) >= 2 else 0
+    if rate < 0.5:
+        return None
+    days = int((limit - cur) / rate + 0.999)
+    if days > 150:
+        return None
+    return (d + timedelta(days=days)).isoformat()
