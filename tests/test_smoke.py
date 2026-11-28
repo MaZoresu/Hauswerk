@@ -110,12 +110,18 @@ def hw(tmp_path_factory):
         Lichtwerk=importlib.import_module("hw.lichtwerk").Lichtwerk,
         Beetwerk=importlib.import_module("hw.beetwerk").Beetwerk,
         Wachwerk=importlib.import_module("hw.wachwerk").Wachwerk,
-        Dienste=importlib.import_module("hw.dienste").Dienste,
+        Dienste=_no_memo(importlib.import_module("hw.dienste")).Dienste,
         kw_watch=importlib.import_module("hw.kw_watch"),
         perf=importlib.import_module("hw.perf"),
         light=importlib.import_module("hw.light_logic"),
         const=importlib.import_module("hw.const"),
     )
+
+
+def _no_memo(mod):
+    """In den Tests rechnet die Aufgabenliste immer neu (der Zwischenspeicher hat eine eigene Prüfung)."""
+    mod.TASKS_TTL = 0
+    return mod
 
 
 class State:
@@ -2851,6 +2857,20 @@ def test_leistung_messen(hw):
         assert f(2) == 4 and hw.perf.summary()["points"]["test.sync"]["total_n"] == 1
         hw.perf.panel_report("Tablet · Android · Fully", {"pts": {"zeichnen.seite": {"avg": 120}}})
         assert "Tablet · Android · Fully" in hw.perf.summary()["panels"]
+        # Aufgabenliste: kurz zwischengespeichert, nach jeder Änderung neu
+        mod = sys.modules["hw.dienste"]
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        mod.TASKS_TTL = 5
+        try:
+            a = hd.tasks()
+            n = hw.perf.summary()["points"]["dienste.aufgaben"]["total_n"]
+            hd.tasks()
+            assert hw.perf.summary()["points"]["dienste.aufgaben"]["total_n"] == n  # aus dem Zwischenspeicher
+            await hd.async_save_settings({"hd_tasks": [{"name": "Test", "days": 30}]}, by="Test")
+            assert len(hd.tasks()) == len(a) + 1
+        finally:
+            mod.TASKS_TTL = 0
         hw.perf.reset()
         assert not hw.perf.summary()["points"]
     asyncio.run(run())

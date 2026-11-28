@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -65,6 +66,7 @@ USE_UNITS = {"runs": "Durchläufe", "on": "Std."}
 WARRANTY_DAYS = 30            # so lange vor Ende der Garantie erinnern
 BOOK_LEAD = 42                # Fachbetrieb: so viele Tage vor Fälligkeit „Termin vereinbaren“
 PHOTO_KEEP = 40
+TASKS_TTL = 5.0               # Sekunden: Aufgabenliste so lange wiederverwenden (Status, Minute, Entitäten rufen sie oft kurz nacheinander ab)
 SNOOZE_DAYS = (1, 7, 30)
 
 _LOGGER = logging.getLogger(__name__)
@@ -112,6 +114,7 @@ class Dienste:
         self._unsubs: list = []
         self._ctx = Context()
         self._listeners: set = set()
+        self._tasks_memo: tuple[float, list] | None = None
         self._derived_prev: set[str] = set()
         self._photo_store: Store = Store(hass, 1, f"{SERVICES_STORAGE_KEY}_fotos")
         self._photos: dict[str, str] = {}
@@ -139,6 +142,7 @@ class Dienste:
         await self._photo_store.async_save({"photos": self._photos})
 
     def _save(self) -> None:
+        self._tasks_memo = None
         self._store.async_delay_save(self._data, 5)
 
     def _data(self) -> dict[str, Any]:
@@ -351,6 +355,17 @@ class Dienste:
         return due, (due - today).days
 
     def tasks(self) -> list[dict[str, Any]]:
+        """Eigene Aufgaben plus automatisch erkannte – kurz zwischengespeichert (bei jeder Änderung verworfen)."""
+        memo = self._tasks_memo
+        now = time.monotonic()
+        if memo is not None and now - memo[0] < TASKS_TTL:
+            return list(memo[1])
+        with perf.timer("dienste.aufgaben"):
+            out = self._tasks()
+        self._tasks_memo = (now, out)
+        return list(out)
+
+    def _tasks(self) -> list[dict[str, Any]]:
         """Eigene Aufgaben plus automatisch erkannte (Batterie, Melder, Mäher, aus Meldungen, Garantie)."""
         today = dt_util.now().date()
         out = []
@@ -477,6 +492,7 @@ class Dienste:
             return
         if force or now - self._devscan_at >= 600:
             self._devscan_at = now
+            self._tasks_memo = None
             try:
                 self._devcands = devmaint.scan(self.hass, set(self.settings.get("hd_dev_ignore") or []))
             except Exception:  # noqa: BLE001 - die Suche darf nichts anderes stören

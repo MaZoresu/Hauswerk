@@ -269,13 +269,18 @@ class Haus:
     @perf.timed("haus.minute")
     async def _async_tick(self, _now=None) -> None:
         before = (self.away, self.approaching, self.vacation)
-        await self._async_refresh_calendar()
-        await self._async_refresh_workdays()
+        # Kalender und Vorhersage warten auf andere Integrationen (z. B. Google) – getrennt gemessen
+        with perf.timer("haus.urlaubskalender"):
+            await self._async_refresh_calendar()
+        with perf.timer("haus.arbeitstage"):
+            await self._async_refresh_workdays()
         if getattr(self, "_waste_new", False):
             self._find_waste_calendars()
-        await self._async_refresh_waste()
+        with perf.timer("haus.muellkalender"):
+            await self._async_refresh_waste()
         self._waste_remind()
-        await self._async_refresh_forecast()
+        with perf.timer("haus.vorhersage"):
+            await self._async_refresh_forecast()
         self._frost_send()
         self._flush_queue()
         self.update_radio()

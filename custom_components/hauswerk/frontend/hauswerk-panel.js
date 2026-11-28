@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.110.2";
+const VERSION = "0.111.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -757,7 +757,7 @@ class HauswerkPanel extends HTMLElement {
       this._renderPop();
     }
     // Startseite mit Shortcuts, Werten, Wetter oder Fenstern: Änderungen in HA zeigen (höchstens alle 3 s)
-    else if (this._tab === "start" && this._data && !this._busy && Date.now() - (this._hassAt || 0) > 3000 &&
+    else if (this._tab === "start" && this._data && !this._busy && Date.now() - (this._hassAt || 0) > (this._tablet ? 10000 : 3000) &&
       this._widgets().some((w) => ["shortcuts", "values", "weather", "windows", "energy"].includes(w.type))) {
       this._hassAt = Date.now();
       this._renderMain();
@@ -886,7 +886,7 @@ class HauswerkPanel extends HTMLElement {
       window.addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(() => this._scrollSave(), 250); }, { passive: true });
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "hidden") this._scrollSave();
-        else this._scrollRestore();
+        else { this._renderResume(); this._scrollRestore(); }
       });
       window.addEventListener("touchstart", (e) => this._pullStart(e), { passive: true });
     }
@@ -1035,7 +1035,8 @@ class HauswerkPanel extends HTMLElement {
     }
     const me = this._perfSummary();
     const NAMES = { berechnen: "berechnen", minute: "jede Minute", zustand: "Zustandsänderung", geraete_suchen: "Geräte durchsuchen", waechter: "Wächter",
-      geraete_zustand: "Fertigerkennung", gesamt: "gesamt", verzug: "Verzug der Ereignisschleife", seite: "Seite", rahmen: "Kopf und Leisten", fenster: "Fenster",
+      geraete_zustand: "Fertigerkennung", gesamt: "gesamt", urlaubskalender: "Urlaubskalender (wartet)", arbeitstage: "Arbeitstage-Kalender (wartet)",
+      muellkalender: "Müllkalender (wartet)", vorhersage: "Wettervorhersage (wartet)", aufgaben: "Wartungsliste berechnen", verzug: "Verzug der Ereignisschleife", seite: "Seite", rahmen: "Kopf und Leisten", fenster: "Fenster",
       dienste: "Hausdienste", appliances: "Fertigerkennung", kw_watch: "Kraftwerk-Wächter", beetwerk: "Beetwerk", wachwerk: "Wachwerk", heizwerk: "Heizwerk", rollwerk: "Rollwerk", lichtwerk: "Lichtwerk" };
     const label = (k) => { const [m, w] = k.split("."); return `${({ heizwerk: "Heizwerk", rollwerk: "Rollwerk", lichtwerk: "Lichtwerk", beetwerk: "Beetwerk", wachwerk: "Wachwerk", dienste: "Hausdienste", haus: "Hauswerk", kraftwerk: "Kraftwerk", status: "Status", meldung: "Meldung", ha: "Home Assistant", zeichnen: "Zeichnen" })[m] || m} · ${NAMES[w] || w || ""}`; };
     const ms = (v) => (v >= 100 ? fmt(v, 0) : v >= 10 ? fmt(v, 1) : fmt(v, 2));
@@ -1382,22 +1383,44 @@ class HauswerkPanel extends HTMLElement {
   }
 
   // ------------------------------------------------------------ Kopfleiste, Modul-Reiter, Status-Chips
+  /** Inhalt nur setzen, wenn er sich geändert hat (Symbole nicht jedes Mal neu erzeugen – spart auf dem Tablet viel Zeit). */
+  _setHtml(el, html) {
+    if (!el) return false;
+    const sig = htmlSig(html);
+    if (el._hwHtml === sig && el.childNodes.length) return false;
+    el._hwHtml = sig;
+    el.innerHTML = html;
+    return true;
+  }
+
   _renderChrome() {
+    if (this._renderPaused()) return;
     const head = this.shadowRoot.getElementById("head");
-    if (head) head.innerHTML = this._headHtml();
+    this._setHtml(head, this._headHtml());
     const bnav = this.shadowRoot.getElementById("bnav");
-    if (bnav) {
-      bnav.innerHTML = this._data && !this._error ? this._bnavHtml() : "";
-      bnav.classList.toggle("many", bnav.children.length > 7);
-    }
+    if (bnav && this._setHtml(bnav, this._data && !this._error ? this._bnavHtml() : "")) bnav.classList.toggle("many", bnav.children.length > 7);
     const rail = this.shadowRoot.getElementById("rail");
-    if (rail) rail.innerHTML = this._data && !this._error && this._tablet ? this._railHtml() : "";
+    this._setHtml(rail, this._data && !this._error && this._tablet ? this._railHtml() : "");
     const chips = this.shadowRoot.getElementById("chips");
     if (chips)
-      chips.innerHTML =
+      this._setHtml(chips,
         this._data && !this._error
           ? (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "")
-          : "";
+          : "");
+  }
+
+  /** Bildschirmschoner an oder Seite im Hintergrund: nicht zeichnen – beim Aufwachen einmal nachholen. */
+  _renderPaused() {
+    const saver = this._tablet && this.shadowRoot?.getElementById("saver");
+    const off = (saver && !saver.hidden) || (typeof document !== "undefined" && document.visibilityState === "hidden");
+    if (off) this._renderStale = true;
+    return !!off;
+  }
+
+  _renderResume() {
+    if (!this._renderStale || this._renderPaused()) return;
+    this._renderStale = false;
+    this._renderMain();
   }
 
   /** Tablet: Modul-Leiste links – große Symbole, darunter der Name; Einstellungen unten. */
@@ -1654,6 +1677,7 @@ class HauswerkPanel extends HTMLElement {
   _renderMain() {
     const main = this.shadowRoot.getElementById("main");
     if (!main) return;
+    if (this._data && main.dataset.sig && this._renderPaused()) return;
     if (this._error) {
       main.innerHTML = `<section class="card empty"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><h2>Hauswerk antwortet nicht</h2><p>${esc(this._error)}</p></section>`;
       main.dataset.sig = "";
@@ -1681,14 +1705,15 @@ class HauswerkPanel extends HTMLElement {
     const sig = `${this._tab}|${this._tablet ? 1 : 0}`;
     const last = this._lastMain;
     const target = this._tablet ? main.querySelector(".tpages > .tin") : main;
+    const hs = htmlSig(html);
     if (last && last.sig === sig && target && main.dataset.sig === sig) {
-      if (last.html === html) return;
+      if (last.html === hs) return;
       morph(target, html);
-      this._lastMain = { sig, html };
+      this._lastMain = { sig, html: hs };
       if (this._tablet) this._tabletFit();
       return;
     }
-    this._lastMain = { sig, html };
+    this._lastMain = { sig, html: hs };
     main.dataset.sig = sig;
     if (this._tablet) {
       main.innerHTML = `<div class="tpages"><div class="tin">${html}</div></div>`;
@@ -2356,6 +2381,7 @@ class HauswerkPanel extends HTMLElement {
     }
     this._screenOff = false;
     this._fullyBright = null;
+    this._renderResume();
   }
 
   _saverNight() {
@@ -15241,6 +15267,9 @@ MODULE_LOGOS.wachwerk = `<svg viewBox="0 0 48 48" aria-hidden="true">
 /** ha-icon oder – bei „logo:<modul>“ – das eigene Symbol des Moduls. */
 // Jede Kopie bekommt eigene IDs für den Farbverlauf: sonst bleibt sie leer, wenn die erste Kopie verborgen ist.
 let logoNo = 0;
+/** Zum Vergleichen: fortlaufende Nummern der Logo-Verläufe (id="lg12", url(#lg12)) entfernen – sonst wäre jedes HTML „neu“. */
+const htmlSig = (h) => String(h).replace(/(id="|url\(#)([A-Za-z_]+?)\d+(?=["\)])/g, "$1$2");
+
 const modIcon = (icon) => {
   const svg = icon === "logo:hauswerk" ? LOGO : String(icon).startsWith("logo:") && MODULE_LOGOS[icon.slice(5)];
   if (!svg) return `<ha-icon icon="${icon}"></ha-icon>`;

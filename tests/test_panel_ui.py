@@ -2654,3 +2654,22 @@ def test_wartung_tablet(tablet):
     p.click('.mtile [data-action="maint-done"]')
     p.wait(300)
     assert any(m["type"] == "hauswerk/dienste/task_done" for m in p.sent()) and n >= 1
+
+
+def test_tablet_zeichnet_sparsam(tablet):
+    """Tablet: Kopf/Leisten nur neu, wenn sich etwas ändert; im Bildschirmschoner wird nicht gezeichnet, beim Aufwachen nachgeholt."""
+    p = tablet
+    p.view("start")
+    p.wait(400)
+    p.js(f"() => {{ {EL}.shadowRoot.getElementById('rail').firstElementChild.dataset.mark = '1'; }}")
+    p.js(f"{EL}._renderMain()")
+    assert p.js(f"{EL}.shadowRoot.getElementById('rail').firstElementChild.dataset.mark") == "1"  # Leiste nicht neu aufgebaut
+    p.js(f"{EL}._saverShow()")
+    p.wait(200)
+    n = p.js(f"{EL}._perfSummary().pts['zeichnen.seite']?.per_min || 0")
+    t0 = p.js(f"({EL}._perf.pts['zeichnen.start'] || []).length")
+    p.js(f"{EL}._renderMain()")
+    assert p.js(f"({EL}._perf.pts['zeichnen.start'] || []).length") >= t0 and p.js(f"{EL}._renderStale") is True
+    p.js(f"{EL}._saverHide()")
+    p.wait(200)
+    assert not p.js(f"{EL}._renderStale")

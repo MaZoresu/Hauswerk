@@ -2,6 +2,17 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.111.0 – 2026-11-28
+
+### Schneller – nach den ersten Messwerten (System › Leistung)
+- **Tablet zeichnet weniger:**
+  - Im Bildschirmschoner und wenn die Seite im Hintergrund ist, zeichnet das Panel nichts – beim Aufwachen einmal nachgeholt.
+  - Kopfzeile, Modul-Leiste und Unterleisten werden nur noch neu aufgebaut, wenn sich ihr Inhalt ändert (bisher bei jeder Meldung samt aller Symbole).
+  - Die Seiten erkannten „unverändert“ nie, weil die Modul-Logos bei jedem Zeichnen neue Kennungen bekamen – jetzt bleibt eine unveränderte Seite wirklich unangetastet.
+  - Die Startseite am Tablet folgt Werten aus Home Assistant höchstens alle 10 s (bisher 3 s).
+- **Server rechnet weniger:** Die Wartungsliste wird nur noch einmal je Durchgang berechnet und kurz wiederverwendet (bisher mehrmals je Minute und bei jeder Meldung – u. a. über alle Batterie-Melder und Geräte).
+- **Urlaubskalender** wird alle 15 statt 5 Min. abgefragt. Kalender und Vorhersage sind unter Leistung jetzt einzeln aufgeführt („Hauswerk · jede Minute“ bestand fast nur aus dem Warten auf den Kalender – das bremst nichts, verfälschte aber die Anzeige).
+
 ## 0.110.2 – 2026-11-28
 
 ### Geändert – Wartung

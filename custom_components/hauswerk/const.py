@@ -251,7 +251,7 @@ DEFAULT_SETTINGS = {**HOUSE_DEFAULTS, **HEAT_DEFAULTS}
 FORECAST_REFRESH = 1800  # Sekunden zwischen zwei Abfragen der Wettervorhersage (Frost-Nachricht)
 NOTIFY_REPEAT = 12 * 3600  # dieselbe Nachricht frühestens nach so vielen Sekunden erneut
 
-CALENDAR_REFRESH = 300  # Sekunden zwischen zwei Abfragen des Urlaubskalenders
+CALENDAR_REFRESH = 900  # Sekunden zwischen zwei Abfragen des Urlaubskalenders
 
 WINDOW_OPEN_STATES = {"on", "open", "true", "opening"}
 
