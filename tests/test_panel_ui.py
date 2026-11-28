@@ -1605,8 +1605,16 @@ def test_lichtwerk_bericht(panel):
     p.view("lwrep")
     p.wait()
     main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    for t in ("Vorschläge", "Gerätezustand", "Letzte 7 Tage", "Funk schwach (-91 dBm)", "Batterie 12 %", "0,38 kWh", "Leistung eintragen", "4× von Hand"):
+    for t in ("Das Wichtigste", "Vorschläge", "Gerätezustand", "Funk schwach (-91 dBm)", "Batterie 12 %"):
         assert t in main, t
+    assert main.index("Vorschläge") < main.rindex("Gerätezustand"), "Vorschläge zuerst"
+    p.click('[data-action="rep-tab"][data-mod="lw"][data-v="lights"]')
+    p.wait(300)
+    main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    for t in ("Brenndauer · 7 Tage", "0,38 kWh", "Leistung eintragen", "4× von Hand"):
+        assert t in main, t
+    p.click('[data-action="rep-tab"][data-mod="lw"][data-v="over"]')
+    p.wait(300)
     p.click('#main [data-pop="lwp:standard:on"]')
     p.wait()
     assert "Einschalten" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
@@ -1664,11 +1672,13 @@ def test_kraftwerk_akku_prognose_grundlast(panel):
     main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     assert "kWh gespeichert" in main and ("bis ca." in main or "vor Sonnenaufgang" in main), main
     assert "Solar-Prognose" in main and p.js(f"{EL}.shadowRoot.querySelectorAll('#main .kf-b').length") > 0
+    p.js(f"{EL}._repTabs = {{ kw: 'dev' }}")
     p.view("kwrep")
     p.wait(600)
     p.js(f"{EL}._renderMain()")
     p.wait(300)
     main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    p.js(f"{EL}._repTabs = {{}}")
     assert "Grundlast" in main and "läuft immer" in main and "im Jahr" in main, main
     base = p.js(f"{EL}._kwBase()")
     assert 200 <= base["w"] <= 250 and base["cons"][0]["w"] == 60, base
@@ -2228,13 +2238,46 @@ def test_termine_uebersicht(tablet):
 def test_heizwerk_zusatzberichte(panel):
     """Bericht: Verbrauch nach Wetter, Anteil je Raum, pünktlich warm, Absenken, Geräte – je mit einer Zeile, was zu tun ist."""
     p = panel
+    p.js("localStorage.removeItem('hauswerk.rc')")
+    p.js(f"{EL}._rcOpen = null")
     p.view("report")
     p.wait(800)
-    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    for w in ("Verbrauch nach Wetter", "4,2", "7 % sparsamer", "Anteil je Raum", "62 %", "Pünktlich warm", "Zu spät warm",
-              "Was das Absenken bringt", "Eco laut Heizplan", "Geräte", "Fensterkontakt · Wohnzimmer"):
+    main = lambda: p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    # Überblick: Unterreiter, „Das Wichtigste“ mit Sprung zur Karte
+    assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('.rep-tabs button')].map((b) => b.textContent.trim().replace(/\\d+$/, ''))") == ["Überblick", "Räume", "Energie & Kosten", "Geräte"]
+    assert "Das Wichtigste" in main() and "Raum braucht Aufmerksamkeit" in main()
+    p.click('[data-action="rep-jump"][data-id="hw-rooms"]')
+    p.wait(300)
+    txt = main()
+    for w in ("Wohnzimmer", "62 %", "Anteil", "pünktlich", "Zu schwach"):
         assert w in txt, w
-    assert len(p.js(f"[...{EL}.shadowRoot.querySelectorAll('.rp-todo')].map((x) => x.textContent)")) >= 5
+    # Raumbericht im Pop-up
+    p.click('.hr-row[data-pop="rrep:a1"]')
+    p.wait(300)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    for w in ("Heizleistung", "Vorheizen", "zu spät"):
+        assert w in pop, w
+    p.js(f"{EL}._closePop()")
+    # Energie & Kosten: eine Karte mit Verbrauch nach Wetter, Vergleich und Absenken
+    p.click('[data-action="rep-tab"][data-v="energy"]')
+    p.wait(300)
+    txt = main()
+    for w in ("Energie & Kosten", "Verbrauch nach Wetter", "4,2", "7 % sparsamer", "Was das Absenken bringt", "Eco laut Heizplan"):
+        assert w in txt, w
+    # Erklärung hinter ⓘ
+    assert "Gradtag = 20 °C" not in txt
+    p.click('[data-action="rc-info"][data-id="hw-energy"]')
+    p.wait(200)
+    assert "Gradtag = 20 °C" in main()
+    # Geräte: Handlungsbedarf → offen; zuklappen wird gemerkt
+    p.click('[data-action="rep-tab"][data-v="dev"]')
+    p.wait(300)
+    assert "Fensterkontakt · Wohnzimmer" in main()
+    p.click('[data-action="rc-toggle"][data-id="hw-dev"]')
+    p.wait(200)
+    assert "Fensterkontakt · Wohnzimmer" not in main()
+    assert p.js("JSON.parse(localStorage.getItem('hauswerk.rc'))['hw-dev']") is False
+    p.js(f"{EL}._repTabs = {{}}")
 
 
 def test_therme(panel):
@@ -2403,10 +2446,16 @@ def test_kraftwerk_bericht_monat(panel):
     """Kraftwerk › Bericht: Energie pro Tag (Monat blättern, Tag öffnen), Kosten und Vorteil, Geräte aus dem Energie-Dashboard, Sparschwein."""
     p = panel
     p.js(f"(kw) => Object.assign({EL}._data.settings, kw)", KW)
+    p.js(f"{EL}._repTabs = {{ kw: 'money' }}")
     p.view("kwrep")
     p.wait(2000)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    for w in ("Energie pro Tag", "Kosten und Vorteil", "Ohne Solar hättest du gezahlt", "Vorteil durch Solar", "Geräte ·", "Wärmepumpe", "Sparschwein"):
+    for w in ("Kosten und Vorteil", "Ohne Solar hättest du gezahlt", "Vorteil durch Solar", "Sparschwein"):
+        assert w in txt, (w, txt[-1500:])
+    p.click('[data-action="rep-tab"][data-mod="kw"][data-v="month"]')
+    p.wait(800)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    for w in ("Energie pro Tag", "Geräte ·", "Wärmepumpe"):
         assert w in txt, (w, txt[-1500:])
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.kwm-d .su').length") > 5
     # Monat zurück
@@ -2500,10 +2549,15 @@ def test_kraftwerk_abschlag_standby_wand(panel, browser, server):
     p.wait(800)
     assert "Kühlschrank braucht mehr Strom" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     assert any(h["text"] == "Kühlschrank braucht mehr Strom" for h in p.js(f"{EL}._hints()"))
+    p.js(f"{EL}._repTabs = {{ kw: 'dev' }}")
     p.view("kwrep")
     p.wait(2500)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    assert "Standby je Gerät" in txt and "Abschlag prüfen" in txt
+    assert "Standby je Gerät" in txt
+    p.click('[data-action="rep-tab"][data-mod="kw"][data-v="money"]')
+    p.wait(1500)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    assert "Abschlag prüfen" in txt
     p.js(f"{EL}._openPop('kwbill')")
     p.wait(300)
     p.js(f"() => {{ const i = {EL}.shadowRoot.querySelector('#pop input[data-set=\"kw_bill_amount\"]'); i.value = '85'; i.dispatchEvent(new Event('input', {{ bubbles: true }})); i.dispatchEvent(new Event('change', {{ bubbles: true }})); }}")
@@ -2697,6 +2751,7 @@ def test_heizwerk_sonne_heizkurve_ersparnis(panel):
     assert p.has('#pop [data-set="solar_drop"]')
     p.js(f"{EL}._closePop()")
     # Kraftwerk: Jahresbilanz
+    p.js(f"{EL}._repTabs = {{ kw: 'year' }}")
     p.view("kwrep")
     p.wait(1200)
     p.js(f"{EL}._renderMain()")
@@ -2729,3 +2784,16 @@ def test_gruenlandtemperatursumme(panel):
     p.js(f"() => {{ const g = {EL}._status.beetwerk.gts; g.reached = null; g.forecast = '2026-03-12'; g.series = g.series.filter((x) => x[0] < 60); g.value = g.series.slice(-1)[0][1]; {EL}._renderMain(); }}")
     p.wait(300)
     assert p.has(".gts svg .gts-s") and "voraussichtlich" in p.js(f"{EL}.shadowRoot.querySelector('.gts').textContent")
+
+
+def test_bericht_tablet_kacheln(tablet):
+    """Tablet: Berichtskarten als Kacheln in zwei Spalten, Inhalt im Pop-up."""
+    p = tablet
+    p.view("report")
+    p.wait(800)
+    assert p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.rc-wrap')).gridTemplateColumns.split(' ').length") == 2
+    assert p.has(".rc-tile[data-pop='repc:hw-heat']")
+    p.click(".rc-tile[data-pop='repc:hw-heat']")
+    p.wait(300)
+    assert "Heizdauer pro Tag" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .rc-pop svg, #pop .rc-pop .bars, #pop .rc-pop div').length") > 0

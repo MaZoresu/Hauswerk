@@ -2,6 +2,20 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.114.0 – 2026-11-28
+
+Berichte aufgeräumt – Heizwerk, Kraftwerk und Lichtwerk.
+
+- **Das Wichtigste** ganz oben: höchstens vier Punkte mit Handlungsbedarf, ein Tipp springt zur passenden Karte. Ohne Handlungsbedarf: „Alles im grünen Bereich“.
+- **Unterreiter** statt einer langen Liste – Heizwerk: Überblick · Räume · Energie & Kosten · Geräte; Kraftwerk: Überblick · Monat · Jahr · Geld · Geräte; Lichtwerk: Überblick · Leuchten. Reiter mit Handlungsbedarf zeigen eine Zahl.
+- **Ein Zeitraum je Seite**: eine Leiste (7/14/30 Tage bzw. Heute bis 12 Monate), im Kraftwerk für Monat und Geld ‹ Monat ›.
+- **Einheitliche Karten**: Titel und Kernaussage im Kopf, einklappbar. Offen sind nur Karten mit Handlungsbedarf; auf- und zuklappen merkt sich jedes Gerät. Erklärungen stehen hinter ⓘ.
+- **Heizwerk › Räume**: eine Liste mit Ampel, Urteil, Anteil an der Wärme und Pünktlichkeit. Ein Tipp öffnet den Raumbericht mit Heizleistung, Ventil über den Tag, Lüften und Vorheizen. Ersetzt „Räume im Vergleich“, „Anteil je Raum“, „Pünktlich warm“, „Lüften · 7 Tage“, die Heizleistungs-Karten und die Ventil-Wärmekarte.
+- **Heizwerk › Energie & Kosten**: eine Karte mit dem Verbrauch als großer Zahl, Verbrauch nach Wetter, Vorjahr und „Was das Absenken bringt“.
+- **Kraftwerk**: Überblick schlank (Kennzahlen und Balken). Kosten, Abschlag und Sparschwein unter „Geld“, Grundlast und Standby unter „Geräte“.
+- **Lichtwerk**: Vorschläge zuerst, Leuchten nach Brenndauer sortiert mit Balken.
+- **Tablet**: Berichte als Kacheln in zwei Spalten, Details im Pop-up.
+
 ## 0.113.0 – 2026-11-28
 
 ### Neu – Beetwerk › Grünlandtemperatursumme

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.113.0";
+const VERSION = "0.114.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6223,16 +6223,21 @@ class HauswerkPanel extends HTMLElement {
     const tot = rows.reduce((a, [, r]) => ({ h: a.h + r.week_h, kwh: a.kwh + (r.kwh || 0), m: a.m + r.manual }), { h: 0, kwh: 0, m: 0 });
     const dayNames = (R.days || []).map((d) => new Date(`${d}T12:00`).toLocaleDateString("de-DE", { weekday: "short" }).slice(0, 2));
     const maxH = Math.max(1, ...rows.flatMap(([, r]) => r.hours));
+    const maxW = Math.max(0.1, ...rows.map(([, r]) => r.week_h));
     const sugg = R.suggestions || [];
     const health = Object.entries(R.health || {}).filter(([, h]) => h.fail || h.battery_low || h.weak);
     const sCard = sugg.length ? `<section class="card"><div class="shead"><ha-icon icon="mdi:lightbulb-question-outline"></ha-icon><h3>Vorschläge</h3></div><div class="evlist">${sugg.map((x) => `<div class="ev"><ha-icon icon="${x.kind === "usage" ? "mdi:motion-sensor" : x.action === "on" ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-off-outline"}" style="color:#6366f1"></ha-icon><span class="grow"><b>${esc(x.text.split(" – ")[0])}</b><small>${esc(x.text.split(" – ")[1] || "")}${x.lights?.length ? ` · ${x.lights.map(name).map(esc).join(", ")}` : ""}</small></span>${this._admin ? `<button class="secondary small" data-action="pop-open" data-pop="lwp:${esc(x.profile)}:${x.kind === "usage" ? "motion" : x.action === "on" ? "on" : "off"}">Profil öffnen</button>` : ""}</div>`).join("")}</div></section>` : "";
     const hCard = health.length ? `<section class="card"><div class="shead"><ha-icon icon="mdi:heart-pulse"></ha-icon><h3>Gerätezustand</h3></div><div class="evlist">${health.map(([id, h]) => `<div class="ev"><ha-icon icon="${h.fail ? "mdi:lightbulb-alert-outline" : h.battery_low ? "mdi:battery-alert-variant-outline" : "mdi:wifi-strength-1-alert"}" style="color:${C.alert}"></ha-icon><span class="grow"><b>${esc(name(id))}</b><small>${[h.fail ? `schaltet nicht – Lichtwerk wollte ${h.fail.want === "on" ? "an" : "aus"} (${new Date(h.fail.at).toLocaleString("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })})` : "", h.battery_low ? `Batterie ${h.battery != null ? `${h.battery} %` : "schwach"}` : "", h.weak ? `Funk schwach${h.signal != null ? ` (${h.signal} dBm)` : ""}` : ""].filter(Boolean).map(esc).join(" · ")}</small></span></div>`).join("")}</div></section>` : "";
-    const table = `<section class="card"><div class="shead"><ha-icon icon="mdi:chart-bar"></ha-icon><h3>Letzte 7 Tage</h3><span class="grow"></span><small class="muted">${fmt(tot.h, 1)} Std.${tot.kwh ? ` · ${fmt(tot.kwh, 2)} kWh` : ""} · ${tot.m}× von Hand</small></div>
+    const table = `<section class="card"><div class="shead"><ha-icon icon="mdi:chart-bar"></ha-icon><h3>Brenndauer · 7 Tage</h3><span class="grow"></span><small class="muted">${tot.m}× von Hand</small></div>
       <div class="lwrep">${rows.map(([id, r]) => `<div class="lwrep-r">
-        <button class="lwrep-n" data-action="pop-open" data-pop="${this._admin ? `lwl:${esc(id)}` : `lwbri:${esc(id)}`}"><b>${esc(name(id))}</b><small>${fmt(r.week_h, 1)} Std. · heute ${fmt(r.today_h, 1)} Std.${r.kwh != null ? ` · ${fmt(r.kwh, 2)} kWh` : r.power ? "" : " · Leistung eintragen"}${r.manual ? ` · ${r.manual}× von Hand` : ""}</small></button>
+        <button class="lwrep-n" data-action="pop-open" data-pop="${this._admin ? `lwl:${esc(id)}` : `lwbri:${esc(id)}`}"><b>${esc(name(id))}</b><span class="lwrep-t"><i style="width:${Math.max(r.week_h > 0 ? 2 : 0, (100 * r.week_h) / maxW)}%"></i></span><small>${fmt(r.week_h, 1)} Std. · heute ${fmt(r.today_h, 1)} Std.${r.kwh != null ? ` · ${fmt(r.kwh, 2)} kWh` : r.power ? "" : " · Leistung eintragen"}${r.manual ? ` · ${r.manual}× von Hand` : ""}</small></button>
         <div class="lwrep-b" title="${esc(r.hours.map((h, i) => `${dayNames[i]} ${fmt(h, 1)} Std.`).join(" · "))}">${r.hours.map((h, i) => `<span><i style="height:${Math.max(h > 0 ? 6 : 0, (h / maxH) * 100)}%"></i><small>${dayNames[i]}</small></span>`).join("")}</div></div>`).join("") || `<p class="muted">Noch keine Lichter.</p>`}</div>
       <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Energie aus der Messung am Gerät oder der eingetragenen Leistung (Leuchte › Einstellungen). „Von Hand“ zählt nur Leuchten mit aktivem Profil; HmIP-Schaltungen zählen nicht.</p></section>`;
-    return this._lwBriefHtml() + sCard + hCard + table;
+    const tabs = [["over", "Überblick", "mdi:view-dashboard-outline"], ["lights", "Leuchten", "mdi:lightbulb-group-outline"]];
+    return this._repPage("lw", tabs, (t) => t === "over"
+      ? { cards: [this._rc("lw-sugg", sCard, { open: true, key: `${sugg.length} ${sugg.length === 1 ? "Vorschlag" : "Vorschläge"} aus den letzten Tagen` }),
+        this._rc("lw-health", hCard, { warn: true, key: `${health.length} ${health.length === 1 ? "Leuchte braucht" : "Leuchten brauchen"} Aufmerksamkeit` })] }
+      : { cards: [this._rc("lw-lights", table, { open: true, key: `${fmt(tot.h, 1)} Std.${tot.kwh ? ` · ${fmt(tot.kwh, 2)} kWh` : ""} in 7 Tagen` })] });
   }
 
   /** Raumkachel: alle Leuchten eines Raums – alle an/aus, je Leuchte Zeile mit Zustand, HmIP/von Hand, Ablauftimer. */
@@ -8266,10 +8271,7 @@ class HauswerkPanel extends HTMLElement {
     const st = this._kwFetch(`m${ym}`, start, end < now ? end : now, "day");
     const title = start.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
     const cur = y === now.getFullYear() && m === now.getMonth() + 1;
-    const nav = `<span class="kwm-nav"><button class="icon" data-action="kw-month" data-d="-1" title="Monat davor"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
-      ${cur ? "" : `<button class="icon" data-action="kw-month" data-d="0" title="Dieser Monat"><ha-icon icon="mdi:calendar-today"></ha-icon></button>`}
-      <button class="icon" data-action="kw-month" data-d="1" ${cur ? "disabled" : ""} title="Monat danach"><ha-icon icon="mdi:chevron-right"></ha-icon></button></span>`;
-    const head = this._sectionHead("mdi:chart-bar", `Energie pro Tag · ${esc(title)}`, nav);
+    const head = this._sectionHead("mdi:chart-bar", `Energie pro Tag · ${esc(title)}`);
     if (!st) return { st: null, html: `<section class="card kwm">${head}<div class="chart-empty"><div class="spinner"></div></div></section>` };
     const days = new Date(y, m, 0).getDate();
     const byDay = new Map(st.buckets.map((b) => [new Date(b.start).getDate(), b]));
@@ -8489,10 +8491,9 @@ class HauswerkPanel extends HTMLElement {
     if (!P.ok) return this._kwEnergyHint();
     const range = this._kwRange || "today";
     const st = this._kwStats(range);
-    const tabs = `<div class="segs small kw-range">${[["today", "Heute"], ["7", "7 Tage"], ["30", "30 Tage"], ["365", "12 Monate"]]
-      .map(([v, l]) => `<button class="seg ${range === v ? "on" : ""}" data-action="kw-range" data-v="${v}">${l}</button>`).join("")}</div>`;
-    if (!st) return `${tabs}<section class="card"><div class="chart-empty"><div class="spinner"></div></div></section>`;
-    if (!st.buckets.length) return `${tabs}<section class="card empty small"><p>${st.error ? "Die Statistik von Home Assistant ist gerade nicht lesbar." : "Für diesen Zeitraum gibt es noch keine Werte."}</p></section>`;
+    const tabs = this._periodBar([["today", "Heute"], ["7", "7 Tage"], ["30", "30 Tage"], ["365", "12 Monate"]], range, "kw-range").replace("rp-per", "rp-per kw-range");
+    if (!st) return this._kwRepPage(P, tabs, `<section class="card"><div class="chart-empty"><div class="spinner"></div></div></section>`, "");
+    if (!st.buckets.length) return this._kwRepPage(P, tabs, `<section class="card empty small"><p>${st.error ? "Die Statistik von Home Assistant ist gerade nicht lesbar." : "Für diesen Zeitraum gibt es noch keine Werte."}</p></section>`, "");
     const lab = (t) => {
       const d = new Date(t);
       return range === "today" ? `${d.getHours()}` : range === "365" ? d.toLocaleDateString("de-DE", { month: "short" }) : range === "7" ? d.toLocaleDateString("de-DE", { weekday: "short" }) : `${d.getDate()}.`;
@@ -8514,20 +8515,38 @@ class HauswerkPanel extends HTMLElement {
     const legend = [["s", "Solar direkt"], ...(P.bout.length ? [["b", "aus Batterie"]] : []), ["g", "aus dem Netz"], ...(hasDown ? [["e", "eingespeist"]] : [])]
       .map(([c, l]) => `<span><i class="${c}"></i>${l}</span>`).join("");
     const title = { today: "Heute", 7: "Letzte 7 Tage", 30: "Letzte 30 Tage", 365: "Letzte 12 Monate" }[range];
-    return `${tabs}
-      <section class="card">${this._sectionHead("mdi:sigma", title)}${this._kwKpis(st.total, P)}</section>
-      ${this._kwBaseCard(P)}
-      <section class="card">${this._sectionHead("mdi:chart-bar", range === "today" ? "Je Stunde" : range === "365" ? "Je Monat" : "Je Tag")}
+    const barCard = `<section class="card">${this._sectionHead("mdi:chart-bar", range === "today" ? "Je Stunde" : range === "365" ? "Je Monat" : "Je Tag")}
         <div class="kbars ${every > 1 ? "thin" : ""}" style="--every:${every}">${bars}</div>
         <div class="klegend">${legend}</div>
         <p class="muted small">Quelle: Energie-Dashboard von Home Assistant${P.cost.length || P.priceImp != null ? " · Kosten mit den dort hinterlegten Preisen" : ""}.</p>
-      </section>${this._kwMonthHtml()}`;
+      </section>`;
+    return this._kwRepPage(P, tabs, `<section class="card kw-sum">${this._sectionHead("mdi:sigma", title)}${this._kwKpis(st.total, P)}</section>`, barCard);
   }
 
-  /** Monatsberichte: Energie pro Tag, Kosten und Vorteil, Geräte aus dem Energie-Dashboard, Sparschwein. */
-  _kwMonthHtml() {
+  /** Kraftwerk-Bericht mit Unterreitern: Überblick · Monat · Jahr · Geld · Geräte. */
+  _kwRepPage(P, period, kpis, barCard) {
+    const tabs = [["over", "Überblick", "mdi:view-dashboard-outline"], ["month", "Monat", "mdi:calendar-month-outline"], ["year", "Jahr", "mdi:calendar-blank-outline"],
+      ["money", "Geld", "mdi:cash-multiple"], ["dev", "Geräte", "mdi:power-plug-outline"]];
     const m = this._kwMonthCard();
-    return m.html + (m.st ? this._kwCostCard(m.st.total, m.title) + this._kwDevCard(m.st, m.title) : "") + this._kwYearCard() + this._kwStandbyCard() + this._kwBillCard() + this._kwPiggyCard();
+    return this._repPage("kw", tabs, (t) => {
+      if (t === "over") return { period, top: kpis, cards: [barCard ? this._rc("kw-bars", barCard, { open: true, key: "" }) : null] };
+      if (t === "month") return { period: this._kwMonthBar(), cards: [this._rc("kw-month", m.html, { open: true, key: "" }), m.st ? this._rc("kw-mdev", this._kwDevCard(m.st, m.title), { open: true, key: "" }) : null] };
+      if (t === "year") return { cards: [this._rc("kw-year", this._kwYearCard(), { open: true })] };
+      if (t === "money") return { period: this._kwMonthBar(), cards: [m.st ? this._rc("kw-cost", this._kwCostCard(m.st.total, m.title), { open: true, keyRe: /Vorteil durch Solar[\s\S]*?€/ }) : null,
+        this._rc("kw-bill", this._kwBillCard(), { keyRe: /(?:Guthaben|Nachzahlung) ca\.[\s\S]*?<\/b>/ }), this._rc("kw-piggy", this._kwPiggyCard(), { keyRe: /kwp-sum">([^<]*)/ })] };
+      return { cards: [this._rc("kw-base", this._kwBaseCard(P), { open: true, keyRe: /<b>([^<]*)<\/b><small>läuft immer/ }), this._rc("kw-standby", this._kwStandbyCard())], empty: `<section class="card empty small"><p>Noch keine gemessenen Geräte.</p></section>` };
+    });
+  }
+
+  /** Monat blättern: ‹ Monat › (eine Leiste für Monat und Geld). */
+  _kwMonthBar() {
+    const [y, m] = this._kwMonthKey().split("-").map(Number);
+    const now = new Date();
+    const cur = y === now.getFullYear() && m === now.getMonth() + 1;
+    return `<div class="rp-per rp-nav"><button class="icon" data-action="kw-month" data-d="-1" title="Monat davor"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+      <b>${new Date(y, m - 1, 1).toLocaleDateString("de-DE", { month: "long", year: "numeric" })}</b>
+      ${cur ? "" : `<button class="icon" data-action="kw-month" data-d="0" title="Dieser Monat"><ha-icon icon="mdi:calendar-today"></ha-icon></button>`}
+      <button class="icon" data-action="kw-month" data-d="1" ${cur ? "disabled" : ""} title="Monat danach"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div>`;
   }
 
   // ---- Einstellungen
@@ -9668,63 +9687,107 @@ class HauswerkPanel extends HTMLElement {
     const rooms = this._rooms();
     const days = this._reportDays;
     const rep = this._report(days);
-    const pills = `<div class="pills">${[7, 14, 30]
-      .map((d) => `<button class="pill ${d === days ? "on" : ""}" data-action="report-days" data-days="${d}">${d} Tage</button>`)
-      .join("")}</div>`;
-    if (!rooms.length) return `${pills}<section class="card empty"><ha-icon icon="mdi:chart-bar"></ha-icon><h2>Noch keine Räume</h2></section>`;
-    if (!rep) return `${pills}<section class="card"><div class="chart-empty"><div class="spinner"></div></div></section>`;
+    const period = this._periodBar([7, 14, 30].map((d) => [d, `${d} Tage`]), days, "report-days", "days");
+    if (!rooms.length) return `${period}<section class="card empty"><ha-icon icon="mdi:chart-bar"></ha-icon><h2>Noch keine Räume</h2></section>`;
+    if (!rep) return `${period}<section class="card"><div class="chart-empty"><div class="spinner"></div></div></section>`;
     const tot = this._sumRange(rep, 0, days);
-    const row = (r) => {
-      const rows = rep[r.id] || [];
-      const sum = (k) => rows.reduce((a, x) => a + (x[k] || 0), 0);
-      const temps = rows.map((x) => x.avg_temp).filter((t) => t != null);
-      const avg = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null;
-      return `<tr>
-        <td><span class="rdot" style="background:${this._roomColor(r.id)}"></span>${esc(r.name)}<small>${TYPES[r.type].label}</small></td>
-        <td>${fmt(sum("heat_min") / 60)} h</td><td>${fmt(sum("comfort_min") / 60)} h</td>
-        <td>${int(sum("pause_min"))} Min.</td><td>${int(sum("openings"))}×</td>
-        <td style="color:${tint(tempColor(avg))}">${fmt(avg)} °C</td></tr>`;
-    };
-    return `
-      ${pills}
-      <div class="kpis">
-        ${this._kpi("#2dd4bf", "mdi:fire", "Geheizt", fmt(tot.heat / 60), "h", `Ø ${fmt(tot.heat / 60 / days)} h am Tag`)}
-        ${this._kpi("#60a5fa", "mdi:sofa-outline", "Komfortzeit", fmt(tot.comfort / 60), "h", "Summe aller Räume")}
-        ${this._kpi("#a78bfa", "mdi:window-open-variant", "Fensterpause", int(tot.pause), "Min.", "Thermostat abgesenkt")}
-        ${this._kpi("#f472b6", "mdi:window-maximize", "Fenster geöffnet", int(tot.open), "×", `in ${days} Tagen`)}
-      </div>
-      <section class="card">
-        ${this._sectionHead("mdi:fire", `Heizdauer pro Tag · ${days} Tage`)}
-        ${this._stackChart(rep, days, "heat_min")}
-      </section>
-      <section class="card">
-        ${this._sectionHead("mdi:window-open-variant", `Fensterpause pro Tag · ${days} Tage`)}
-        ${this._stackChart(rep, days, "pause_min")}
-      </section>
-      ${(() => {
-        const st = this._status?.rooms || {};
-        const vr = rooms.filter((r) => st[r.id]?.air?.week?.count);
-        if (!vr.length) return "";
-        return `<section class="card">${this._sectionHead("mdi:weather-windy", "Lüften · 7 Tage", `<button class="link" data-action="tab" data-tab="vent">Lüften</button>`)}
-          <div class="table-wrap"><table><thead><tr><th>Raum</th><th>gelüftet</th><th>Dauer</th><th>Feuchte</th><th>Wärme</th></tr></thead><tbody>
-          ${vr.map((r) => { const wk = st[r.id].air.week; return `<tr><td><span class="rdot" style="background:${this._roomColor(r.id)}"></span>${esc(r.name)}</td><td>${wk.count}×</td><td>${wk.minutes} Min.</td><td>${wk.rh_drop != null ? `−${wk.rh_drop} %-Pkt.` : "–"}</td><td>${wk.kwh ? `ca. ${fmt(wk.kwh)} kWh` : "–"}</td></tr>`; }).join("")}
-          </tbody></table></div><p class="muted small">Feuchte: Ø Rückgang je Lüftung. Wärme: grob geschätzt (ca. 20 W je Grad Unterschied, solange offen).</p></section>`;
-      })()}
-      ${this._energyReport(rooms, days)}
-      ${this._powerReport(rooms, days)}
-      ${this._punctualReport(rooms, days)}
-      ${this._savingsReport(days)}
-      ${this._deviceReport(days)}
-      ${this._valveHeat(rooms, rep, days)}
-      <section class="card">
-        ${this._sectionHead("mdi:table", "Räume im Vergleich")}
-        <div class="table-wrap"><table>
-          <thead><tr><th>Raum</th><th>Geheizt</th><th>Komfort</th><th>Pause</th><th>Fenster</th><th>Ø Raum</th></tr></thead>
-          <tbody>${rooms.map(row).join("")}</tbody>
-        </table></div>
-        <p class="muted small">Geheizt: Minuten, in denen ein Thermostat „heizt“ meldet (ohne diese Angabe: Raum unter Soll).</p>
-      </section>`;
+    const tabs = [["over", "Überblick", "mdi:view-dashboard-outline"], ["rooms", "Räume", "mdi:floor-plan"], ["energy", "Energie & Kosten", "mdi:cash-multiple"], ["dev", "Geräte", "mdi:wrench-outline"]];
+    return this._repPage("hw", tabs, (t) => {
+      if (t === "over") return { period, top: `<div class="kpis">
+          ${this._kpi("#2dd4bf", "mdi:fire", "Geheizt", fmt(tot.heat / 60), "h", `Ø ${fmt(tot.heat / 60 / days)} h am Tag`)}
+          ${this._kpi("#60a5fa", "mdi:sofa-outline", "Komfortzeit", fmt(tot.comfort / 60), "h", "Summe aller Räume")}
+          ${this._kpi("#a78bfa", "mdi:window-open-variant", "Fensterpause", int(tot.pause), "Min.", "Thermostat abgesenkt")}
+          ${this._kpi("#f472b6", "mdi:window-maximize", "Fenster geöffnet", int(tot.open), "×", `in ${days} Tagen`)}
+        </div>`, cards: [
+        this._rc("hw-heat", `<section class="card">${this._sectionHead("mdi:fire", "Heizdauer pro Tag")}${this._stackChart(rep, days, "heat_min")}</section>`, { key: `Ø ${fmt(tot.heat / 60 / days)} Std. am Tag geheizt`, open: true }),
+        this._rc("hw-pause", `<section class="card">${this._sectionHead("mdi:window-open-variant", "Fensterpause pro Tag")}${this._stackChart(rep, days, "pause_min")}</section>`, { key: `${int(tot.open)}× Fenster offen · ${int(tot.pause)} Min. abgesenkt` }),
+      ] };
+      if (t === "rooms") return { period, cards: [this._hwRoomList(rooms, rep, days)] };
+      if (t === "energy") return { period, cards: [this._hwEnergyCard(days)], empty: `<section class="card empty small"><p>Noch keine Verbrauchswerte.</p></section>` };
+      return { period, cards: [this._rc("hw-dev", this._deviceReport(days))], empty: `<section class="card empty small"><p>Keine Geräteprobleme.</p></section>` };
+    });
   }
+
+  /** Räume als eine Liste: Ampel, Urteil, Anteil an der Wärme und Pünktlichkeit; Tipp öffnet den Raumbericht. */
+  _hwRoomList(rooms, rep, days) {
+    const an = this._analysis?.[days] || {};
+    const ex = this._extra?.[days] || {};
+    const share = new Map((ex.share || []).map((x) => [x.room, x]));
+    const pu = ex.punctual || {};
+    const { V } = this._pwParts();
+    const list = rooms.map((r) => {
+      const v = an[r.id]?.verdict || "nodata";
+      const p = pu[r.id];
+      const late = p?.level === "warn";
+      const bad = ["weak", "sensor"].includes(v);
+      const [vl, vc] = V[v] || V.nodata;
+      const c = bad ? vc : late || v === "tight" ? "#f59e0b" : vc;
+      return { r, v, p, late, bad, vl, c, sh: share.get(r.id) };
+    });
+    const rank = (x) => (x.bad ? 0 : x.late || x.v === "tight" ? 1 : x.v === "nodata" ? 3 : 2);
+    list.sort((a, b) => rank(a) - rank(b) || (b.sh?.pct || 0) - (a.sh?.pct || 0));
+    const bad = list.filter((x) => x.bad), late = list.filter((x) => x.late && !x.bad), early = list.filter((x) => x.p?.level === "info");
+    const row = (x) => `<button class="hr-row" style="--c:${x.c}" data-action="pop-open" data-pop="rrep:${esc(x.r.id)}">
+        <i class="hr-dot"></i><span class="grow"><b>${esc(x.r.name)}</b><small>${x.vl}${x.late ? " · zu spät warm" : x.p?.level === "info" ? " · unnötig früh warm" : ""}</small></span>
+        <span class="hr-n"><b>${x.sh ? `${x.sh.pct} %` : "–"}</b><small>Anteil</small></span>
+        <span class="hr-n"><b>${x.p ? `${Math.round((100 * x.p.ontime) / x.p.n)} %` : "–"}</b><small>pünktlich</small></span>
+        <ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
+    const n = bad.length + late.length;
+    const key = n ? `${n} ${n === 1 ? "Raum braucht" : "Räume brauchen"} Aufmerksamkeit` : list.every((x) => x.v === "nodata") ? "Noch zu wenig Daten" : "Alle Räume werden gut und pünktlich warm";
+    const top = (ex.share || [])[0];
+    const tip = bad.length ? this._todo("warn", `Heizleistung prüfen: <b>${esc(bad.map((x) => x.r.name).join(", "))}</b> – Tipp auf den Raum zeigt, woran es liegt.`)
+      : late.length ? this._todo("warn", `Zu spät warm: <b>${esc(late.map((x) => x.r.name).join(", "))}</b> – früher vorheizen.`)
+      : early.length ? this._todo("info", `Unnötig früh warm: <b>${esc(early.map((x) => x.r.name).join(", "))}</b> – kürzer vorheizen spart.`)
+      : top ? this._todo("info", `Am meisten Wärme geht in <b>${esc(list.find((x) => x.r.id === top.room)?.r.name || top.room)}</b> (${top.pct} %) – hier bringt jedes Grad weniger am meisten.`) : "";
+    return this._rc("hw-rooms", `<section class="card">${this._sectionHead("mdi:floor-plan", "Räume")}
+      <div class="hr-list">${list.map(row).join("")}</div>${tip}
+      <p class="muted small">Ampel: grün = passt, gelb = knapp oder zu spät warm, rot = Heizung zu schwach bzw. Thermostat prüfen. Anteil: geschätzter Anteil an der Heizwärme aus der Ventilöffnung (große Heizkörper und Fußbodenheizung geben bei gleicher Öffnung mehr ab). Pünktlich: wie oft der Raum zu Beginn der Komfortzeit warm war (höchstens 0,5 °C unter Soll). Bewertet wird nur die Komfortzeit, ohne die Aufheizzeit nach dem Lüften.</p></section>`,
+    { key, warn: n > 0, open: true });
+  }
+
+  /** Raumbericht im Pop-up: Kennzahlen, Heizleistung, Ventil über den Tag, Lüften, Vorheizen. */
+  _rrepPop(id) {
+    const r = this._rooms().find((x) => x.id === id);
+    if (!r) return null;
+    const days = this._reportDays;
+    const rows = (this._report(days) || {})[id] || [];
+    const sum = (k) => rows.reduce((a, x) => a + (x[k] || 0), 0);
+    const temps = rows.map((x) => x.avg_temp).filter((t) => t != null);
+    const avg = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null;
+    const a = this._analysis?.[days]?.[id];
+    const ex = this._extra?.[days] || {};
+    const p = (ex.punctual || {})[id];
+    const sh = (ex.share || []).find((x) => x.room === id);
+    const wk = this._status?.rooms?.[id]?.air?.week;
+    const sec = (icon, t, html) => (html ? `<div class="lbl rr-l"><ha-icon icon="${icon}"></ha-icon>${t}</div>${html}` : "");
+    const vh = this._vhHtml([r], this._report(days) || {});
+    const body = `<div class="kpis rr-k">
+        ${this._kpi("#2dd4bf", "mdi:fire", "Geheizt", fmt(sum("heat_min") / 60), "h", sh ? `${sh.pct} % der Wärme` : "")}
+        ${this._kpi("#60a5fa", "mdi:sofa-outline", "Komfort", fmt(sum("comfort_min") / 60), "h", avg != null ? `Ø ${fmt(avg)} °C im Raum` : "")}
+        ${this._kpi("#a78bfa", "mdi:window-open-variant", "Fenster", int(sum("openings")), "×", `${int(sum("pause_min"))} Min. Pause`)}
+      </div>
+      ${sec("mdi:radiator", "Heizleistung", a ? `<div class="pw-grid one">${this._pwParts().card({ r, a })}</div>` : `<p class="muted small">Noch zu wenig Daten.</p>`)}
+      ${sec("mdi:valve", `Ventil über den Tag · Ø ${days} Tage`, vh)}
+      ${sec("mdi:weather-windy", "Lüften · 7 Tage", wk?.count ? `<div class="pw-fs"><span class="pw-f"><small>gelüftet</small><b>${wk.count}×</b></span><span class="pw-f"><small>Dauer</small><b>${wk.minutes} Min.</b></span>${wk.rh_drop != null ? `<span class="pw-f"><small>Feuchte</small><b>−${wk.rh_drop} %-Pkt.</b><i>je Lüftung</i></span>` : ""}${wk.kwh ? `<span class="pw-f"><small>Wärme</small><b>ca. ${fmt(wk.kwh)} kWh</b></span>` : ""}</div>` : "")}
+      ${sec("mdi:clock-check-outline", "Vorheizen", p ? `<div class="pw-fs"><span class="pw-f"><small>pünktlich</small><b>${p.ontime} von ${p.n}</b></span>${p.late ? `<span class="pw-f"><small>zu spät</small><b>${p.late}×</b><i>meist ${p.median_late} Min.</i></span>` : ""}${p.missed ? `<span class="pw-f"><small>gar nicht warm</small><b>${p.missed}×</b></span>` : ""}${p.median_early ? `<span class="pw-f"><small>vorher warm</small><b>${p.median_early} Min.</b></span>` : ""}</div>${this._todo(p.level, esc(p.tip))}` : "")}`;
+    return { icon: TYPES[r.type]?.icon || "mdi:door", c: this._roomColor(id), title: esc(r.name), sub: `Bericht · ${days} Tage`, wide: true, body,
+      foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+  }
+
+  /** Energie & Kosten als eine Karte: Verbrauch nach Wetter, Vorjahr, Absenken – oben eine Zahl. */
+  _hwEnergyCard(days) {
+    const ex = this._extra?.[days] || {};
+    const e = ex.energy;
+    const sv = this._rcSplit(this._savingsReport(days));
+    if (!e && !sv) return this._rc("hw-energy", `<section class="card">${this._sectionHead("mdi:cash-multiple", "Energie & Kosten")}${this._todo("info", "Kein Gas- bzw. Wärmezähler gefunden – im Energie-Dashboard unter „Gas“ eintragen oder unter Heizwerk › Einstellungen wählen. Dann zeigt der Bericht den Verbrauch je Gradtag und die Kosten je Raum.")}</section>`, { open: true });
+    const n = e?.now || {};
+    const big = e ? `<div class="rc-big"><b>${fmt(n.kwh, 0)}<span> kWh</span></b><small>${n.cost != null ? `${fmt(n.cost, 2)} € · ` : ""}${days} Tage${e.unit !== "kWh" && e.unit !== "Wh" ? ` · ${fmt(e.factor, 1)} kWh je ${esc(e.unit)}` : ""}</small></div>` : "";
+    const key = e ? `${fmt(n.kwh, 0)} kWh${n.cost != null ? ` · ${fmt(n.cost, 0)} €` : ""} in ${days} Tagen` : sv ? "Was das Absenken bringt" : "";
+    return this._rc("hw-energy", `<section class="card">${this._sectionHead("mdi:cash-multiple", "Energie & Kosten")}${big}
+      ${e ? `<div class="lbl rr-l"><ha-icon icon="mdi:gas-burner"></ha-icon>Verbrauch nach Wetter</div>${this._energyBody(days)}` : ""}
+      ${sv ? `<div class="lbl rr-l"><ha-icon icon="mdi:piggy-bank-outline"></ha-icon>${sv.title.replace(/ · .*$/, "")}</div>${sv.body}` : ""}</section>`, { key, open: true });
+  }
+
 
   // ------------------------------------------------------------ Heizwerk › Therme
   _bNum(id) {
@@ -9983,81 +10046,124 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Kernaussage eines Berichts: eine Zeile, was zu tun ist. */
+  // ------------------------------------------------------------ Berichte: gemeinsame Bausteine
+  /** Offen/zu je Karte, je Gerät gemerkt. */
+  _rcState() {
+    if (!this._rcOpen) { try { this._rcOpen = JSON.parse(localStorage.getItem("hauswerk.rc") || "{}") || {}; } catch (e) { this._rcOpen = {}; } }
+    return this._rcOpen;
+  }
+
+  _rcSave() {
+    try { localStorage.setItem("hauswerk.rc", JSON.stringify(this._rcOpen || {})); } catch (e) { /* privat */ }
+  }
+
+  /** Karte zerlegen: Symbol, Titel, rechter Kopfteil, Inhalt (aus section.card mit _sectionHead). */
+  _rcSplit(html) {
+    const m = /^\s*<section class="card([^"]*)">\s*<div class="shead"><ha-icon icon="([^"]*)"><\/ha-icon><h3>([\s\S]*?)<\/h3>(?:<span class="grow"><\/span>)?([\s\S]*?)<\/div>([\s\S]*)<\/section>\s*$/.exec(html || "");
+    return m ? { cls: m[1].trim(), icon: m[2], title: m[3], right: m[4].trim(), body: m[5] } : null;
+  }
+
+  /** Berichtskarte: Titel und Kernaussage im Kopf, einklappbar (offen nur mit Handlungsbedarf, gemerkt je Gerät),
+   *  Erklärungen hinter ⓘ. Tablet: Kachel, Inhalt im Pop-up. Gibt {id, html, lvl, key, title, icon} zurück. */
+  _rc(id, html, o = {}) {
+    const p = this._rcSplit(html);
+    if (!p) return html ? { id, html, lvl: "", key: "", title: "", icon: "" } : null;
+    const strip = (s) => String(s || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    const infos = [];
+    let body = p.body.replace(/<p class="muted small">([\s\S]*?)<\/p>/g, (all, t) => { if (/<button\b/.test(t)) return all; infos.push(t.replace(/<ha-icon icon="mdi:information-outline"><\/ha-icon>/, "")); return ""; });
+    if (!/<(div|svg|table|button|p)\b/.test(body) && !strip(body)) { body = p.body; infos.length = 0; }
+    const todos = [...p.body.matchAll(/<p class="rp-todo"[^>]*data-l="(\w+)"[^>]*>[\s\S]*?<span>([\s\S]*?)<\/span><\/p>/g)];
+    const warnTodo = todos.find((t) => t[1] === "warn");
+    const lvl = o.warn != null ? (o.warn ? "warn" : o.lvl || "ok") : warnTodo ? "warn" : todos[0]?.[1] || "";
+    const pick = (re) => { const x = re.exec(p.body); return x ? (x[1] ?? x[0]).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : ""; };
+    const key = o.key != null ? o.key : (o.keyRe && pick(o.keyRe)) || strip((warnTodo || todos[0])?.[2]);
+    const st = this._rcState();
+    const open = st[id] ?? o.open ?? lvl === "warn";
+    const info = infos.length ? `<div class="rc-info">${infos.map((t) => `<p>${t}</p>`).join("")}</div>` : "";
+    const title = p.title, icon = o.icon || p.icon;
+    if (this._tablet) {
+      (this._repBodies = this._repBodies || {})[id] = { icon, title, body: `${p.right ? `<div class="rc-r">${p.right}</div>` : ""}${body}${info}` };
+      return { id, lvl, key, title, icon, html: `<button class="rc-tile lvl-${lvl || "none"}" id="rc-${id}" data-action="pop-open" data-pop="repc:${id}">
+        <span class="rc-th"><ha-icon icon="${icon}"></ha-icon><b>${title}</b>${lvl === "warn" ? `<ha-icon class="rc-w" icon="mdi:alert-circle"></ha-icon>` : ""}</span>
+        <small>${esc(key) || "Details öffnen"}</small></button>` };
+    }
+    const showInfo = open && info && (this._rcInfo || {})[id];
+    return { id, lvl, key, title, icon, html: `<section class="card rc ${p.cls} ${open ? "open" : ""} lvl-${lvl || "none"}" id="rc-${id}">
+      <div class="rc-h"><button class="rc-tg" data-action="rc-toggle" data-id="${id}" aria-expanded="${open}"><ha-icon icon="${icon}"></ha-icon><span class="rc-t"><b>${title}</b>${key ? `<small class="rc-k">${esc(key)}</small>` : ""}</span><ha-icon class="rc-chev" icon="mdi:chevron-down"></ha-icon></button>
+        ${open && p.right ? `<span class="rc-r">${p.right}</span>` : ""}${open && info ? `<button class="icon rc-i ${showInfo ? "on" : ""}" data-action="rc-info" data-id="${id}" title="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button>` : ""}</div>
+      ${open ? `<div class="rc-b">${showInfo ? info : ""}${body}</div>` : ""}</section>` };
+  }
+
+  /** Zeitraum-Umschalter: eine Leiste je Seite (Optionen [Wert, Name]) oder ‹ Titel › zum Blättern. */
+  _periodBar(opts, cur, action, attr = "v") {
+    return `<div class="segs small rp-per">${opts.map(([v, l]) => `<button class="seg ${String(v) === String(cur) ? "on" : ""}" data-action="${action}" data-${attr}="${v}">${l}</button>`).join("")}</div>`;
+  }
+
+  /** „Das Wichtigste“: höchstens vier Punkte mit Handlungsbedarf, ein Tipp springt zur Karte. */
+  _repSummary(mod, warn) {
+    const items = warn.slice(0, 4);
+    return `<section class="card rep-sum ${items.length ? "warn" : "ok"}">${this._sectionHead(items.length ? "mdi:alert-circle-outline" : "mdi:check-circle-outline", "Das Wichtigste")}
+      ${items.length ? `<div class="evlist">${items.map((c) => `<button class="ev rep-j" data-action="rep-jump" data-mod="${mod}" data-v="${c.t}" data-id="${c.id}"><ha-icon icon="${c.icon}" style="color:#f59e0b"></ha-icon><span class="grow"><b>${esc(c.key || c.title)}</b><small>${c.title}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}</div>`
+        : `<p class="rep-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles im grünen Bereich</p>`}</section>`;
+  }
+
+  /** Berichtsseite mit Unterreitern: build(tab) → {period, top, cards, empty}. „Das Wichtigste“ über alle Reiter auf dem ersten. */
+  _repPage(mod, tabs, build) {
+    const t = (this._repTabs || {})[mod];
+    const cur = tabs.some(([v]) => v === t) ? t : tabs[0][0];
+    const all = tabs.map(([v]) => ({ v, ...(build(v) || {}) }));
+    const warn = all.flatMap((x) => (x.cards || []).filter((c) => c && c.lvl === "warn").map((c) => ({ ...c, t: x.v })));
+    const nav = `<nav class="rep-tabs">${tabs.map(([v, l, i]) => {
+      const n = warn.filter((c) => c.t === v).length;
+      return `<button class="${v === cur ? "on" : ""}" data-action="rep-tab" data-mod="${mod}" data-v="${v}">${i ? `<ha-icon icon="${i}"></ha-icon>` : ""}<span>${l}</span>${n && v !== tabs[0][0] ? `<i>${n}</i>` : ""}</button>`;
+    }).join("")}</nav>`;
+    const pg = all.find((x) => x.v === cur);
+    const cards = (pg.cards || []).filter(Boolean);
+    return `${nav}${pg.period || ""}${cur === tabs[0][0] ? this._repSummary(mod, warn) : ""}${pg.top || ""}
+      ${cards.length ? `<div class="rc-wrap">${cards.map((c) => c.html).join("")}</div>` : pg.empty || ""}`;
+  }
+
   _todo(level, text) {
     const [i, c] = { ok: ["mdi:check-circle-outline", "#22c55e"], info: ["mdi:lightbulb-on-outline", "#0ea5e9"], warn: ["mdi:alert-outline", "#f59e0b"] }[level] || ["mdi:information-outline", "#0ea5e9"];
-    return `<p class="rp-todo" style="--c:${c}"><ha-icon icon="${i}"></ha-icon><span>${text}</span></p>`;
+    return `<p class="rp-todo" style="--c:${c}" data-l="${level}"><ha-icon icon="${i}"></ha-icon><span>${text}</span></p>`;
   }
 
   /** Verbrauch nach Wetter bereinigt (kWh je Gradtag) und Anteil je Raum. */
-  _energyReport(rooms, days) {
+  /** Verbrauch nach Wetter: Kennzahlen, Tagesbalken mit Gradtagen, Vergleich zum Zeitraum davor und zum Vorjahr. */
+  _energyBody(days) {
     const ex = this._extra?.[days] || {};
     const e = ex.energy;
-    const name = (id) => this._rooms().find((r) => r.id === id)?.name || id;
+    if (!e) return "";
     const eur = (v) => `${fmt(v, 2)} €`;
-    let head = "";
-    if (!e) {
-      head = this._todo("info", `Kein Gas- bzw. Wärmezähler gefunden – im Energie-Dashboard unter „Gas“ eintragen oder unter Heizwerk › Einstellungen wählen. Dann zeigt der Bericht den Verbrauch je Gradtag und die Kosten je Raum.`);
-    } else {
-      const n = e.now || {}, p = e.prev || {};
-      const diff = n.per_gt && p.per_gt ? Math.round(100 * (n.per_gt - p.per_gt) / p.per_gt) : null;
-      const max = Math.max(1, ...e.days.map((d) => d.kwh || 0));
-      const maxG = Math.max(1, ...e.days.map((d) => d.gt || 0));
-      const bars = `<div class="rp-bars">${e.days.map((d) => `<div class="rp-b" title="${new Date(d.date).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}: ${d.kwh != null ? `${fmt(d.kwh, 1)} kWh` : "–"} · ${d.out != null ? `Ø ${fmt(d.out)} °C außen` : ""}">
-          <i class="k" style="height:${d.kwh != null ? Math.max(2, (100 * d.kwh) / max) : 0}%"></i><i class="g" style="bottom:${(100 * d.gt) / maxG}%"></i>
-          <small>${new Date(d.date).toLocaleDateString("de-DE", { weekday: "narrow" })}</small></div>`).join("")}</div>`;
-      head = `<div class="kpis">
-          ${this._kpi("#f97316", "mdi:fire", "Verbrauch", fmt(n.kwh, 0), "kWh", `${days} Tage${n.cost != null ? ` · ${eur(n.cost)}` : ""}${e.unit !== "kWh" && e.unit !== "Wh" ? ` · ${fmt(e.factor, 1)} kWh je ${esc(e.unit)}` : ""}`)}
+    const n = e.now || {}, p = e.prev || {};
+    const diff = n.per_gt && p.per_gt ? Math.round(100 * (n.per_gt - p.per_gt) / p.per_gt) : null;
+    const max = Math.max(1, ...e.days.map((d) => d.kwh || 0));
+    const maxG = Math.max(1, ...e.days.map((d) => d.gt || 0));
+    const bars = `<div class="rp-bars">${e.days.map((d) => `<div class="rp-b" title="${new Date(d.date).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}: ${d.kwh != null ? `${fmt(d.kwh, 1)} kWh` : "–"} · ${d.out != null ? `Ø ${fmt(d.out)} °C außen` : ""}">
+        <i class="k" style="height:${d.kwh != null ? Math.max(2, (100 * d.kwh) / max) : 0}%"></i><i class="g" style="bottom:${(100 * d.gt) / maxG}%"></i>
+        <small>${new Date(d.date).toLocaleDateString("de-DE", { weekday: "narrow" })}</small></div>`).join("")}</div>`;
+    return `<div class="kpis">
           ${this._kpi("#60a5fa", "mdi:snowflake-thermometer", "Gradtage", fmt(n.gt, 0), "", n.out != null ? `Ø ${fmt(n.out)} °C außen` : "")}
-          ${this._kpi("#22c55e", "mdi:scale-balance", "Je Gradtag", n.per_gt != null ? fmt(n.per_gt, 1) : "–", "kWh", p.per_gt != null ? `davor ${fmt(p.per_gt, 1)} kWh` : "Vergleich folgt")}
-        </div>${bars}
-        <p class="muted small">Balken: Verbrauch je Tag; Strich: wie kalt es war (Gradtage). Gradtag = 20 °C minus Ø Außentemperatur an Tagen unter 15 °C. Warmwasser ist im Zähler mit drin.</p>
-        ${diff == null ? this._todo("info", "Für den Vergleich braucht es zwei Zeiträume mit genug Heiztagen – kommt von selbst.")
-          : Math.abs(diff) < 5 ? this._todo("ok", `Wetterbereinigt gleich wie im Zeitraum davor (${diff > 0 ? "+" : ""}${diff} %).`)
-          : diff < 0 ? this._todo("ok", `Wetterbereinigt <b>${-diff} % sparsamer</b> als im Zeitraum davor – Änderungen wirken.`)
-          : this._todo("warn", `Wetterbereinigt <b>${diff} % mehr</b> als im Zeitraum davor – lag es am Lüften, an Gästen oder an einer geänderten Einstellung?`)}
-        ${(() => {
-          const py = ex.prev_year;
-          if (!py) return "";
-          const span = `${new Date(py.from).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" })} – ${new Date(py.to).toLocaleDateString("de-DE", { day: "numeric", month: "short" })}`;
-          const line = `<div class="lbl">Vorjahr (${span})</div><div class="kpis">
-            ${this._kpi("#a78bfa", "mdi:history", "Verbrauch damals", fmt(py.kwh, 0), "kWh", py.out != null ? `Ø ${fmt(py.out)} °C außen` : "")}
-            ${this._kpi("#a78bfa", "mdi:scale-balance", "Je Gradtag damals", py.per_gt != null ? fmt(py.per_gt, 1) : "–", "kWh", n.per_gt != null ? `jetzt ${fmt(n.per_gt, 1)} kWh` : "")}
-            ${py.eur_saved != null || py.kwh_saved != null ? this._kpi(py.kwh_saved >= 0 ? "#22c55e" : "#ef4444", "mdi:piggy-bank-outline", py.kwh_saved >= 0 ? "Gespart zum Vorjahr" : "Mehr als im Vorjahr", py.eur_saved != null ? fmt(Math.abs(py.eur_saved), 0) : fmt(Math.abs(py.kwh_saved), 0), py.eur_saved != null ? "€" : "kWh", "bei gleichem Wetter") : ""}</div>`;
-          if (py.pct == null) return line + this._todo("info", py.gt == null ? "Für den wetterbereinigten Vergleich fehlt die Außentemperatur vom Vorjahr (Statistik des Außenfühlers)." : "Zu wenig Heiztage für einen wetterbereinigten Vergleich.");
-          return line + (Math.abs(py.pct) < 5 ? this._todo("ok", `Wetterbereinigt etwa wie im Vorjahr (${py.pct > 0 ? "+" : ""}${py.pct} %).`)
-            : py.pct < 0 ? this._todo("ok", `Wetterbereinigt <b>${-py.pct} % sparsamer als im Vorjahr</b>${py.eur_saved != null ? ` – ca. ${fmt(py.eur_saved, 0)} € in ${days} Tagen` : ""}.`)
-            : this._todo("warn", `Wetterbereinigt <b>${py.pct} % mehr als im Vorjahr</b>${py.eur_saved != null ? ` – ca. ${fmt(-py.eur_saved, 0)} € mehr in ${days} Tagen` : ""}.`));
-        })()}`;
-    }
-    const sh = ex.share || [];
-    const share = sh.length ? `<div class="rp-share">${sh.map((x) => `<div class="rp-s"><span class="rdot" style="background:${this._roomColor(x.room)}"></span><b>${esc(name(x.room))}</b>
-        <span class="rp-sb"><i style="width:${x.pct}%;background:${this._roomColor(x.room)}"></i></span><em>${x.pct} %</em><small>${x.kwh != null ? `${fmt(x.kwh, 0)} kWh` : ""}${x.cost != null ? ` · ${eur(x.cost)}` : ""}</small></div>`).join("")}</div>
-      <p class="muted small">Geschätzt aus der Ventilöffnung (Ventil-Stunden) – große Heizkörper und Fußbodenheizung geben bei gleicher Öffnung mehr Wärme ab.</p>
-      ${this._todo("info", `Am meisten Wärme geht in <b>${esc(name(sh[0].room))}</b> (${sh[0].pct} %) – hier bringt jedes Grad weniger und jede kürzere Komfortzeit am meisten.`)}` : "";
-    if (!e && !sh.length) return "";
-    return `<section class="card">${this._sectionHead("mdi:gas-burner", `Verbrauch nach Wetter · ${days} Tage`)}${head}</section>
-      ${share ? `<section class="card">${this._sectionHead("mdi:chart-pie", `Anteil je Raum · ${days} Tage`)}${share}</section>` : ""}`;
-  }
-
-  /** Pünktlich warm: ist der Raum zu Beginn der Komfortzeit warm? */
-  _punctualReport(rooms, days) {
-    const pu = this._extra?.[days]?.punctual || {};
-    const list = rooms.filter((r) => pu[r.id]);
-    if (!list.length) return "";
-    const LV = { ok: "#22c55e", info: "#0ea5e9", warn: "#f59e0b" };
-    const rows = list.map((r) => {
-      const x = pu[r.id];
-      const pct = Math.round((100 * x.ontime) / x.n);
-      return `<div class="rp-p" style="--c:${LV[x.level]}"><span class="rdot" style="background:${this._roomColor(r.id)}"></span>
-        <span class="grow"><b>${esc(r.name)}</b><small>${x.ontime} von ${x.n} pünktlich${x.late ? ` · ${x.late}× zu spät (meist ${x.median_late} Min.)` : ""}${x.missed ? ` · ${x.missed}× gar nicht warm` : ""}${x.median_early ? ` · meist ${x.median_early} Min. vorher warm` : ""}</small><small class="rp-tip">${esc(x.tip)}</small></span>
-        <em class="rp-pct">${pct} %</em></div>`;
-    }).join("");
-    const bad = list.filter((r) => pu[r.id].level === "warn");
-    const early = list.filter((r) => pu[r.id].level === "info");
-    return `<section class="card">${this._sectionHead("mdi:clock-check-outline", `Pünktlich warm · ${days} Tage`)}
-      <p class="muted small">Je Beginn der Komfortzeit: War der Raum warm genug (höchstens 0,5 °C unter Soll) – oder wann wurde er es? Ohne die Zeit nach dem Lüften.</p>
-      <div class="rp-plist">${rows}</div>
-      ${bad.length ? this._todo("warn", `Zu spät warm: <b>${esc(bad.map((r) => r.name).join(", "))}</b> – früher vorheizen.`) : early.length ? this._todo("info", `Unnötig früh warm: <b>${esc(early.map((r) => r.name).join(", "))}</b> – kürzer vorheizen spart.`) : this._todo("ok", "Alle Räume sind pünktlich warm.")}</section>`;
+        ${this._kpi("#22c55e", "mdi:scale-balance", "Je Gradtag", n.per_gt != null ? fmt(n.per_gt, 1) : "–", "kWh", p.per_gt != null ? `davor ${fmt(p.per_gt, 1)} kWh` : "Vergleich folgt")}
+      </div>${bars}
+      <p class="muted small">Balken: Verbrauch je Tag; Strich: wie kalt es war (Gradtage). Gradtag = 20 °C minus Ø Außentemperatur an Tagen unter 15 °C. Warmwasser ist im Zähler mit drin.</p>
+      ${diff == null ? this._todo("info", "Für den Vergleich braucht es zwei Zeiträume mit genug Heiztagen – kommt von selbst.")
+        : Math.abs(diff) < 5 ? this._todo("ok", `Wetterbereinigt gleich wie im Zeitraum davor (${diff > 0 ? "+" : ""}${diff} %).`)
+        : diff < 0 ? this._todo("ok", `Wetterbereinigt <b>${-diff} % sparsamer</b> als im Zeitraum davor – Änderungen wirken.`)
+        : this._todo("warn", `Wetterbereinigt <b>${diff} % mehr</b> als im Zeitraum davor – lag es am Lüften, an Gästen oder an einer geänderten Einstellung?`)}
+      ${(() => {
+        const py = ex.prev_year;
+        if (!py) return "";
+        const span = `${new Date(py.from).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" })} – ${new Date(py.to).toLocaleDateString("de-DE", { day: "numeric", month: "short" })}`;
+        const line = `<div class="lbl">Vorjahr (${span})</div><div class="kpis">
+          ${this._kpi("#a78bfa", "mdi:history", "Verbrauch damals", fmt(py.kwh, 0), "kWh", py.out != null ? `Ø ${fmt(py.out)} °C außen` : "")}
+          ${this._kpi("#a78bfa", "mdi:scale-balance", "Je Gradtag damals", py.per_gt != null ? fmt(py.per_gt, 1) : "–", "kWh", n.per_gt != null ? `jetzt ${fmt(n.per_gt, 1)} kWh` : "")}
+          ${py.eur_saved != null || py.kwh_saved != null ? this._kpi(py.kwh_saved >= 0 ? "#22c55e" : "#ef4444", "mdi:piggy-bank-outline", py.kwh_saved >= 0 ? "Gespart zum Vorjahr" : "Mehr als im Vorjahr", py.eur_saved != null ? fmt(Math.abs(py.eur_saved), 0) : fmt(Math.abs(py.kwh_saved), 0), py.eur_saved != null ? "€" : "kWh", "bei gleichem Wetter") : ""}</div>`;
+        if (py.pct == null) return line + this._todo("info", py.gt == null ? "Für den wetterbereinigten Vergleich fehlt die Außentemperatur vom Vorjahr (Statistik des Außenfühlers)." : "Zu wenig Heiztage für einen wetterbereinigten Vergleich.");
+        return line + (Math.abs(py.pct) < 5 ? this._todo("ok", `Wetterbereinigt etwa wie im Vorjahr (${py.pct > 0 ? "+" : ""}${py.pct} %).`)
+          : py.pct < 0 ? this._todo("ok", `Wetterbereinigt <b>${-py.pct} % sparsamer als im Vorjahr</b>${py.eur_saved != null ? ` – ca. ${fmt(py.eur_saved, 0)} € in ${days} Tagen` : ""}.`)
+          : this._todo("warn", `Wetterbereinigt <b>${py.pct} % mehr als im Vorjahr</b>${py.eur_saved != null ? ` – ca. ${fmt(-py.eur_saved, 0)} € mehr in ${days} Tagen` : ""}.`));
+      })()}`;
   }
 
   /** Was das Absenken bringt: Eco, niemand zu Hause, Urlaub, Fensterpause. */
@@ -10093,20 +10199,12 @@ class HauswerkPanel extends HTMLElement {
         : this._todo("ok", `Keine Geräteprobleme in den letzten ${days} Tagen.`)}</section>`;
   }
 
-  /** Heizleistung je Raum: Urteil, Kennzahlen und Hinweise (Analyse aus dem Backend). */
-  _powerReport(rooms, days) {
-    const an = this._analysis?.[days] || {};
+  /** Bausteine der Heizleistung: Urteile, Stufen und die Karte eines Raums. */
+  _pwParts() {
     const V = { good: ["Passt", "#22c55e", "mdi:check-circle-outline"], reserve: ["Passt · Reserve", "#0ea5e9", "mdi:arrow-down-bold-circle-outline"],
       tight: ["Knapp", "#f59e0b", "mdi:alert-circle-outline"], weak: ["Zu schwach", "#ef4444", "mdi:fire-alert"],
       sensor: ["Thermostat prüfen", "#f97316", "mdi:thermometer-alert"], nodata: ["Zu wenig Daten", "#94a3b8", "mdi:timer-sand"] };
     const LV = { ok: ["mdi:check", "#22c55e"], info: ["mdi:information-outline", "#0ea5e9"], warn: ["mdi:alert-outline", "#ef4444"] };
-    const list = rooms.map((r) => ({ r, a: an[r.id] })).filter((x) => x.a);
-    if (!list.length) return "";
-    const order = ["weak", "sensor", "tight", "good", "reserve", "nodata"];
-    list.sort((x, y) => order.indexOf(x.a.verdict) - order.indexOf(y.a.verdict));
-    const count = (v) => list.filter((x) => x.a.verdict === v).length;
-    const bad = count("weak") + count("sensor");
-    const head = bad ? `${bad} ${bad === 1 ? "Raum braucht" : "Räume brauchen"} Aufmerksamkeit` : count("tight") ? `${count("tight")} ${count("tight") === 1 ? "Raum ist" : "Räume sind"} knapp, sonst alles gut` : count("nodata") === list.length ? "Noch zu wenig Daten" : "Alle Räume werden gut warm";
     const fact = (label, val, hint = "") => (val == null ? "" : `<span class="pw-f"><small>${label}</small><b>${val}</b>${hint ? `<i>${hint}</i>` : ""}</span>`);
     const card = ({ r, a }) => {
       const [vl, vc, vi] = V[a.verdict] || V.nodata;
@@ -10129,22 +10227,18 @@ class HauswerkPanel extends HTMLElement {
         ${this._admin && ["weak", "sensor", "tight"].includes(a.verdict) ? `<button class="link" data-action="room-edit" data-id="${r.id}"><ha-icon icon="mdi:cog-outline"></ha-icon>Raum einstellen</button>` : ""}
       </div>`;
     };
-    return `<section class="card">
-      ${this._sectionHead("mdi:radiator", `Heizleistung je Raum · ${days} Tage`)}
-      <p class="pw-sum"><b>${head}</b><small>Bewertet wird nur die Komfortzeit, ohne die Aufheizzeit nach dem Lüften. „Warm genug“ = höchstens 0,5 °C unter Soll, „zu warm“ = mehr als 1 °C darüber. Zusammen mit der Ventilöffnung zeigt das, ob die Heizung reicht: zu kalt bei weit offenem Ventil = Heizung zu schwach; zu kalt bei fast zu = Thermostat regelt zu früh ab. Bei Fußbodenheizung zählt statt der Öffnung, wie lange der Stellantrieb an war; im Mischbetrieb zusätzlich, wie oft der Zusatz-Heizkörper mithelfen musste.</small></p>
-      <div class="pw-grid">${list.map(card).join("")}</div>
-    </section>`;
+    return { V, LV, card };
   }
 
-  /** Ventilöffnung je Raum und Stunde (Ø über die gewählten Tage) als Wärmekarte. */
-  _valveHeat(rooms, rep, days) {
+  /** Ventilöffnung je Raum und Stunde (Ø über die gewählten Tage) als Wärmekarte (Raumbericht). */
+  _vhHtml(rooms, rep) {
     const rowsOf = (id) => rep[id] || [];
     const hourAvg = (id) => Array.from({ length: 24 }, (_, h) => {
       const vals = rowsOf(id).map((x) => (x.valve_hours || [])[h]).filter((v) => v != null);
       return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
     });
     const withData = rooms.filter((r) => rowsOf(r.id).some((x) => x.valve_avg != null));
-    if (!withData.length) return `<section class="card">${this._sectionHead("mdi:valve", "Ventilöffnung über den Tag")}<p class="muted small">Noch keine Werte – Hauswerk sammelt die Ventilöffnung ab jetzt minütlich (Thermostate, Ventil-Sensoren und Fußbodenheizung).</p></section>`;
+    if (!withData.length) return "";
     const color = (v) => v == null ? "var(--card2)" : `color-mix(in srgb, #f97316 ${Math.round(12 + v * 0.88)}%, var(--card2))`;
     const row = (r) => {
       const hs = hourAvg(r.id);
@@ -10153,13 +10247,10 @@ class HauswerkPanel extends HTMLElement {
       return `<div class="vh-row"><span class="vh-name"><span class="rdot" style="background:${this._roomColor(r.id)}"></span>${esc(r.name)}<small>Ø ${avg != null ? `${fmt(avg, 0)} %` : "–"}</small></span>
         <div class="vh-cells">${hs.map((v, h) => `<i style="background:${color(v)}" title="${String(h).padStart(2, "0")}–${String(h + 1).padStart(2, "0")} Uhr: ${v == null ? "keine Werte" : `${fmt(v, 0)} %`}"></i>`).join("")}</div></div>`;
     };
-    return `<section class="card">
-      ${this._sectionHead("mdi:valve", `Ventilöffnung über den Tag · Ø ${days} Tage`)}
-      <div class="vh">${withData.map(row).join("")}
+    return `<div class="vh">${withData.map(row).join("")}
         <div class="vh-row vh-axis"><span class="vh-name"></span><div class="vh-cells">${Array.from({ length: 24 }, (_, h) => `<b>${h % 6 === 0 ? h : ""}</b>`).join("")}</div></div>
       </div>
-      <p class="muted small">Je dunkler, desto weiter offen. Räume, die schon vor Komfortbeginn lange voll offen sind, heizen zu spät vor; Räume mit wenig Öffnung brauchen kaum Wärme – dort lohnt eine niedrigere Komforttemperatur oder späteres Vorheizen.</p>
-    </section>`;
+      <p class="muted small">Je dunkler, desto weiter offen. Schon lange vor Komfortbeginn voll offen = heizt zu spät vor; wenig Öffnung = braucht kaum Wärme, hier lohnt eine niedrigere Komforttemperatur oder späteres Vorheizen.</p>`;
   }
 
   // ------------------------------------------------------------ Einstellungen: eine flache Liste, Details im Pop-up
@@ -11325,6 +11416,11 @@ class HauswerkPanel extends HTMLElement {
     if (id === "cwiz") {
       if (!this._pop.draft.covers) Object.assign(this._pop.draft, this._cwizDraft());
       return this._cwizPop();
+    }
+    if (String(id).startsWith("rrep:")) return this._rrepPop(id.slice(5)) || { title: "Raum nicht gefunden", body: "", foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+    if (String(id).startsWith("repc:")) {
+      const c = (this._repBodies || {})[id.slice(5)];
+      return { icon: c?.icon || "mdi:chart-bar", c: "#0ea5e9", title: c?.title || "Bericht", sub: "Bericht", wide: true, body: `<div class="rc-pop">${c?.body || ""}</div>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     }
     if (String(id).startsWith("rwc:")) return this._rwcPop(id.slice(4));
     if (String(id).startsWith("rwpos:")) return this._rwPosPop(id.slice(6));
@@ -15325,6 +15421,32 @@ class HauswerkPanel extends HTMLElement {
         this._reportDays = Number(el.dataset.days);
         this._renderMain();
         break;
+      case "rep-tab":
+        this._repTabs = { ...(this._repTabs || {}), [el.dataset.mod]: el.dataset.v };
+        this._renderMain();
+        if (!this._tablet) window.scrollTo?.({ top: 0 });
+        break;
+      case "rc-toggle": {
+        const st = this._rcState();
+        st[el.dataset.id] = !el.closest(".rc")?.classList.contains("open");
+        this._rcSave();
+        this._renderMain();
+        break;
+      }
+      case "rc-info":
+        this._rcInfo = { ...(this._rcInfo || {}), [el.dataset.id]: !(this._rcInfo || {})[el.dataset.id] };
+        this._renderMain();
+        break;
+      case "rep-jump": {
+        const id = el.dataset.id;
+        this._repTabs = { ...(this._repTabs || {}), [el.dataset.mod]: el.dataset.v };
+        if (this._tablet) { this._renderMain(); this._openPop(`repc:${id}`); break; }
+        this._rcState()[id] = true;
+        this._rcSave();
+        this._renderMain();
+        requestAnimationFrame(() => this.shadowRoot.getElementById(`rc-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        break;
+      }
     }
   }
 
@@ -16082,6 +16204,58 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
   .sheet.pop.wide .wxcols { display:grid; grid-template-columns:1.25fr 1fr; gap:10px 24px; align-items:start; }
   .sheet.pop.wide .wxc-d { grid-column:2; grid-row:1 / span 2; }
   .sheet.pop.wide .wxchart svg { max-height:300px; } }
+/* Berichte: Unterreiter, Zeitraum, „Das Wichtigste“, einklappbare Karten, Raumliste */
+.rep-tabs { display:flex; gap:6px; overflow-x:auto; margin:0 0 12px; padding-bottom:2px; scrollbar-width:none; }
+.rep-tabs button { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:99px; background:var(--card); border:1px solid var(--line); font-size:14px; font-weight:600; white-space:nowrap; color:var(--muted); }
+.rep-tabs button.on { background:var(--accent); border-color:transparent; color:var(--ink); }
+.rep-tabs button ha-icon { --mdc-icon-size:18px; }
+.rep-tabs button i { font-style:normal; min-width:18px; height:18px; border-radius:9px; background:#f59e0b; color:#fff; font-size:11px; display:inline-grid; place-items:center; }
+.rp-per { margin:0 0 12px; }
+.segs.small.rp-per { display:flex; gap:6px; } .segs.small.rp-per .seg { flex:1; padding:9px 4px; }
+.rp-per.rp-nav { display:flex; align-items:center; gap:6px; }
+.rp-per.rp-nav b { flex:1; text-align:center; font-size:16px; }
+.rep-sum .evlist { margin-bottom:0; }
+.rep-j { all:unset; cursor:pointer; display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:12px; background:color-mix(in srgb, #f59e0b 10%, var(--card2)); }
+.rep-j small { display:block; color:var(--muted); font-size:12px; }
+.rep-ok { display:flex; align-items:center; gap:8px; margin:0; font-weight:600; color:#22c55e; }
+.rc { padding-top:12px; padding-bottom:12px; }
+.rc-h { display:flex; align-items:center; gap:8px; }
+.rc-tg { all:unset; cursor:pointer; flex:1; min-width:0; display:flex; align-items:center; gap:10px; }
+.rc-tg > ha-icon:first-child { color:var(--muted); flex:none; }
+.rc-t { flex:1; min-width:0; display:flex; flex-direction:column; }
+.rc-t b { font-size:16px; }
+.rc-k { font-size:14px; color:var(--muted); }
+.rc.lvl-warn .rc-k { color:#f59e0b; font-weight:600; }
+.rc-chev { transition:transform .2s; color:var(--muted); flex:none; }
+.rc.open .rc-chev { transform:rotate(180deg); }
+.rc-r { display:inline-flex; align-items:center; gap:6px; }
+.rc-i.on { color:var(--accent); }
+.rc-b { margin-top:12px; }
+.rc-info { padding:10px 12px; border-radius:12px; background:var(--card2); margin-bottom:12px; font-size:13px; color:var(--muted); }
+.rc-info p { margin:0 0 6px; } .rc-info p:last-child { margin:0; }
+.rc-big { display:flex; flex-direction:column; margin:0 0 10px; }
+.rc-big b { font-size:34px; line-height:1.1; } .rc-big b span { font-size:16px; color:var(--muted); font-weight:500; }
+.rc-big small { color:var(--muted); }
+.rr-l { display:flex; align-items:center; gap:6px; font-weight:600; margin-top:16px; }
+.rr-l ha-icon { --mdc-icon-size:18px; }
+.rr-k { margin-bottom:6px; }
+.pw-grid.one { grid-template-columns:1fr; }
+.hr-list { display:grid; gap:6px; }
+.hr-row { all:unset; cursor:pointer; display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:var(--card2); }
+.hr-row small { display:block; color:var(--muted); font-size:12.5px; }
+.hr-dot { width:12px; height:12px; border-radius:50%; background:var(--c); box-shadow:0 0 0 4px color-mix(in srgb, var(--c) 20%, transparent); flex:none; }
+.hr-n { display:flex; flex-direction:column; align-items:flex-end; min-width:58px; }
+.hr-n b { font-size:15px; } .hr-n small { font-size:11px; }
+.hr-row > ha-icon { color:var(--muted); }
+.lwrep-t { display:block; height:5px; border-radius:3px; background:var(--card2); margin:4px 0 2px; overflow:hidden; }
+.lwrep-t i { display:block; height:100%; background:#6366f1; border-radius:3px; }
+:host([tablet]) .rc-wrap { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:stretch; }
+.rc-tile { all:unset; cursor:pointer; display:flex; flex-direction:column; gap:8px; padding:16px; border-radius:18px; background:var(--card); border:1px solid var(--line); min-height:96px; box-sizing:border-box; }
+.rc-th { display:flex; align-items:center; gap:10px; font-size:17px; }
+.rc-th b { flex:1; } .rc-th ha-icon { color:var(--muted); }
+.rc-tile small { font-size:15px; color:var(--muted); }
+.rc-tile.lvl-warn { border-color:#f59e0b; } .rc-tile.lvl-warn small, .rc-tile .rc-w { color:#f59e0b; }
+.rc-pop .rc-r { display:flex; justify-content:flex-end; margin-bottom:8px; }
 .rp-todo { display:flex; gap:8px; align-items:flex-start; margin:12px 0 0; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, var(--c) 10%, transparent); font-size:14px; }
 .rp-todo ha-icon { color:var(--c); --mdc-icon-size:20px; flex:none; }
 .rp-bars { display:flex; gap:4px; align-items:flex-end; height:110px; margin:12px 0 4px; }
