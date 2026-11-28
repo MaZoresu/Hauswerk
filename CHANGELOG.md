@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.110.2 – 2026-11-28
+
+### Geändert – Wartung
+- **Später erst auf Wunsch:** Im Tabletmodus stehen nur „Fällig“ und „Demnächst“ (30 Tage); alles Weitere – spätere Aufgaben und was aus den Geräten nicht bald fällig ist – erscheint erst mit „Später und aus den Geräten anzeigen“. Auf Handy und PC ist „Alle weiteren Aufgaben“ immer zugeklappt.
+
 ## 0.110.1 – 2026-11-28
 
 ### Geändert – Wartung im Tabletmodus lesbar

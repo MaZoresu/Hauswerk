@@ -2642,6 +2642,12 @@ def test_wartung_tablet(tablet):
     p.view("maint")
     p.wait(500)
     assert p.has(".mwall .mtile") and not p.has(".msec")
+    # Später erst auf Wunsch
+    assert "Später und aus den Geräten" not in p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mw-sec')].map((x) => x.textContent).join()")
+    if p.has('[data-action="mw-later"]'):
+        p.click('[data-action="mw-later"]')
+        p.wait(300)
+        assert "Später" in p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mw-sec')].map((x) => x.textContent).join()")
     fs = p.js(f"parseFloat(getComputedStyle({EL}.shadowRoot.querySelector('.mtile-h b')).fontSize)")
     assert fs >= 18, fs
     n = p.js(f"{EL}.shadowRoot.querySelectorAll('.mtile').length")

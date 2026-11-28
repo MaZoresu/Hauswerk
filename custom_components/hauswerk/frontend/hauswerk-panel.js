@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.110.1";
+const VERSION = "0.110.2";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3712,7 +3712,9 @@ class HauswerkPanel extends HTMLElement {
       <section class="card mhead mw-head" style="--c:${c}"><span class="vhead-ic" style="--c:${c}"><ha-icon icon="${due.length ? "mdi:wrench-clock" : "mdi:check-circle-outline"}"></ha-icon></span>
         <span class="grow"><b>${due.length ? `${due.length} ${due.length === 1 ? "Aufgabe" : "Aufgaben"} fällig` : "Nichts fällig"}</b><small>${soon.length ? `${soon.length} in den nächsten 30 Tagen` : "In den nächsten 30 Tagen nichts"}</small></span>
         ${this._admin ? `<button class="secondary" data-action="pop-open" data-pop="mset"><ha-icon icon="mdi:cog-outline"></ha-icon></button><button class="secondary" data-action="pop-open" data-pop="mtask:new"><ha-icon icon="mdi:plus"></ha-icon>Aufgabe</button>` : ""}</section>
-      ${grid("Fällig", due, 60)}${grid("Demnächst", soon, 30)}${grid("Später und aus den Geräten", rest, 60)}</div>`;
+      ${grid("Fällig", due, 60)}${grid("Demnächst", soon, 30)}
+      ${rest.length ? (this._mwLater ? `${grid("Später und aus den Geräten", rest, 60)}<button class="secondary mw-more" data-action="mw-later">Später ausblenden</button>`
+        : `<button class="secondary mw-more" data-action="mw-later"><ha-icon icon="mdi:chevron-down"></ha-icon>Später und aus den Geräten anzeigen (${rest.length})</button>`) : ""}</div>`;
   }
 
   _viewMaint() {
@@ -3743,7 +3745,7 @@ class HauswerkPanel extends HTMLElement {
     const empty = !tasks.length ? `<section class="card empty"><ha-icon icon="mdi:wrench-clock" style="--mdc-icon-size:44px;color:#14b8a6"></ha-icon><h2>Wartung im Haus</h2>
       <p>Hier laufen Aufgaben auf, die regelmäßig anfallen – nach Zeit, nach Saison oder nach Nutzung (z. B. Waschmaschine nach 30 Durchläufen). Batterien, Melder, Mähermesser und was aus Meldungen folgt (Heizkörper blieb kalt → entlüften) erscheinen automatisch.</p>
       ${this._admin ? `<button class="primary" data-action="pop-open" data-pop="mtask:new"><ha-icon icon="mdi:plus"></ha-icon>Erste Aufgabe anlegen</button>` : ""}</section>` : "";
-    return head + empty + sec("Fällig", due) + sec("Demnächst", soon) + sec("Alle weiteren Aufgaben", later, !due.length && !soon.length) + sec("Aus den Geräten", devs, false) + cHtml + hHtml;
+    return head + empty + sec("Fällig", due) + sec("Demnächst", soon) + sec("Alle weiteren Aufgaben", later, false) + sec("Aus den Geräten", devs, false) + cHtml + hHtml;
   }
 
   _maintHistRow(h) {
@@ -14546,6 +14548,10 @@ class HauswerkPanel extends HTMLElement {
         await this._maintReload();
         break;
       }
+      case "mw-later":
+        this._mwLater = !this._mwLater;
+        this._renderMain();
+        break;
       case "perf-refresh":
         this._perfSrv = undefined;
         this._renderPop();
@@ -17159,6 +17165,7 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .pf-r > span:first-child { overflow-wrap:anywhere; line-height:1.25; }
 .mwall { display:flex; flex-direction:column; gap:12px; }
 .mw-head { padding:12px 16px; } .mw-head b { font-size:22px; } .mw-head small { font-size:15px; } .mw-head button { min-height:48px; font-size:16px; }
+.mw-more { align-self:flex-start; min-height:48px; padding:0 18px; font-size:16px; border-radius:14px; }
 .mw-sec { display:flex; align-items:center; gap:8px; margin:6px 4px 0; font-size:18px; }
 .mgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px; }
 .mtile { text-align:left; align-items:stretch; display:flex; flex-direction:column; gap:8px; padding:14px 16px; border-radius:18px; background:var(--card); border:1px solid var(--line, color-mix(in srgb, var(--text) 10%, transparent)); border-left:6px solid var(--c); color:var(--text); }
