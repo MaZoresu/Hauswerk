@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.120.0";
+const VERSION = "0.121.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1688,11 +1688,9 @@ class HauswerkPanel extends HTMLElement {
       if (id === "plans" && f.rooms.length - f.withPlan > 0) return `<em>${f.rooms.length - f.withPlan} ohne Plan</em>`;
       return "";
     };
-    // Zahnrad: öffnet genau die passenden Einstellungen der Seite
-    const gear = { overview: ["tab", "settings"], room: ["tab", "settings"], vent: ["pop", "vent"], boiler: ["pop", "boiler"], report: ["pop", "heatmeter"], plans: ["tab", "settings"] }[this._tab];
     return `<nav class="heatnav">${HEAT_VIEWS.filter((v) => !v.hidden).map(
       (v) => `<button class="hnav ${this._tab === v.id || (v.id === "settings" && this._tab === "plans") || (v.id === "overview" && this._tab === "room") ? "on" : ""}" data-action="tab" data-tab="${v.id}"><ha-icon icon="${v.icon}"></ha-icon><span>${v.name}</span>${badge(v.id)}</button>`
-    ).join("")}${gear && this._admin ? `<button class="hnav hgear" ${gear[0] === "pop" ? `data-action="pop-open" data-pop="${gear[1]}"` : `data-action="tab" data-tab="${gear[1]}"`} title="Einstellungen dazu"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}</nav>`;
+    ).join("")}</nav>`;
   }
 
   /** Einstellung aus einem Einstellungs-Fenster sofort speichern – mit „Rückgängig“ in der Meldung. */
@@ -7073,7 +7071,7 @@ class HauswerkPanel extends HTMLElement {
     const autos = this._data.lichtwerk?.automations || [];
     const lux = p.lw_lux_sensor ? this._entityName(p.lw_lux_sensor) : "automatisch";
     return [
-      { g: "Lichter", id: "lwadd", icon: "mdi:auto-fix", c: "#6366f1", title: "Licht hinzufügen", sum: "Assistent: Lichter wählen, Profil aus Vorlage (Abendlicht, Außenlicht, Flur mit Bewegung …)", words: "assistent neu hinzufügen licht lampe leuchte" },
+      { g: "Lichter", id: "lwadd", hidden: true, icon: "mdi:auto-fix", c: "#6366f1", title: "Licht hinzufügen", sum: "Assistent: Lichter wählen, Profil aus Vorlage (Abendlicht, Außenlicht, Flur mit Bewegung …)", words: "assistent neu hinzufügen licht lampe leuchte" },
       ...lights.map((l) => ({ g: "Lichter", id: `lwl:${l.id}`, icon: this._lwIco(l, false), c: "#818cf8", title: this._lwName(l),
         tag: l.cfg.auto === false ? "" : this._lwProfName(l.cfg.profile),
         sum: l.ls.area ? `Raum ${l.ls.area}` : "", words: `${l.id} licht profil ${l.cfg.auto === false ? "kein profil" : this._lwProfName(l.cfg.profile)}` })),
@@ -7082,12 +7080,15 @@ class HauswerkPanel extends HTMLElement {
         return { g: "Profile", id: `lwp:${x.id}:on`, icon: "mdi:tune-variant", c: "#f59e0b", title: `${x.name} · ${n} ${n === 1 ? "Licht" : "Lichter"}`, sum: this._lwProfSum(x), words: `profil ${x.name} sonne helligkeit zeit bewegung nachtlicht` };
       }),
       { g: "Profile", id: "lwp::on", icon: "mdi:plus", c: "#6366f1", title: "Neues Profil", sum: "aus einer Vorlage oder als Kopie von „Standard“ – entspricht einer Smart-Light-Automation", words: "profil neu anlegen vorlage" },
-      { g: "Allgemein", id: "lwgeneral", icon: "mdi:brightness-auto", c: "#6366f1", title: "Helligkeit & Hinweise", sum: `Helligkeit: ${lux} · Hinweis, wenn Licht ${p.lw_away_min ?? 30} Min. brennt und niemand da ist`, words: "lux helligkeit sensor abwesend hinweis" },
-      ...(this._lwStatus?.links?.available ? [{ g: "Allgemein", id: "lwlinks", hidden: true, icon: "mdi:link-variant", c: (this._lwStatus.links.findings || []).some((f) => f.level === "warn") ? "#f97316" : "#0ea5e9", title: "Homematic-Verknüpfungen",
+      { g: "Anwesenheit", id: "lwgeneral", val: Number(p.lw_away_min ?? 30) > 0 ? `nach ${p.lw_away_min ?? 30} Min.` : "aus", icon: "mdi:home-alert-outline", c: "#6366f1", title: "Licht an, niemand zu Hause", sum: "Hinweis, wenn ein Licht brennt und niemand da ist", words: "abwesend hinweis licht an niemand" },
+      (() => { const sim = profiles.filter((x) => x.simulate); return { g: "Anwesenheit", id: "lwsim", val: sim.length ? `${sim.length} ${sim.length === 1 ? "Profil" : "Profile"}` : "aus", icon: "mdi:palm-tree", c: "#34d399", title: "Urlaub: Anwesenheit vortäuschen",
+        sum: sim.length ? sim.map((x) => x.name).join(", ") : "Kein Profil schaltet im Urlaub", words: "urlaub simulation vortäuschen zufällig" }; })(),
+      { g: "Sensoren", id: "lwgeneral", val: lux, icon: "mdi:brightness-auto", c: "#6366f1", title: "Helligkeitssensor", sum: "Für „Helligkeit fällt“ und „Dynamisch nach Helligkeit“ in den Profilen", words: "lux helligkeit sensor" },
+      ...(this._lwStatus?.links?.available ? [{ g: "Sensoren", id: "lwlinks", val: (this._lwStatus.links.findings || []).length ? `${this._lwStatus.links.findings.length} Hinweis${this._lwStatus.links.findings.length > 1 ? "e" : ""}` : "ok", warn: (this._lwStatus.links.findings || []).some((f) => f.level === "warn"), icon: "mdi:link-variant", c: (this._lwStatus.links.findings || []).some((f) => f.level === "warn") ? "#f97316" : "#0ea5e9", title: "Homematic-Verknüpfungen",
         sum: (() => { const n = Object.values(this._lwStatus.links.lights || {}).filter((x) => x.peers.length).length; return `${n ? `${n} ${n === 1 ? "Leuchte schaltet" : "Leuchten schalten"} auch direkt in der CCU` : "keine Leuchte direkt verknüpft"}${(this._lwStatus.links.findings || []).length ? ` · ${this._lwStatus.links.findings.length} Hinweis${this._lwStatus.links.findings.length === 1 ? "" : "e"}` : ""}`; })(),
         words: "homematic ccu direktverknüpfung verknüpfung bewegungsmelder taster" }] : []),
-      { g: "Allgemein", id: "lwauto", icon: "mdi:robot-confused-outline", c: "#64748b", title: "Bestehende Licht-Automationen", sum: autos.length ? `${autos.filter((a) => a.state === "on").length} von ${autos.length} aktiv – nach der Übernahme abschalten` : "keine gefunden", words: "automation blueprint smart light übernehmen" },
-      { g: "Allgemein", act: "lw-log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Schaltungen mit Ursache, von Hand und Einstellungs-Änderungen von Lichtwerk", words: "protokoll log" },
+      { g: "Übernahme", id: "lwauto", val: autos.length ? `${autos.filter((a) => a.state === "on").length} aktiv` : "keine", warn: autos.some((a) => a.state === "on"), icon: "mdi:robot-confused-outline", c: "#64748b", title: "Bestehende Licht-Automationen", sum: autos.length ? `${autos.filter((a) => a.state === "on").length} von ${autos.length} aktiv – nach der Übernahme abschalten` : "keine gefunden", words: "automation blueprint smart light übernehmen" },
+      { g: "Allgemein", act: "lw-log", hidden: true, icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Schaltungen mit Ursache, von Hand und Einstellungs-Änderungen von Lichtwerk", words: "protokoll log" },
       { g: "Allgemein", go: "house", hidden: true, icon: "mdi:home-cog-outline", c: "#94a3b8", title: "Aus Hauswerk übernommen", sum: "Anwesenheit, Urlaub, Arbeitstage-Kalender, Sonnenstand und Benachrichtigungen – gelten für alle Module", words: "anwesenheit urlaub sonne hauswerk" },
     ];
   }
@@ -7197,14 +7198,33 @@ class HauswerkPanel extends HTMLElement {
       };
     }
     if (id.startsWith("lwl:")) {
-      const eid = id.slice(4);
+      const [eid, tab0] = id.slice(4).split("|");
       const d = this._pop.draft;
+      if (!d.tab) d.tab = tab0 || "light";
       if (!d.cfg) d.cfg = { profile: "standard", auto: true, name: null, ...(this._data.lichtwerk?.lights?.[eid] || {}) };
       const profs = this._lwProfiles();
       return {
         icon: d.cfg.icon || "mdi:lightbulb-outline", c: "#6366f1", title: esc(this._entityName(eid)), sub: `Lichtwerk · ${esc(eid)}`,
         body: `
-          <label class="field"><span><ha-icon icon="mdi:form-textbox"></ha-icon> Name (leer = aus Home Assistant)</span><input type="text" maxlength="40" data-lwl="name" value="${esc(d.cfg.name || "")}" placeholder="${esc(this._entityName(eid))}" ${dis}></label>
+          ${(() => { const l = this._lwLights().find((x) => x.id === eid) || { id: eid, cfg: d.cfg, st: this._hass.states[eid], ls: {} };
+            const on = l.st?.state === "on", pct = this._lwPct(l), bad = !l.st || ["unavailable", "unknown"].includes(l.st.state);
+            return `<div class="rq-facts"><span style="--c:${bad ? "#f59e0b" : on ? "#facc15" : "#94a3b8"}"><ha-icon icon="${this._lwIco(l, on, bad)}"></ha-icon>${bad ? "nicht erreichbar" : on ? `an${pct != null ? ` · ${pct} %` : ""}` : "aus"}${l.ls.reason ? ` · ${esc(l.ls.reason)}` : ""}</span>
+              <button class="chip" data-action="pop-open" data-pop="lwbri:${esc(eid)}"><ha-icon icon="mdi:palette-outline"></ha-icon>Helligkeit & Farbe</button></div>`; })()}
+          <nav class="segs small rwc-tabs">${[["light", "Leuchte", "mdi:lightbulb-outline"], ["prof", "Profil", "mdi:tune-variant"], ["dev", "Gerät", "mdi:chip"]]
+            .map(([v, l, i]) => `<button class="seg ${d.tab === v ? "on" : ""}" data-action="lwl-tab" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</nav>
+          ${d.tab === "prof" ? `          <label class="field"><span><ha-icon icon="mdi:tune-variant"></ha-icon> Profil</span><select data-lwl="profile" ${dis}>
+            <option value="" ${d.cfg.auto === false ? "selected" : ""}>Kein Profil</option>
+            ${profs.map((x) => `<option value="${esc(x.id)}" ${d.cfg.auto !== false && (d.cfg.profile || "standard") === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+          ${d.cfg.auto === false ? `<p class="note"><ha-icon icon="mdi:robot-off-outline"></ha-icon>Kein Profil – Lichtwerk zeigt die Leuchte nur an und schaltet sie nicht. HmIP-Direktverknüpfungen der CCU schalten weiter.</p>` : ""}
+          ${d.cfg.auto === false ? "" : `<p class="muted small">${esc(this._lwProfSum(profs.find((x) => x.id === (d.cfg.profile || "standard")) || {}))} · <button class="link inline" data-action="pop-open" data-pop="lwp:${esc(d.cfg.profile || "standard")}:on">Profil bearbeiten</button></p>`}
+          ${d.cfg.auto === false || !this._lwLights().find((x) => x.id === eid) ? "" : this._lwDayBar({ ...this._lwLights().find((x) => x.id === eid), cfg: d.cfg })}
+          ` : d.tab === "dev" ? `${(() => { const h = this._lwStatus?.report?.health?.[eid] || {}; const l = this._lwLights().find((x) => x.id === eid); const mot = l ? this._lwMotion(l) : null; const off = l?.ls?.off;
+            const f = (lab, val, sub = "") => `<span class="pw-f"><small>${lab}</small><b>${val}</b>${sub ? `<i>${sub}</i>` : ""}</span>`;
+            return `<div class="pw-fs">${f("Batterie", h.battery != null ? `${h.battery} %` : h.battery_low ? "schwach" : "–", h.battery_low ? "bald wechseln" : "")}${f("Funk", h.signal != null ? `${h.signal} dBm` : "–", h.weak ? "schwach" : "")}
+              ${f("Bewegung", mot ? mot.length : "–", mot ? esc(mot.join(", ")) : "kein Melder")}${off?.learned ? f("Ausschaltzeit", `${fmt(off.while / 60, 1)} Min.`, "gelernt") : ""}</div>
+              ${h.fail ? this._todo("warn", `Schaltet nicht – Lichtwerk wollte ${h.fail.want === "on" ? "an" : "aus"}: Funk, Strom oder Schalter prüfen.`) : ""}`; })()}
+          ${this._lwLinksBox(eid)}
+          ` : `          <label class="field"><span><ha-icon icon="mdi:form-textbox"></ha-icon> Name (leer = aus Home Assistant)</span><input type="text" maxlength="40" data-lwl="name" value="${esc(d.cfg.name || "")}" placeholder="${esc(this._entityName(eid))}" ${dis}></label>
           <div class="field"><span><ha-icon icon="mdi:shape-outline"></ha-icon> Symbol</span>
             <div class="icons">
               <button class="ic-pick ${!d.cfg.icon ? "on" : ""}" data-action="lwl-icon" data-v="" title="Standard (Glühbirne)" ${dis}><ha-icon icon="mdi:lightbulb-outline"></ha-icon><em>Auto</em></button>
@@ -7216,12 +7236,7 @@ class HauswerkPanel extends HTMLElement {
           </div>
           ${(this._lwStatus?.report?.lights?.[eid]?.power_src === "sensor") ? `<p class="muted small"><ha-icon icon="mdi:flash-outline"></ha-icon>Leistung gemessen am Gerät: ${fmt(this._lwStatus.report.lights[eid].power ?? 0, 1)} W</p>`
             : `<label class="field"><span><ha-icon icon="mdi:flash-outline"></ha-icon> Leistung (für den Bericht, leer = nur Brenndauer)</span><div class="unit"><input type="number" min="0" max="5000" step="0.5" data-lwl="watt" value="${d.cfg.watt ?? ""}" placeholder="z. B. 9" ${dis}><i>W</i></div></label>`}
-          <label class="field"><span><ha-icon icon="mdi:tune-variant"></ha-icon> Profil</span><select data-lwl="profile" ${dis}>
-            <option value="" ${d.cfg.auto === false ? "selected" : ""}>Kein Profil</option>
-            ${profs.map((x) => `<option value="${esc(x.id)}" ${d.cfg.auto !== false && (d.cfg.profile || "standard") === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-          ${d.cfg.auto === false ? `<p class="note"><ha-icon icon="mdi:robot-off-outline"></ha-icon>Kein Profil – Lichtwerk zeigt die Leuchte nur an und schaltet sie nicht. HmIP-Direktverknüpfungen der CCU schalten weiter.</p>` : ""}
-          ${d.cfg.auto === false ? "" : `<p class="muted small">${esc(this._lwProfSum(profs.find((x) => x.id === (d.cfg.profile || "standard")) || {}))} · <button class="link inline" data-action="pop-open" data-pop="lwp:${esc(d.cfg.profile || "standard")}:on">Profil bearbeiten</button></p>`}
-          ${this._lwLinksBox(eid)}
+          `}
 `,
         foot: `${this._admin ? `<button class="icon boxed danger" data-action="lwl-remove" data-id="${esc(eid)}" title="Aus Lichtwerk entfernen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ""}
           <button class="secondary" data-action="pop-close">${this._admin ? "Abbrechen" : "Schließen"}</button>
@@ -7294,6 +7309,14 @@ class HauswerkPanel extends HTMLElement {
           <div class="lw-presets">${Object.entries(LW_PRESETS).map(([k, x]) => `<button class="lw-preset ${d.prof === `new:${k}` ? "on" : ""}" data-action="lwadd-prof" data-v="new:${k}"><ha-icon icon="${x.icon}"></ha-icon><span><b>${x.name}</b><small>${x.text}</small></span></button>`).join("")}</div>`,
         foot: `<button class="secondary" data-action="pop-close">Abbrechen</button><button class="primary" data-action="lwadd-save" ${d.pick.length ? "" : "disabled"}><ha-icon icon="mdi:plus"></ha-icon>${d.pick.length || ""} hinzufügen</button>`,
       };
+    }
+    if (id === "lwsim") {
+      const profs = this._lwProfiles();
+      return { icon: "mdi:palm-tree", c: "#34d399", title: "Urlaub: Anwesenheit vortäuschen", sub: "Lichtwerk · je Profil unter Ausnahmen",
+        body: `<p class="muted">Im Urlaub schalten diese Profile trotz Abwesenheit – mit zufällig um ±30 Min. verschobenen Zeiten, damit das Haus bewohnt wirkt.</p>
+          <div class="evlist">${profs.map((x) => `<button class="ev" data-action="pop-open" data-pop="lwp:${esc(x.id)}:exc"><ha-icon icon="${x.simulate ? "mdi:palm-tree" : "mdi:close-circle-outline"}" style="color:${x.simulate ? "#34d399" : "var(--muted)"}"></ha-icon>
+            <span class="grow"><b>${esc(x.name)}</b><small>${x.simulate ? "täuscht Anwesenheit vor" : "aus – im Urlaub bleibt das Licht aus"}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}</div>`,
+        foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     }
     if (id === "lwgeneral") {
       const luxIds = Object.keys(S).filter((e) => e.startsWith("sensor.") && S[e].attributes?.device_class === "illuminance");
@@ -7417,6 +7440,12 @@ class HauswerkPanel extends HTMLElement {
       body: `${isNew ? `<div class="lw-presets small">${Object.entries(LW_PRESETS).map(([k, x]) => `<button class="lw-preset" data-action="lwp-preset" data-v="${k}"><ha-icon icon="${x.icon}"></ha-icon><span><b>${x.name}</b></span></button>`).join("")}</div>` : ""}
         <label class="field rwname"><span><ha-icon icon="mdi:form-textbox"></ha-icon> Name des Profils</span><input type="text" data-lwp="name" data-kind="text" value="${esc(p.name || "")}" maxlength="60" placeholder="z. B. Außenlicht" ${dis}></label>
         <p class="muted small lwsum">${esc(this._lwProfSum(p))}</p>
+        ${d.pid ? (() => {
+          const ls = this._lwLights().filter((l) => l.cfg.auto !== false && (l.cfg.profile || "standard") === d.pid);
+          const dbl = [...new Set(ls.flatMap((l) => this._lwLinkPeers(l).filter((x) => x.kind === "motion" && (p.motion || []).some((m) => m === x.entity || this._entityName(m) === x.name)).map((x) => x.name)))];
+          return `<div class="rwfor"><span class="muted small">Gilt für</span>${ls.length ? ls.map((l) => `<button class="chip" data-action="pop-open" data-pop="lwl:${esc(l.id)}"><ha-icon icon="${this._lwIco(l, l.st?.state === "on")}"></ha-icon>${esc(this._lwName(l))}</button>`).join("") : `<em class="badge">unbenutzt</em>`}</div>
+            ${dbl.length ? this._todo("warn", `Doppelt geschaltet: ${esc(dbl.join(", "))} steht im Profil und schaltet zusätzlich direkt in der CCU – im Profil entfernen oder die Verknüpfung lösen.`) : ""}`;
+        })() : ""}
         <div class="rwsecs">${LW_SECTIONS.map(([x, t, i]) => `<button class="rwsec ${x === sec ? "on" : ""}" data-action="lwp-sec" data-sec="${x}" style="--c:#6366f1"><ha-icon icon="${i}"></ha-icon>${t}</button>`).join("")}</div>${body}
         ${d.pid ? note(users.length ? `Genutzt von: ${users.map(esc).join(", ")}` : "Noch kein Licht nutzt dieses Profil.", "mdi:lightbulb-outline") : ""}
         ${d.confirm ? `<div class="rwdel"><b><ha-icon icon="mdi:delete-alert-outline"></ha-icon>Profil löschen? Lichter bekommen „${esc(this._lwProfiles().find((x) => x.id !== d.pid)?.name || "")}“.</b><div class="rwdel-b"><button class="secondary" data-action="lwp-del-no">Behalten</button><button class="primary danger-bg" data-action="lwp-del">Löschen</button></div></div>` : ""}`,
@@ -9012,7 +9041,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _rwNavHtml() {
-    return `<nav class="heatnav">${SHUT_VIEWS.filter((v) => !v.hidden).map((v) => `<button class="hnav ${this._tab === v.id ? "on" : ""}" data-action="tab" data-tab="${v.id}"><ha-icon icon="${v.icon}"></ha-icon><span>${v.name}</span></button>`).join("")}${this._admin ? `<button class="hnav hgear" data-action="tab" data-tab="shutset" title="Rollwerk-Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}</nav>`;
+    return `<nav class="heatnav">${SHUT_VIEWS.filter((v) => !v.hidden).map((v) => `<button class="hnav ${this._tab === v.id ? "on" : ""}" data-action="tab" data-tab="${v.id}"><ha-icon icon="${v.icon}"></ha-icon><span>${v.name}</span></button>`).join("")}</nav>`;
   }
 
   _viewShutters() {
@@ -11215,6 +11244,7 @@ class HauswerkPanel extends HTMLElement {
     if (!rows.length) return `<section class="card empty small"><p>Hier gibt es nichts einzustellen.</p></section>`;
     if (scope === "heat") return this._heatSettingsHtml(rows, row, card);
     if (scope === "rw") return this._rwSettingsHtml(rows, row, card);
+    if (scope === "lw") return this._lwSettingsHtml(rows, row, card);
     const warn = rows.filter((r) => r.warn);
     const oft = (r) => r.t === "oft" || SET_OFT.includes(r.id);
     const fine = (r) => r.t === "fein" || r.x || SET_FINE.includes(r.id) || (scope !== "sys" && ["Protokoll", "Aus Hauswerk übernommen"].includes(r.title));
@@ -11248,6 +11278,78 @@ class HauswerkPanel extends HTMLElement {
     if (cfg.contact_open) return [cfg.contact_open];
     if (cfg.contact_tilted) return [];
     return this._rwRoomContacts(this._rwRoomFor(c.id, cfg.room)).open;
+  }
+
+  /** Was in Lichtwerk gerade Handlungsbedarf hat. */
+  _lwTodos() {
+    const out = [];
+    const R = this._lwStatus?.report;
+    const lights = this._lwLights();
+    const nm = (id) => { const l = lights.find((x) => x.id === id); return l ? this._lwName(l) : this._entityName(id); };
+    for (const l of lights) if (!l.st || ["unavailable", "unknown"].includes(l.st.state)) out.push({ lvl: "warn", icon: "mdi:lightbulb-alert-outline", text: `${this._lwName(l)} nicht erreichbar`, sub: "Funk, Strom oder Schalter prüfen", pop: `lwl:${l.id}|dev` });
+    for (const [id, h] of Object.entries(R?.health || {})) {
+      if (h.fail) out.push({ lvl: "warn", icon: "mdi:lightbulb-alert-outline", text: `${nm(id)} schaltet nicht`, sub: `Lichtwerk wollte ${h.fail.want === "on" ? "an" : "aus"} – Funk, Strom oder Schalter prüfen`, pop: `lwl:${id}|dev` });
+      if (h.battery_low) out.push({ lvl: "warn", icon: "mdi:battery-alert-variant-outline", text: `Batterie schwach · ${nm(id)}`, sub: h.battery != null ? `${h.battery} % – bald wechseln` : "bald wechseln", pop: `lwl:${id}|dev` });
+      if (h.signal_weak || h.weak) out.push({ lvl: "info", icon: "mdi:wifi-strength-1-alert", text: `Funk schwach · ${nm(id)}`, sub: h.signal != null ? `${h.signal} dBm` : "", pop: `lwl:${id}|dev` });
+    }
+    for (const f of this._lwStatus?.links?.findings || []) out.push({ lvl: f.level === "warn" ? "warn" : "info", icon: "mdi:link-variant-off", text: f.text.split(" – ")[0], sub: f.text.split(" – ")[1] || "Homematic-Verknüpfung", pop: "lwlinks" });
+    const autos = (this._data.lichtwerk?.automations || []).filter((a) => a.state === "on");
+    if (autos.length) out.push({ lvl: "warn", icon: "mdi:robot-confused-outline", text: `${autos.length} alte Licht-Automation${autos.length > 1 ? "en" : ""} noch aktiv`, sub: "Schaltet womöglich doppelt – nach der Übernahme abschalten", pop: "lwauto" });
+    const used = new Set(lights.filter((l) => l.cfg.auto !== false).map((l) => l.cfg.profile || "standard"));
+    for (const x of this._lwProfiles()) if (!used.has(x.id) && x.id !== "standard") out.push({ lvl: "info", icon: "mdi:tune-variant", text: `Profil „${x.name}“ unbenutzt`, sub: "Keinem Licht zugeordnet – zuordnen oder löschen", pop: `lwp:${x.id}:on` });
+    for (const sg of R?.suggestions || []) out.push({ lvl: "info", icon: "mdi:lightbulb-question-outline", text: sg.text.split(" – ")[0], sub: sg.text.split(" – ")[1] || "Vorschlag aus dem Bericht", pop: sg.profile ? `lwp:${sg.profile}:on` : "", tab: sg.profile ? "" : "lwrep" });
+    return out.slice(0, 8);
+  }
+
+  /** Lichtwerk-Einstellungen: Jetzt wichtig, Lichter nach Raum, Profile als Karten, Anwesenheit, Sensoren, Übernahme. */
+  _lwSettingsHtml(rows, row, card) {
+    const todo = this._lwTodos();
+    const now = todo.length ? `<section class="card sgroup ${todo.some((t) => t.lvl === "warn") ? "sg-warn" : ""}"><div class="sg-h"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>Jetzt wichtig<span class="count">${todo.length}</span></div>
+      ${todo.map((h) => `<button class="srow ${h.lvl === "warn" ? "warn" : ""}" ${h.pop ? `data-action="pop-open" data-pop="${esc(h.pop)}"` : `data-action="tab" data-tab="${esc(h.tab || "lwrep")}"`}><span class="sr-ic" style="--c:${h.lvl === "warn" ? "#f59e0b" : "#6366f1"}"><ha-icon icon="${h.icon}"></ha-icon></span>
+        <span class="sr-t"><b>${esc(h.text)}</b><small>${esc(h.sub || "")}</small></span><ha-icon class="sr-go" icon="mdi:chevron-right"></ha-icon></button>`).join("")}</section>` : "";
+    const lights = this._lwLights();
+    const H = this._lwStatus?.report?.health || {};
+    const byRoom = {};
+    for (const l of lights) { const k = l.ls.area || this._areaOf(l.id) || "Ohne Raum"; (byRoom[k] = byRoom[k] || []).push(l); }
+    const lightCard = (l) => {
+      const bad = !l.st || ["unavailable", "unknown"].includes(l.st.state);
+      const on = l.st?.state === "on", pct = this._lwPct(l);
+      const h = H[l.id] || {};
+      const motion = this._lwMotion(l);
+      const hm = this._lwLinkPeers(l).length;
+      const watt = this._data.lichtwerk?.lights?.[l.id]?.watt || this._lwStatus?.report?.lights?.[l.id]?.power_src === "sensor";
+      const icons = [motion ? ["mdi:motion-sensor", `Bewegung: ${motion.join(", ")}`] : null, hm ? ["mdi:link-variant", "HmIP-Direktverknüpfung"] : null,
+        watt ? ["mdi:flash-outline", "Leistung bekannt"] : null, l.cfg.auto === false ? ["mdi:robot-off-outline", "kein Profil – nur anzeigen"] : null].filter(Boolean);
+      const warn = bad || h.fail || h.battery_low;
+      return `<button class="hs-room lw-sc" style="--rc:#818cf8" data-action="pop-open" data-pop="lwl:${esc(l.id)}">
+        <span class="hs-rh"><ha-icon icon="${this._lwIco(l, on, bad)}" style="color:${bad ? "#f59e0b" : this._lwColor(l)}"></ha-icon><b>${esc(this._lwName(l))}</b>${warn ? `<i class="hs-dot"></i>` : ""}</span>
+        <small>${bad ? "nicht erreichbar" : on ? `an${pct != null && pct < 100 ? ` · ${pct} %` : ""}` : "aus"}${l.ls.reason && l.cfg.auto !== false ? ` · ${esc(l.ls.reason)}` : ""}</small>
+        <span class="rw-tags">${l.cfg.auto === false ? "" : `<em class="badge tag">${esc(this._lwProfName(l.cfg.profile))}</em>`}${icons.map(([i, t]) => `<ha-icon icon="${i}" title="${esc(t)}"></ha-icon>`).join("")}</span></button>`;
+    };
+    const head = (t, n, extra = "") => `<div class="sg-h">${t}${n != null ? `<span class="count">${n}</span>` : ""}<span class="grow"></span>${extra}</div>`;
+    const add = this._admin ? `<button class="hs-room add" data-action="pop-open" data-pop="lwadd"><ha-icon icon="mdi:plus"></ha-icon><b>Licht hinzufügen</b><small>mit Profil aus Vorlage</small></button>` : "";
+    const lightsHtml = `<section class="card sgroup">${head("Lichter", lights.length, this._admin ? `<button class="link" data-action="pop-open" data-pop="lwadd"><ha-icon icon="mdi:format-list-checks"></ha-icon>Auswahl</button>` : "")}
+      ${Object.entries(byRoom).sort(([a], [b]) => a.localeCompare(b, "de")).map(([room, list]) => `<div class="lbl rw-room-h lw-room-h"><span>${esc(room)}</span>${this._admin && list.length > 1 ? `<button class="link" data-action="pop-open" data-pop="lwroom:${esc(room)}"><ha-icon icon="mdi:tune-variant"></ha-icon>Profil für alle</button>` : ""}</div>
+        <div class="hs-rooms">${list.map(lightCard).join("")}</div>`).join("")}
+      ${add ? `<div class="hs-rooms" style="margin-top:10px">${add}</div>` : ""}</section>`;
+    const profs = this._lwProfiles();
+    const trig = (x) => [x.on_sun && ["mdi:weather-sunset-down", "Sonne"], x.on_lux && ["mdi:brightness-6", "Helligkeit"], x.on_time && ["mdi:clock-outline", "Uhrzeit"], (x.motion || []).length && ["mdi:motion-sensor", "Bewegung"],
+      x.on_covers && ["mdi:window-shutter", "Rollläden"], x.on_entity && ["mdi:toggle-switch-outline", "Entität"], x.night && ["mdi:weather-night", "Nachtlicht"], x.simulate && ["mdi:palm-tree", "Urlaub"]].filter(Boolean);
+    const profCard = (x) => {
+      const used = lights.filter((l) => l.cfg.auto !== false && (l.cfg.profile || "standard") === x.id);
+      return `<button class="hs-room rw-pc ${used.length ? "" : "off"}" style="--rc:#6366f1" data-action="pop-open" data-pop="lwp:${esc(x.id)}:on">
+        <span class="hs-rh"><ha-icon icon="mdi:tune-variant"></ha-icon><b>${esc(x.name)}</b>${used.length ? "" : `<em class="badge">unbenutzt</em>`}</span>
+        ${used.length ? `<span class="rw-pbar">${this._lwDayBar(used[0], true)}</span>` : ""}
+        <span class="rw-tags">${trig(x).map(([i, t]) => `<ha-icon icon="${i}" title="${t}"></ha-icon>`).join("")}</span>
+        <small>${esc(this._lwProfSum(x))}</small>
+        <small class="muted">${used.length ? `gilt für ${esc(used.map((l) => this._lwName(l)).join(", "))}` : "keinem Licht zugeordnet"}</small></button>`;
+    };
+    const profsHtml = `<section class="card sgroup">${head("Profile", profs.length)}<div class="hs-rooms rw-profs">${profs.map(profCard).join("")}
+      ${this._admin ? `<button class="hs-room add" data-action="pop-open" data-pop="lwp::on"><ha-icon icon="mdi:plus"></ha-icon><b>Neues Profil</b><small>aus einer Vorlage</small></button>` : ""}</div></section>`;
+    const links = `<div class="rw-links"><button class="link" data-action="tab" data-tab="lwrep"><ha-icon icon="mdi:chart-bar"></ha-icon>Bericht</button>
+      <button class="link" data-action="lw-log"><ha-icon icon="mdi:text-box-search-outline"></ha-icon>Protokoll</button>
+      <button class="link" data-action="tab" data-tab="house"><ha-icon icon="mdi:home-cog-outline"></ha-icon>Aus Hauswerk: Anwesenheit, Urlaub, Sonne, Arbeitstage</button></div>`;
+    return `${now}${lightsHtml}${profsHtml}<div class="hs-groups">${["Anwesenheit", "Sensoren", "Übernahme"].map((g) => { const l = rows.filter((r) => r.g === g); return l.length ? card(g, l) : ""; }).join("")}</div>${links}`;
   }
 
   /** Was in Rollwerk gerade Handlungsbedarf hat. */
@@ -15750,6 +15852,10 @@ class HauswerkPanel extends HTMLElement {
         this._toast("Profil gelöscht");
         break;
       }
+      case "lwl-tab":
+        this._pop.draft.tab = el.dataset.v;
+        this._renderPop();
+        break;
       case "rwc-tab":
         this._pop.draft.tab = el.dataset.v;
         this._renderPop();
@@ -15950,7 +16056,7 @@ const SET_OFT = ["presence", "vacation", "notify", "plans", "tablet", "rwcovers"
 const SET_FINE = ["calibration", "liming", "demand", "radio", "protect", "boost", "rwrecovery", "solar"];
 // Lüft-Bilanz je Raum: Ampel
 const VB = { ok: ["#22c55e", "gut gelüftet"], warn: ["#f59e0b", "bald lüften"], bad: ["#ef4444", "zu selten gelüftet"] };
-const LW_POPS = ["lwadd", "lwgeneral", "lwauto", "lwlinks"];
+const LW_POPS = ["lwadd", "lwgeneral", "lwauto", "lwlinks", "lwsim"];
 // Vorschläge beim Eintippen eines eigenen Symbols (mdi-Namen, dazu deutsche Stichworte)
 const MDI_SUGGEST = `lightbulb lightbulb-outline lightbulb-on lightbulb-on-outline lightbulb-group lightbulb-group-outline lightbulb-spot lightbulb-variant lightbulb-variant-outline lightbulb-cfl lightbulb-fluorescent-tube lightbulb-night lightbulb-night-outline ceiling-light ceiling-light-outline ceiling-light-multiple ceiling-light-multiple-outline ceiling-fan ceiling-fan-light chandelier light-recessed track-light track-light-off wall-sconce wall-sconce-outline wall-sconce-round wall-sconce-round-outline wall-sconce-flat wall-sconce-flat-outline floor-lamp floor-lamp-outline floor-lamp-dual floor-lamp-dual-outline floor-lamp-torchiere floor-lamp-torchiere-outline desk-lamp lamp lamp-outline lamps lamps-outline lava-lamp led-strip led-strip-variant led-on led-off led-outline string-lights candle candelabra candelabra-fire outdoor-lamp coach-lamp coach-lamp-variant post-lamp lighthouse globe-light globe-light-outline spotlight spotlight-beam light-flood-down light-flood-up light-switch light-switch-off motion-sensor television-ambient-light christmas-tree christmas-tree-outline pine-tree star star-outline weather-night moon-waning-crescent white-balance-sunny sun-wireless sun-wireless-outline power-socket-eu power-socket-de power-plug power-plug-outline toggle-switch toggle-switch-outline bell bell-outline bell-ring bell-ring-outline doorbell speaker speaker-wireless music music-note radio fan fan-off air-purifier air-conditioner heat-wave radiator fireplace fire television television-classic monitor laptop desktop-tower-monitor router-wireless printer fridge fridge-outline stove coffee-maker coffee-maker-outline kettle microwave washing-machine tumble-dryer dishwasher robot-vacuum water-boiler water-pump door door-open garage garage-open gate fence window-shutter window-open-variant blinds curtains home home-outline home-floor-1 home-floor-2 home-roof sofa sofa-outline bed bed-outline bed-king bunk-bed bathtub shower toilet desk chair-rolling table-furniture stairs flower flower-outline sprout tree palm-tree grass watering-can pool hot-tub umbrella-beach car car-electric ev-station bicycle dog cat paw baby-carriage teddy-bear gamepad-variant book-open-variant`.split(" ");
 const MDI_DE = { lampe: "lamp", leuchte: "light", licht: "light", birne: "lightbulb", decke: "ceiling", wand: "wall", stehlampe: "floor-lamp", tisch: "desk", schreibtisch: "desk",
@@ -16115,6 +16221,7 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .rw-tags ha-icon { --mdc-icon-size:16px; color:var(--muted); }
 .rw-pc small { white-space:normal; }
 .rw-pbar { display:block; margin:4px 0; }
+.lw-room-h { display:flex; align-items:center; justify-content:space-between; }
 .rw-links { display:flex; flex-wrap:wrap; gap:6px 16px; margin:4px 4px 12px; }
 .hs-groups { display:block; }
 :host([tablet]) .hs-groups, :host([wide]) .hs-groups { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; align-items:start; }
@@ -16140,7 +16247,6 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .hnav:hover { color:var(--text); background:var(--card2); }
 .hnav.on { color:var(--text); background:color-mix(in srgb, var(--accent) 16%, var(--card)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .hnav.on ha-icon { color:var(--accent); }
-.hnav.hgear { flex:0 0 auto; padding:10px 12px; }
 .hnav em { font-style:normal; font-size:11px; font-weight:700; padding:1px 7px; border-radius:99px; color:var(--muted); background:var(--card2); }
 .hnav em.ok { --c:#fb923c; color:var(--ct); background:color-mix(in srgb, var(--c) 14%, transparent); }
 .hnav em.warn { --c:#06b6d4; color:var(--ct); background:color-mix(in srgb, var(--c) 14%, transparent); }

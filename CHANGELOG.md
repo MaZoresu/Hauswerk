@@ -2,6 +2,20 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.121.0 – 2026-11-29
+
+### Lichtwerk-Einstellungen neu geordnet
+- **Jetzt wichtig** nur bei Handlungsbedarf: Leuchte nicht erreichbar oder schaltet nicht, Batterie/Funk schwach, Bewegungsmelder doppelt (Profil + CCU), alte Licht-Automation aktiv, unbenutztes Profil, Vorschläge aus dem Bericht.
+- **Lichter als Karten nach Raum**: Lampe in echter Lichtfarbe, Zustand, Profil-Etikett, Symbole für Bewegungsmelder, HmIP-Verknüpfung, Leistung, kein Profil. „Profil für alle“ je Raum, „Licht hinzufügen“ und „Auswahl“.
+- **Profile als Karten** mit Tagesbalken, Auslöser-Symbolen, „gilt für …“; unbenutzte grau; „Neues Profil“ am Ende.
+- Gruppen **Anwesenheit** (Licht an, niemand zu Hause · Urlaub: Anwesenheit vortäuschen), **Sensoren** (Helligkeitssensor, Homematic-Verknüpfungen), **Übernahme** (bestehende Automationen, orange solange aktiv); Werte rechts. Bericht und Protokoll als Links.
+- **Leuchten-Fenster mit Reitern** Leuchte · Profil · Gerät (Batterie, Funk, Bewegungsmelder, gelernte Ausschaltzeit, CCU-Verknüpfungen); Kopf mit Zustand und „Helligkeit & Farbe“.
+- **Profil-Fenster**: „Gilt für“-Chips oben, Warnung bei doppelt schaltendem Bewegungsmelder.
+- Tablet/PC: zweispaltig.
+
+### Entfernt
+- Das Zahnrad in der Navigation von Heizwerk, Rollwerk und Lichtwerk ist wieder weg.
+
 ## 0.120.0 – 2026-11-29
 
 ### Geändert – Rollwerk › Einstellungen neu aufgeteilt

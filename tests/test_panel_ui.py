@@ -1429,7 +1429,7 @@ def test_lichtwerk_profil_aus(panel):
     row = p.js(f"""(() => {{ const b = {EL}.shadowRoot.querySelector('#set-list [data-pop="lwl:light.kuche"]'); return [b.classList.contains('off'), !!b.querySelector('.badge')]; }})()""")
     assert row == [False, False], row
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('#set-list .badge.tag').length") > 0
-    p.js(f"() => {{ {EL}._openPop('lwl:light.kuche'); }}")
+    p.js(f"() => {{ {EL}._openPop('lwl:light.kuche|prof'); }}")
     p.wait()
     assert p.js(f"{EL}.shadowRoot.querySelector('#pop select[data-lwl=\"profile\"]').value") == ""  # „Kein Profil“
     p.page.locator('hauswerk-panel #pop select[data-lwl="profile"]').select_option("standard")
@@ -1438,7 +1438,7 @@ def test_lichtwerk_profil_aus(panel):
     m = [x for x in p.sent() if x["type"] == "hauswerk/lichtwerk/light/save"][-1]
     assert m["entity_id"] == "light.kuche" and m["light"]["auto"] is True and m["light"]["profile"] == "standard"
     # wieder „Kein Profil“
-    p.js(f"() => {{ {EL}._openPop('lwl:light.kuche'); }}")
+    p.js(f"() => {{ {EL}._openPop('lwl:light.kuche|prof'); }}")
     p.wait()
     p.page.locator('hauswerk-panel #pop select[data-lwl="profile"]').select_option("")
     p.click('#pop [data-action="lwl-save"]')
@@ -1497,7 +1497,7 @@ def test_lichtwerk_ccu_verknuepfungen(panel):
     p.wait(200)
     assert [m for m in p.sent() if m["type"] == "hauswerk/lichtwerk/links/refresh"]
     p.js(f"{EL}._closePop()")
-    p.js(f"() => {{ {EL}._openPop('lwl:light.flur_og'); }}")
+    p.js(f"() => {{ {EL}._openPop('lwl:light.flur_og|dev'); }}")
     p.wait()
     body = p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
     assert "Direktverknüpfungen in der CCU" in body and "Lichtwerk schaltet bei Bewegung doppelt" in body
@@ -1906,7 +1906,6 @@ def test_einstellungen_neu_geordnet(panel):
     assert p.has('.hs-room[data-action="room-edit"]') and p.has('.hs-room.add[data-action="room-new"]')
     assert p.has('.srow[data-pop="homeward"]') and p.has('.srow[data-pop="vent"]')
     p.view("vent")
-    assert p.has('.heatnav .hgear[data-pop="vent"]')
     p.view("settings")
     # Suche: Treffer springt im Fenster an die Stelle
     p.js(f"() => {{ {EL}._setQuery = 'Frostschutz'; {EL}._renderMain(); }}")
@@ -2932,7 +2931,7 @@ def test_rollwerk_einstellungen_neu(panel):
     p.js(f"{EL}._closePop()")
     # Zahnrad in der Rollwerk-Leiste
     p.view("shutters")
-    assert p.has('.heatnav .hgear[data-tab="shutset"]')
+    assert not p.has('.heatnav .hgear')
     # langer Druck auf eine Kachel öffnet die Einstellungen des Rollladens
     box = p.page.evaluate(f"(() => {{ const r = {EL}.shadowRoot.querySelector('[data-pop^=\"rwpos:\"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + 10]; }})()")
     p.page.mouse.move(*box)
@@ -2941,3 +2940,28 @@ def test_rollwerk_einstellungen_neu(panel):
     p.page.mouse.up()
     p.wait(200)
     assert (p.js(f"{EL}._pop?.id") or "").startswith("rwc:")
+
+
+def test_lichtwerk_einstellungen_neu(panel):
+    """Lichtwerk-Einstellungen: Jetzt wichtig, Lichter nach Raum, Profile als Karten, Gruppen, Leuchten-Fenster mit Reitern, Zahnrad."""
+    p = panel
+    p.view("lights")
+    p.wait()
+    assert not p.js(f"!!{EL}.shadowRoot.querySelector('.heatnav .hgear')")
+    p.view("lightset")
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText")
+    for w in ("JETZT WICHTIG", "Decke Küche nicht erreichbar", "Licht hinzufügen", "Neues Profil", "Licht an, niemand zu Hause", "Helligkeitssensor", "Bestehende Licht-Automationen", "nach 30 Min."):
+        assert w.lower() in txt.lower(), w
+    assert "Feinheiten" not in txt and "ALLGEMEIN" not in txt
+    assert p.js(f"!!{EL}.shadowRoot.querySelector('#set-list .hs-rooms [data-pop=\"lwl:light.flur_og\"]')")
+    p.js(f"() => {{ {EL}._openPop('lwl:light.flur_og'); }}")
+    p.wait()
+    assert "Helligkeit & Farbe" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop [data-action="lwl-tab"][data-v="dev"]')
+    p.wait()
+    assert "Batterie" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
+    p.js(f"() => {{ {EL}._openPop('lwsim'); }}")
+    p.wait()
+    assert "Anwesenheit vortäuschen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
