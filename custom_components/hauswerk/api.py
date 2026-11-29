@@ -379,6 +379,10 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("rw_storm"): bool,
         vol.Optional("rw_wind_entity"): _opt(ENTITY),
         vol.Optional("rw_recovery"): vol.In(["never", "outage", "always"]),
+        vol.Optional("rw_cal_auto"): vol.In(["off", "away", "time"]),
+        vol.Optional("rw_cal_time"): _hm,
+        vol.Optional("rw_cal_days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=60)),
+        vol.Optional("rw_cal_runs"): vol.All(vol.Coerce(int), vol.Range(min=0, max=200)),
         # Kraftwerk
         vol.Optional("kw_solar"): vol.All([SENSOR], vol.Length(max=10)),
         vol.Optional("kw_grid"): _opt(SENSOR),
@@ -1134,6 +1138,40 @@ async def ws_rw_command(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"])
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "hauswerk/rollwerk/calibration",
+        vol.Required("entity_id"): vol.All(str, vol.Match(r"^cover\.[a-z0-9_]+$")),
+        vol.Required("action"): vol.In(["get", "read", "set", "run"]),
+        vol.Optional("ref_runs"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+    }
+)
+@websocket_api.async_response
+async def ws_rw_calibration(hass: HomeAssistant, connection, msg) -> None:
+    """Kalibrierung eines Rollladens: ansehen, Aktor lesen, Referenzfahrt einstellen (Admin), Kalibrierfahrt starten."""
+    rw = _rw(hass)
+    if rw is None:
+        return _not_ready(connection, msg)
+    eid, action = msg["entity_id"], msg["action"]
+    if action == "set" and not _may_edit(hass, connection):
+        connection.send_error(msg["id"], "unauthorized", "Nur Administratoren dürfen Aktor-Einstellungen ändern")
+        return
+    try:
+        if action == "read":
+            res = await rw.async_cal_read(eid)
+        elif action == "set":
+            res = await rw.async_cal_set(eid, msg.get("ref_runs", 0), by=_who(connection))
+        elif action == "run":
+            started = await rw.async_calibrate(eid, by=_who(connection))
+            res = {**rw.cal_info(eid), "started": started}
+        else:
+            res = rw.cal_info(eid)
+    except Exception as err:  # noqa: BLE001 - CCU nicht erreichbar u. Ä.
+        connection.send_error(msg["id"], "failed", str(err))
+        return
+    connection.send_result(msg["id"], res)
+
+
 # ---------------------------------------------------------------- Lichtwerk
 def _lw_profile_schema() -> vol.Schema:
     from .light_logic import LW_PROFILE_SPEC
@@ -1381,6 +1419,7 @@ COMMANDS = (
     ws_rw_subscribe,
     ws_rw_cover_save,
     ws_rw_command,
+    ws_rw_calibration,
     ws_lw_subscribe,
     ws_lw_profile_save,
     ws_lw_profile_delete,

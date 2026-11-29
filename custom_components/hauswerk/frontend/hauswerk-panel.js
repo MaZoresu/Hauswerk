@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.115.3";
+const VERSION = "0.116.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -632,7 +632,7 @@ const RW_SHADE_SUGGEST = {
 };
 const RW_TIME_DEFAULTS = { up_early: "06:00", up_late: "08:00", up_early_we: "07:00", up_late_we: "08:00", down_early: "16:00", down_late: "22:00",
   down_early_we: "16:00", down_late_we: "22:00", stage1_time: "18:00", reset_time: "00:01" };
-const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery"];
+const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery", "rwcal"];
 const RW_FEATURES = [["up", "Morgens öffnen"], ["down", "Abends schließen"], ["time", "Zeitsteuerung"], ["brightness", "Helligkeit"], ["sun", "Sonnenhöhe"], ["ventilate", "Lüften"], ["shading", "Beschattung"]];
 const RW_SECTIONS = [
   ["tag", "Tagesablauf", "mdi:weather-sunset", "#f59e0b"], ["shade", "Sonnenschutz", "mdi:sun-thermometer-outline", "#f97316", "shading"],
@@ -1551,6 +1551,9 @@ class HauswerkPanel extends HTMLElement {
     const set = this._data?.settings || {};
     const bad = (id) => !S[id] || ["unavailable", "unknown"].includes(S[id].state);
     const add = (lvl, icon, text, sub, action, data = {}) => out.push({ lvl, icon, text, sub, action, data });
+    for (const [eid, rs] of Object.entries(this._rwStatus?.covers || {}))
+      if (rs.cal?.slow?.length) add("info", "mdi:speedometer-slow", `Rollladen ${this._entityName(eid)} fährt langsamer`,
+        rs.cal.slow.map((d) => `${d === "down" ? "ab" : "auf"} ${fmt(rs.cal[d], 0)} s statt ${fmt(rs.cal.base?.[d], 0)} s`).join(" · ") + " – Gurt, Lager oder Behang prüfen", "pop-open", { pop: `rwc:${eid}` });
     for (const f of s.kw_watch?.findings || []) add("warn", f.icon || "mdi:meter-electric-outline", f.title, f.text, "tab", { tab: "kwflow" });
     for (const [aid, a] of Object.entries(s.appliances || {})) {
       const c = (this._data?.settings?.kw_appliances || []).find((x) => x.id === aid);
@@ -8922,6 +8925,8 @@ class HauswerkPanel extends HTMLElement {
     const low = Number(this._data?.settings?.battery_low ?? 20);
     if (dev.battery != null && dev.battery <= low) out.push(["mdi:battery-alert-variant-outline", `Batterie ${dev.battery} %`, "#ef4444", "Batterie am Rollladen schwach"]);
     if (dev.weak) out.push(["mdi:wifi-strength-1-alert", "Funk schwach", "#f59e0b", `Signal ${dev.signal}`]);
+    if (rs.cal?.busy) out.push(["mdi:arrow-expand-vertical", `kalibriert · ${rs.cal.busy}`, "#0ea5e9", "Kalibrierfahrt: ganz zu, ganz auf, zurück"]);
+    else if (rs.cal?.slow?.length) out.push(["mdi:speedometer-slow", "fährt langsamer", "#f59e0b", "Der Motor braucht deutlich länger als anfangs – Gurt, Lager oder Behang prüfen"]);
     // Fenster/Tür und Raum aus Heizwerk
     const ct = rs.contacts || {};
     const opened = [...(ct.open || []), ...(ct.tilted || [])].filter((e) => ["on", "open", "opening", "tilted"].includes(S[e]?.state));
@@ -9232,6 +9237,9 @@ class HauswerkPanel extends HTMLElement {
       { g: "Profile", id: "rwp::tag", icon: "mdi:plus", c: "#0ea5e9", title: "Neues Profil", sum: "z. B. für eine Fassade oder das Schlafzimmer – startet als Kopie von „Standard“", words: "profil verhalten neu anlegen kopie" },
       { g: "Allgemein", id: "rwstorm", icon: "mdi:weather-windy-variant", c: "#ef4444", title: "Sturmschutz",
         sum: p.rw_storm !== false ? `hoch ab ${fmt(p.storm_kmh ?? 70, 0)} km/h Böen${s.gust != null ? ` · jetzt ${fmt(s.gust, 0)} km/h` : ""}` : "Aus", words: "sturm wind böen schutz" },
+      { g: "Allgemein", id: "rwcal", icon: "mdi:arrow-expand-vertical", c: "#0ea5e9", title: "Kalibrierung",
+        sum: `${{ off: "nur von Hand", away: "automatisch, wenn niemand zu Hause ist", time: `automatisch um ${p.rw_cal_time || "11:00"} Uhr` }[p.rw_cal_auto || "off"]}${covers.some((c) => c.rs.cal?.slow?.length) ? " · ein Motor fährt langsamer" : ""}`,
+        words: "kalibrieren kalibrierung endlage fahrzeit referenzfahrt laufzeit" },
       { g: "Allgemein", id: "rwrecovery", x: true, icon: "mdi:restart", c: "#64748b", title: "Nach Neustart",
         sum: { never: "nichts nachholen", outage: "verpasste Wechsel nachholen", always: "immer auf Sollstellung fahren" }[p.rw_recovery || "never"], words: "neustart stromausfall nachholen recovery" },
       { g: "Allgemein", act: "rw-log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll",
@@ -9257,6 +9265,23 @@ class HauswerkPanel extends HTMLElement {
           body: `<div class="wxrows">${row("rt0", "Sturmschutz", `hoch ab ${fmt(p.storm_kmh ?? 70, 0)} km/h Böen`, sw("rw_storm"), "Bei Sturm fahren die Rollläden hoch, damit der Behang nicht beschädigt wird, und bleiben oben, bis die Böen 15 Minuten lang unter 80 % der Grenze liegen. Je Rollladen abschaltbar.")}</div>
             <div class="rq-facts"><span style="--c:${s.storm ? "#ef4444" : "#22c55e"}"><ha-icon icon="mdi:weather-windy"></ha-icon>${s.gust != null ? `Böen jetzt ${fmt(s.gust, 0)} km/h` : "keine Windwerte"}</span>${s.storm ? `<span style="--c:#ef4444"><ha-icon icon="mdi:alert"></ha-icon>Sturmschutz aktiv</span>` : ""}</div>
             <p class="muted small"><ha-icon icon="mdi:home-cog-outline"></ha-icon>Sturmgrenze und Böen-Sensor stehen unter <button class="link inline" data-action="settings-go" data-sub="weather">Hauswerk › Wetter</button> – sie gelten für alle Module.</p>` };
+      case "rwcal": {
+        const { segs, minutes, dis } = this._setHelpers(p);
+        const auto = p.rw_cal_auto || "off";
+        const covers = this._rwCovers();
+        const ago = (ts) => { if (!ts) return "nie"; const d = Math.floor((Date.now() / 1000 - ts) / 86400); return d < 1 ? "heute" : d === 1 ? "gestern" : `vor ${d} Tagen`; };
+        return { icon: "mdi:arrow-expand-vertical", c: "#0ea5e9", title: "Kalibrierung", sub: "Rollwerk · alle Rollläden",
+          body: `<p class="muted">Rollladen-Aktoren rechnen die Stellung aus der Fahrzeit. Mit jeder Teilfahrt wächst der Fehler; fährt der Rollladen einmal ganz zu bzw. auf, gleicht er die Endlage neu ab. Eine Kalibrierfahrt fährt ganz zu, ganz auf und zurück auf die Stellung davor – nie bei offener Tür oder Sturm.</p>
+            <div class="field"><span><ha-icon icon="mdi:robot-outline"></ha-icon> Automatisch kalibrieren</span>${segs("rw_cal_auto", [["off", "Aus"], ["away", "Wenn niemand da ist"], ["time", "Zur Uhrzeit"]], "off")}</div>
+            ${auto === "time" ? `<label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Uhrzeit</span><input type="time" data-set="rw_cal_time" value="${esc(p.rw_cal_time || "11:00")}" ${dis}></label>` : ""}
+            ${auto === "away" ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Zwischen 10 und 17 Uhr, sobald niemand zu Hause ist – ein Rollladen nach dem anderen.</p>` : ""}
+            ${auto !== "off" ? `<div class="wxrows">${this._setRow("rcd", "Fällig nach", "Tagen ohne Endlage", minutes("rw_cal_days", 7, 1, 60, 1, "Tage"), "Fährt ein Rollladen so lange nie ganz auf oder zu (z. B. immer nur auf Beschattung), kalibriert Rollwerk ihn.")}
+              ${this._setRow("rcr", "… oder nach", "Teilfahrten seit der Endlage", minutes("rw_cal_runs", 20, 0, 200, 1, "Fahrten"), "0 = Teilfahrten nicht zählen.")}</div>` : ""}
+            <div class="lbl">Rollläden</div>
+            <div class="evlist">${covers.map((c) => { const k = c.rs.cal || {}; const slow = (k.slow || []).length;
+              return `<button class="ev" data-action="pop-open" data-pop="rwc:${esc(c.id)}"><ha-icon icon="mdi:window-shutter" style="color:${slow ? "#f59e0b" : k.busy ? "#0ea5e9" : "var(--muted)"}"></ha-icon>
+                <span class="grow"><b>${esc(this._entityName(c.id))}</b><small>${k.busy ? `kalibriert gerade · ${esc(k.busy)}` : `Endlage ${ago(k.full_at)} · ${k.partial || 0} Teilfahrten${k.down ? ` · ab ${fmt(k.down, 0)} s` : ""}${k.up ? ` · auf ${fmt(k.up, 0)} s` : ""}`}${slow ? " · fährt langsamer" : ""}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`; }).join("")}</div>` };
+      }
       case "rwrecovery": {
         const { segs } = this._setHelpers(p);
         return { icon: "mdi:restart", c: "#64748b", title: "Nach Neustart", sub: "Rollwerk · alle Rollläden",
@@ -9718,10 +9743,48 @@ class HauswerkPanel extends HTMLElement {
           <label class="field"><span><ha-icon icon="mdi:window-open-variant"></ha-icon> Kontakt „gekippt“ – Lüften</span>${sel("contact_tilted")}</label>
           <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nur nötig, wenn der Kontakt nicht schon im Heizwerk-Raum steht – z. B. eine Tür, die fürs Heizen keine Rolle spielt.</p>` : ""}
         ${cmode === "none" ? `<p class="muted small"><ha-icon icon="mdi:alert-outline"></ha-icon>Ohne Kontakt fährt der Rollladen auch bei offener Tür herunter.</p>` : ""}
+        ${this._rwCalHtml(entityId)}
         ${rs.reason ? `<div class="rq-facts"><span style="--c:#0ea5e9"><ha-icon icon="mdi:robot-outline"></ha-icon>${esc(rs.reason)}${rs.target != null ? ` → ${rs.target} %` : ""}</span>${rs.up ? `<span><ha-icon icon="mdi:weather-sunset-up"></ha-icon>${rs.up.join("–")}</span>` : ""}${rs.down ? `<span><ha-icon icon="mdi:weather-sunset-down"></ha-icon>${rs.down.join("–")}</span>` : ""}</div>` : ""}`,
       foot: `<button class="secondary" data-action="pop-close">${this._admin ? "Abbrechen" : "Schließen"}</button>
         ${this._admin ? `<button class="primary" data-action="rwc-save" data-id="${esc(entityId)}"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button>` : ""}`,
     };
+  }
+
+  /** Kalibrierung im Rollladen-Fenster: Aktor-Werte (Homematic IP), gemessene Fahrzeiten, Endlage, Referenzfahrt, Kalibrierfahrt. */
+  _rwCalHtml(entityId) {
+    const cache = (this._rwCal = this._rwCal || {});
+    const ci = cache[entityId];
+    if (!ci || (!ci.busy_load && Date.now() - ci.at > 60000)) {
+      cache[entityId] = { ...(ci || {}), busy_load: true, at: Date.now() };
+      this._hass.callWS({ type: "hauswerk/rollwerk/calibration", entity_id: entityId, action: ci?.data?.read_at ? "get" : "read" })
+        .then((r) => { cache[entityId] = { data: r, at: Date.now() }; })
+        .catch((e) => { cache[entityId] = { data: { error: e?.message || "nicht erreichbar" }, at: Date.now() }; })
+        .finally(() => this._pop?.id === `rwc:${entityId}` && this._renderPop?.());
+    }
+    const d = ci?.data;
+    const head = `<div class="lbl"><ha-icon icon="mdi:arrow-expand-vertical"></ha-icon> Kalibrierung</div>`;
+    if (!d) return `${head}<div class="chart-empty small"><div class="spinner"></div></div>`;
+    const ago = (ts) => { if (!ts) return "noch nie gesehen"; const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 60 ? `vor ${Math.max(1, m)} Min.` : m < 1440 ? `vor ${Math.floor(m / 60)} Std.` : `vor ${Math.floor(m / 1440)} Tagen`; };
+    const sec = (v) => (v == null ? "–" : `${fmt(v, 1)} s`);
+    const r = d.runs || {};
+    const dev = d.dev;
+    const slow = ["down", "up"].filter((k) => r[k]?.slow);
+    const fact = (label, val, sub = "") => `<span class="pw-f"><small>${label}</small><b>${val}</b>${sub ? `<i>${sub}</i>` : ""}</span>`;
+    return `${head}
+      <div class="pw-fs">
+        ${fact("Fahrzeit ab", sec(r.down?.now ?? dev?.down), r.down?.now != null ? `gemessen${dev?.down ? ` · Aktor ${sec(dev.down)}` : ""}` : dev?.down ? "laut Aktor" : "noch nicht gemessen")}
+        ${fact("Fahrzeit auf", sec(r.up?.now ?? dev?.up), r.up?.now != null ? `gemessen${dev?.up ? ` · Aktor ${sec(dev.up)}` : ""}` : dev?.up ? "laut Aktor" : "noch nicht gemessen")}
+        ${fact("Endlage", ago(d.full_at), `${d.partial || 0} Teilfahrten seitdem`)}
+        ${dev ? fact("Endlagen-Erkennung", dev.auto === false ? "aus" : "an", "am Motorstrom") : ""}
+      </div>
+      ${slow.map((k) => this._todo("warn", `Fährt ${k === "down" ? "ab" : "auf"} langsamer: jetzt ${fmt(r[k].now, 0)} s statt anfangs ${fmt(r[k].base, 0)} s – Gurt, Lager oder Behang prüfen, ggf. Führungsschienen reinigen.`)).join("")}
+      ${d.due ? this._todo("info", `Kalibrieren empfohlen: ${esc(d.due)}.`) : ""}
+      ${dev && this._admin ? `<div class="field"><span><ha-icon icon="mdi:counter"></ha-icon> Referenzfahrt am Aktor</span>
+        <div class="segs small">${(d.choices || [0, 5, 10, 20, 50, 100]).map((n) => `<button class="seg ${Number(dev.ref_runs || 0) === n ? "on" : ""}" data-action="rwcal-ref" data-id="${esc(entityId)}" data-v="${n}">${n ? `nach ${n}` : "aus"}</button>`).join("")}</div></div>
+        <p class="muted small">Der Aktor fährt nach so vielen Fahrten von selbst einmal ganz durch und gleicht die Stellung ab – auch ohne Home Assistant. Wird am Aktor gespeichert (Homematic IP).</p>` : ""}
+      ${d.error && !dev ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>${d.hm ? esc(d.error) : "Kein Homematic-IP-Aktor – Fahrzeiten misst Rollwerk selbst."}</p>` : ""}
+      <div class="ct-btns"><button class="secondary" data-action="rwcal-run" data-id="${esc(entityId)}" ${d.busy ? "disabled" : ""}><ha-icon icon="mdi:arrow-expand-vertical"></ha-icon>${d.busy ? `Kalibriert gerade · ${esc(d.busy)}` : "Jetzt kalibrieren"}</button>
+        ${d.hm ? `<button class="link" data-action="rwcal-read" data-id="${esc(entityId)}"><ha-icon icon="mdi:refresh"></ha-icon>Aktor neu lesen</button>` : ""}</div>`;
   }
 
   // ------------------------------------------------------------ Bericht
@@ -15324,6 +15387,19 @@ class HauswerkPanel extends HTMLElement {
       case "rwpos-go":
         await this._rwPosGo(el.dataset.id, Number(el.dataset.v));
         break;
+      case "rwcal-run":
+      case "rwcal-ref":
+      case "rwcal-read": {
+        const id = el.dataset.id;
+        if (a === "rwcal-run" && !confirm(`${this._entityName(id)} kalibrieren? Der Rollladen fährt ganz zu, ganz auf und zurück auf die Stellung davor.`)) break;
+        const res = await this._ws({ type: "hauswerk/rollwerk/calibration", entity_id: id,
+          action: { "rwcal-run": "run", "rwcal-ref": "set", "rwcal-read": "read" }[a], ...(a === "rwcal-ref" ? { ref_runs: Number(el.dataset.v) } : {}) });
+        (this._rwCal = this._rwCal || {})[id] = { data: res, at: Date.now() };
+        if (a === "rwcal-run") this._toast(res.started === false ? "Nicht gestartet – Tür offen, Sturm oder schon unterwegs" : "Kalibrierfahrt gestartet");
+        else if (a === "rwcal-ref") this._toast("Am Aktor gespeichert");
+        this._renderPop?.();
+        break;
+      }
       case "rwc-set":
         this._pop.draft.cfg[el.dataset.k] = el.dataset.v || null;
         this._renderPop();

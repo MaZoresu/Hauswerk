@@ -2849,3 +2849,30 @@ def test_mehr_punkt_zeigt_quelle(panel):
     assert p.has('#pop .bnm.alert[data-tab="maint"] em.dot')
     assert "2 fällig" in p.js(f"{EL}.shadowRoot.querySelector('#pop .bnm.alert').innerText")
     assert not p.has('#pop .bnm.alert[data-tab="log"]')
+
+
+def test_rollwerk_kalibrierung_panel(panel):
+    """Rollladen-Fenster › Kalibrierung: Fahrzeiten, langsamer Motor, Referenzfahrt am Aktor, Jetzt kalibrieren; Einstellung automatisch."""
+    p = panel
+    p.js(f"{EL}._openPop('rwc:cover.ra_wohnzimmer')")
+    p.wait(600)
+    p.js(f"{EL}._renderPop()")
+    p.wait(200)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    for w in ("Kalibrierung", "23,4 s", "Aktor 19,0 s", "Fährt ab langsamer", "24 Teilfahrten", "Referenzfahrt am Aktor"):
+        assert w in pop, w
+    p.click('[data-action="rwcal-ref"][data-v="20"]')
+    p.wait(300)
+    assert any(m["type"] == "hauswerk/rollwerk/calibration" and m["action"] == "set" and m["ref_runs"] == 20 for m in p.sent())
+    p.page.once("dialog", lambda d: d.accept())
+    p.click('[data-action="rwcal-run"]')
+    p.wait(300)
+    assert any(m["type"] == "hauswerk/rollwerk/calibration" and m["action"] == "run" for m in p.sent())
+    assert "Kalibriert gerade" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
+    p.js(f"{EL}._openPop('rwcal')")
+    p.wait(200)
+    assert "Automatisch kalibrieren" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('[data-action="set-seg"][data-key="rw_cal_auto"][data-v="away"]')
+    p.wait(300)
+    assert any(m["type"].endswith("settings/save") and m.get("settings", {}).get("rw_cal_auto") == "away" for m in p.sent())

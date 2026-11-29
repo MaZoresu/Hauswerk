@@ -313,6 +313,11 @@ const hass = {
     if (msg.type === "frontend/set_user_data" || msg.type === "frontend/set_system_data") { (window.hwFront = window.hwFront || {})[msg.type.slice(13)] = msg.value; return null; }
     if (msg.type === "hauswerk/heizen/get") return { settings, rooms, plans: {}, target_sensors: {}, status, defaults, modes: {}, is_admin: true, user_admin: true, rollwerk: { covers: rwCovers, profiles: rwProfiles, status: rwStatus }, lichtwerk: { lights: lwLights, profiles: lwProfiles, status: lwStatus, automations: [{ entity_id: "automation.nachtlicht", name: "Auto_Nachtlicht", state: "on" }] } };
     if (msg.type === "hauswerk/rollwerk/command") return null;
+    if (msg.type === "hauswerk/rollwerk/calibration") { window.hwCal = window.hwCal || { ref: 0 }; if (msg.action === "set") window.hwCal.ref = msg.ref_runs;
+      return { hm: true, read_at: Date.now() / 1000, dev: { down: 19.0, up: 19.6, auto: true, ref_runs: window.hwCal.ref, delay: 12.7 },
+        runs: { down: { n: 12, now: 23.4, base: 19.2, slow: true }, up: { n: 12, now: 19.8, base: 19.5, slow: false } },
+        full_at: Date.now() / 1000 - 9 * 86400, partial: 24, cal_at: null, busy: msg.action === "run" ? "zu" : null, due: "24 Teilfahrten seit der letzten Endlage",
+        choices: [0, 5, 10, 20, 50, 100], started: msg.action === "run" }; }
     if (["hauswerk/beetwerk/water", "hauswerk/beetwerk/stop", "hauswerk/beetwerk/timer"].includes(msg.type)) return { result: "gestartet", status: status.beetwerk };
     if (msg.type === "hauswerk/heizen/curve") return { entity: "number.zone_circuit_0_heating_curve", value: 1.2, settable: true, min: 0.2, max: 4,
       trial: msg.action === "start" ? { at: Date.now() / 1000, until: Date.now() / 1000 + 7 * 86400, old: 1.2, new: msg.value, applied: true, base: {} } : null,

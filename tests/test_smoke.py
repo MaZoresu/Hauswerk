@@ -96,7 +96,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "dienste.py", "kw_watch.py", "devmaint.py", "perf.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "dienste.py", "kw_watch.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -164,6 +164,20 @@ class Hass:
                     raise RuntimeError("XMLRPC Fault -1: Failure")
                 return {f"{a}:{data['channel']}": getattr(self, "links", {}).get(f"{a}:{data['channel']}", [])}
             return {a: getattr(self, "links", {}).get(a, [])}
+        if (domain, service) == ("homematicip_local", "get_paramset"):
+            key = (data["device_address"], data["channel"])
+            if key not in getattr(self, "masters", {}):
+                raise RuntimeError("XMLRPC Fault: no channel")
+            return dict(self.masters[key])
+        if (domain, service) == ("homematicip_local", "put_paramset"):
+            self.masters[(data["device_address"], data["channel"])].update(data["paramset"])
+            return None
+        if (domain, service) == ("cover", "close_cover") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st:
+            self.set(data["entity_id"], "closed", {**self.st[data["entity_id"]].attributes, "current_position": 0})
+        if (domain, service) == ("cover", "open_cover") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st:
+            self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": 100})
+        if (domain, service) == ("cover", "set_cover_position") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st and getattr(self, "move_covers", False):
+            self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": data["position"]})
         if (domain, service) == ("ai_task", "generate_data"):
             if getattr(self, "ai_fail", False):
                 raise RuntimeError("quota")
@@ -3456,4 +3470,78 @@ def test_benoetigter_vorlauf(hw):
         assert ctl.flow_need(30)["wz"]["n"] == n0
         sug = ctl.curve_info(with_suggestion=True)["suggestion"]
         assert sug["src"] == "flow" and sug["action"] == "up" and sug["to"] == 1.35 and "Wohnzimmer" in sug["why"]
+    asyncio.run(run())
+
+
+def test_rollwerk_kalibrierung(hw):
+    """Rollwerk › Kalibrierung: Aktor-Werte lesen (HmIP), Referenzfahrt schreiben, Fahrten messen, Teilfahrten zählen,
+    Kalibrierfahrt (zu, auf, zurück), automatisch wenn niemand zu Hause; nicht bei offener Tür."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        DEVS.clear()
+        NOW[0] = datetime(2026, 11, 29, 11, 0, tzinfo=timezone.utc)  # 12:00 lokal
+        hass = Hass()
+        hass.move_covers = True
+        feat = {"supported_features": 15}
+        DEVS["d1"] = types.SimpleNamespace(id="d1", model="HmIP-BROLL", name="RA Wohnzimmer", name_by_user=None, area_id=None,
+                                           identifiers={("homematicip_local", "BROLL1@ccu3")})
+        REG["cover.wz"] = types.SimpleNamespace(entity_id="cover.wz", device_id="d1", domain="cover", disabled_by=None,
+                                                platform="homematicip_local", unique_id="hmip_broll1_4")
+        hass.set("cover.wz", "open", {"current_position": 60, **feat}, "Wohnzimmer")
+        hass.masters = {("BROLL1", 3): {"REFERENCE_RUNNING_TIME_TOP_BOTTOM_VALUE": 190, "REFERENCE_RUNNING_TIME_TOP_BOTTOM_UNIT": 0,
+                                        "REFERENCE_RUNNING_TIME_BOTTOM_TOP_VALUE": 196, "REFERENCE_RUNNING_TIME_BOTTOM_TOP_UNIT": 0,
+                                        "REFERENCE_RUN_COUNTER": 0, "ENDPOSITION_AUTO_DETECT": True, "DELAY_COMPENSATION": 12.7},
+                        ("BROLL1", 4): {"POWERUP_ON_LEVEL": 100.0}}
+        log, haus, ctl = await _setup(hw, hass)
+        rw = hw.Rollwerk(hass, log, haus)
+        await rw.async_load()
+        await rw.async_start()
+        await rw.async_save_settings({"rw_covers": ["cover.wz"]})
+        info = await rw.async_cal_read("cover.wz")
+        assert info["hm"] and info["dev"]["down"] == 19.0 and info["dev"]["up"] == 19.6 and info["dev"]["auto"] is True and info["dev"]["ref_runs"] == 0
+        info = await rw.async_cal_set("cover.wz", 20, by="Test")
+        assert hass.masters[("BROLL1", 3)]["REFERENCE_RUN_COUNTER"] == 20 and info["dev"]["ref_runs"] == 20
+        # Fahrten messen: 100 → 0 in 19 s; Teilfahrt zählt
+        def move(old_pos, new_pos, secs):
+            old = hass.st["cover.wz"]
+            hass.set("cover.wz", "closing" if new_pos < old_pos else "opening", {**old.attributes, "current_position": old_pos})
+            rw._on_cover(types.SimpleNamespace(data={"entity_id": "cover.wz", "old_state": old, "new_state": hass.st["cover.wz"]}))
+            NOW[0] += timedelta(seconds=secs)
+            mid = hass.st["cover.wz"]
+            hass.set("cover.wz", "open" if new_pos else "closed", {**mid.attributes, "current_position": new_pos})
+            rw._on_cover(types.SimpleNamespace(data={"entity_id": "cover.wz", "old_state": mid, "new_state": hass.st["cover.wz"]}))
+        move(60, 100, 8)
+        move(100, 0, 19)
+        move(0, 100, 20)
+        move(100, 40, 12)
+        info = rw.cal_info("cover.wz")
+        assert info["runs"]["down"]["now"] == 19.5 and info["runs"]["up"]["now"] == 20.0 and info["partial"] == 1
+        # Kalibrierfahrt: zu, auf, zurück auf 40 %
+        hass.calls.clear()
+        orig = asyncio.sleep
+        asyncio.sleep = lambda *_a, **_k: orig(0)  # das Warten auf die Stellung (2 s je Schritt) im Test abkürzen
+        try:
+            assert await rw.async_calibrate("cover.wz", by="Test")
+            for _ in range(80):
+                await orig(0)
+        finally:
+            asyncio.sleep = orig
+        assert ("cover", "close_cover", {"entity_id": "cover.wz"}) in hass.calls and ("cover", "open_cover", {"entity_id": "cover.wz"}) in hass.calls
+        assert ("cover", "set_cover_position", {"entity_id": "cover.wz", "position": 40}) in hass.calls
+        info = rw.cal_info("cover.wz")
+        assert info["cal_at"] and info["partial"] == 0 and not info["busy"]
+        # automatisch: niemand zu Hause, 10–17 Uhr, fällig nach 20 Teilfahrten
+        await rw.async_save_settings({"rw_cal_auto": "away", "rw_cal_runs": 3})
+        rw._calst("cover.wz")["partial"] = 5
+        haus.away = True
+        hass.calls.clear()
+        await rw._cal_auto()
+        assert rw._rt["cover.wz"]["cal_busy"]
+        rw._rt["cover.wz"]["cal_busy"] = None
+        # Tür offen → nicht kalibrieren
+        await rw.async_save_cover("cover.wz", {"profile": "standard", "contact_open": "binary_sensor.tuer"})
+        hass.set("binary_sensor.tuer", "on", {}, "Tür")
+        assert not await rw.async_calibrate("cover.wz")
+        assert any("Tür offen" in (e.get("why") or "") for e in log.entries) if hasattr(log, "entries") else True
     asyncio.run(run())

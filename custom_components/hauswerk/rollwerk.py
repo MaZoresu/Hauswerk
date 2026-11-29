@@ -26,6 +26,7 @@ from . import perf
 from .const import DOMAIN, MODULE_HEATING, MODULE_SECURITY, SHUTTER_STORAGE_KEY, WINDOW_OPEN_STATES
 from .core import Haus, async_calendar_events, parse_when
 from .log import Protokoll, log_settings
+from .rwcal import REF_RUN_CHOICES, cal_due, parse_master, run_estimate, run_stats, MAX_RUNS
 from .logic import FACADES, _in_azimuth, parse_hm, predict_open_close, shade_conditions, shade_wanted
 
 _LOGGER = logging.getLogger(__name__)
@@ -41,6 +42,10 @@ RW_DEFAULTS: dict[str, Any] = {
     "rw_storm": True,         # Sturmschutz: hochfahren ab Sturmgrenze (Hauswerk › Wetter)
     "rw_wind_entity": None,   # Böen-Sensor (leer = Wetterdienst)
     "rw_recovery": "never",   # nach Neustart nachholen: never | outage (nur verpasste Wechsel) | always
+    "rw_cal_auto": "off",     # automatisch kalibrieren: off | away (wenn niemand zu Hause, 10–17 Uhr) | time (zur Uhrzeit)
+    "rw_cal_time": "11:00",   # Uhrzeit bei rw_cal_auto = time
+    "rw_cal_days": 7,         # fällig nach so vielen Tagen ohne Endlage
+    "rw_cal_runs": 20,        # … oder nach so vielen Teilfahrten seit der Endlage (0 = nicht zählen)
 }
 RW_KEYS = frozenset(RW_DEFAULTS)
 
@@ -266,6 +271,9 @@ class Rollwerk:
         self._state_unsub: Callable[[], None] | None = None
         self._pending: Callable[[], None] | None = None
         self._subscribers: set[Callable[[dict], None]] = set()
+        self._cover_unsub: Callable[[], None] | None = None
+        self._moving: dict[str, tuple[float, float | None, str]] = {}   # Rollladen → (Beginn, Stellung, Richtung)
+        self._calhm: dict[str, dict[str, Any]] = {}                      # gelesene Aktor-Werte je Rollladen
 
     # ------------------------------------------------------------ Speicher
     async def async_load(self) -> None:
@@ -362,6 +370,9 @@ class Rollwerk:
         await self.async_evaluate(initial=True)
 
     async def async_stop(self) -> None:
+        if self._cover_unsub:
+            self._cover_unsub()
+            self._cover_unsub = None
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -386,6 +397,12 @@ class Rollwerk:
                                               "force_ventilate", "force_shading", "shading_alt_entity") if prof.get(k))
         if ids:
             self._state_unsub = async_track_state_change_event(self.hass, sorted(ids), self._on_change)
+        covers = sorted(self.settings.get("rw_covers") or [])
+        if covers != getattr(self, "_cover_ids", None):
+            if self._cover_unsub:
+                self._cover_unsub()
+            self._cover_ids = covers
+            self._cover_unsub = async_track_state_change_event(self.hass, covers, self._on_cover) if covers else None
 
     @callback
     @perf.timed("rollwerk.zustand")
@@ -406,6 +423,7 @@ class Rollwerk:
         self._track()  # Fenster der Heizwerk-Räume können sich geändert haben
         await self._async_refresh()
         await self.async_evaluate()
+        await self._cal_auto()
 
     @callback
     def subscribe(self, cb: Callable[[dict], None]) -> Callable[[], None]:
@@ -1108,6 +1126,9 @@ class Rollwerk:
                 self.haus.clear(f"rw_cover:{entity_id}")
             rt["unavailable"] = False
             pos = self._pos(entity_id)
+            if rt.get("cal_busy"):
+                rt["last_pos"] = pos  # Kalibrierfahrt läuft: keine Übersteuerung erkennen, nichts fahren
+                continue
             # Von Hand verstellt? (Stellung ändert sich, ohne dass Rollwerk gerade fährt)
             drive = float(prof.get("drive_time") or 90)
             tol = float(prof.get("tolerance") or 0)
@@ -1481,6 +1502,211 @@ class Rollwerk:
         return None
 
     # ------------------------------------------------------------ Fürs Panel
+    # ------------------------------------------------------------ Kalibrierung
+    def _calst(self, entity_id: str) -> dict[str, Any]:
+        return self._persist.setdefault("cal", {}).setdefault(entity_id, {})
+
+    @callback
+    def _on_cover(self, event: Event) -> None:
+        """Fahrten messen (öffnet/schließt → Halt), Endlagen und Teilfahrten zählen – ohne die Steuerung anzustoßen."""
+        entity_id = event.data.get("entity_id")
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if not entity_id or new is None:
+            return
+        now = dt_util.utcnow().timestamp()
+        moving = new.state in ("opening", "closing")
+        if moving and entity_id not in self._moving:
+            p0 = _float((old.attributes if old is not None else {}).get("current_position")) if old is not None else None
+            self._moving[entity_id] = (now, p0, new.state)
+            return
+        if moving or new.state in BAD:
+            return
+        start = self._moving.pop(entity_id, None)
+        pos = _float(new.attributes.get("current_position"))
+        if pos is None:
+            pos = 100.0 if new.state == "open" else 0.0 if new.state == "closed" else None
+        if pos is None:
+            return
+        old_pos = _float((old.attributes if old is not None else {}).get("current_position")) if old is not None else None
+        if start is None and (old_pos is None or abs(old_pos - pos) < 1):
+            return  # keine Fahrt (nur Attribut aktualisiert)
+        cal = self._calst(entity_id)
+        if pos <= 0.5 or pos >= 99.5:
+            cal["full_at"] = now
+            cal["partial"] = 0
+        else:
+            cal["partial"] = int(cal.get("partial") or 0) + 1
+        if start is not None:
+            est = run_estimate(now - start[0], start[1], pos)
+            if est:
+                cal.setdefault("runs", []).append([round(now), est[0], est[1]])
+                del cal["runs"][:-MAX_RUNS]
+                st = run_stats(cal["runs"])
+                if st[est[0]]["slow"] and not cal.get("slow_note"):
+                    cal["slow_note"] = now
+                    d = st[est[0]]
+                    self._log("shutter", f"{self._name(entity_id)} fährt langsamer",
+                              f"{'Ab' if est[0] == 'down' else 'Auf'}: jetzt {d['now']:.0f} s statt anfangs {d['base']:.0f} s – Gurt, Lager oder Behang prüfen", entity_id)
+                elif not st["down"]["slow"] and not st["up"]["slow"]:
+                    cal.pop("slow_note", None)
+        self._save(30)
+
+    async def _hm_master(self, entity_id: str) -> tuple[str | None, int | None, dict | None]:
+        """Homematic-Rollladenkanal finden und sein MASTER-Paramset lesen: (Adresse, Kanal, Paramset)."""
+        from .hmlinks import HM_DOMAIN, HmLinks, entity_channel  # noqa: PLC0415
+        links = getattr(self, "_hml", None) or HmLinks(self.hass)
+        self._hml = links
+        has = getattr(self.hass.services, "has_service", None)
+        if not (has and has(HM_DOMAIN, "get_paramset")):
+            return None, None, None
+        addr = links.addr(entity_id)
+        if not addr:
+            return None, None, None
+        known = (self._calhm.get(entity_id) or {}).get("channel")
+        entry = er.async_get(self.hass).async_get(entity_id)
+        first = entity_channel(getattr(entry, "unique_id", None), addr)
+        order = [c for c in [known, 3, (first - 1) if first else None, first, 4, 1, 2, 5, 6, 7, 8, 9, 10] if c is not None]
+        seen = set()
+        for ch in order:
+            if ch in seen:
+                continue
+            seen.add(ch)
+            try:
+                res = await self.hass.services.async_call(HM_DOMAIN, "get_paramset", {"device_address": addr, "channel": ch, "paramset_key": "MASTER"},
+                                                          blocking=True, return_response=True)
+            except Exception:  # noqa: BLE001 - Kanal gibt es nicht
+                continue
+            if parse_master(res):
+                return addr, ch, res
+        return addr, None, None
+
+    async def async_cal_read(self, entity_id: str) -> dict[str, Any]:
+        """Werte des Aktors lesen (Homematic IP) und merken."""
+        addr, ch, ms = await self._hm_master(entity_id)
+        info = parse_master(ms) if ms else None
+        self._calhm[entity_id] = {"addr": addr, "channel": ch, "dev": info, "at": dt_util.utcnow().timestamp(),
+                                  "error": None if info or not addr else "Kein Rollladenkanal mit Fahrzeiten gefunden"}
+        return self.cal_info(entity_id)
+
+    def cal_info(self, entity_id: str) -> dict[str, Any]:
+        """Kalibrierung eines Rollladens: Aktor-Werte, gemessene Fahrzeiten, Endlagen, Teilfahrten, letzte Kalibrierfahrt."""
+        cal = self._calst(entity_id)
+        hm = self._calhm.get(entity_id) or {}
+        stats = run_stats(cal.get("runs") or [])
+        dev = dict(hm.get("dev") or {}) if hm.get("dev") else None
+        if dev:
+            # Einheit plausibel? Liegt der Aktor-Wert etwa beim Zehnfachen der Messung, sind es Hundertstel statt Zehntel Sekunden.
+            for d in ("down", "up"):
+                m = stats[d]["now"]
+                if dev.get(d) and m and 7 <= dev[d] / m <= 13:
+                    dev[d] = round(dev[d] / 10, 1)
+            dev.pop("raw", None)
+        rt = self._rt.get(entity_id) or {}
+        now = dt_util.utcnow().timestamp()
+        s = self.settings
+        due = cal_due(now, cal, float(s.get("rw_cal_days") or 0), int(s.get("rw_cal_runs") or 0))
+        return {"hm": bool(hm.get("addr")), "read_at": hm.get("at"), "error": hm.get("error"), "dev": dev, "runs": stats,
+                "full_at": cal.get("full_at"), "partial": int(cal.get("partial") or 0), "cal_at": cal.get("cal_at"),
+                "busy": rt.get("cal_busy"), "due": due, "choices": list(REF_RUN_CHOICES)}
+
+    async def async_cal_set(self, entity_id: str, ref_runs: int, by: str | None = None) -> dict[str, Any]:
+        """Referenzfahrt am Aktor einstellen (Homematic IP): nach so vielen Fahrten einmal ganz durchfahren (0 = nie)."""
+        from .hmlinks import HM_DOMAIN  # noqa: PLC0415
+        hm = self._calhm.get(entity_id) or {}
+        if not hm.get("channel"):
+            await self.async_cal_read(entity_id)
+            hm = self._calhm.get(entity_id) or {}
+        if not hm.get("channel"):
+            raise ValueError("Kein Homematic-Rollladenkanal gefunden")
+        old = (hm.get("dev") or {}).get("ref_runs")
+        await self.hass.services.async_call(HM_DOMAIN, "put_paramset", {"device_address": hm["addr"], "channel": hm["channel"], "paramset_key": "MASTER",
+                                                                       "paramset": {"REFERENCE_RUN_COUNTER": int(ref_runs)}}, blocking=True)
+        self._log("settings", f"{self._name(entity_id)}: Referenzfahrt {'aus' if not ref_runs else f'nach {ref_runs} Fahrten'}",
+                  f"am Aktor gespeichert (vorher {'aus' if not old else old}){f' · {by}' if by else ''}", entity_id)
+        return await self.async_cal_read(entity_id)
+
+    async def async_calibrate(self, entity_id: str, by: str | None = None, why: str | None = None) -> bool:
+        """Kalibrierfahrt: ganz zu, ganz auf, zurück auf die vorherige Stellung. Nicht bei offener Tür, Sturm oder wenn schon unterwegs."""
+        rt = self._rt.setdefault(entity_id, {})
+        if rt.get("cal_busy"):
+            return False
+        opens, _tilted, _src = self.contacts(entity_id)
+        if any(self._contact(e) for e in opens):
+            self._log("shutter", f"{self._name(entity_id)}: Kalibrierung ausgelassen", "Tür offen – nicht herunterfahren", entity_id)
+            return False
+        if self._storm:
+            return False
+        before = self._pos(entity_id)
+        rt["cal_busy"] = "zu"
+        self._log("shutter", f"{self._name(entity_id)}: Kalibrierfahrt", (f"ganz zu, ganz auf, zurück auf {before:.0f} %" if before is not None else "ganz zu und ganz auf")
+                  + (f" · {why}" if why else "") + (f" · {by}" if by else ""), entity_id)
+        self.hass.async_create_task(self._async_cal_run(entity_id, before))
+        return True
+
+    async def _async_wait_pos(self, entity_id: str, target: float, timeout: float = 180) -> bool:
+        import asyncio  # noqa: PLC0415
+        waited = 0.0
+        while waited < timeout:
+            await asyncio.sleep(2)
+            waited += 2
+            st = self.hass.states.get(entity_id)
+            pos = self._pos(entity_id)
+            if pos is not None and abs(pos - target) <= 1 and (st is None or st.state not in ("opening", "closing")):
+                return True
+        return False
+
+    async def _async_cal_run(self, entity_id: str, before: float | None) -> None:
+        rt = self._rt.setdefault(entity_id, {})
+        ok = False
+        try:
+            await self._call("cover", "close_cover", {"entity_id": entity_id})
+            if await self._async_wait_pos(entity_id, 0):
+                rt["cal_busy"] = "auf"
+                await self._call("cover", "open_cover", {"entity_id": entity_id})
+                ok = await self._async_wait_pos(entity_id, 100)
+            if before is not None and 0.5 < before < 99.5:
+                rt["cal_busy"] = "zurück"
+                await self._move(entity_id, int(round(before)))
+                await self._async_wait_pos(entity_id, round(before), 120)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Kalibrierfahrt %s: %s", entity_id, err)
+        finally:
+            rt["cal_busy"] = None
+            rt["last_pos"] = self._pos(entity_id)
+            cal = self._calst(entity_id)
+            if ok:
+                cal["cal_at"] = dt_util.utcnow().timestamp()
+                cal["full_at"] = cal["cal_at"]
+                cal["partial"] = 0
+            self._log("shutter", f"{self._name(entity_id)}: Kalibrierfahrt {'fertig' if ok else 'abgebrochen'}",
+                      "Endlagen neu abgeglichen" if ok else "Endlage nicht erreicht – Rollladen prüfen", entity_id)
+            self._save(5)
+            await self.async_evaluate()
+
+    async def _cal_auto(self) -> None:
+        """Automatisch kalibrieren: fällige Rollläden (Tage ohne Endlage bzw. Teilfahrten), einer nach dem anderen."""
+        mode = self.settings.get("rw_cal_auto") or "off"
+        if mode == "off" or any((r or {}).get("cal_busy") for r in self._rt.values()):
+            return
+        local = dt_util.now()
+        if mode == "away":
+            if not getattr(self.haus, "away", False) or not 10 <= local.hour < 17:
+                return
+        elif mode == "time":
+            t = _hm(self.settings.get("rw_cal_time"), "11:00")
+            if not 0 <= local.hour * 60 + local.minute - t < 60:
+                return
+        now = dt_util.utcnow().timestamp()
+        for entity_id in self.settings.get("rw_covers") or []:
+            cal = self._calst(entity_id)
+            if now - float(cal.get("tried_at") or 0) < 6 * 3600 or (self.covers.get(entity_id) or {}).get("auto") is False:
+                continue
+            why = cal_due(now, cal, float(self.settings.get("rw_cal_days") or 0), int(self.settings.get("rw_cal_runs") or 0))
+            if why:
+                cal["tried_at"] = now
+                if await self.async_calibrate(entity_id, why=why):
+                    return
+
     def status(self) -> dict[str, Any]:
         def hm(minutes: int | None) -> str | None:
             return None if minutes is None else f"{minutes // 60:02d}:{minutes % 60:02d}"
@@ -1526,6 +1752,11 @@ class Rollwerk:
                 "shade_likely": self.shade_likely(entity_id),
                 "want": rt.get("blocked_target") if rt.get("blocked") else rt.get("target"),
                 "dev": self._device_health(entity_id),
+                "cal": (lambda c, st: {"busy": (self._rt.get(entity_id) or {}).get("cal_busy"), "partial": int(c.get("partial") or 0),
+                                       "full_at": c.get("full_at"), "cal_at": c.get("cal_at"),
+                                       "down": st["down"]["now"], "up": st["up"]["now"],
+                                       "slow": [d for d in ("down", "up") if st[d]["slow"]], "base": {d: st[d]["base"] for d in ("down", "up")}})(
+                    self._calst(entity_id), run_stats(self._calst(entity_id).get("runs") or [])),
                 # „Als Nächstes“: Beschattung nur, wenn sie heute wirklich zu erwarten ist
                 "next": self.next_event(
                     (lambda tl: tl if self.shade_likely(entity_id) else {**tl, "shade_min": []})(timelines.get(cfg.get("profile") or "standard") or {}),

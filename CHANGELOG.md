@@ -2,6 +2,15 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.116.0 – 2026-11-29
+
+### Neu – Rollwerk › Kalibrierung
+- **Im Fenster jedes Rollladens** (Zahnrad): Fahrzeit ab und auf – von Rollwerk gemessen und, bei Homematic IP (HmIP-BROLL u. a.), wie im Aktor gespeichert –, wann er zuletzt eine Endlage erreicht hat, wie viele Teilfahrten seitdem, ob die Endlagen-Erkennung am Motorstrom an ist.
+- **Referenzfahrt am Aktor einstellen** (Homematic IP): nach 5 … 100 Fahrten fährt der Aktor von selbst einmal ganz durch und gleicht die Stellung ab – auch ohne Home Assistant. Wird am Aktor gespeichert (über „Homematic(IP) Local“), steht im Protokoll.
+- **Jetzt kalibrieren:** ganz zu, ganz auf und zurück auf die Stellung davor – nicht bei offener Tür oder Sturm. Solange steht „kalibriert“ an der Kachel, die Automatik wartet.
+- **Automatisch** (Rollwerk › Einstellungen › Kalibrierung): wenn niemand zu Hause ist (10–17 Uhr) oder zu einer Uhrzeit – für Rollläden, die seit 7 Tagen keine Endlage erreicht haben oder 20 Teilfahrten hinter sich haben (beides einstellbar). Ein Rollladen nach dem anderen. Standard: aus.
+- **Motor wird langsamer:** Braucht ein Rollladen mindestens 20 % (und 3 s) länger als anfangs, erscheint „fährt langsamer“ an der Kachel und unter der Glocke – Gurt, Lager oder Behang prüfen. Gemessen wird jede Fahrt über mindestens die halbe Höhe.
+
 ## 0.115.3 – 2026-11-29
 
 ### Geändert – Handy
