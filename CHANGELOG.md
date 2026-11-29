@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.115.3 – 2026-11-29
+
+### Geändert – Handy
+- **Punkt an „Mehr“ nachvollziehbar:** Im Fenster „Mehr“ trägt jetzt die Kachel, die den Punkt auslöst, denselben orangefarbenen Punkt, ist farbig umrandet und nennt den Grund in Orange – z. B. „Wartung · 2 fällig“ oder ein Modul mit offenen Fenstern.
+
 ## 0.115.2 – 2026-11-29
 
 ### Geändert – Handy

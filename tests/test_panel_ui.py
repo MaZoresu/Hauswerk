@@ -2835,3 +2835,17 @@ def test_statusleiste_iphone(panel):
     assert p.js("getComputedStyle(document.documentElement).getPropertyValue('--app-theme-color').trim()").startswith("#")
     p.js(f"{EL}._statusBar(true)")
     assert p.js("document.documentElement.style.getPropertyValue('--app-theme-color')") == "" and p.js("document.body.style.backgroundColor") == ""
+
+
+def test_mehr_punkt_zeigt_quelle(panel):
+    """Handy: Punkt an „Mehr“ – im Fenster trägt die auslösende Kachel (z. B. Wartung fällig) denselben Punkt."""
+    p = panel
+    p.js(f"(() => {{ {EL}._status.dienste = {{ ...({EL}._status.dienste || {{}}), tasks: [{{ id: 'x', name: 'Filter', left: -2 }}, {{ id: 'y', name: 'Rauchmelder', left: 0 }}] }}; {EL}._renderChrome(); }})()")
+    p.view("start")
+    p.wait(300)
+    assert p.has('.bn[data-pop="bnmore"] em.dot')
+    p.click('.bn[data-pop="bnmore"]')
+    p.wait(300)
+    assert p.has('#pop .bnm.alert[data-tab="maint"] em.dot')
+    assert "2 fällig" in p.js(f"{EL}.shadowRoot.querySelector('#pop .bnm.alert').innerText")
+    assert not p.has('#pop .bnm.alert[data-tab="log"]')

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.115.2";
+const VERSION = "0.115.3";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1500,7 +1500,7 @@ class HauswerkPanel extends HTMLElement {
     const badge = (m) => (m.id === "heizen" && f && (f.open || f.heating) ? `<em class="${f.open ? "warn" : ""}">${f.open || f.heating}</em>` : "");
     const { top, more } = this._bnavMods();
     const moreOn = [...more.flatMap((m) => m.views), ...SET_VIEWS, "log", "maint"].includes(this._tab);
-    const moreBadge = more.some((m) => badge(m)) || (this._status?.dienste?.tasks || []).some((t) => t.left != null && t.left <= 0) ? `<em class="dot"></em>` : "";
+    const moreBadge = more.some((m) => badge(m)) || this._maintDue() ? `<em class="dot"></em>` : "";
     return [
       item("start", ["start"], "mdi:view-dashboard-outline", "Start"),
       ...top.map((m) => item(m.views.includes(this._tab) ? this._tab : m.views[0], m.views, m.logo ? `logo:${m.logo}` : m.icon, m.name, badge(m), "bn-mod")),
@@ -1512,14 +1512,21 @@ class HauswerkPanel extends HTMLElement {
     return !this._tablet && window.matchMedia?.("(max-width: 600px)").matches;
   }
 
+  /** Fällige Wartungsaufgaben (für den Punkt an „Mehr“ und die Kachel Wartung). */
+  _maintDue() {
+    return (this._status?.dienste?.tasks || []).filter((t) => t.left != null && t.left <= 0).length;
+  }
+
   _bnMorePop() {
     const f = this._facts();
     const { more } = this._bnavMods();
-    const tile = (tab, icon, name, sub = "") => `<button class="bnm" data-action="bn-go" data-tab="${tab}"><span class="bi">${modIcon(icon)}</span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+    // Was den Punkt an „Mehr“ auslöst, trägt hier denselben Punkt und eine farbige Zeile
+    const tile = (tab, icon, name, sub = "", alert = false) => `<button class="bnm ${alert ? "alert" : ""}" data-action="bn-go" data-tab="${tab}"><span class="bi">${modIcon(icon)}${alert ? `<em class="dot"></em>` : ""}</span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+    const due = this._maintDue();
     return { icon: "mdi:dots-grid", c: "var(--accent)", title: "Mehr", sub: "Module und Einstellungen",
-      body: `<div class="bnm-grid">${more.map((m) => tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, m.id === "heizen" && (f.open || f.heating) ? `${f.heating} heizen${f.open ? ` · ${f.open} offen` : ""}` : "")).join("")}
-        ${tile("maint", "mdi:wrench-clock", "Wartung", (() => { const n = (this._status?.dienste?.tasks || []).filter((t) => t.left != null && t.left <= 0).length; return n ? `${n} fällig` : ""; })())}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
-        <p class="muted small">Die untere Leiste zeigt die vier Module, die du auf diesem Gerät am häufigsten öffnest.</p>`,
+      body: `<div class="bnm-grid">${more.map((m) => { const heat = m.id === "heizen" && (f.open || f.heating); return tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, heat ? `${f.heating} heizen${f.open ? ` · ${f.open} offen` : ""}` : "", !!heat); }).join("")}
+        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
+        <p class="muted small">Die untere Leiste zeigt die vier Module, die du auf diesem Gerät am häufigsten öffnest. Der Punkt an „Mehr“ zeigt, dass hier etwas wartet – die Kachel trägt denselben Punkt.</p>`,
       foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
   }
 
@@ -17205,6 +17212,10 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .bnm { all:unset; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; padding:14px 6px; border-radius:16px; background:var(--card2); text-align:center; }
 .bnm .bi { display:grid; place-items:center; height:34px; } .bnm .mlogo { width:32px; height:32px; } .bnm ha-icon { --mdc-icon-size:28px; color:var(--muted); }
 .bnm b { font-size:14px; } .bnm small { font-size:11px; color:var(--muted); }
+.bnm .bi { position:relative; }
+.bnm .bi em.dot { position:absolute; top:-3px; right:-7px; width:11px; height:11px; border-radius:50%; background:#f59e0b; box-shadow:0 0 0 2px var(--card2); }
+.bnm.alert { background:color-mix(in srgb, #f59e0b 14%, var(--card2)); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, #f59e0b 55%, transparent); }
+.bnm.alert small { color:#f59e0b; font-weight:600; font-size:12px; }
 .pline { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; width:100%; padding:4px 0; }
 .pl-ic { color:var(--c); --mdc-icon-size:28px; } .pline b { display:block; font-size:17px; } .pline small { display:block; color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pl-chip { display:inline-flex; align-items:center; gap:3px; padding:3px 8px; border-radius:99px; font-size:12px; font-weight:600; background:var(--card2); --mdc-icon-size:14px; }
