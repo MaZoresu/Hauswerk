@@ -1898,8 +1898,16 @@ def test_einstellungen_neu_geordnet(panel):
     body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert "Urlaub & Abwesenheit" in body and "Heizwerk" in body and "Wenn niemand da ist" in body and "Urlaub automatisch erkennen" in body
     p.js(f"{EL}._closePop()")
-    # Feinheiten zugeklappt
-    assert p.has("details.sg-fine:not([open])")
+    # Heizwerk: Gruppen nach Fragen, Werte rechts, Räume als Karten mit „Raum anlegen“, „Jetzt wichtig“
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText").upper()
+    for g in ("JETZT WICHTIG", "WANN HEIZEN", "WENN NIEMAND DA IST", "SPAREN", "ANLAGE", "RÄUME"):
+        assert g in txt, g
+    assert "FEINHEITEN" not in txt and "OFT GEBRAUCHT" not in txt
+    assert p.has('.hs-room[data-action="room-edit"]') and p.has('.hs-room.add[data-action="room-new"]')
+    assert p.has('.srow[data-pop="homeward"]') and p.has('.srow[data-pop="vent"]')
+    p.view("vent")
+    assert p.has('.heatnav .hgear[data-pop="vent"]')
+    p.view("settings")
     # Suche: Treffer springt im Fenster an die Stelle
     p.js(f"() => {{ {EL}._setQuery = 'Frostschutz'; {EL}._renderMain(); }}")
     p.js(f"() => {EL}._openPop('vacation')")
@@ -2888,7 +2896,7 @@ def test_heimweg_vorheizen_panel(panel):
       h.states['sensor.prox_dist'] = {{ entity_id: 'sensor.prox_dist', state: '4200', attributes: {{ device_class: 'distance', unit_of_measurement: 'm' }} }};
       h.states['sensor.prox_dir'] = {{ entity_id: 'sensor.prox_dir', state: 'towards', attributes: {{ options: ['arrived', 'away_from', 'stationary', 'towards'] }} }};
       {EL}._data.settings.homeward_heat = 'on'; }})()""")
-    p.js(f"{EL}._openPop('_absence')")
+    p.js(f"{EL}._openPop('homeward')")
     p.wait(300)
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     for w in ("Auf dem Heimweg", "Proxi Jens", "4200 m · kommt näher", "Abstand", "Mindestens so lange auf dem Heimweg"):

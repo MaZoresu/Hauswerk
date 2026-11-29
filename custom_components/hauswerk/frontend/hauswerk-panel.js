@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.118.0";
+const VERSION = "0.119.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1687,9 +1687,11 @@ class HauswerkPanel extends HTMLElement {
       if (id === "plans" && f.rooms.length - f.withPlan > 0) return `<em>${f.rooms.length - f.withPlan} ohne Plan</em>`;
       return "";
     };
+    // Zahnrad: öffnet genau die passenden Einstellungen der Seite
+    const gear = { overview: ["tab", "settings"], room: ["tab", "settings"], vent: ["pop", "vent"], boiler: ["pop", "boiler"], report: ["pop", "heatmeter"], plans: ["tab", "settings"] }[this._tab];
     return `<nav class="heatnav">${HEAT_VIEWS.filter((v) => !v.hidden).map(
       (v) => `<button class="hnav ${this._tab === v.id || (v.id === "settings" && this._tab === "plans") || (v.id === "overview" && this._tab === "room") ? "on" : ""}" data-action="tab" data-tab="${v.id}"><ha-icon icon="${v.icon}"></ha-icon><span>${v.name}</span>${badge(v.id)}</button>`
-    ).join("")}</nav>`;
+    ).join("")}${gear && this._admin ? `<button class="hnav hgear" ${gear[0] === "pop" ? `data-action="pop-open" data-pop="${gear[1]}"` : `data-action="tab" data-tab="${gear[1]}"`} title="Einstellungen dazu"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}</nav>`;
   }
 
   /** Einstellung aus einem Einstellungs-Fenster sofort speichern – mit „Rückgängig“ in der Meldung. */
@@ -10888,38 +10890,54 @@ class HauswerkPanel extends HTMLElement {
     const own = rooms.filter((r) => r.preheat_mode).length;
     const shared = rooms.filter((r) => !r.schedule_entity && this._data.plans?.[r.plan_id]).length;
     const away = p.away_action === "off" ? "Thermostate aus" : p.away_mode === "offset" ? `${fmt(p.away_offset)} °C kühler` : `höchstens ${fmt(p.away_temp)} °C`;
+    const S = this._hass?.states || {};
+    const hwOn = (p.homeward_heat || "off") !== "off";
+    const steep = this._curveInfo?.value;
+    const gap = Math.max(-99, ...Object.values(this._flow || {}).filter((x) => x.sure && x.kind !== "flaeche").map((x) => x.gap ?? -99));
+    const G = { when: "Wann heizen", away: "Wenn niemand da ist", save: "Sparen", plant: "Anlage" };
     const rows = [
-      { g: "Heizen", id: "vacation", t: "oft", val: s.vacation ? "Urlaub" : s.away ? "abwesend" : "", icon: "mdi:home-export-outline", c: "#94a3b8", title: "Abwesenheit & Urlaub",
+      // Wann heizen
+      { g: G.when, id: "plans", val: plans.length ? `${plans.length} ${plans.length === 1 ? "Plan" : "Pläne"}` : "keiner", icon: "mdi:calendar-clock", c: "#60a5fa", title: "Heizpläne",
+        sum: plans.length ? `${shared} von ${rooms.length} Räumen nutzen gemeinsame Pläne` : "Jeder Raum hat seinen eigenen Plan", go: "plans", words: "zeitplan komfortzeit kalender import vorlage" },
+      { g: G.when, id: "preheat", val: { smart: "lernend", fixed: `${this._leadFor("heizkoerper")}/${this._leadFor("flaeche")} Min.`, off: "aus" }[p.preheat_mode || "fixed"], icon: "mdi:clock-fast", c: "#fb923c", title: "Vorheizen",
+        sum: { smart: "Lernt, wie schnell jeder Raum warm wird", fixed: "Feste Zeit vor Komfortbeginn (Heizkörper / Fußboden)", off: "Aus" }[p.preheat_mode || "fixed"] + (p.preheat_weather && (p.preheat_mode || "fixed") !== "off" ? " · nach Wetter" : "") + (own ? ` · ${own} ${own > 1 ? "Räume" : "Raum"} eigene` : ""),
+        words: "lernen lernend fest aus vorlauf aufheizen" },
+      { g: G.when, id: "season", val: { off: "aus", auto: `ab ${fmt(p.summer_temp ?? 16)} °C`, entity: "Entität", on: "an" }[p.summer_mode || "off"], icon: s.summer ? "mdi:weather-sunny" : "mdi:snowflake-thermometer", c: "#facc15", title: "Sommerpause",
+        sum: season + (s.summer ? " · gerade Sommerpause" : " · gerade Heizperiode"), on: s.summer, words: "sommer sommerpause heizperiode außentemperatur saison" },
+      { g: G.when, id: "vent", val: Number(p.vent_rh ?? 65) > 0 ? `ab ${p.vent_rh ?? 65} %` : "aus", icon: "mdi:weather-windy", c: "#22d3ee", title: "Lüften & Schimmelschutz",
+        sum: Number(p.vent_rh ?? 65) > 0 ? `Hinweis bei hoher Luftfeuchte · ${hum} ${hum === 1 ? "Raum" : "Räume"} mit Feuchtesensor` : "Aus",
+        words: "lüften feucht schimmel taupunkt bad dusche luftfeuchte" },
+      // Wenn niemand da ist
+      { g: G.away, id: "vacation", val: s.vacation ? "Urlaub" : s.away ? "abwesend" : p.away_action === "off" ? "aus" : p.away_mode === "offset" ? `−${fmt(p.away_offset)} °C` : `${fmt(p.away_temp)} °C`, icon: "mdi:home-export-outline", c: "#94a3b8", title: "Abwesenheit & Urlaub",
         sum: `Abwesend: ${away} · Urlaub: ${fmt(p.vacation_temp)} °C${Number(p.long_away_days) > 0 ? ` · nach ${p.long_away_days} Tagen Frostschutz` : ""}`,
         on: s.vacation || s.away, words: "abwesend urlaub absenken temperatur frostschutz lange" },
-      { g: "Heizen", id: "season", val: s.summer ? "Sommer" : "Heizen", icon: s.summer ? "mdi:weather-sunny" : "mdi:snowflake-thermometer", c: "#facc15", title: "Saison", sum: season + (s.summer ? " · gerade Sommerpause" : ""), words: "sommer sommerpause heizperiode außentemperatur" },
-      { g: "Heizen", id: "plans", val: String(plans.length), icon: "mdi:calendar-clock", c: "#60a5fa", title: "Heizpläne",
-        sum: plans.length ? `${plans.length} gemeinsame${plans.length === 1 ? "r Plan" : " Pläne"} · ${shared} von ${rooms.length} Räumen nutzen sie` : "Noch kein gemeinsamer Plan", go: "plans", words: "zeitplan komfortzeit kalender import vorlage" },
-      { g: "Heizen", id: "preheat", val: { smart: "lernend", fixed: "fest", off: "aus" }[p.preheat_mode || "fixed"], icon: "mdi:clock-fast", c: "#fb923c", title: "Vorheizen", sum: pre + (own ? ` · ${own} ${own > 1 ? "Räume" : "Raum"} mit eigener Einstellung` : ""), words: "lernen lernend fest aus vorlauf aufheizen" },
-      { g: "Heizen", id: "vent", hidden: true, icon: "mdi:weather-windy", c: "#22d3ee", title: "Lüften & Schimmelschutz",
-        sum: Number(p.vent_rh ?? 65) > 0 ? `Hinweis ab ${p.vent_rh ?? 65} % Luftfeuchte · ${hum} ${hum === 1 ? "Raum" : "Räume"} mit Feuchtesensor` : "Aus",
-        words: "lüften feucht schimmel taupunkt bad dusche luftfeuchte" },
+      { g: G.away, id: "homeward", val: !hwOn ? "aus" : s.homeward ? "heizt gerade" : Number(p.homeward_m ?? 5000) > 0 ? (Number(p.homeward_m ?? 5000) >= 1000 ? `${fmt(Number(p.homeward_m ?? 5000) / 1000, 1)} km` : `${Math.round(p.homeward_m)} m`) : "jede Entfernung",
+        icon: "mdi:map-marker-path", c: "#22c55e", title: "Auf dem Heimweg", on: !!s.homeward,
+        sum: hwOn ? `Vorheizen, wenn jemand ${p.homeward_min ?? 2} Min. lang näher kommt${(p.homeward_devices || []).length ? ` · ${(p.homeward_devices || []).length} Nähe-Gerät${(p.homeward_devices || []).length > 1 ? "e" : ""}` : ""}` : "Erst heizen, wenn jemand da ist",
+        words: "heimweg proximity nähe geofencing unterwegs vorheizen entfernung" },
+      // Sparen
+      { g: G.save, id: "solar", val: Number(p.solar_drop ?? 1) > 0 ? `−${fmt(p.solar_drop ?? 1)} °C` : "aus", icon: "mdi:weather-sunny", c: "#f59e0b", title: "Sonne mitrechnen",
+        sum: Number(p.solar_drop ?? 1) > 0 ? "Räume mit Fenster zur Sonne bei Sonnenprognose weniger aufheizen" : "Aus",
+        words: "sonne solar süd fenster prognose wärmegewinn überheizen sparen" },
       (() => {
         const dm = s.demand;
         const label = { low: p.demand_action === "off" ? "aus – kein Raum braucht Wärme" : `abgesenkt auf ${fmt(p.demand_low ?? 17)} °C`, raise: "angehoben fürs Vorheizen", normal: "normal – Räume brauchen Wärme" };
-        return { g: "Heizen", id: "demand", x: true, val: p.demand_entity ? "an" : "aus", icon: "mdi:water-boiler", c: dm?.state === "low" ? "#22c55e" : "#f97316", title: "Wärmeanforderung",
+        return { g: G.save, id: "demand", x: true, val: p.demand_entity ? "an" : "aus", icon: "mdi:water-boiler", c: dm?.state === "low" ? "#22c55e" : "#f97316", title: "Wärmeanforderung",
           sum: p.demand_entity ? `${this._entityName(p.demand_entity)} · ${dm?.error ? "nicht erreichbar" : label[dm?.state || "normal"]}` : "Aus – Wärmeerzeuger läuft unabhängig",
           words: "vaillant kessel therme wärmepumpe heizung bedarf absenken vorlauf energie sparen" };
       })(),
-      { g: "Heizen", id: "boiler", icon: "mdi:water-boiler", c: "#f97316", title: "Therme & Heizkurve",
-        sum: `Beispiel: ${fmt(p.curve_design_flow ?? 55, 0)} °C Vorlauf bei ${fmt(p.curve_design_out ?? -12, 0)} °C außen${s.boiler?.found ? "" : " · keine Therme gefunden"}`,
+      { g: G.save, id: "protect", val: `${fmt(p.frost_temp)} °C`, icon: "mdi:snowflake-thermometer", c: "#38bdf8", title: "Fensterpause & Frostschutz", sum: `${fmt(p.frost_temp)} °C bei offenem Fenster und in der Sommerpause`, words: "fenster frost fensterpause" },
+      // Anlage
+      { g: G.plant, id: "boiler", val: gap >= 1 ? `+${fmt(gap, 1)} K fehlen` : steep != null ? `Steilheit ${this._stp(steep)}` : s.boiler?.found ? "" : "keine", warn: gap >= 1, icon: "mdi:water-boiler", c: "#f97316", title: "Therme & Heizkurve",
+        sum: gap >= 1 ? "Einem Raum fehlt Vorlauf – Heizwerk › Therme › Benötigter Vorlauf" : `Beispiel: ${fmt(p.curve_design_flow ?? 55, 0)} °C Vorlauf bei ${fmt(p.curve_design_out ?? -12, 0)} °C außen${s.boiler?.found ? "" : " · keine Therme gefunden"}`,
         words: "therme vaillant heizkurve steilheit vorlauf rücklauf fußbodenheizung fbh heizkreis auslegung" },
-      { g: "Heizen", id: "heatmeter", t: "fein", icon: "mdi:meter-gas-outline", c: "#f97316", title: "Gaszähler für den Bericht",
-        sum: p.heat_meter ? `${this._entityName(p.heat_meter)} · ${fmt(p.gas_factor ?? 10.3, 1)} kWh je m³` : "automatisch: Energie-Dashboard bzw. erster Gaszähler",
+      { g: G.plant, id: "heatmeter", val: p.heat_meter ? "gewählt" : "automatisch", icon: "mdi:meter-gas-outline", c: "#f97316", title: "Gaszähler für den Bericht",
+        sum: p.heat_meter ? `${this._entityName(p.heat_meter)} · ${fmt(p.gas_factor ?? 10.3, 1)} kWh je m³` : "Energie-Dashboard bzw. erster Gaszähler",
         words: "gas zähler gaszähler wärmemenge verbrauch gradtag kosten bericht kwh m3 brennwert" },
-      { g: "Heizen", id: "solar", val: Number(p.solar_drop ?? 1) > 0 ? `−${fmt(p.solar_drop ?? 1)} °C` : "aus", icon: "mdi:weather-sunny", c: "#f59e0b", title: "Sonne mitrechnen",
-        sum: Number(p.solar_drop ?? 1) > 0 ? `Räume mit Fenster zur Sonne bei Sonnenprognose ${fmt(p.solar_drop ?? 1)} °C weniger aufheizen` : "Aus",
-        words: "sonne solar süd fenster prognose wärmegewinn überheizen sparen" },
-      { g: "Heizen", id: "protect", val: `${fmt(p.frost_temp)} °C`, icon: "mdi:snowflake-thermometer", c: "#38bdf8", title: "Frostschutz", sum: `${fmt(p.frost_temp)} °C bei offenem Fenster und in der Sommerpause`, words: "fenster frost" },
-      { g: "Heizen", id: "boost", val: `${p.boost_minutes || 30} Min.`, icon: "mdi:rocket-launch-outline", c: "#f43f5e", title: "Boost", sum: `${p.boost_minutes || 30} Min. volle Leistung`, words: "boost schnell" },
-      { g: "Heizen", id: "liming", val: p.liming ? `${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][p.liming_day ?? 0]} ${p.liming_time || "10:00"}` : "aus", icon: "mdi:water-sync", c: "#38bdf8", title: "Entkalkungsschutz",
+      { g: G.plant, id: "liming", x: true, val: p.liming ? `${["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][p.liming_day ?? 0]} ${p.liming_time || "10:00"}` : "aus", icon: "mdi:water-sync", c: "#38bdf8", title: "Entkalkungsschutz",
         sum: p.liming ? `${["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][p.liming_day ?? 0]}, ${p.liming_time || "10:00"} Uhr · ${p.liming_minutes || 5} Min.` : "Aus", words: "ventil entkalken festsitzen" },
-      { g: "Heizen", id: "calibration", x: true, val: `${p.calibration_interval || 10} Min.`, icon: "mdi:tune-vertical-variant", c: "#a78bfa", title: "Kalibrierung", sum: `Offset höchstens alle ${p.calibration_interval || 10} Min. anpassen`, words: "offset kalibrieren batterie" },
+      { g: G.plant, id: "boost", x: true, val: `${p.boost_minutes || 30} Min.`, icon: "mdi:rocket-launch-outline", c: "#f43f5e", title: "Boost", sum: `${p.boost_minutes || 30} Min. volle Leistung`, words: "boost schnell" },
+      { g: G.plant, id: "calibration", x: true, val: `${p.calibration_interval || 10} Min.`, icon: "mdi:tune-vertical-variant", c: "#a78bfa", title: "Kalibrierung", sum: `Offset höchstens alle ${p.calibration_interval || 10} Min. anpassen`, words: "offset kalibrieren batterie" },
       ...rooms.map((r) => ({ g: "Räume", room: r, icon: roomIcon(r), c: this._roomColor(r.id), title: r.name,
         sum: `${TYPES[r.type].label} · ${(r.climates || []).length}× Thermostat · ${this._planLabel(r)}`, off: r.enabled === false, words: "raum thermostat" })),
     ];
@@ -11157,6 +11175,7 @@ class HauswerkPanel extends HTMLElement {
     }
     const rows = all.filter((r) => !r.hidden);
     if (!rows.length) return `<section class="card empty small"><p>Hier gibt es nichts einzustellen.</p></section>`;
+    if (scope === "heat") return this._heatSettingsHtml(rows, row, card);
     const warn = rows.filter((r) => r.warn);
     const oft = (r) => r.t === "oft" || SET_OFT.includes(r.id);
     const fine = (r) => r.t === "fein" || r.x || SET_FINE.includes(r.id) || (scope !== "sys" && ["Protokoll", "Aus Hauswerk übernommen"].includes(r.title));
@@ -11175,6 +11194,57 @@ class HauswerkPanel extends HTMLElement {
         g === "Räume" && this._admin && this._rooms().length ? `<span class="grow"></span><button class="link" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon>Raum</button>` : "")),
       fin.length ? `<details class="card sgroup sg-fine" ${this._setFineOpen ? "open" : ""}><summary class="sg-h" data-action="set-fine"><ha-icon icon="mdi:tune-variant"></ha-icon>Feinheiten<span class="count">${fin.length}</span><span class="grow"></span><ha-icon class="sg-chev" icon="mdi:chevron-down"></ha-icon></summary>${fin.map(row).join("")}</details>` : "",
     ].join("");
+  }
+
+  /** Heizwerk-Einstellungen: „Jetzt wichtig“, Gruppen nach Fragen, Räume als Karten mit Zustand. */
+  _heatSettingsHtml(rows, row, card) {
+    const todo = this._heatTodos();
+    const groups = ["Wann heizen", "Wenn niemand da ist", "Sparen", "Anlage"];
+    const now = todo.length ? `<section class="card sgroup sg-warn"><div class="sg-h"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>Jetzt wichtig<span class="count">${todo.length}</span></div>
+      ${todo.map((h) => `<button class="srow warn" data-action="${h.action}" ${Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")}>
+        <span class="sr-ic" style="--c:${h.lvl === "warn" ? "#f59e0b" : "#0ea5e9"}"><ha-icon icon="${h.icon}"></ha-icon></span>
+        <span class="sr-t"><b>${esc(h.text)}</b><small>${esc(h.sub || "")}</small></span><ha-icon class="sr-go" icon="mdi:chevron-right"></ha-icon></button>`).join("")}</section>` : "";
+    return `${now}<div class="hs-groups">${groups.map((g) => { const l = rows.filter((r) => r.g === g); return l.length ? card(g, l) : ""; }).join("")}</div>
+      ${this._heatRoomCards(rows.filter((r) => r.g === "Räume"))}
+      ${rows.some((r) => !groups.includes(r.g) && r.g !== "Räume") ? card("Weitere", rows.filter((r) => !groups.includes(r.g) && r.g !== "Räume")) : ""}`;
+  }
+
+  /** Was in Heizwerk gerade Handlungsbedarf hat (aus den Hinweisen) – plus Thermostate mit eigenem Wochenprogramm. */
+  _heatTodos() {
+    const heatActs = new Set(["room-edit", "room-page", "plan-open", "plan-sel"]);
+    const heatSubs = new Set(["hmlinks", "demand", "vent", "radio", "weather", "presence"]);
+    const out = this._hints().filter((h) => heatActs.has(h.action) || (h.action === "settings-go" && heatSubs.has(h.data?.sub)) || (h.action === "tab" && ["vent", "boiler", "report", "overview"].includes(h.data?.tab)))
+      .filter((h) => h.lvl === "warn" || h.action === "room-edit");
+    const S = this._hass?.states || {};
+    for (const r of this._rooms()) {
+      if (r.enabled === false) continue;
+      for (const c of r.climates || []) {
+        const st = S[c];
+        if (st && st.state === "auto" && /week|program|wochen/i.test(String(st.attributes?.preset_mode || "")))
+          out.push({ lvl: "warn", icon: "mdi:calendar-alert", text: `${r.name}: Wochenprogramm am Thermostat aktiv`, sub: `${this._entityName(c)} steht auf „Auto“ – Thermostat und Heizwerk stellen gegeneinander. Am Thermostat auf „Manu“ stellen.`, action: "room-edit", data: { id: r.id, rtab: "devices" } });
+      }
+    }
+    const seen = new Set();
+    return out.filter((h) => { const k = h.text + (h.sub || ""); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
+  }
+
+  /** Räume als Karten: Komfort/Eco, Plan, jetzt, Punkt bei Hinweisen; „Raum anlegen“ am Ende. */
+  _heatRoomCards(rows) {
+    const st = this._status?.rooms || {};
+    const an = this._analysis?.[this._reportDays] || this._analysis?.[14] || {};
+    const hintIds = new Set(this._heatTodos().map((h) => h.data?.id).filter(Boolean));
+    const cards = rows.filter((r) => r.room).map(({ room: r }) => {
+      const rs = st[r.id] || {};
+      const issue = hintIds.has(r.id) || ["weak", "sensor"].includes(an[r.id]?.verdict);
+      const temp = rs.room_temp;
+      return `<button class="hs-room ${r.enabled === false ? "off" : ""}" style="--rc:${this._roomColor(r.id)}" data-action="room-edit" data-id="${esc(r.id)}" ${this._admin ? "" : "disabled"}>
+        <span class="hs-rh"><ha-icon icon="${esc(roomIcon(r))}"></ha-icon><b>${esc(r.name)}</b>${issue ? `<i class="hs-dot" title="Hinweis"></i>` : ""}</span>
+        <span class="hs-rt"><b>${fmt(r.comfort)}</b><small>/${fmt(r.eco)} °C</small></span>
+        <small>${r.enabled === false ? "Automatik aus" : `${temp != null ? `jetzt ${fmt(temp)} °C · ` : ""}${esc(rs.mode_label || "")}`}</small>
+        <small class="muted">${TYPES[r.type]?.label || ""} · ${esc(this._planLabel(r))}</small></button>`;
+    }).join("");
+    const add = this._admin ? `<button class="hs-room add" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon><b>Raum anlegen</b><small>Thermostate, Fenster und Sensoren</small></button>` : "";
+    return `<section class="card sgroup"><div class="sg-h">Räume<span class="count">${rows.filter((r) => r.room).length}</span></div><div class="hs-rooms">${cards}${add}</div></section>`;
   }
 
   /** Zuletzt geänderte Einstellungen (je Gerät): Fenster, Titel, Symbol, Zeit. */
@@ -11736,6 +11806,10 @@ class HauswerkPanel extends HTMLElement {
         };
       }
 
+      case "homeward":
+        return { icon: "mdi:map-marker-path", c: "#22c55e", title: "Auf dem Heimweg", sub: "Heizwerk · schon vorheizen, wenn jemand nach Hause kommt",
+          body: this._homewardHtml(p, dis) };
+
       case "_absence":
         return {
           icon: "mdi:home-export-outline", c: "#94a3b8", title: "Abwesenheit & Urlaub", sub: "Heizwerk · was die Heizung tut, wenn niemand da ist",
@@ -11749,8 +11823,7 @@ class HauswerkPanel extends HTMLElement {
               ? `<label class="field narrow"><span>Absenkung</span><div class="unit"><input type="number" step="0.5" min="0" max="10" data-set="away_offset" value="${p.away_offset ?? 2}" ${dis}><i>°C</i></div></label>`
               : `<div class="field"><span>Höchstens</span>${this._stepper("set", "away_temp", p.away_temp)}</div>`}` : ""}
             <label class="field narrow"><span><ha-icon icon="mdi:snowflake-thermometer"></ha-icon> Frostschutz, wenn so lange niemand da war (0 = nie)</span><div class="unit"><input type="number" step="1" min="0" max="60" data-set="long_away_days" value="${p.long_away_days ?? 0}" ${dis}><i>Tage</i></div></label>
-            ${head("mdi:map-marker-path", "Auf dem Heimweg")}
-            ${this._homewardHtml(p, dis)}
+            <p class="muted small"><ha-icon icon="mdi:map-marker-path"></ha-icon>Schon unterwegs heizen: <button class="link inline" data-action="pop-open" data-pop="homeward">Auf dem Heimweg</button></p>
             ${head("mdi:palm-tree", "Im Urlaub")}
             <div class="field"><span>Temperatur im Urlaub (alle Räume)</span>${this._stepper("set", "vacation_temp", p.vacation_temp)}</div>`,
         };
@@ -12806,7 +12879,8 @@ class HauswerkPanel extends HTMLElement {
     const TABS_D = [
       ["basis", "mdi:home-edit-outline", "Raum", false],
       ["devices", "mdi:thermostat", "Geräte", !!r.presence_sensor || !!(r.show_entities || []).length],
-      ["window", "mdi:clock-fast", "Vorheizen & Fenster", !!r.window_detect || ["window_delay", "resume_delay", "lead_min", "max_setback", "pause_mode", "preheat_mode", "preheat_max"].some((k) => r[k] != null && r[k] !== "") || r.min_instead_of_off],
+      ["times", "mdi:calendar-clock", "Zeiten", ["lead_min", "preheat_mode", "preheat_max", "max_setback"].some((k) => r[k] != null && r[k] !== "") || r.homeward === false],
+      ["window", "mdi:window-open-variant", "Fenster & Lüften", !!r.window_detect || ["window_delay", "resume_delay", "pause_mode", "vent_rh", "use", "vent_night", "vent_morning", "co2_sensor", "sun_dir"].some((k) => r[k] != null && r[k] !== "")],
       ["control", "mdi:tune-variant", "Regelung", !!(r.compensation || r.calibration || r.valve_control || r.comfort_entity || r.eco_entity || Number(r.off_above) > 0 || Number(r.aggressive_range) > 0)],
     ];
 
@@ -12829,11 +12903,6 @@ class HauswerkPanel extends HTMLElement {
               .join("")}
           </div>
         </div>
-        <div class="row2">
-          <div class="field"><span><ha-icon icon="mdi:sofa-outline"></ha-icon> Komfort</span>${this._stepper("dlg", "comfort", r.comfort)}</div>
-          <div class="field"><span><ha-icon icon="mdi:leaf"></ha-icon> Eco</span>${this._stepper("dlg", "eco", r.eco)}</div>
-        </div>
-        ${this._schedField(r, segs)}
         ${check("enabled", "mdi:robot-outline", "Automatik aktiv", "Aus: Heizwerk lässt die Thermostate dieses Raums in Ruhe.", { on: r.enabled !== false })}`,
 
       devices: () => `
@@ -12847,24 +12916,6 @@ class HauswerkPanel extends HTMLElement {
           <div class="field"><span><ha-icon icon="mdi:water-percent"></ha-icon> Luftfeuchte</span>${this._picker("humidity_sensor", r.humidity_sensor ? [r.humidity_sensor] : [])}</div>
         </div>
         <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Raumtemperatur und Luftfeuchte sind optional. Ohne Raumsensor nutzt Heizwerk den Messwert der Thermostate.</p>
-        ${r.humidity_sensor ? `
-        <div class="sub-h"><ha-icon icon="mdi:shower-head"></ha-icon>Nach dem Duschen</div>
-        <div class="row2">
-          <label class="field"><span>Nachheizen (0 = aus)</span><div class="unit"><input type="number" step="5" min="0" max="120" data-room="shower_boost" value="${r.shower_boost ?? ""}" placeholder="0"><i>Min.</i></div></label>
-          <label class="field"><span>wenn die Luftfeuchte steigt um</span><div class="unit"><input type="number" step="1" min="3" max="40" data-room="shower_rise" value="${r.shower_rise ?? ""}" placeholder="10"><i>%-Punkte in 15 Min.</i></div></label>
-        </div>
-        <p class="muted small">Steigt die Feuchte so schnell (Duschen, Baden), heizt Heizwerk den Raum für diese Zeit auf Komfort – damit Wände und Handtücher trocknen. Höchstens einmal pro Stunde.</p>` : ""}
-        <div class="sub-h"><ha-icon icon="mdi:weather-windy"></ha-icon>Lüften</div>
-        <div class="row2">
-          <label class="field"><span>Raumart</span><select data-room="use">${[["", "– aus dem Namen –"], ...WIZ_USES.map((u) => [u.id, u.label])].map(([v, l]) => `<option value="${v}" ${String(r.use || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-          <label class="field"><span>Lüften ab Luftfeuchte</span><div class="unit"><input type="number" step="1" min="40" max="90" data-room="vent_rh" value="${r.vent_rh ?? ""}" placeholder="${fmt(this._ventLimitOf(r), 0)}"><i>%</i></div></label>
-        </div>
-        <div class="row2">
-          <label class="field"><span>Fenster zur Sonne <span class="muted small">· Sonne mitrechnen</span></span><select data-room="sun_dir">${[["", `Automatisch${this._status?.rooms?.[r.id]?.sun?.src === "Rollwerk" ? ` (Rollwerk: ${this._dirName(this._status.rooms[r.id].sun.facing)})` : " (aus Rollwerk)"}`], ["0", "Nord"], ["45", "Nordost"], ["90", "Ost"], ["135", "Südost"], ["180", "Süd"], ["225", "Südwest"], ["270", "West"], ["315", "Nordwest"], ["-1", "Aus"]].map(([v, l]) => `<option value="${v}" ${String(r.sun_dir ?? "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-          <label class="field"><span>Nachts bei offenem Fenster schlafen</span><select data-room="vent_night">${[["", "Automatisch (Schlafzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_night == null ? "" : r.vent_night ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-          <label class="field"><span>Morgens lüften</span><select data-room="vent_morning">${[["", "Automatisch (Schlaf-/Kinderzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_morning == null ? "" : r.vent_morning ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-          <div class="field"><span><ha-icon icon="mdi:molecule-co2"></ha-icon> CO₂-Sensor <span class="muted small">· optional</span></span>${this._picker("co2_sensor", r.co2_sensor ? [r.co2_sensor] : [])}</div>
-        </div>
         ${(() => {
           const info = this._status?.rooms?.[r.id]?.links;
           if (!info) return "";
@@ -12893,9 +12944,18 @@ class HauswerkPanel extends HTMLElement {
         <div class="field"><span><ha-icon icon="mdi:calendar-clock"></ha-icon> Nur berücksichtigen, solange an (optional)</span>${this._picker("presence_schedule", r.presence_schedule ? [r.presence_schedule] : [])}</div>` : `<p class="muted small">Mit Präsenzmelder bleibt der Raum während der Komfortzeit auf Eco, solange niemand darin ist.</p>`}
         <p class="muted small"><ha-icon icon="mdi:home-account"></ha-icon>Wer zu Hause ist (Personen, Abwesend, Urlaub), gilt für das ganze Haus: Hauswerk › Einstellungen › Anwesenheit.</p>`,
 
-      window: () => `
+      times: () => `
+        <div class="row2">
+          <div class="field"><span><ha-icon icon="mdi:sofa-outline"></ha-icon> Komfort</span>${this._stepper("dlg", "comfort", r.comfort)}</div>
+          <div class="field"><span><ha-icon icon="mdi:leaf"></ha-icon> Eco</span>${this._stepper("dlg", "eco", r.eco)}</div>
+        </div>
+        ${this._schedField(r, segs)}
         ${hint}
         ${this._preheatSection(r, d, num, segs, ex)}
+        <div class="sub-h"><ha-icon icon="mdi:map-marker-path"></ha-icon>Auf dem Heimweg</div>
+        ${check("homeward", "mdi:map-marker-path", "Auf dem Heimweg vorheizen", `Kommt jemand nach Hause, heizt dieser Raum schon vor (${(this._data.settings.homeward_heat || "off") === "off" ? "zurzeit für alle aus – " : ""}Heizwerk › Einstellungen › Auf dem Heimweg). Aus: bleibt abgesenkt, bis jemand da ist.`, { on: r.homeward !== false })}`,
+
+      window: () => `
         <div class="sub-h"><ha-icon icon="mdi:window-open-variant"></ha-icon>Fenster</div>
         <div class="field"><span>Bei offenem Fenster</span>
           ${segs("pause-mode", r.pause_mode || "", [["", `Standard (${d.pause_mode === "off" ? "aus" : "Frostschutz"})`, "mdi:auto-mode"], ["frost", "Frostschutz", "mdi:snowflake"], ["off", "Ausschalten", "mdi:power"]])}
@@ -12917,11 +12977,29 @@ class HauswerkPanel extends HTMLElement {
           <label class="field"><span><ha-icon icon="mdi:arrow-collapse-down"></ha-icon> Höchstens absenken um</span>${num("max_setback", "°C", 0.5, 'min="0" max="15"')}</label>
           <label class="field"><span><ha-icon icon="mdi:window-open-variant"></ha-icon> Temperatur bei offenem Fenster</span><div class="unit"><input type="number" step="0.5" min="5" max="30" data-room="window_temp" value="${r.window_temp ?? ""}" placeholder="${fmt(this._data.settings.frost_temp)}"><i>°C</i></div></label>
         </div>
-        ${check("min_instead_of_off", "mdi:thermometer-low", "Kleinste Temperatur statt Ausschalten", "Für Thermostate, die sich nicht zuverlässig aus- und wieder einschalten lassen.")}` : expertHint(["resume_delay", "max_setback", "window_temp", "min_instead_of_off"])}`,
+        ${check("min_instead_of_off", "mdi:thermometer-low", "Kleinste Temperatur statt Ausschalten", "Für Thermostate, die sich nicht zuverlässig aus- und wieder einschalten lassen.")}` : expertHint(["resume_delay", "max_setback", "window_temp", "min_instead_of_off"])}
+        ${r.humidity_sensor ? `
+        <div class="sub-h"><ha-icon icon="mdi:shower-head"></ha-icon>Nach dem Duschen</div>
+        <div class="row2">
+          <label class="field"><span>Nachheizen (0 = aus)</span><div class="unit"><input type="number" step="5" min="0" max="120" data-room="shower_boost" value="${r.shower_boost ?? ""}" placeholder="0"><i>Min.</i></div></label>
+          <label class="field"><span>wenn die Luftfeuchte steigt um</span><div class="unit"><input type="number" step="1" min="3" max="40" data-room="shower_rise" value="${r.shower_rise ?? ""}" placeholder="10"><i>%-Punkte in 15 Min.</i></div></label>
+        </div>
+        <p class="muted small">Steigt die Feuchte so schnell (Duschen, Baden), heizt Heizwerk den Raum für diese Zeit auf Komfort – damit Wände und Handtücher trocknen. Höchstens einmal pro Stunde.</p>` : ""}
+        <div class="sub-h"><ha-icon icon="mdi:weather-windy"></ha-icon>Lüften</div>
+        <div class="row2">
+          <label class="field"><span>Raumart</span><select data-room="use">${[["", "– aus dem Namen –"], ...WIZ_USES.map((u) => [u.id, u.label])].map(([v, l]) => `<option value="${v}" ${String(r.use || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+          <label class="field"><span>Lüften ab Luftfeuchte</span><div class="unit"><input type="number" step="1" min="40" max="90" data-room="vent_rh" value="${r.vent_rh ?? ""}" placeholder="${fmt(this._ventLimitOf(r), 0)}"><i>%</i></div></label>
+        </div>
+        <div class="row2">
+          <label class="field"><span>Fenster zur Sonne <span class="muted small">· Sonne mitrechnen</span></span><select data-room="sun_dir">${[["", `Automatisch${this._status?.rooms?.[r.id]?.sun?.src === "Rollwerk" ? ` (Rollwerk: ${this._dirName(this._status.rooms[r.id].sun.facing)})` : " (aus Rollwerk)"}`], ["0", "Nord"], ["45", "Nordost"], ["90", "Ost"], ["135", "Südost"], ["180", "Süd"], ["225", "Südwest"], ["270", "West"], ["315", "Nordwest"], ["-1", "Aus"]].map(([v, l]) => `<option value="${v}" ${String(r.sun_dir ?? "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+          <label class="field"><span>Nachts bei offenem Fenster schlafen</span><select data-room="vent_night">${[["", "Automatisch (Schlafzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_night == null ? "" : r.vent_night ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label class="field"><span>Morgens lüften</span><select data-room="vent_morning">${[["", "Automatisch (Schlaf-/Kinderzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_morning == null ? "" : r.vent_morning ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <div class="field"><span><ha-icon icon="mdi:molecule-co2"></ha-icon> CO₂-Sensor <span class="muted small">· optional</span></span>${this._picker("co2_sensor", r.co2_sensor ? [r.co2_sensor] : [])}</div>
+        </div>
+        `,
 
       control: () => `
         ${check("manual_device", "mdi:hand-back-right-outline", "Am Gerät gedreht übernehmen", "Dreht jemand am Thermostat selbst, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_device !== false })}
-        ${check("homeward", "mdi:map-marker-path", "Auf dem Heimweg vorheizen", "Kommt jemand nach Hause (Heizwerk › Abwesenheit & Urlaub › Auf dem Heimweg), heizt dieser Raum schon vor. Aus: bleibt abgesenkt, bis jemand da ist.", { on: r.homeward !== false })}
         ${check("manual_ui", "mdi:cellphone-cog", "In Home Assistant geändert übernehmen", "Ändert jemand das Thermostat in Home Assistant oder der App, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_ui !== false })}
         ${r.type === "heizkoerper" ? check("compensation", "mdi:thermometer-plus", "Nach Raumsensor nachführen", "Misst das Thermostat am Heizkörper zu warm, wird der Sollwert um die Differenz (max. 4 °C) angehoben.", { disabled: !r.temp_sensor }) : ""}
         ${r.type === "heizkoerper" && !r.temp_sensor ? `<p class="muted small"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>Nachführen braucht einen Raumsensor (Reiter Geräte).</p>` : ""}
@@ -15910,12 +15988,31 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .badge.warn { --c:#06b6d4; color:var(--ct); border-color:color-mix(in srgb, var(--c) 55%, transparent); background:color-mix(in srgb, var(--c) 12%, transparent); }
 
 /* Unterleiste im Modul Heizen */
+/* Heizwerk-Einstellungen: Gruppen, Raumkarten */
+.hs-groups { display:block; }
+:host([tablet]) .hs-groups, :host([wide]) .hs-groups { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; align-items:start; }
+@media (min-width: 1000px) { .hs-groups { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; align-items:start; } .hs-groups > .sgroup { margin:0; } }
+.hs-rooms { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+@media (min-width: 700px) { .hs-rooms { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .hs-rooms { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
+.hs-room { all:unset; cursor:pointer; box-sizing:border-box; display:flex; flex-direction:column; gap:3px; padding:12px; border-radius:14px; background:var(--card2); border-left:4px solid var(--rc, var(--accent)); min-width:0; }
+.hs-room.off { opacity:.55; }
+.hs-room small { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hs-rh { display:flex; align-items:center; gap:6px; min-width:0; }
+.hs-rh ha-icon { --mdc-icon-size:18px; color:var(--rc); flex:none; }
+.hs-rh b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; }
+.hs-dot { width:10px; height:10px; border-radius:50%; background:#f59e0b; flex:none; }
+.hs-rt b { font-size:22px; } .hs-rt small { font-size:13px; }
+.hs-room.add { border-left-color:transparent; border:1.5px dashed var(--line); align-items:center; justify-content:center; text-align:center; background:none; }
+.hs-room.add ha-icon { color:var(--accent); }
+.hs-room.add small { white-space:normal; }
 .heatnav { display:flex; gap:4px; padding:4px; margin:0 0 16px; border-radius:16px; background:var(--card); border:1px solid var(--line); overflow-x:auto; scrollbar-width:none; }
 .heatnav::-webkit-scrollbar { display:none; }
 .hnav { all:unset; cursor:pointer; flex:1 0 auto; display:flex; align-items:center; justify-content:center; gap:8px; padding:10px 14px; border-radius:12px; font-weight:600; font-size:14px; color:var(--muted); white-space:nowrap; }
 .hnav:hover { color:var(--text); background:var(--card2); }
 .hnav.on { color:var(--text); background:color-mix(in srgb, var(--accent) 16%, var(--card)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .hnav.on ha-icon { color:var(--accent); }
+.hnav.hgear { flex:0 0 auto; padding:10px 12px; }
 .hnav em { font-style:normal; font-size:11px; font-weight:700; padding:1px 7px; border-radius:99px; color:var(--muted); background:var(--card2); }
 .hnav em.ok { --c:#fb923c; color:var(--ct); background:color-mix(in srgb, var(--c) 14%, transparent); }
 .hnav em.warn { --c:#06b6d4; color:var(--ct); background:color-mix(in srgb, var(--c) 14%, transparent); }

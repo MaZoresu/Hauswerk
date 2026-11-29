@@ -2,6 +2,17 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.119.0 – 2026-11-29
+
+### Geändert – Heizwerk › Einstellungen neu aufgeteilt
+- **Nach Fragen gruppiert** statt „Oft gebraucht“, „Heizen“ und „Feinheiten“: **Wann heizen** (Heizpläne, Vorheizen, Sommerpause, Lüften & Schimmelschutz) · **Wenn niemand da ist** (Abwesenheit & Urlaub, Auf dem Heimweg) · **Sparen** (Sonne mitrechnen, Wärmeanforderung, Fensterpause & Frostschutz) · **Anlage** (Therme & Heizkurve, Gaszähler; Entkalken, Boost, Kalibrierung mit „Experte“).
+- **Werte rechts in jeder Zeile:** „2 Pläne“, „15/120 Min.“, „ab 16 °C“, „ab 65 %“, „17,0 °C“, „5 km“ bzw. „heizt gerade“, „−1,0 °C“, „Steilheit 1,2“ oder „+3,1 K fehlen“.
+- **Jetzt wichtig** statt „Oft gebraucht“: nur, was gerade Handlungsbedarf hat – z. B. Batterie schwach, Heizkörper bleibt kalt, zweite Regelung, CCU-Verknüpfung fehlt, **Thermostat mit eigenem Wochenprogramm** („Auto“ am Thermostat). Antippen führt hin.
+- **Auf dem Heimweg** und **Lüften & Schimmelschutz** sind eigene Zeilen.
+- **Räume als Karten:** Komfort/Eco groß, jetzt Raumtemperatur und Betriebsart, Heizungsart und Plan, orangefarbener Punkt bei Hinweisen; „Raum anlegen“ immer am Ende. Auf Tablet und PC 3–4 Karten je Zeile, die Gruppen zweispaltig.
+- **Raum-Dialog mit klaren Reitern:** Raum · Geräte · **Zeiten** (Komfort/Eco, Heizplan, Vorheizen, Auf dem Heimweg) · **Fenster & Lüften** (Fensterpause, Fenster ohne Kontakt, Nach dem Duschen, Lüften, Fenster zur Sonne) · Regelung.
+- **Zahnrad in der Heizwerk-Leiste:** öffnet genau die passenden Einstellungen – Räume → Heizwerk-Einstellungen, Lüften → Lüften & Schimmelschutz, Therme → Therme & Heizkurve, Bericht → Gaszähler.
+
 ## 0.118.0 – 2026-11-29
 
 ### Geändert – Heizwerk › Auf dem Heimweg (wie „Proximity / Geo Fencing“)
