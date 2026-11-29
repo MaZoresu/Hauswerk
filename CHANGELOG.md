@@ -2,6 +2,18 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.122.0 – 2026-11-29
+
+### Geändert – Beetwerk › Einstellungen neu aufgeteilt
+- **Jetzt wichtig** nur bei Handlungsbedarf: Mäher bzw. Bewässerung nicht gefunden oder nicht erreichbar, Mäher braucht Hilfe, Messer fällig, Verschleiß (Akku, Draht, WLAN, Feuchte), Boden wurde nach dem Gießen nicht feuchter, Zone ohne Ventil, kein Melder für „Garten frei“, alte Bewässerungs-Automation noch aktiv. Antippen öffnet die passende Stelle.
+- **Gruppen nach Gerät:** **Mähroboter** (Mähplan, Mähpause, Garten frei & Igelschutz) · **Bewässerung** (Gießplan, Wasser & Rückmeldung, Zonen) · **Schutz & Saison** (Hitzepause, Saison, Wächter & Verschleiß – bisher eine Sammelzeile) · **Wartung** (Messer). Seite Garten und Protokoll als Links unten.
+- **Werte rechts:** „12 Std./Woche“, „Regen · Nässe · +2“, „30 Min.“, „05:00 · 3 Zonen“, „4,50 €/m³“, „ab 30 °C“, „GTS 120/200“, „20 Min.“, „noch 6 Tage“.
+- **Mähroboter als Karte** mit Bild im Zustand, Akku, Modell und Integration; mit Mähplan darunter die Woche als schmale Leisten (Antippen öffnet den Plan).
+- **Zonen als Karten:** Bedarf, Bodenfeuchte, Ventile, Wasser dieser Saison in Litern und Euro, „im Gießplan“; Punkt bei fehlendem Ventil oder wenn Gießen nicht wirkt.
+- **Mähplan-Fenster mit Reitern** Ziel · Wetter (Woche mit Regen, Nässe, Hitze, Igelschutz) · Zeitpläne am Gerät.
+- **Bewässerungs-Fenster mit Reitern** Gießplan · Zonen · Übernahme (bisherige Automationen).
+- Tablet und PC: Gruppen zweispaltig.
+
 ## 0.121.1 – 2026-11-29
 
 ### Geändert – Lichtwerk › Einstellungen

@@ -2006,7 +2006,7 @@ def test_beetwerk_garten_und_einstellungen(panel):
     p.view("gardenset")
     p.wait()
     assert p.js(f"{EL}.shadowRoot.querySelector('.setnav .sn.on').textContent.trim()") == "Beetwerk"
-    assert "Mähroboter" in p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText")
+    assert "mähroboter" in p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText").lower()
     p.js(f"() => {EL}._openPop('bwpause')")
     p.wait()
     p.click('#pop [data-action="bw-pause"][data-k="frost"]')
@@ -2051,7 +2051,7 @@ def test_beetwerk_maeher_erweitert(panel):
     p.view("gardenset")
     p.wait()
     lst = p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText")
-    assert "Garten frei & Igelschutz" in lst and "Hitze, Saison & Wächter" in lst
+    assert "Garten frei & Igelschutz" in lst and "Hitzepause" in lst and "Wächter & Verschleiß" in lst
     p.js(f"() => {EL}._openPop('bwguard')")
     p.wait()
     assert "Igelschutz" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
@@ -2110,7 +2110,11 @@ def test_beetwerk_zonen_giessen(panel):
     p.js(f"() => {EL}._openPop('bwwater')")
     p.wait()
     body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    assert "Beetwerk gießt" in body and "Bewässerung_Rasen" in body and "Abschalten" in body
+    assert "Beetwerk gießt" in body
+    p.click('#pop [data-action="bw-tab"][data-v="take"]')
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Bewässerung_Rasen" in body and "Abschalten" in body
+    p.click('#pop [data-action="bw-tab"][data-v="zones"]')
     p.page.locator('hauswerk-panel #pop select[data-bwz="valve"][data-zone="sensor.smart_irrigation_beet_links"]').select_option("valve.rasen")
     p.wait(300)
     saved = [x for x in p.sent() if x["type"] == "hauswerk/heizen/settings/save"][-1]["settings"]
@@ -2965,3 +2969,22 @@ def test_lichtwerk_einstellungen_neu(panel):
     p.js(f"() => {{ {EL}._openPop('lwsim'); }}")
     p.wait()
     assert "Anwesenheit vortäuschen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+
+
+def test_beetwerk_einstellungen_neu(panel):
+    """Beetwerk-Einstellungen: Jetzt wichtig, Mäher-Karte, Zonen als Karten, Gruppen mit Werten, Fenster mit Reitern."""
+    p = panel
+    p.view("gardenset")
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText")
+    for w in ("JETZT WICHTIG", "Boden wurde nicht feuchter", "ohne Ventil", "MÄHROBOTER", "BEWÄSSERUNG", "SCHUTZ & SAISON", "WARTUNG", "Gießplan", "Hitzepause", "ab 30 °C", "noch 6 Tage", "4,50 €/m³"):
+        assert w.lower() in txt.lower(), w
+    assert p.has('#set-list .bw-sc[data-pop="bwmower"]') and p.js(f"{EL}.shadowRoot.querySelectorAll('#set-list .bw-zc').length") == 2
+    p.js(f"() => {EL}._openPop('bwplan')")
+    p.wait()
+    p.click('#pop [data-action="bw-tab"][data-v="dev"]')
+    assert "Zeitplan" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
+    p.js(f"() => {EL}._openPop('bwseason')")
+    p.wait()
+    assert "Saison-Hinweise" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
