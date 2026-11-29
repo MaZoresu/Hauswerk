@@ -1119,6 +1119,45 @@ def test_rollwerk_neustart(hw):
     assert rw2.status()["covers"]["cover.wz"]["target"] == 0
 
 
+def test_rollwerk_neustart_zur_schliesszeit(hw):
+    """Kurzer Neustart genau zur Schließzeit: die verpasste Fahrt wird nachgeholt (Standard „Verpasstes“), mit Hinweis im Protokoll."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 16, 15, 44, tzinfo=timezone.utc)  # 16:44 lokal
+        hass = Hass()
+        hass.set("cover.wz", "open", {"current_position": 100, "supported_features": 15}, "Wohnzimmer")
+        hass.set("sun.sun", "above_horizon", {"azimuth": 230, "elevation": 8}, "Sonne")
+        log, haus, ctl = await _setup(hw, hass)
+        rw = hw.Rollwerk(hass, log, haus)
+        await rw.async_load()
+        assert rw.settings["rw_recovery"] == "outage"
+        await rw.async_start()
+        await rw.async_save_profile("standard", dict(rw.profiles["standard"], features=["up", "down", "sun"], delay_random=0, delay_fix=0))
+        await rw.async_save_settings({"rw_covers": ["cover.wz"]})
+        await rw.async_evaluate()
+        assert rw.status()["covers"]["cover.wz"]["target"] == 100
+        await rw.async_stop()
+        # Neustart, eine Minute später ist die Sonne unter der Schließhöhe
+        NOW[0] = datetime(2026, 11, 16, 15, 45, tzinfo=timezone.utc)
+        hass2 = Hass()
+        hass2.set("cover.wz", "open", {"current_position": 100, "supported_features": 15}, "Wohnzimmer")
+        hass2.set("sun.sun", "below_horizon", {"azimuth": 245, "elevation": -6}, "Sonne")
+        log2, haus2, ctl2 = await _setup(hw, hass2)
+        rw2 = hw.Rollwerk(hass2, log2, haus2)
+        await rw2.async_load()
+        await rw2.async_start()
+        await rw2.async_evaluate()
+        await asyncio.sleep(0)
+        return hass2, rw2, log2
+
+    hass2, rw2, log2 = asyncio.run(run())
+    assert rw2.status()["covers"]["cover.wz"]["target"] == 0
+    moves = [c for c in hass2.calls if c[0] == "cover"]
+    assert moves, "verpasste Schließfahrt nachgeholt"
+    assert any("nach Neustart nachgeholt" in (e.get("why") or "") + (e.get("title") or "") for e in log2.entries), [e["title"] for e in log2.entries][-5:]
+
+
 def test_kraftwerk(hw):
     """Kraftwerk: nur kw_-Einstellungen, Protokoll mit Modul, bleibt nach Neustart erhalten."""
     async def run():

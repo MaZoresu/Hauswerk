@@ -33,7 +33,7 @@ _LOGGER = logging.getLogger(__name__)
 
 BAD = {"unavailable", "unknown", None}
 STARTUP_GRACE = 180  # Sekunden nach dem Start: Wartezeiten gelten noch nicht, es wird nur der Stand übernommen
-DAY_KEYS = ("opened_on", "closed_on", "stage1_on", "shaded_on", "shade_ended_on", "auto_opened_on", "auto_closed_on", "shading", "day")
+DAY_KEYS = ("opened_on", "closed_on", "stage1_on", "shaded_on", "shade_ended_on", "auto_opened_on", "auto_closed_on", "shading", "day", "manual_at", "manual_pos")
 STORM_RELEASE = 15 * 60  # Sekunden unter 80 % der Sturmgrenze, bis der Sturmschutz endet
 
 # Einstellungen für alle Rollläden (rw_…)
@@ -41,7 +41,7 @@ RW_DEFAULTS: dict[str, Any] = {
     "rw_covers": [],          # Rollläden, die Rollwerk fährt
     "rw_storm": True,         # Sturmschutz: hochfahren ab Sturmgrenze (Hauswerk › Wetter)
     "rw_wind_entity": None,   # Böen-Sensor (leer = Wetterdienst)
-    "rw_recovery": "never",   # nach Neustart nachholen: never | outage (nur verpasste Wechsel) | always
+    "rw_recovery": "outage",  # nach Neustart nachholen: never | outage (nur verpasste Wechsel) | always
     "rw_cal_auto": "off",     # automatisch kalibrieren: off | away (wenn niemand zu Hause, 10–17 Uhr) | time (zur Uhrzeit)
     "rw_cal_time": "11:00",   # Uhrzeit bei rw_cal_auto = time
     "rw_cal_days": 7,         # fällig nach so vielen Tagen ohne Endlage
@@ -303,6 +303,15 @@ class Rollwerk:
                 self.log.add("settings", "Rollwerk: gekippte Fenster lüften jetzt",
                              f"Lüftungsstellung bei gekipptem Fenster eingeschaltet in: {', '.join(changed)}. "
                              "Abschalten je Profil unter Fenster & Lüften.", module="rollwerk")
+            self._save()
+        # 0.122.1: verpasste Fahrten nach einem Neustart nachholen ist jetzt Standard – auch für „Nichts“ von früher
+        if not self._persist.get("recovery_v2"):
+            self._persist["recovery_v2"] = True
+            if self.settings.get("rw_recovery") == "never":
+                self.settings["rw_recovery"] = "outage"
+                self.log.add("settings", "Rollwerk: Nach Neustart verpasste Fahrten nachholen",
+                             "Startet Home Assistant genau zur Schließ- oder Öffnungszeit neu, fährt Rollwerk die verpasste Fahrt jetzt nach "
+                             "(bisher „Nichts“). Ändern unter Rollwerk › Einstellungen › Nach Neustart.", module="rollwerk")
             self._save()
         # Böen-Sensor gehört jetzt zu Hauswerk › Wetter (gilt für alle Module)
         if self.settings.get("rw_wind_entity") and not self.haus.settings.get("wind_sensor"):
@@ -1108,7 +1117,7 @@ class Rollwerk:
         self._gust = gust
         self._wet_windows()
         last_run = float(self._persist.get("last_run") or 0)
-        recovery = self.settings.get("rw_recovery") or "never"
+        recovery = self.settings.get("rw_recovery") or "outage"
         for entity_id in self.settings.get("rw_covers") or []:
             state = self.hass.states.get(entity_id)
             cfg = self.covers.get(entity_id) or {}
@@ -1152,10 +1161,15 @@ class Rollwerk:
                 # erster Blick auf diesen Rollladen seit dem Start (auch wenn er beim Start noch nicht erreichbar war):
                 # Stand übernehmen, nichts fahren – außer „Nach Neustart“ verlangt es
                 stored = (self._persist.get("sent") or {}).get(entity_id)
-                missed = recovery == "always" or (recovery == "outage" and stored is not None and stored != target and now - last_run > 120)
+                # verpasst = Rollwerk wollte vor dem Neustart etwas anderes als jetzt – egal, wie kurz der Neustart war
+                missed = recovery == "always" or (recovery == "outage" and stored is not None and target is not None and stored != target)
                 if not missed:
                     rt["sent"], rt["sent_cat"] = target, cat  # nach dem Start nichts fahren, erst beim nächsten Wechsel
+                    if target is not None:
+                        self._persist.setdefault("sent", {})[entity_id] = target  # Stand merken – fürs Nachholen nach dem nächsten Neustart
                     continue
+                reason = f"{reason} · nach Neustart nachgeholt" if reason else "nach Neustart nachgeholt"
+                rt["reason"] = reason
             if target is None or target == rt.get("sent"):
                 rt["blocked"] = None
                 continue

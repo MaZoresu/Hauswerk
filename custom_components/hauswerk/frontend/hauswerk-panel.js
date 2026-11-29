@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.122.0";
+const VERSION = "0.122.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -9384,8 +9384,8 @@ class HauswerkPanel extends HTMLElement {
       { g: "Wartung", id: "rwcal", val: { off: "von Hand", away: "wenn niemand da", time: `um ${p.rw_cal_time || "11:00"}` }[p.rw_cal_auto || "off"], warn: covers.some((c) => c.rs.cal?.slow?.length), icon: "mdi:arrow-expand-vertical", c: "#0ea5e9", title: "Kalibrierung",
         sum: `${{ off: "nur von Hand", away: "automatisch, wenn niemand zu Hause ist", time: `automatisch um ${p.rw_cal_time || "11:00"} Uhr` }[p.rw_cal_auto || "off"]}${covers.some((c) => c.rs.cal?.slow?.length) ? " · ein Motor fährt langsamer" : ""}`,
         words: "kalibrieren kalibrierung endlage fahrzeit referenzfahrt laufzeit" },
-      { g: "Wartung", id: "rwrecovery", val: { never: "nichts", outage: "verpasste", always: "immer" }[p.rw_recovery || "never"], icon: "mdi:restart", c: "#64748b", title: "Nach Neustart",
-        sum: { never: "nichts nachholen", outage: "verpasste Wechsel nachholen", always: "immer auf Sollstellung fahren" }[p.rw_recovery || "never"], words: "neustart stromausfall nachholen recovery" },
+      { g: "Wartung", id: "rwrecovery", val: { never: "nichts", outage: "verpasste", always: "immer" }[p.rw_recovery || "outage"], icon: "mdi:restart", c: "#64748b", title: "Nach Neustart",
+        sum: { never: "nichts nachholen", outage: "verpasste Wechsel nachholen", always: "immer auf Sollstellung fahren" }[p.rw_recovery || "outage"], words: "neustart stromausfall nachholen recovery" },
       { g: "Allgemein", act: "rw-log", hidden: true, icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll",
         sum: "Fahrten, Übersteuerungen von Hand und Einstellungs-Änderungen von Rollwerk", words: "protokoll log fahrten verlauf änderungen" },
       { g: "Allgemein", go: "house", icon: "mdi:home-cog-outline", c: "#94a3b8", title: "Aus Hauswerk übernommen",
@@ -9442,8 +9442,8 @@ class HauswerkPanel extends HTMLElement {
       case "rwrecovery": {
         const { segs } = this._setHelpers(p);
         return { icon: "mdi:restart", c: "#64748b", title: "Nach Neustart", sub: "Rollwerk · alle Rollläden",
-          body: `${segs("rw_recovery", [["never", "Nichts"], ["outage", "Verpasstes"], ["always", "Immer"]], "never")}
-            <p class="muted small">„Nichts“: nach einem Neustart fährt Rollwerk erst beim nächsten Wechsel. „Verpasstes“: war Home Assistant während eines Wechsels aus (z. B. Stromausfall morgens), fährt Rollwerk das nach. „Immer“: nach jedem Neustart auf die aktuelle Sollstellung.</p>` };
+          body: `${segs("rw_recovery", [["never", "Nichts"], ["outage", "Verpasstes"], ["always", "Immer"]], "outage")}
+            <p class="muted small">„Nichts“: nach einem Neustart fährt Rollwerk erst beim nächsten Wechsel. „Verpasstes“ (Standard): war Home Assistant während eines Wechsels aus – auch nur für einen kurzen Neustart genau zur Schließzeit –, fährt Rollwerk das nach. Von Hand verstellte Rollläden bleiben, wie sie sind. „Immer“: nach jedem Neustart auf die aktuelle Sollstellung.</p>` };
       }
     }
     return { icon: "mdi:help", c: "#94a3b8", title: id, body: "" };

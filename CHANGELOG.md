@@ -2,6 +2,13 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.122.1 – 2026-11-29
+
+### Behoben – Rollwerk nach einem Neustart
+- **Verpasste Fahrt wird nachgeholt:** Startete Home Assistant genau zur Schließ- oder Öffnungszeit neu, blieb der Rollladen bis zum nächsten Wechsel stehen – abends also offen bis zum Morgen. Jetzt ist „Nach Neustart: Verpasstes“ Standard (auch wer bisher „Nichts“ hatte, wird einmalig umgestellt – steht im Protokoll). Wollte Rollwerk vor dem Neustart etwas anderes als danach, fährt es nach – auch nach einem kurzen Neustart (bisher erst nach mehr als 2 Min. Ausfall). Im Protokoll steht „nach Neustart nachgeholt“.
+- Rollwerk merkt sich seine Sollstellung jetzt auch, wenn es nichts fahren musste – so erkennt es eine verpasste Fahrt sicher.
+- **Von Hand bleibt von Hand:** Eine Übersteuerung von Hand übersteht den Neustart (am selben Tag); gesperrte Fahrten werden nicht nachgeholt.
+
 ## 0.122.0 – 2026-11-29
 
 ### Geändert – Beetwerk › Einstellungen neu aufgeteilt
