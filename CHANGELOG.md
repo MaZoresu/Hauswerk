@@ -2,6 +2,12 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.121.1 – 2026-11-29
+
+### Geändert – Lichtwerk › Einstellungen
+- **Leuchten mit Raum:** Unter „Jetzt wichtig“, in „gilt für“ der Profile und im Fenster einer Leuchte steht jetzt immer der Raum dahinter – z. B. „Fenster · Küche nicht erreichbar“ statt zweimal „Fenster nicht erreichbar“. Steckt der Raum schon im Namen, bleibt er weg.
+- Eine nicht erreichbare Leuchte steht nur noch einmal unter „Jetzt wichtig“ (nicht zusätzlich als „schaltet nicht“).
+
 ## 0.121.0 – 2026-11-29
 
 ### Lichtwerk-Einstellungen neu geordnet
