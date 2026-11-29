@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.115.1 – 2026-11-29
+
+### Geändert – iPhone und iPad
+- **Statusleiste in der Farbe der Kopfzeile statt weiß:** Solange Hauswerk offen ist, färbt die Home-Assistant-App den Bereich hinter Uhrzeit, Netz und Akku wie die Kopfzeile von Hauswerk (Weihnachten: Kerzenrot, sonst der Farbton der Kopfzeile in Hell bzw. Dunkel). In Safari gilt dasselbe über die Seitenfarbe. Beim Wechsel in eine andere Seite von Home Assistant kommen dessen Farben zurück.
+
 ## 0.115.0 – 2026-11-29
 
 ### Neu – Heizwerk › Benötigter Vorlauf

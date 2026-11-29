@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.115.0";
+const VERSION = "0.115.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -808,6 +808,38 @@ class HauswerkPanel extends HTMLElement {
     if (bg === "daytime") this.setAttribute("sky", this._skyPhase());
     else this.removeAttribute("sky");
     this.setAttribute("size", this._lookSize());
+    this._statusBar();
+  }
+
+  /** iPhone/iPad (App) und Safari: Bereich der Statusleiste in der Farbe der Kopfzeile statt weiß.
+   *  Die Home-Assistant-App färbt ihn nach --app-theme-color (ältere nach --app-header-background-color) und liest sie
+   *  bei „theme-update“ neu; Safari nimmt meta theme-color. Beim Verlassen von Hauswerk wird alles zurückgesetzt. */
+  _statusBar(off = false) {
+    let col = null;
+    if (!off && this.isConnected) {
+      if (this.hasAttribute("xmas")) col = "#7a1620";
+      else {
+        const probe = this.shadowRoot.getElementById("sbprobe") || Object.assign(document.createElement("i"), { id: "sbprobe" });
+        if (!probe.isConnected) { probe.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;background:color-mix(in srgb, var(--accent) 20%, var(--bg))"; this.shadowRoot.appendChild(probe); }
+        // als #rrggbb – die App versteht kein color(srgb …)
+        const raw = getComputedStyle(probe).backgroundColor || "";
+        const hex = (v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0");
+        let m = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/.exec(raw);
+        if (m && (m[4] == null || +m[4] > 0)) col = `#${hex(m[1] * 255)}${hex(m[2] * 255)}${hex(m[3] * 255)}`;
+        else if ((m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(raw)) && (m[4] == null || +m[4] > 0)) col = `#${hex(+m[1])}${hex(+m[2])}${hex(+m[3])}`;
+      }
+    }
+    if (col === (this._sbCol || null)) return;
+    const root = document.documentElement;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (col && !this._sbCol) this._sbOld = { meta: meta?.getAttribute("content"), html: root.style.backgroundColor, body: document.body.style.backgroundColor };
+    this._sbCol = col;
+    const old = this._sbOld || {};
+    for (const v of ["--app-theme-color", "--app-header-background-color"]) col ? root.style.setProperty(v, col) : root.style.removeProperty(v);
+    root.style.backgroundColor = col || old.html || "";
+    document.body.style.backgroundColor = col || old.body || "";
+    if (meta) col ? meta.setAttribute("content", col) : old.meta != null && meta.setAttribute("content", old.meta);
+    try { this._hass?.auth?.external?.fireMessage({ type: "theme-update" }); } catch (e) { /* kein App-Fenster */ }
   }
 
   /** Dunkel nach Sonnenstand: Sonne unter dem Horizont (sun.sun), ohne Sonne-Entität 19–7 Uhr. */
@@ -911,6 +943,7 @@ class HauswerkPanel extends HTMLElement {
     }, 5 * 60 * 1000);
   }
   disconnectedCallback() {
+    this._statusBar(true);
     window.removeEventListener("location-changed", this._onLocation);
     window.removeEventListener("popstate", this._onLocation);
     clearInterval(this._timer);

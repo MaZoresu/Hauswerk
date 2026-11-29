@@ -2813,3 +2813,20 @@ def test_benoetigter_vorlauf_panel(panel):
     p.js(f"{EL}._openPop('rrep:a1')")
     p.wait(300)
     assert "fehlen etwa 3,1 K Vorlauf" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+
+
+def test_statusleiste_iphone(panel):
+    """iPhone-App: Statusleiste in der Farbe der Kopfzeile (--app-theme-color, theme-update), beim Verlassen zurück."""
+    p = panel
+    p.js(f"(() => {{ window.sbMsgs = []; {EL}._hass.auth = {{ ...({EL}._hass.auth || {{}}), external: {{ fireMessage: (m) => window.sbMsgs.push(m) }} }}; }})()")
+    p.js(f"(() => {{ {EL}._data.settings.look_theme = 'xmas'; {EL}._applyLook(); }})()")
+    assert p.js("getComputedStyle(document.documentElement).getPropertyValue('--app-theme-color').trim()") == "#7a1620"
+    assert p.js("document.body.style.backgroundColor") == "rgb(122, 22, 32)"
+    assert {"type": "theme-update"} in p.js("window.sbMsgs")
+    n = len(p.js("window.sbMsgs"))
+    p.js(f"{EL}._applyLook()")
+    assert len(p.js("window.sbMsgs")) == n  # unverändert → keine neue Meldung
+    p.js(f"(() => {{ {EL}._data.settings.look_theme = 'dark'; {EL}._applyLook(); }})()")
+    assert p.js("getComputedStyle(document.documentElement).getPropertyValue('--app-theme-color').trim()").startswith("#")
+    p.js(f"{EL}._statusBar(true)")
+    assert p.js("document.documentElement.style.getPropertyValue('--app-theme-color')") == "" and p.js("document.body.style.backgroundColor") == ""
