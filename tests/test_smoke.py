@@ -3592,3 +3592,47 @@ def test_verzoegerte_rueckmeldung_kein_von_hand(hw):
         await ctl.async_evaluate()
         assert ctl.status()["rooms"]["wz"]["mode"] == "manuell"
     asyncio.run(run())
+
+
+def test_heimweg_heizt_schon(hw):
+    """Heizwerk › Auf dem Heimweg: kommt jemand näher (höchstens 10 km), heizt Heizwerk schon nach Plan statt abgesenkt."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 16, 16, 0, tzinfo=timezone.utc)  # Mo 17:00
+        STORES["hauswerk.heizen"] = {"rooms": {"wz": {"id": "wz", "name": "Wohnzimmer", "type": "heizkoerper", "comfort": 22, "eco": 18,
+                                              "climates": ["climate.wz"], "enabled": True,
+                                              "schedule": [{"start": "06:00", "end": "22:00", "days": [0, 1, 2, 3, 4, 5, 6]}]}},
+                            "plans": {}, "settings": {"away_mode": "temp", "away_temp": 17, "homeward_heat": "10"}}
+        hass = Hass()
+        hass.set("climate.wz", "heat", {"current_temperature": 20.0, "temperature": 22.0}, "Thermostat WZ")
+        hass.set("person.jens", "not_home", {}, "Jens")
+        hass.set("sensor.dist", "25", {"unit_of_measurement": "km"}, "Abstand Jens")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"persons": ["person.jens"], "proximity_sensors": ["sensor.dist"], "away_delay": 0})
+        NOW[0] += timedelta(hours=1)
+        await ctl.async_start()
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["wz"]["mode"] == "abwesend"
+        # näher, aber noch über 10 km → weiter abwesend
+        NOW[0] += timedelta(minutes=5)
+        hass.set("sensor.dist", "15", {"unit_of_measurement": "km"}, "Abstand Jens")
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["wz"]["mode"] == "abwesend"
+        # unter 10 km und kommt näher → heizt nach Plan
+        NOW[0] += timedelta(minutes=5)
+        hass.set("sensor.dist", "8", {"unit_of_measurement": "km"}, "Abstand Jens")
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["wz"]["mode"] == "komfort"
+        assert any(e["title"] == "Auf dem Heimweg – Heizung startet" for e in log.entries)
+        # bleibt stehen (20 Min. kein kleinerer Abstand) → wieder abwesend
+        NOW[0] += timedelta(minutes=20)
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["wz"]["mode"] == "abwesend"
+        # Einstellung aus → kein Vorheizen
+        await ctl.async_save_settings({"homeward_heat": "off"})
+        NOW[0] += timedelta(minutes=1)
+        hass.set("sensor.dist", "5", {"unit_of_measurement": "km"}, "Abstand Jens")
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["wz"]["mode"] == "abwesend"
+    asyncio.run(run())

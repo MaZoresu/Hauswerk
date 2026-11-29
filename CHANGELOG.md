@@ -2,6 +2,12 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.117.0 – 2026-11-29
+
+### Neu – Heizwerk › Auf dem Heimweg heizen
+- **Heizung startet schon unterwegs:** Unter Heizwerk › Einstellungen › Abwesenheit & Urlaub › „Auf dem Heimweg“ wählbar: Aus, ab 5/10/20/30 km oder „Sobald unterwegs“. Kommt eine Person näher (Entfernungs-Sensor, z. B. Integration „Nähe“) und ist höchstens so weit weg, heizt Heizwerk nach Plan statt abgesenkt – die Räume sind beim Ankommen schon warm. Im Protokoll: „Auf dem Heimweg – Heizung startet · 8,0 km entfernt, kommt näher“.
+- „Näher kommen“ heißt: Richtung „towards“ laut Integration „Nähe“, sonst ein in den letzten 15 Min. kleiner gewordener Abstand. Hält die Person unterwegs an, gilt nach 15 Min. wieder „abwesend“. Nicht im Urlaub. Die bisherige Grenze „Näher als … m = schon zu Hause“ (für alle Module) bleibt unverändert.
+
 ## 0.116.1 – 2026-11-29
 
 ### Behoben (Heizwerk)

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.116.1";
+const VERSION = "0.117.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -11719,6 +11719,11 @@ class HauswerkPanel extends HTMLElement {
               ? `<label class="field narrow"><span>Absenkung</span><div class="unit"><input type="number" step="0.5" min="0" max="10" data-set="away_offset" value="${p.away_offset ?? 2}" ${dis}><i>°C</i></div></label>`
               : `<div class="field"><span>Höchstens</span>${this._stepper("set", "away_temp", p.away_temp)}</div>`}` : ""}
             <label class="field narrow"><span><ha-icon icon="mdi:snowflake-thermometer"></ha-icon> Frostschutz, wenn so lange niemand da war (0 = nie)</span><div class="unit"><input type="number" step="1" min="0" max="60" data-set="long_away_days" value="${p.long_away_days ?? 0}" ${dis}><i>Tage</i></div></label>
+            ${head("mdi:map-marker-path", "Auf dem Heimweg")}
+            <div class="field"><span>Schon heizen, wenn jemand auf dem Heimweg ist</span>${segs("homeward_heat", [["off", "Aus"], ["5", "ab 5 km"], ["10", "ab 10 km"], ["20", "ab 20 km"], ["30", "ab 30 km"], ["any", "Sobald unterwegs"]], "off")}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>${(p.proximity_sensors || []).length
+              ? "Kommt eine Person näher (Integration „Nähe“: Richtung „towards“, sonst ein kleiner werdender Abstand) und ist sie höchstens so weit weg, heizt Heizwerk nach Plan statt abgesenkt – die Räume sind beim Ankommen schon warm. Hält sie unterwegs an, gilt nach 15 Min. wieder „abwesend“. Nicht im Urlaub."
+              : `Dafür braucht Hauswerk einen Entfernungs-Sensor, z. B. aus der Integration „Nähe“ – einzutragen unter <button class="link inline" data-action="settings-go" data-sub="presence">Anwesenheit › Auf dem Heimweg</button>.`}</p>
             ${head("mdi:palm-tree", "Im Urlaub")}
             <div class="field"><span>Temperatur im Urlaub (alle Räume)</span>${this._stepper("set", "vacation_temp", p.vacation_temp)}</div>`,
         };

@@ -189,6 +189,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("away_mode"): vol.In(["temp", "offset"]),
         vol.Optional("away_offset"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10)),
         vol.Optional("away_action"): vol.In(["lower", "off"]),
+        vol.Optional("homeward_heat"): vol.In(["off", "any", "2", "5", "10", "20", "30"]),
         vol.Optional("long_away_days"): vol.All(vol.Coerce(float), vol.Range(min=0, max=60)),
         vol.Optional("eco_force"): bool,
         vol.Optional("calibration_interval"): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),

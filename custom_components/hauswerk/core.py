@@ -110,6 +110,7 @@ class Haus:
         # Zustände für die Module
         self.away = False
         self.approaching = False
+        self.homeward: list[tuple[float, bool]] = []   # je Entfernungs-Sensor: (km, kommt näher)
         self.away_for = 0.0  # Sekunden, seit die letzte Person gegangen ist
         self._prox: dict[str, tuple[float, float]] = {}  # Entfernungs-Sensor -> (letzter Abstand km, Zeit der letzten Annäherung)
         self._dir_ids: dict[str, str | None] = {}         # Entfernungs-Sensor -> Bewegungs-Sensor der Integration „Nähe“
@@ -383,23 +384,16 @@ class Haus:
         last_left = max(s.last_changed.timestamp() for s in known)
         away = now - last_left >= delay
         self.away_for = now - last_left
+        self._update_homeward()
         if away and self._near_home():
             self.approaching = True
             return False
         return away
 
-    def _near_home(self) -> bool:
-        """Auf dem Heimweg: näher als die Grenze UND unterwegs zur Wohnung.
-
-        Wer in der Nähe ist, aber steht (z. B. Arbeit oder Einkauf um die Ecke), zählt nicht –
-        sonst würde die Abwesenheit nie greifen. Die Richtung kommt aus dem Bewegungs-Sensor der
-        Integration „Nähe“ (gleiches Gerät), sonst daraus, ob der Abstand in den letzten 15 Minuten kleiner wurde.
-        """
-        limit_km = float(self.settings.get("proximity_m") or 0) / 1000
-        if limit_km <= 0:
-            return False
+    def _update_homeward(self) -> None:
+        """Abstand und Richtung je Entfernungs-Sensor (für „näher als“ und fürs Vorheizen auf dem Heimweg)."""
         now = dt_util.utcnow().timestamp()
-        near = False
+        out = []
         for entity_id in self.settings.get("proximity_sensors") or []:
             state = self.hass.states.get(entity_id)
             if state is None or state.state in BAD_STATES:
@@ -413,14 +407,27 @@ class Haus:
             else:
                 drop = last[1]
             self._prox[entity_id] = (km, drop)
-            if km > limit_km:
-                continue
             direction = self._direction(entity_id)
-            if direction is not None:
-                near = near or direction == "towards"
-            else:
-                near = near or (drop and now - drop <= PROXIMITY_TREND)
-        return bool(near)
+            towards = direction == "towards" if direction is not None else bool(drop and now - drop <= PROXIMITY_TREND)
+            out.append((km, towards))
+        self.homeward = out
+
+    def homeward_within(self, km: float | None) -> float | None:
+        """Kommt jemand näher und ist höchstens km entfernt (None = egal wie weit)? → kleinster Abstand, sonst None."""
+        hits = [d for d, towards in self.homeward if towards and (km is None or d <= km)]
+        return min(hits) if hits else None
+
+    def _near_home(self) -> bool:
+        """Auf dem Heimweg: näher als die Grenze UND unterwegs zur Wohnung.
+
+        Wer in der Nähe ist, aber steht (z. B. Arbeit oder Einkauf um die Ecke), zählt nicht –
+        sonst würde die Abwesenheit nie greifen. Die Richtung kommt aus dem Bewegungs-Sensor der
+        Integration „Nähe“ (gleiches Gerät), sonst daraus, ob der Abstand in den letzten 15 Minuten kleiner wurde.
+        """
+        limit_km = float(self.settings.get("proximity_m") or 0) / 1000
+        if limit_km <= 0:
+            return False
+        return self.homeward_within(limit_km) is not None
 
     def _direction(self, entity_id: str) -> str | None:
         """Bewegungsrichtung zum Entfernungs-Sensor („towards“, „away_from“, „stationary“, „arrived“) oder None."""

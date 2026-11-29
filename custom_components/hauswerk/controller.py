@@ -1600,6 +1600,16 @@ class Heizen:
                 self._summer = self.settings.get("summer_fallback") == "summer"
         else:
             self._summer = False
+        # Auf dem Heimweg schon heizen: Kommt jemand näher (Integration „Nähe“), gilt das Haus fürs Heizen als bewohnt
+        hw_mode = self.settings.get("homeward_heat") or "off"
+        homeward = None
+        if away and not vacation and hw_mode != "off":
+            homeward = self.haus.homeward_within(None if hw_mode == "any" else float(hw_mode))
+        self._homeward = homeward
+        self._flip("homeward", homeward is not None, "Auf dem Heimweg – Heizung startet", None, "presence",
+                   f"{self._t(homeward)} km entfernt, kommt näher" if homeward is not None else None)
+        if homeward is not None:
+            away = False
         force_eco = bool(self.settings.get("eco_force"))
         long_days = float(self.settings.get("long_away_days") or 0)
         long_away = away and long_days > 0 and self.haus.away_for >= long_days * 86400

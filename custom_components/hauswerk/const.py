@@ -48,7 +48,7 @@ SETTING_LABELS = {
     "presence_force": "Anwesenheit von Hand", "guest": "Gäste", "party": "Party", "eco_force": "Eco erzwingen",
     "vacation": "Urlaub", "vacation_source": "Urlaub-Quelle", "vacation_from": "Urlaub von", "vacation_to": "Urlaub bis",
     "vacation_calendar": "Urlaubskalender", "vacation_keywords": "Urlaub-Stichworte", "vacation_temp": "Urlaubstemperatur",
-    "away_temp": "Abwesend-Temperatur", "away_mode": "Abwesend-Art", "away_offset": "Abwesend-Absenkung",
+    "away_temp": "Abwesend-Temperatur", "away_mode": "Abwesend-Art", "away_offset": "Abwesend-Absenkung", "homeward_heat": "Auf dem Heimweg heizen",
     "away_action": "Abwesend-Verhalten", "long_away_days": "Lange Abwesenheit",
     "summer_mode": "Sommerpause", "summer_temp": "Heizgrenze", "summer_action": "Sommerpause-Verhalten",
     "summer_fallback": "Ersatz bei Sensorausfall", "summer_basis": "Sommerpause nach", "season_entity": "Heizperiode-Entität",
@@ -200,6 +200,7 @@ HEAT_DEFAULTS = {
     "away_mode": "temp",       # temp = höchstens away_temp | offset = um away_offset absenken
     "away_temp": 17.0,
     "away_offset": 2.0,        # °C
+    "homeward_heat": "off",    # auf dem Heimweg schon heizen: off | "2" … "30" (ab so vielen km) | any (sobald jemand näher kommt)
     "long_away_days": 0,       # nach so vielen Tagen ohne Personen auf Frostschutz (0 = nie)
     "vacation_temp": 15.0,
     "party": False,            # Party: alle Räume auf Komfort
