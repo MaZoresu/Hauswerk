@@ -1935,6 +1935,97 @@ def curve_suggestion(analysis: dict[str, dict], steep: float | None, names: dict
             "why": "Die Räume werden warm, ohne viel Reserve – die Heizkurve passt so."}
 
 
+# ---------------------------------------------------------------- Benötigter Vorlauf
+RAD_EXP = {"heizkoerper": 1.3, "flaeche": 1.1}   # Heizkörper-Exponent n (Leistung ∝ Übertemperatur^n)
+SPREAD_GUESS = {"heizkoerper": 8.0, "flaeche": 5.0}  # angenommene Spreizung ohne Rücklauf-Fühler
+
+
+def flow_need_point(ta: float, ti: float, ts: float, vl: float, rl: float | None, kind: str = "heizkoerper") -> dict | None:
+    """Benötigter Vorlauf aus einem eingeschwungenen Zustand mit ganz offenem Ventil.
+
+    Im Gleichgewicht gilt Verlust ∝ (Raum − außen) und Heizkörperleistung ∝ (Wasser − Raum)^n. Damit braucht der Raum für
+    sein Soll die mittlere Wassertemperatur  T_Soll + (T_Wasser − T_Raum) · ((T_Soll − außen) / (T_Raum − außen))^(1/n).
+    Heizkörpergröße und Wärmeverlust kürzen sich heraus. ta außen, ti Raum, ts Soll, vl/rl Vor-/Rücklauf (rl None = geschätzt).
+    """
+    if None in (ta, ti, ts, vl) or ti - ta < 3 or ts - ta < 3:
+        return None
+    n = RAD_EXP.get(kind, 1.3)
+    if rl is None or rl >= vl:
+        rl = vl - SPREAD_GUESS.get(kind, 8.0)
+    tw = (vl + rl) / 2
+    if tw - ti < 2:
+        return None
+    need_tw = ts + (tw - ti) * ((ts - ta) / (ti - ta)) ** (1 / n)
+    need = need_tw + (vl - rl) / 2
+    return {"ta": round(ta, 1), "flow": round(vl, 1), "need": round(need, 1), "gap": round(need - vl, 1), "room": round(ti, 1), "set": round(ts, 1)}
+
+
+def flow_need_summary(samples: list[tuple[str, list]], kind: str = "heizkoerper", room_set: float = 20.0) -> dict:
+    """Benötigter Vorlauf eines Raums aus den gesammelten Punkten [(Tag, [außen, Raum, Soll, Vorlauf, Rücklauf])].
+
+    Ergebnis: Anzahl, Tage, Fehlbetrag (Median, K), Gerade „nötiger Vorlauf über außen“ (ab 3 K Spanne), Werte bei −10/0/10 °C
+    (nur im gemessenen Bereich ±5 K), nötige Änderung der Steilheit (ΔS = Fehlbetrag / (Raumsoll − außen), Median).
+    """
+    pts, days = [], set()
+    for day, s in samples:
+        p = flow_need_point(*(list(s) + [None] * 5)[:5], kind=kind)
+        if p:
+            pts.append(p)
+            days.add(day)
+    if not pts:
+        return {"n": 0, "days": 0}
+    med = lambda v: sorted(v)[len(v) // 2] if len(v) % 2 else sum(sorted(v)[len(v) // 2 - 1:len(v) // 2 + 1]) / 2  # noqa: E731
+    gap = med([p["gap"] for p in pts])
+    tas = [p["ta"] for p in pts]
+    lo, hi = min(tas), max(tas)
+    fit = None
+    if hi - lo >= 3 and len(pts) >= 6:
+        mx = sum(tas) / len(tas)
+        my = sum(p["need"] for p in pts) / len(pts)
+        sxx = sum((t - mx) ** 2 for t in tas)
+        b = sum((p["ta"] - mx) * (p["need"] - my) for p in pts) / sxx
+        fit = [round(my - b * mx, 2), round(b, 3)]
+    at = {}
+    for t in (-10, 0, 10):
+        if lo - 5 <= t <= hi + 5:
+            if fit:
+                at[str(t)] = round(fit[0] + fit[1] * t, 1)
+            elif abs(t - med(tas)) <= 3:
+                at[str(t)] = round(med([p["need"] for p in pts]), 1)
+    ds = med([p["gap"] / max(3.0, room_set - p["ta"]) for p in pts])
+    return {"n": len(pts), "days": len(days), "gap": round(gap, 1), "ta": [round(lo, 1), round(hi, 1)], "fit": fit, "at": at,
+            "ds": round(ds, 3), "sure": len(pts) >= 8 and len(days) >= 2, "points": pts[-60:]}
+
+
+def curve_from_flow(flow: dict[str, dict], steep: float | None, names: dict[str, str] | None = None,
+                    lo: float = 0.2, hi: float = 3.5) -> dict | None:
+    """Vorschlag für die Steilheit aus dem benötigten Vorlauf der Heizkörper-Räume (nur sichere Werte).
+
+    Maßgeblich ist der Raum mit dem größten Bedarf. Fehlt nur einem Raum deutlich mehr als allen anderen (≥ 4 K), lieber dort
+    ansetzen (Entlüften, Abgleich, größerer Heizkörper). Schritt 0,05 bis höchstens 0,3.
+    """
+    if steep is None:
+        return None
+    names = names or {}
+    sure = {rid: f for rid, f in flow.items() if f.get("sure") and f.get("kind", "heizkoerper") != "flaeche"}
+    if not sure:
+        return None
+    worst = max(sure, key=lambda r: sure[r]["ds"])
+    f = sure[worst]
+    if f["gap"] < 1.0:
+        return {"action": "keep", "from": steep, "to": steep, "rooms": [], "room": worst,
+                "why": f"Auch {names.get(worst, worst)} kommt mit ganz offenem Ventil auf sein Soll – mehr Vorlauf ist nicht nötig."}
+    others = sorted((x["gap"] for r, x in sure.items() if r != worst), reverse=True)
+    lonely = f["gap"] >= 4 and (not others or others[0] < 1.0)
+    to = round(min(hi, steep + min(0.3, max(0.05, round(f["ds"] / 0.05) * 0.05))), 2)
+    nm = names.get(worst, worst)
+    why = (f"{nm} fehlen bei ganz offenem Ventil etwa {str(round(f['gap'], 1)).replace('.', ',')} K Vorlauf"
+           f" (gemessen an {f['n']} Zeitpunkten, {f['days']} Tage) – Steilheit {str(steep).replace('.', ',')} → {str(to).replace('.', ',')}.")
+    if lonely:
+        why += f" Nur {nm} braucht mehr – das kostet im ganzen Haus Gas. Besser zuerst dort prüfen: Heizkörper entlüften, Ventil, hydraulischer Abgleich oder ein größerer Heizkörper."
+    return {"action": "up" if to > steep else "keep", "from": steep, "to": to, "rooms": [worst], "room": worst, "gap": f["gap"], "lonely": lonely, "why": why}
+
+
 def curve_trial_verdict(base: dict[str, float | None], now: dict[str, float | None], names: dict[str, str] | None = None) -> dict:
     """Test einer neuen Heizkurve auswerten: Ist ein Raum deutlich seltener warm genug als vorher (−5 Punkte und unter 95 %)?"""
     names = names or {}

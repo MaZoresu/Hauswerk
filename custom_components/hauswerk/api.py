@@ -878,6 +878,10 @@ async def ws_report(hass: HomeAssistant, connection, msg) -> None:
         rep["_extra"] = await ctl.async_report_extra(msg["days"])
     except Exception:  # noqa: BLE001 - die Zusatzberichte dürfen den Bericht nicht verhindern
         _LOGGER.exception("Zusatzberichte Heizwerk fehlgeschlagen")
+    try:
+        rep["_flow"] = ctl.flow_need(30)
+    except Exception:  # noqa: BLE001
+        _LOGGER.exception("Benötigter Vorlauf fehlgeschlagen")
     connection.send_result(msg["id"], rep)
 
 

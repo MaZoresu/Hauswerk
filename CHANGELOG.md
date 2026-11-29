@@ -2,6 +2,15 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.115.0 – 2026-11-29
+
+### Neu – Heizwerk › Benötigter Vorlauf
+- **Wie viel Vorlauf jeder Raum braucht:** Ist das Ventil in der Komfortzeit lange ganz offen (Heizkörper 1 Std., Fußbodenheizung 3 Std.) und ändert sich der Raum kaum noch, merkt sich Heizwerk alle 15 Min. außen, Raum, Soll sowie Vor- und Rücklauf. Daraus folgt die Wassertemperatur, mit der der Raum sein Soll erreichen würde – Heizkörpergröße und Wärmeverlust muss man dafür nicht kennen (Verlust ∝ Raum − außen, Heizkörper ∝ (Wasser − Raum)^1,3, Fußboden ^1,1). Ohne Lüften, Sonne und Kamin.
+- **Heizwerk › Therme:** neue Karte „Benötigter Vorlauf“ – je Raum „+3,1 K fehlen“ bzw. „reicht“, dazu nötig bei −10/0/10 °C außen; die Punkte stehen lila im Heizkurven-Diagramm.
+- **Heizkurve begleiten:** Fehlt einem Heizkörper-Raum sicher Vorlauf (ab 8 Messpunkten an 2 Tagen), errechnet Heizwerk die Steilheit daraus (z. B. 1,2 → 1,35, höchstens +0,3) statt pauschal 0,1. Fehlt nur einem Raum viel, kommt der Hinweis, lieber dort anzusetzen (Entlüften, Abgleich, größerer Heizkörper).
+- **Bericht:** Raumbericht mit Abschnitt „Benötigter Vorlauf“, die Raumliste nennt den Fehlbetrag. Fußbodenheizung wird hinter dem Mischer bewertet und verstellt die Heizkurve der Therme nicht.
+- Messpunkte werden ab jetzt gesammelt – aussagekräftig nach einigen kalten Tagen.
+
 ## 0.114.0 – 2026-11-28
 
 Berichte aufgeräumt – Heizwerk, Kraftwerk und Lichtwerk.

@@ -813,3 +813,29 @@ def test_gruenlandtemperatursumme():
     f = L.gts_forecast(part, 200, "2026-02-28", [6.0, 6.0])
     assert f == "2026-03-04"  # 182,5 + 6 + 6 = 194,5, dann 5 °C/Tag (Zuwachs der letzten Tage 3,75) → 2 weitere Tage
     assert L.gts_forecast([("2026-01-05", 1.0), ("2026-01-06", 1.0)], 200, "2026-01-06") is None  # kaum Zuwachs
+
+
+def test_benoetigter_vorlauf():
+    """Benötigter Vorlauf: aus eingeschwungenem Zustand bei ganz offenem Ventil (Heizkörpergröße kürzt sich heraus)."""
+    p = L.flow_need_point(0, 19.5, 21, 50, 42)
+    assert p["need"] == 53.1 and p["gap"] == 3.1
+    # Raum erreicht sein Soll → kein Fehlbetrag
+    assert L.flow_need_point(0, 21, 21, 50, 42)["gap"] == 0
+    # ohne Rücklauf: Spreizung geschätzt; zu warm draußen bzw. Wasser kaum wärmer als der Raum → kein Punkt
+    assert L.flow_need_point(0, 19.5, 21, 50, None)["need"] == 53.1
+    assert L.flow_need_point(18, 19.5, 21, 50, 42) is None
+    assert L.flow_need_point(0, 19.5, 21, 21, 20) is None
+    s = [(f"2026-11-2{i % 3}", [ta, 19.5, 21, 50, 42]) for i, ta in enumerate([-4, -2, 0, 2, 4, -3, 1, 3, -1])]
+    r = L.flow_need_summary(s)
+    assert r["n"] == 9 and r["days"] == 3 and r["sure"] and r["gap"] == 3.1 and r["fit"] and "0" in r["at"] and "-10" not in r["at"]
+    assert L.flow_need_summary([])["n"] == 0
+    # Steilheit: Raum mit dem größten Bedarf, Schritt 0,05 … 0,3
+    c = L.curve_from_flow({"a": r, "b": {**r, "gap": 0.2, "ds": 0.01}}, 1.2, {"a": "Bad"})
+    assert c["action"] == "up" and c["to"] == 1.35 and c["room"] == "a" and "Bad" in c["why"] and not c["lonely"]
+    big = {**r, "gap": 6.0, "ds": 0.5}
+    c = L.curve_from_flow({"a": big, "b": {**r, "gap": 0.2, "ds": 0.01}}, 1.2, {"a": "Bad"})
+    assert c["to"] == 1.5 and c["lonely"] and "Abgleich" in c["why"]
+    assert L.curve_from_flow({"a": {**r, "gap": 0.5}}, 1.2)["action"] == "keep"
+    # unsicher oder Fußboden → kein Vorschlag aus dem Bedarf
+    assert L.curve_from_flow({"a": {**r, "sure": False}}, 1.2) is None
+    assert L.curve_from_flow({"a": {**r, "kind": "flaeche"}}, 1.2) is None

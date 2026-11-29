@@ -76,6 +76,8 @@ from .logic import (
     extra_heat_rise,
     fireplace_phase,
     room_analysis,
+    flow_need_summary,
+    curve_from_flow,
     curve_suggestion,
     curve_trial_verdict,
     solar_gain_hours,
@@ -1211,7 +1213,13 @@ class Heizen:
             an = self.report(14).get("_analysis") or {}
             names = {rid: r.get("name") or rid for rid, r in self.rooms.items()}
             sug = curve_suggestion(an, steep, names, lo=float(out["min"] or 0.2), hi=float(out["max"] or 3.5))
+            flow = self.flow_need(30)
+            # Gemessener Bedarf geht vor dem Daumen-Schritt, wenn ein Heizkörper-Raum sicher zu wenig Vorlauf bekommt
+            fs = curve_from_flow(flow, steep, names, lo=float(out["min"] or 0.2), hi=float(out["max"] or 3.5))
+            if fs and (fs["action"] == "up" or sug.get("action") == "up"):
+                sug = {**fs, "src": "flow"}
             out["suggestion"] = sug
+            out["flow"] = {rid: {k: v for k, v in f.items() if k != "points"} for rid, f in flow.items()}
         return out
 
     async def async_curve(self, action: str, value: float | None = None, by: str | None = None) -> dict[str, Any]:
@@ -2599,6 +2607,7 @@ class Heizen:
                 bucket["mn"] = bucket.get("mn", 0) + 1
                 if temp > target + 1.0:
                     bucket["over"] = bucket.get("over", 0) + 1
+            self._record_flow(room_id, bucket, result, temp, target, mode, after_vent)
             self._record_punctual(room_id, bucket, mode, temp, target, after_vent)
             self._record_savings(room_id, bucket, result, temp)
             if temp is not None and (result.get("valve_all") or 0) >= 90:
@@ -2615,6 +2624,68 @@ class Heizen:
             for day in [d for d in self.stats[room_id] if d < cutoff]:
                 del self.stats[room_id][day]
         self._save(30)
+
+    def _flow_temps(self, room: dict) -> tuple[float | None, float | None]:
+        """Vor- und Rücklauf, der den Raum versorgt: Fußbodenheizung hinter dem Mischer, sonst Heizkreis bzw. Vorlauf-Soll der Therme."""
+        now = dt_util.utcnow().timestamp()
+        if now - getattr(self, "_boiler_ent_at", 0) > 600:
+            self._boiler_ent, self._boiler_ent_at = self.boiler()["entities"], now
+        ent = self._boiler_ent
+        if room.get("type") == "flaeche":
+            return self._state_float(ent.get("fbh_flow")), self._state_float(ent.get("fbh_return"))
+        vl = self._state_float(ent.get("circuit_flow"))
+        if vl is not None:
+            return vl, self._state_float(ent.get("circuit_return"))
+        return self._state_float(ent.get("flow_set")), None
+
+    def _record_flow(self, room_id: str, bucket: dict, result: dict, temp: float | None, target: float | None, mode: str | None, after_vent: bool) -> None:
+        """Für den benötigten Vorlauf: alle 15 Min. einen Punkt, wenn der Raum mit ganz offenem Ventil eingeschwungen ist.
+
+        Bedingungen: Komfortzeit, nicht nach dem Lüften, kein Kamin, keine Sonne, Ventil ≥ 90 % (Fußbodenheizung: Stellantrieb an,
+        ohne Zusatz-Heizkörper) seit 1 Std. (Fußbodenheizung 3 Std.), Raum höchstens 0,2 °C über Soll und in 30 Min. um höchstens 0,3 °C verändert.
+        """
+        rt = self._rt(room_id)
+        room = self.rooms[room_id]
+        floor = room.get("type") == "flaeche"
+        valve = self._floor_valve(room_id) if floor else result.get("valve_all")
+        outside = self.haus.outside_temp()
+        ok = (temp is not None and target is not None and outside is not None and mode in COMFORT_MODES and not after_vent
+              and not rt.get("sun") and valve is not None and valve >= 90 and temp <= target + 0.2
+              and not (floor and rt.get("assist_on")))
+        now = dt_util.utcnow().timestamp()
+        if not ok:
+            rt.pop("flow_since", None)
+            rt.pop("flow_temps", None)
+            return
+        rt.setdefault("flow_since", now)
+        hist = rt.setdefault("flow_temps", [])
+        hist.append(temp)
+        del hist[:-31]
+        if now - rt["flow_since"] < (3 if floor else 1) * 3600 or len(hist) < 31 or abs(hist[-1] - hist[0]) > 0.3:
+            return
+        if dt_util.now().minute % 15:
+            return
+        vl, rl = self._flow_temps(room)
+        if vl is None:
+            return
+        bucket.setdefault("fs", []).append([round(outside, 1), round(temp, 2), round(target, 1), round(vl, 1), None if rl is None else round(rl, 1)])
+        del bucket["fs"][:-96]
+
+    def flow_need(self, days: int = 30) -> dict[str, dict]:
+        """Benötigter Vorlauf je Raum aus den gesammelten Punkten der letzten Tage (Heizkörper bzw. Fußbodenheizung)."""
+        start = (dt_util.now().date() - timedelta(days=days - 1)).isoformat()
+        rs = self._state_float(self.boiler()["entities"].get("room_set")) or 20.0
+        out = {}
+        for room_id, room in self.rooms.items():
+            kind = "flaeche" if room.get("type") == "flaeche" else "heizkoerper"
+            samples = [(d, s) for d, b in sorted((self.stats.get(room_id) or {}).items()) if d >= start for s in b.get("fs") or []]
+            res = flow_need_summary(samples, kind, rs)
+            res["kind"] = kind
+            # Kein Punkt, aber genug Komfortzeit gemessen: Ventil war nie lange ganz offen – der Vorlauf reicht
+            cn = sum(b.get("cn", 0) for d, b in (self.stats.get(room_id) or {}).items() if d >= start)
+            res["enough"] = not res["n"] and cn >= 3 * 60
+            out[room_id] = res
+        return out
 
     def _record_punctual(self, room_id: str, bucket: dict, mode: str | None, temp: float | None, target: float | None, after_vent: bool) -> None:
         """Pünktlich warm? Beim Beginn der Komfortzeit laut Plan: wie viele Minuten später war der Raum warm genug

@@ -3420,3 +3420,40 @@ def test_kraftwerk_waechter(hw):
         assert "Solar liefert nichts – trotz Sonne" not in [f["title"] for f in kw.watch.status()["findings"]]
 
     asyncio.run(run())
+
+
+def test_benoetigter_vorlauf(hw):
+    """Benötigter Vorlauf: Ventil ganz offen, Raum bleibt 1,5 °C unter Soll → Punkte alle 15 Min. nach 1 Std.; Vorschlag Heizkurve."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 28, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("climate.wz", "heat", {"current_temperature": 19.5, "temperature": 21.0, "valve_position": 100}, "Thermostat Wohnzimmer")
+        hass.set("sensor.zone_circuit_0_flow_temperature_setpoint", "50.0", {"unit_of_measurement": "°C"}, "Vorlauf-Soll")
+        hass.set("number.zone_circuit_0_heating_curve", "1.2", {"min": 0.2, "max": 4.0}, "Heizkurve")
+        hass.set("sensor.aussen", "0.0", {"unit_of_measurement": "°C", "device_class": "temperature"}, "Außen")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"outside_sensor": "sensor.aussen"})
+        await ctl.async_save_room({"id": "wz", "name": "Wohnzimmer", "type": "heizkoerper", "comfort": 21, "eco": 18,
+                                   "climates": ["climate.wz"], "windows": [], "enabled": True,
+                                   "schedule": [{"days": [0, 1, 2, 3, 4, 5, 6], "start": "06:00", "end": "22:00"}]}, by="Test")
+        for _ in range(3):  # drei Tage je 2 Std. eingeschwungen
+            for _m in range(120):
+                await ctl.async_evaluate()
+                ctl._record_stats()
+                NOW[0] += timedelta(minutes=1)
+            NOW[0] += timedelta(days=1, hours=-2)
+        f = ctl.flow_need(30)["wz"]
+        assert f["n"] >= 8 and f["days"] == 3 and f["sure"] and f["gap"] == 3.1, f
+        # Fenster offen bzw. Ventil zu → kein Punkt
+        n0 = f["n"]
+        hass.set("climate.wz", "heat", {"current_temperature": 19.5, "temperature": 21.0, "valve_position": 40}, "Thermostat Wohnzimmer")
+        for _m in range(90):
+            await ctl.async_evaluate()
+            ctl._record_stats()
+            NOW[0] += timedelta(minutes=1)
+        assert ctl.flow_need(30)["wz"]["n"] == n0
+        sug = ctl.curve_info(with_suggestion=True)["suggestion"]
+        assert sug["src"] == "flow" and sug["action"] == "up" and sug["to"] == 1.35 and "Wohnzimmer" in sug["why"]
+    asyncio.run(run())

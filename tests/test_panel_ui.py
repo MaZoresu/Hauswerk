@@ -2797,3 +2797,19 @@ def test_bericht_tablet_kacheln(tablet):
     p.wait(300)
     assert "Heizdauer pro Tag" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .rc-pop svg, #pop .rc-pop .bars, #pop .rc-pop div').length") > 0
+
+
+def test_benoetigter_vorlauf_panel(panel):
+    """Therme › Benötigter Vorlauf je Raum, Punkte im Diagramm, Raumbericht und Raumliste nennen den Fehlbetrag."""
+    p = panel
+    p.view("report")
+    p.wait(800)
+    p.view("boiler")
+    p.wait(800)
+    p.js(f"{EL}._renderMain()")
+    p.wait(300)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    assert "Benötigter Vorlauf" in txt and "+3,1 K" in txt and "reicht" in txt and "benötigt (Räume" in txt
+    p.js(f"{EL}._openPop('rrep:a1')")
+    p.wait(300)
+    assert "fehlen etwa 3,1 K Vorlauf" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.114.0";
+const VERSION = "0.115.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1184,6 +1184,8 @@ class HauswerkPanel extends HTMLElement {
           this._analysis[days] = r._analysis || {};
           this._extra = this._extra || {};
           this._extra[days] = r._extra || {};
+          if (r._flow) this._flow = r._flow;
+          delete r._flow;
           delete r._analysis;
           delete r._extra;
           this._reports[days] = r;
@@ -9728,7 +9730,7 @@ class HauswerkPanel extends HTMLElement {
     list.sort((a, b) => rank(a) - rank(b) || (b.sh?.pct || 0) - (a.sh?.pct || 0));
     const bad = list.filter((x) => x.bad), late = list.filter((x) => x.late && !x.bad), early = list.filter((x) => x.p?.level === "info");
     const row = (x) => `<button class="hr-row" style="--c:${x.c}" data-action="pop-open" data-pop="rrep:${esc(x.r.id)}">
-        <i class="hr-dot"></i><span class="grow"><b>${esc(x.r.name)}</b><small>${x.vl}${x.late ? " · zu spät warm" : x.p?.level === "info" ? " · unnötig früh warm" : ""}</small></span>
+        <i class="hr-dot"></i><span class="grow"><b>${esc(x.r.name)}</b><small>${x.vl}${x.late ? " · zu spät warm" : x.p?.level === "info" ? " · unnötig früh warm" : ""}${(() => { const v = this._flowRoom(x.r.id); return v?.lvl === "warn" ? ` · ${v.key}` : ""; })()}</small></span>
         <span class="hr-n"><b>${x.sh ? `${x.sh.pct} %` : "–"}</b><small>Anteil</small></span>
         <span class="hr-n"><b>${x.p ? `${Math.round((100 * x.p.ontime) / x.p.n)} %` : "–"}</b><small>pünktlich</small></span>
         <ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
@@ -9769,6 +9771,7 @@ class HauswerkPanel extends HTMLElement {
       ${sec("mdi:radiator", "Heizleistung", a ? `<div class="pw-grid one">${this._pwParts().card({ r, a })}</div>` : `<p class="muted small">Noch zu wenig Daten.</p>`)}
       ${sec("mdi:valve", `Ventil über den Tag · Ø ${days} Tage`, vh)}
       ${sec("mdi:weather-windy", "Lüften · 7 Tage", wk?.count ? `<div class="pw-fs"><span class="pw-f"><small>gelüftet</small><b>${wk.count}×</b></span><span class="pw-f"><small>Dauer</small><b>${wk.minutes} Min.</b></span>${wk.rh_drop != null ? `<span class="pw-f"><small>Feuchte</small><b>−${wk.rh_drop} %-Pkt.</b><i>je Lüftung</i></span>` : ""}${wk.kwh ? `<span class="pw-f"><small>Wärme</small><b>ca. ${fmt(wk.kwh)} kWh</b></span>` : ""}</div>` : "")}
+      ${(() => { const v = this._flowRoom(id); return v ? sec("mdi:thermometer-chevron-up", "Benötigter Vorlauf", `${v.f?.at && Object.keys(v.f.at).length ? `<div class="pw-fs">${["-10", "0", "10"].filter((t) => v.f.at[t] != null).map((t) => `<span class="pw-f"><small>nötig bei ${t} °C</small><b>${fmt(v.f.at[t], 0)} °C</b></span>`).join("")}</div>` : ""}${this._todo(v.lvl === "none" ? "info" : v.lvl, v.text)}`) : ""; })()}
       ${sec("mdi:clock-check-outline", "Vorheizen", p ? `<div class="pw-fs"><span class="pw-f"><small>pünktlich</small><b>${p.ontime} von ${p.n}</b></span>${p.late ? `<span class="pw-f"><small>zu spät</small><b>${p.late}×</b><i>meist ${p.median_late} Min.</i></span>` : ""}${p.missed ? `<span class="pw-f"><small>gar nicht warm</small><b>${p.missed}×</b></span>` : ""}${p.median_early ? `<span class="pw-f"><small>vorher warm</small><b>${p.median_early} Min.</b></span>` : ""}</div>${this._todo(p.level, esc(p.tip))}` : "")}`;
     return { icon: TYPES[r.type]?.icon || "mdi:door", c: this._roomColor(id), title: esc(r.name), sub: `Bericht · ${days} Tage`, wide: true, body,
       foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
@@ -9850,7 +9853,48 @@ class HauswerkPanel extends HTMLElement {
         ...(pressure != null ? [{ icon: "mdi:gauge", text: `Anlagendruck ${fmt(pressure, 1)} bar${pressure < 1 ? " – zu niedrig, Wasser nachfüllen" : pressure > 2.5 ? " – hoch" : ""}` }] : []),
       ],
     });
-    return head + `<section class="card">${this._sectionHead("mdi:pipe", "Anlage jetzt")}${this._bGraphic(E, { burning, dhwOn, trouble })}</section>` + this._bCurveCard(E, c, out) + this._bCurveTrial() + this._bAdvice(E, c, out);
+    return head + `<section class="card">${this._sectionHead("mdi:pipe", "Anlage jetzt")}${this._bGraphic(E, { burning, dhwOn, trouble })}</section>` + this._bCurveCard(E, c, out) + this._bFlowCard() + this._bCurveTrial() + this._bAdvice(E, c, out);
+  }
+
+  /** Steilheit: eine Nachkommastelle, bei 0,05-Schritten zwei. */
+  _stp(v) {
+    if (v == null || Number.isNaN(Number(v))) return "?";
+    return fmt(Number(v), Math.abs(Number(v) * 10 - Math.round(Number(v) * 10)) > 1e-6 ? 2 : 1);
+  }
+
+  /** Benötigter Vorlauf eines Raums (aus Zeiten mit ganz offenem Ventil): Kurzfassung für Raumbericht und Therme. */
+  _flowRoom(id) {
+    const f = this._flow?.[id];
+    if (!f) return null;
+    const floor = f.kind === "flaeche";
+    const what = floor ? "FBH-Vorlauf" : "Vorlauf";
+    if (!f.n) return f.enough ? { lvl: "ok", key: `${what} reicht`, text: `Das Ventil war in der Komfortzeit nie lange ganz offen – der Raum kommt mit dem jetzigen ${what} aus.` }
+      : { lvl: "none", key: "noch keine Messung", text: `Gemessen wird, wenn das Ventil in der Komfortzeit länger als ${floor ? "3 Stunden" : "eine Stunde"} ganz offen ist und der Raum sich kaum noch ändert.` };
+    const last = f.points?.[f.points.length - 1];
+    const unsure = f.sure ? "" : ` (noch unsicher – ${f.n} Messpunkte)`;
+    if (f.gap < 1) return { lvl: "ok", key: `${what} reicht knapp`, f, text: `Mit ganz offenem Ventil erreicht der Raum sein Soll – mehr ${what} ist nicht nötig${unsure}.` };
+    return { lvl: f.sure ? "warn" : "info", key: `fehlen ca. ${fmt(f.gap, 1)} K ${what}`, f,
+      text: `Bei ganz offenem Ventil fehlen etwa <b>${fmt(f.gap, 1)} K ${what}</b>${last ? ` – zuletzt bei ${fmt(last.ta, 0)} °C außen ${fmt(last.flow, 0)} °C statt nötig ${fmt(last.need, 0)} °C für ${fmt(last.set, 1)} °C im Raum` : ""}${unsure}.`
+        + (floor ? " Am Mischer bzw. der Heizkurve des Fußbodenkreises anheben – oder Durchfluss am Verteiler prüfen." : " Entweder die Heizkurve anheben (Heizwerk › Therme) oder am Raum ansetzen: entlüften, Ventil, Abgleich, größerer Heizkörper.") };
+  }
+
+  /** Benötigter Vorlauf je Raum: was jedem Raum bei ganz offenem Ventil fehlt, bei −10/0/10 °C außen. */
+  _bFlowCard() {
+    if (!this._flow) { this._report(this._reportDays || 14); return ""; }
+    const rooms = this._rooms().filter((r) => r.enabled !== false && this._flow[r.id]);
+    if (!rooms.length) return "";
+    const rows = rooms.map((r) => ({ r, f: this._flow[r.id], v: this._flowRoom(r.id) })).sort((a, b) => (b.f.gap ?? -99) - (a.f.gap ?? -99));
+    const col = { warn: "#f59e0b", info: "#f59e0b", ok: "#22c55e", none: "var(--muted)" };
+    const at = (f, t) => (f.at?.[t] != null ? `${fmt(f.at[t], 0)} °C` : "–");
+    const anyFbh = rows.some((x) => x.f.kind === "flaeche");
+    return `<section class="card bflow">${this._sectionHead("mdi:thermometer-chevron-up", "Benötigter Vorlauf", `<span class="muted small">30 Tage</span>`)}
+      <div class="hr-list">${rows.map(({ r, f, v }) => {
+        const need = ["-10", "0", "10"].filter((t) => f.at?.[t] != null).map((t) => `${t} °C außen → ${fmt(f.at[t], 0)} °C`).join(" · ");
+        return `<div class="hr-row" style="--c:${col[v.lvl]};cursor:default"><i class="hr-dot"></i><span class="grow"><b>${esc(r.name)}${f.kind === "flaeche" ? " · FBH" : ""}</b>
+          <small>${need ? `nötig: ${need}` : f.n ? `${f.n} Messpunkte` : "bei ganz offenem Ventil"}${f.n && !f.sure ? " · noch unsicher" : ""}</small></span>
+          <span class="hr-n" style="min-width:110px"><b style="color:${col[v.lvl]}">${f.n && f.gap >= 1 ? `+${fmt(f.gap, 1)} K` : v.lvl === "none" ? "–" : "reicht"}</b><small>${f.n && f.gap >= 1 ? "fehlen" : v.lvl === "none" ? "noch keine Messung" : "Vorlauf"}</small></span></div>`;
+      }).join("")}</div>
+      <p class="muted small">Gemessen, wenn das Ventil in der Komfortzeit lange ganz offen ist und sich der Raum kaum noch ändert (ohne Lüften, Sonne, Kamin). Dann gilt: Verlust ∝ (Raum − außen), Heizkörper ∝ (Wasser − Raum)^n (Heizkörper n = 1,3, Fußboden 1,1) – daraus folgt die Wassertemperatur, mit der der Raum sein Soll erreicht, ohne Heizkörpergröße oder Wärmeverlust zu kennen. Vorlauf aus dem Heizkreis-Fühler bzw. dem Vorlauf-Soll der Therme, Fußboden hinter dem Mischer; ohne Rücklauf-Fühler mit ${anyFbh ? "8 K bzw. 5 K" : "8 K"} Spreizung geschätzt. Werte bei −10/0/10 °C nur nahe am gemessenen Bereich.</p></section>`;
   }
 
   /** Heizkurve begleiten: konkreter Vorschlag aus dem Bericht › Heizleistung, übernehmen und eine Woche prüfen. */
@@ -9867,7 +9911,7 @@ class HauswerkPanel extends HTMLElement {
     if (ci.error || (!ci.entity && !ci.trial)) return "";
     const sg = ci.suggestion || {};
     const t = ci.trial;
-    const d1 = (v) => (v == null ? "?" : fmt(v, 1));
+    const d1 = (v) => this._stp(v);
     const head = this._sectionHead("mdi:chart-timeline-variant-shimmer", "Heizkurve begleiten", ci.value != null ? `<span class="muted small">Steilheit jetzt ${d1(ci.value)}</span>` : "");
     if (t) {
       const at = new Date(t.at * 1000), until = new Date(t.until * 1000);
@@ -9892,7 +9936,7 @@ class HauswerkPanel extends HTMLElement {
         <span class="grow"><b>${{ up: "Steilheit anheben", down: "Steilheit senken", keep: "So lassen", wait: "Noch warten", none: "Keine Heizkurve" }[sg.action] || ""}</b><small>${esc(sg.why || "")}</small></span></div>
       ${act && this._admin ? `<div class="ct-btns">${ci.settable ? `<button class="primary" data-action="curve-do" data-a="start" data-v="${sg.to}"><ha-icon icon="mdi:play"></ha-icon>${d1(sg.to)} einstellen und 7 Tage prüfen</button>`
         : `<button class="primary" data-action="curve-do" data-a="start" data-v="${sg.to}"><ha-icon icon="mdi:check"></ha-icon>An der Therme auf ${d1(sg.to)} gestellt – prüfen</button>`}</div>
-        <p class="muted small">Immer nur 0,1 je Schritt. Heizwerk merkt sich, wie oft jeder Raum vorher warm genug war, und meldet sich nach einer Woche mit dem Ergebnis.${ci.settable ? "" : " Die Heizkurve lässt sich hier nicht stellen – bitte an der Therme bzw. in der App ändern."}</p>` : ""}
+        <p class="muted small">${sg.src === "flow" ? "Schritt aus dem gemessenen Vorlauf-Bedarf (Heizwerk › Therme › Benötigter Vorlauf), höchstens 0,3." : "Immer nur 0,1 je Schritt."} Heizwerk merkt sich, wie oft jeder Raum vorher warm genug war, und meldet sich nach einer Woche mit dem Ergebnis.${ci.settable ? "" : " Die Heizkurve lässt sich hier nicht stellen – bitte an der Therme bzw. in der App ändern."}</p>` : ""}
     </section>`;
   }
 
@@ -9965,6 +10009,8 @@ class HauswerkPanel extends HTMLElement {
     const nowSet = this._bNum(E.flow_set);
     const now = out != null && nowSet != null ? `<circle cx="${x(out)}" cy="${y(nowSet)}" r="7" fill="none" stroke="#f97316" stroke-width="3"/><text x="${x(out) + 10}" y="${y(nowSet) - 10}" class="bv">jetzt ${fmt(nowSet, 0)} °C</text>` : "";
     const has = (i) => pts.some((p) => p[i] != null);
+    const needPts = Object.entries(this._flow || {}).flatMap(([, f]) => (f.points || []).map((p) => ({ ...p, fbh: f.kind === "flaeche" }))).filter((p) => p.ta >= tMin && p.ta <= tMax);
+    const need = needPts.map((p) => `<path d="M${x(p.ta).toFixed(1)} ${(y(Math.max(vMin, Math.min(vMax, p.need))) - 4).toFixed(1)} l4 7 h-8 z" fill="${p.fbh ? "#14b8a6" : "#a855f7"}" opacity=".8"/>`).join("");
     const legend = [
       c.therme ? `<span><i style="background:#f97316"></i>Therme (Steilheit ${fmt(c.S, 1)}, Raum ${fmt(c.room)} °C)</span>` : "",
       `<span><i class="dash" style="border-color:#22c55e"></i>Beispiel Heizkörper (${fmt(c.D, 0)} °C bei ${fmt(c.O, 0)} °C ≈ Steilheit ${fmt(c.k, 1)})</span>`,
@@ -9972,6 +10018,7 @@ class HauswerkPanel extends HTMLElement {
       has(2) ? `<span><i class="dot" style="background:#f97316"></i>Vorlauf-Soll gemessen</span>` : "",
       has(3) ? `<span><i class="dot" style="background:#ef4444"></i>Heizkreis gemessen</span>` : "",
       has(4) ? `<span><i class="dot" style="background:#14b8a6"></i>FBH-Vorlauf gemessen</span>` : "",
+      needPts.length ? `<span><i class="dot" style="background:#a855f7;border-radius:0"></i>benötigt (Räume bei ganz offenem Ventil)</span>` : "",
     ].filter(Boolean).join("");
     // Vergleich an drei Außentemperaturen: Kurve und gemessenes Mittel (±1,5 °C)
     const meas = (ta, i) => { const v = pts.filter((p) => p[i] != null && p[1] != null && Math.abs(p[1] - ta) <= 1.5).map((p) => p[i]); return v.length >= 3 ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -9981,7 +10028,7 @@ class HauswerkPanel extends HTMLElement {
       <div class="bcurve"><svg viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Heizkurve">
         ${grid}
         <text x="${X1}" y="${H + 6}" class="bs e">Außentemperatur</text><text x="${X0}" y="${Y1 - 2}" class="bs">Vorlauf °C</text>
-        ${dots(2, "#f97316")}${dots(3, "#ef4444")}${dots(4, "#14b8a6")}
+        ${dots(2, "#f97316")}${dots(3, "#ef4444")}${dots(4, "#14b8a6")}${need}
         <path d="${line(c.exFbh)}" class="bl" stroke="#14b8a6" stroke-dasharray="6 5" style="${E.fbh_flow ? "" : "display:none"}"/>
         <path d="${line(c.example)}" class="bl" stroke="#22c55e" stroke-dasharray="6 5"/>
         <path d="${line(c.therme)}" class="bl" stroke="#f97316"/>
@@ -10009,7 +10056,7 @@ class HauswerkPanel extends HTMLElement {
     }
     // 2. Steilheit gegen das Beispiel – nur flacher, wenn kein Raum zu schwach ist
     const an = this._analysis?.[14] || this._analysis?.[7] || {};
-    const weak = rooms.filter((r) => ["weak", "tight"].includes(an[r.id]?.verdict));
+    const weak = rooms.filter((r) => ["weak", "tight"].includes(an[r.id]?.verdict) || this._flowRoom(r.id)?.lvl === "warn");
     if (c.therme) {
       const d0 = (c.therme(0) ?? 0) - (c.example(0) ?? 0);
       if (d0 >= 5 && !weak.length) items.push(["info", `Bei 0 °C außen will die Therme ${fmt(c.therme(0), 0)} °C, das Beispiel ${fmt(c.example(0), 0)} °C. Kein Raum ist laut Bericht zu schwach – die Kurve darf flacher: Steilheit versuchsweise in 0,1er-Schritten senken (z. B. ${fmt(c.S, 1)} → ${fmt(Math.max(0.2, c.S - 0.2), 1)}) und je Schritt ein paar Tage den Bericht › Heizleistung beobachten. Niedriger Vorlauf heißt beim Brennwertgerät mehr Brennwertnutzung.`]);
@@ -14889,7 +14936,7 @@ class HauswerkPanel extends HTMLElement {
       }
       case "curve-do": {
         const a = el.dataset.a;
-        if (a === "start" && !confirm(`Heizkurve auf ${fmt(Number(el.dataset.v), 1)} ändern und eine Woche prüfen?`)) break;
+        if (a === "start" && !confirm(`Heizkurve auf ${this._stp(Number(el.dataset.v))} ändern und eine Woche prüfen?`)) break;
         const res = await this._ws({ type: "hauswerk/heizen/curve", action: a, ...(el.dataset.v ? { value: Number(el.dataset.v) } : {}) });
         this._curveInfo = { ...res, at: Date.now() };
         this._toast({ start: "Test gestartet – Ergebnis in 7 Tagen", revert: "Zurückgenommen", end: "Übernommen" }[a] || "OK");
