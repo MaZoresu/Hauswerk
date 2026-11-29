@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.115.2 – 2026-11-29
+
+### Geändert – Handy
+- **Keine Anwesenheit mehr in der Kopfzeile am Handy** – mehr Platz für Titel, Wetter, Suche und Glocke. Wer zu Hause ist, zeigt das Widget „Anwesenheit“ auf der Startseite. Auf PC und Tablet bleibt die Anzeige oben rechts.
+
 ## 0.115.1 – 2026-11-29
 
 ### Geändert – iPhone und iPad

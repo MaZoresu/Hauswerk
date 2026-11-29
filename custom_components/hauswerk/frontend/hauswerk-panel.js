@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.115.1";
+const VERSION = "0.115.2";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12369,7 +12369,7 @@ class HauswerkPanel extends HTMLElement {
             <p class="muted small">${bgText}</p>
             ${bg === "daytime" ? `<div class="skies">${SKIES.map(([k, l]) => `<div class="skyc"><div class="sky ${k === now ? "on" : ""}" style="background:var(--sky-${k})">${k === now ? "<em>jetzt</em>" : ""}</div><small>${l}</small></div>`).join("")}</div>` : ""}
             ${head("mdi:page-layout-header", "Kopfzeile")}
-            <label class="check"><span><b>Anwesenheit anzeigen</b><small>Wer zu Hause ist – Bild bzw. Anfangsbuchstabe mit grünem Punkt, dazu Urlaub, Abwesend, Gäste, Party und Eco. Antippen öffnet die Auswahl.</small></span>${sw("look_header_people")}</label>
+            <label class="check"><span><b>Anwesenheit anzeigen</b><small>Wer zu Hause ist – Bild bzw. Anfangsbuchstabe mit grünem Punkt, dazu Urlaub, Abwesend, Gäste, Party und Eco. Antippen öffnet die Auswahl. Auf PC und Tablet; am Handy steht sie im Widget „Anwesenheit“.</small></span>${sw("look_header_people")}</label>
             <label class="check"><span><b>Wetter anzeigen</b><small>Außentemperatur und Wetterlage oben rechts. Die Quelle stellst du unter Hauswerk › Wetter ein.</small></span>${sw("look_header_weather")}</label>
             <label class="check"><span><b>Uhrzeit anzeigen</b><small>Praktisch für Wand-Tablets. Auf dem Handy ausgeblendet.</small></span>${sw("look_header_clock")}</label>
             ${head("mdi:cellphone-cog", "Auf diesem Gerät")}
@@ -17414,6 +17414,8 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .hp.home i { background:#22c55e; }
 .hp-mode, .hp-x { --mdc-icon-size:18px; } .hp-x { color:var(--muted); }
 .hp-c { display:none; align-items:center; gap:2px; font-weight:700; --mdc-icon-size:20px; } .hp-c ha-icon { color:#22c55e; }
+/* Handy: keine Anwesenheit in der Kopfzeile (zu eng) – dafür Widget „Anwesenheit“ auf der Startseite */
+@media (max-width:600px) { :host(:not([tablet])) .hpeople { display:none; } }
 @media (max-width:600px) { .hpeople { padding:0 8px; height:38px; } .hps, .hp-x, .hpeople > .hp-mode { display:none; } .hp-c { display:flex; }
   .ttl { min-width:0; overflow:hidden; } .ttl b, .ttl small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } }
 .hwx ha-icon { --mdc-icon-size:20px; color:#f59e0b; }

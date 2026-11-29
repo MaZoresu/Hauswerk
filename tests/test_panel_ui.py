@@ -2663,7 +2663,12 @@ def test_kopfzeile_anwesenheit(panel):
     p = panel
     p.view("start")
     p.wait(300)
+    # Handy: nicht in der Kopfzeile
+    assert p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.top .hpeople')).display") == "none"
+    p.page.set_viewport_size({"width": 1100, "height": 900})
+    p.wait(200)
     assert p.has(".top .hpeople .hp")
+    assert p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.top .hpeople')).display") != "none"
     p.click(".top .hpeople")
     p.wait(300)
     assert p.has('#pop [data-action="presence"]')
