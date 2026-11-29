@@ -2,6 +2,12 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.116.1 – 2026-11-29
+
+### Behoben (Heizwerk)
+- **Nach der Heimkehr standen alle Räume auf „Von Hand“** – mit der Abwesend-Temperatur (z. B. „Von Hand: 19,0 °C · am Thermostat gedreht“). Ursache: Hauswerk schickt beim Heimkommen allen Thermostaten den Komfortwert. Homematic zeigt den neuen Wert sofort „vorläufig“ an. Verzögert die CCU den Befehl (Funk-Auslastung, viele Befehle gleichzeitig), melden die Thermostate eine Minute später noch einmal den alten Wert – Hauswerk hielt das für ein Drehen am Thermostat und hielt dann die Abwesend-Temperatur fest.
+- Jetzt gilt: Meldet ein Thermostat bis 15 Min. nach einem Befehl wieder den Wert von vorher, ist das eine verzögerte Rückmeldung – kein „von Hand“. Hauswerk sendet den Wert erneut; im Protokoll steht „… meldet noch den alten Sollwert“. Echtes Drehen am Thermostat (ein anderer Wert) zählt weiter als von Hand.
+
 ## 0.116.0 – 2026-11-29
 
 ### Neu – Rollwerk › Kalibrierung

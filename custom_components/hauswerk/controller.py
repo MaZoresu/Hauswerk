@@ -116,6 +116,7 @@ _LOGGER = logging.getLogger(__name__)
 
 BAD_STATES = {STATE_UNAVAILABLE, STATE_UNKNOWN, None}
 OWN_CHANGE_GRACE = 20  # Sekunden, in denen Änderungen am Thermostat als eigene gelten
+PENDING_GRACE = 900  # Sekunden: so lange gilt der alte Wert nach einem Befehl als verzögerte Rückmeldung
 VALVE_INTERVAL = 300  # Sekunden zwischen zwei Ventilstellungen
 CALIBRATION_WORDS = ("calibration", "offset", "kalibrier")
 VALVE_WORDS = ("valve", "position", "opening", "ventil")
@@ -1136,6 +1137,18 @@ class Heizen:
                 continue  # folgt dem Wandthermostat – dessen Änderung zählt
             sent = rt["last_sent"].get(entity_id)
             if sent and (abs(sent[0] - new_t) < 0.05 or now - sent[1] < OWN_CHANGE_GRACE):
+                continue
+            # Verzögerte Rückmeldung: Homematic zeigt einen gesendeten Wert erst „optimistisch“ und meldet – wenn die CCU den
+            # Befehl verzögert (Funk, Duty Cycle, Gerät schläft) – danach noch einmal den alten (z. B. die Abwesend-Temperatur
+            # nach der Heimkehr). Das ist keine Änderung von Hand; Hauswerk sendet den Wert erneut.
+            prev = (rt.get("sent_prev") or {}).get(entity_id)
+            if sent and prev is not None and abs(prev - new_t) < 0.05 and now - sent[1] < PENDING_GRACE:
+                if rt.get("stale_logged") != (entity_id, sent[1]):
+                    rt["stale_logged"] = (entity_id, sent[1])
+                    self.log.add("health", f"{new.name} meldet noch den alten Sollwert",
+                                 f"{self._t(new_t)} °C statt gesendet {self._t(sent[0])} °C – Befehl noch unterwegs (Funk bzw. CCU), kein „von Hand“",
+                                 room_id, room.get("name"))
+                rt["last_sent"][entity_id] = (sent[0], sent[1] - RETRY_CONFIRM)  # beim nächsten Durchlauf erneut senden
                 continue
             if rt["paused"] or not room.get("enabled", True) or not room.get("allow_manual", True):
                 continue
@@ -2410,6 +2423,8 @@ class Heizen:
             return
         rt["sent_mode"][entity_id] = mode_key
         rt["last_sent"][entity_id] = (value, now)
+        if current is not None:
+            rt.setdefault("sent_prev", {})[entity_id] = current  # Wert davor: kommt er verzögert zurück, ist das kein „von Hand“
         await self._call(
             "climate", "set_temperature", {"entity_id": entity_id, "temperature": value}
         )

@@ -3545,3 +3545,50 @@ def test_rollwerk_kalibrierung(hw):
         assert not await rw.async_calibrate("cover.wz")
         assert any("Tür offen" in (e.get("why") or "") for e in log.entries) if hasattr(log, "entries") else True
     asyncio.run(run())
+
+
+def test_verzoegerte_rueckmeldung_kein_von_hand(hw):
+    """Heimkehr: Hauswerk sendet Komfort, das Thermostat meldet verzögert noch die Abwesend-Temperatur → kein „Von Hand“,
+    erneut senden; eine echte Änderung am Thermostat danach gilt weiter als von Hand."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 16, 16, 0, tzinfo=timezone.utc)  # Mo 17:00
+        STORES["hauswerk.heizen"] = {"rooms": {"wz": {"id": "wz", "name": "Wohnzimmer", "type": "heizkoerper", "comfort": 22, "eco": 18,
+                                              "climates": ["climate.wz"], "enabled": True,
+                                              "schedule": [{"start": "06:00", "end": "22:00", "days": [0, 1, 2, 3, 4, 5, 6]}]}},
+                            "plans": {}, "settings": {"away_mode": "offset", "away_offset": 2}}
+        hass = Hass()
+        hass.set("climate.wz", "heat", {"current_temperature": 20.0, "temperature": 22.0}, "Thermostat WZ")
+        log, haus, ctl = await _setup(hw, hass)
+        await ctl.async_start()
+        haus.settings["presence_force"] = "away"
+        await ctl.async_evaluate()
+        assert ("climate", "set_temperature", {"entity_id": "climate.wz", "temperature": 20.0}) in hass.calls
+        def report(t):
+            old = hass.st["climate.wz"]
+            hass.set("climate.wz", "heat", {**old.attributes, "temperature": t}, "Thermostat WZ")
+            ctl._detect_manual_change("climate.wz", old, hass.st["climate.wz"], NOW[0].timestamp())
+        NOW[0] += timedelta(seconds=30)
+        report(20.0)  # übernommen
+        NOW[0] += timedelta(hours=3)
+        haus.settings["presence_force"] = None  # wieder zu Hause
+        hass.calls.clear()
+        await ctl.async_evaluate()
+        assert ("climate", "set_temperature", {"entity_id": "climate.wz", "temperature": 22.0}) in hass.calls
+        report(22.0)  # „optimistisch“
+        NOW[0] += timedelta(seconds=60)
+        report(20.0)  # verzögert noch der alte Wert
+        assert ctl.status()["rooms"]["wz"]["mode"] != "manuell"
+        assert any(e["title"] == "Thermostat WZ meldet noch den alten Sollwert" for e in log.entries)
+        assert not any(e["title"].startswith("Von Hand") for e in log.entries)
+        hass.calls.clear()
+        await ctl.async_evaluate()
+        assert ("climate", "set_temperature", {"entity_id": "climate.wz", "temperature": 22.0}) in hass.calls  # erneut gesendet
+        report(22.0)
+        # echte Änderung am Thermostat später
+        NOW[0] += timedelta(minutes=30)
+        report(23.5)
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["wz"]["mode"] == "manuell"
+    asyncio.run(run())
