@@ -2,6 +2,18 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.120.0 – 2026-11-29
+
+### Geändert – Rollwerk › Einstellungen neu aufgeteilt
+- **Jetzt wichtig** oben, nur bei Handlungsbedarf: Rollladen nicht erreichbar, fährt langsamer, kalibrieren empfohlen, Automatik aus, **Tür ohne Aussperrschutz-Kontakt**, Profil unbenutzt. Antippen öffnet die passende Stelle.
+- **Rollläden als Karten, nach Raum gruppiert:** Fenster mit Stellung, Stellung und Grund, Profil als Etikett, Symbole für Aussperrschutz, eigene Kontakte und Automatik aus; Punkt bei Hinweisen. „Rollladen hinzufügen“ am Ende, „Auswahl“ im Kopf statt der Zeile „Welche Rollläden?“.
+- **Profile als Karten:** Tagesleiste von heute, Kurzfassung und „gilt für Wohnzimmer, Küche Tür“; unbenutzte grau mit „unbenutzt“; „Neues Profil“ am Ende.
+- **Schutz:** Sturmschutz („ab 70 km/h“), **Aussperrschutz** (neu: Übersicht, welche Rollläden an Türen einen Kontakt haben – „1 von 1 Türen“), Verweis auf Wachwerk › Wetter-Schutz. **Wartung:** Kalibrierung, Nach Neustart – jeweils mit Wert rechts. Protokoll und „Aus Hauswerk“ als Links unten.
+- **Rollladen-Fenster mit Reitern:** oben Grund und Zeiten, dann **Steuerung** (Automatik, Sturm, Profil mit Tagesleiste) · **Fenster & Raum** (Raum, Kontakte) · **Kalibrierung**.
+- **Profil-Fenster:** oben „Gilt für“ mit den Rollläden (antippen öffnet sie); „Experte“ in der Reiterleiste.
+- **Zahnrad in der Rollwerk-Leiste** öffnet die Einstellungen; **lange auf eine Rollladen-Kachel drücken** öffnet direkt dessen Fenster.
+- Tablet und PC: Gruppen zweispaltig, Karten passen sich der Breite an.
+
 ## 0.119.0 – 2026-11-29
 
 ### Geändert – Heizwerk › Einstellungen neu aufgeteilt

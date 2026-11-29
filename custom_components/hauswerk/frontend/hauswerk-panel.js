@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.119.0";
+const VERSION = "0.120.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -632,7 +632,7 @@ const RW_SHADE_SUGGEST = {
 };
 const RW_TIME_DEFAULTS = { up_early: "06:00", up_late: "08:00", up_early_we: "07:00", up_late_we: "08:00", down_early: "16:00", down_late: "22:00",
   down_early_we: "16:00", down_late_we: "22:00", stage1_time: "18:00", reset_time: "00:01" };
-const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery", "rwcal"];
+const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery", "rwcal", "rwlock"];
 const RW_FEATURES = [["up", "Morgens öffnen"], ["down", "Abends schließen"], ["time", "Zeitsteuerung"], ["brightness", "Helligkeit"], ["sun", "Sonnenhöhe"], ["ventilate", "Lüften"], ["shading", "Beschattung"]];
 const RW_SECTIONS = [
   ["tag", "Tagesablauf", "mdi:weather-sunset", "#f59e0b"], ["shade", "Sonnenschutz", "mdi:sun-thermometer-outline", "#f97316", "shading"],
@@ -1270,6 +1270,7 @@ class HauswerkPanel extends HTMLElement {
       root.addEventListener("pointerdown", (e) => this._tSwipeStart(e));
       root.addEventListener("pointerdown", (e) => this._unlockPress(e));
       root.addEventListener("pointerdown", (e) => this._svAckPress(e));
+      root.addEventListener("pointerdown", (e) => this._rwLongPress(e));
       if (!this._keyBound) {
         this._keyBound = true;
         window.addEventListener("keydown", (e) => {
@@ -1553,7 +1554,7 @@ class HauswerkPanel extends HTMLElement {
     const add = (lvl, icon, text, sub, action, data = {}) => out.push({ lvl, icon, text, sub, action, data });
     for (const [eid, rs] of Object.entries(this._rwStatus?.covers || {}))
       if (rs.cal?.slow?.length) add("info", "mdi:speedometer-slow", `Rollladen ${this._entityName(eid)} fährt langsamer`,
-        rs.cal.slow.map((d) => `${d === "down" ? "ab" : "auf"} ${fmt(rs.cal[d], 0)} s statt ${fmt(rs.cal.base?.[d], 0)} s`).join(" · ") + " – Gurt, Lager oder Behang prüfen", "pop-open", { pop: `rwc:${eid}` });
+        rs.cal.slow.map((d) => `${d === "down" ? "ab" : "auf"} ${fmt(rs.cal[d], 0)} s statt ${fmt(rs.cal.base?.[d], 0)} s`).join(" · ") + " – Gurt, Lager oder Behang prüfen", "pop-open", { pop: `rwc:${eid}|cal` });
     for (const f of s.kw_watch?.findings || []) add("warn", f.icon || "mdi:meter-electric-outline", f.title, f.text, "tab", { tab: "kwflow" });
     for (const [aid, a] of Object.entries(s.appliances || {})) {
       const c = (this._data?.settings?.kw_appliances || []).find((x) => x.id === aid);
@@ -2441,6 +2442,19 @@ class HauswerkPanel extends HTMLElement {
   /** Wichtiges für den Bildschirmschoner: Warnungen, Sturm, offenes Fenster bei Regen. */
   /** Für heute quittierte Hinweise (je Gerät): ausgeblendet in „Jetzt wichtig“ und im Bildschirmschoner, nicht unter der Glocke. */
   /** Bildschirmschoner: Hinweis lange drücken (0,7 s) → für heute ausblenden. */
+  /** Rollladen-Kachel lange drücken (0,6 s): Einstellungen des Rollladens statt „Höhe einstellen“. */
+  _rwLongPress(e) {
+    const el = e.composedPath().find((n) => String(n.dataset?.pop || "").startsWith("rwpos:"));
+    if (!el || !this._admin) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    const t = setTimeout(() => { this._rwLongAt = Date.now(); this._openPop(`rwc:${el.dataset.pop.slice(6)}`); }, 600);
+    const stop = () => { clearTimeout(t); window.removeEventListener("pointerup", stop); window.removeEventListener("pointercancel", stop); window.removeEventListener("pointermove", move); };
+    const move = (ev) => { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 10) stop(); };
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("pointermove", move);
+  }
+
   _svAckPress(e) {
     const el = e.composedPath().find((n) => n.dataset?.ack != null && n.closest?.("#saver"));
     if (!el) return;
@@ -7074,7 +7088,7 @@ class HauswerkPanel extends HTMLElement {
         words: "homematic ccu direktverknüpfung verknüpfung bewegungsmelder taster" }] : []),
       { g: "Allgemein", id: "lwauto", icon: "mdi:robot-confused-outline", c: "#64748b", title: "Bestehende Licht-Automationen", sum: autos.length ? `${autos.filter((a) => a.state === "on").length} von ${autos.length} aktiv – nach der Übernahme abschalten` : "keine gefunden", words: "automation blueprint smart light übernehmen" },
       { g: "Allgemein", act: "lw-log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Schaltungen mit Ursache, von Hand und Einstellungs-Änderungen von Lichtwerk", words: "protokoll log" },
-      { g: "Allgemein", go: "house", icon: "mdi:home-cog-outline", c: "#94a3b8", title: "Aus Hauswerk übernommen", sum: "Anwesenheit, Urlaub, Arbeitstage-Kalender, Sonnenstand und Benachrichtigungen – gelten für alle Module", words: "anwesenheit urlaub sonne hauswerk" },
+      { g: "Allgemein", go: "house", hidden: true, icon: "mdi:home-cog-outline", c: "#94a3b8", title: "Aus Hauswerk übernommen", sum: "Anwesenheit, Urlaub, Arbeitstage-Kalender, Sonnenstand und Benachrichtigungen – gelten für alle Module", words: "anwesenheit urlaub sonne hauswerk" },
     ];
   }
 
@@ -8998,7 +9012,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _rwNavHtml() {
-    return `<nav class="heatnav">${SHUT_VIEWS.filter((v) => !v.hidden).map((v) => `<button class="hnav ${this._tab === v.id ? "on" : ""}" data-action="tab" data-tab="${v.id}"><ha-icon icon="${v.icon}"></ha-icon><span>${v.name}</span></button>`).join("")}</nav>`;
+    return `<nav class="heatnav">${SHUT_VIEWS.filter((v) => !v.hidden).map((v) => `<button class="hnav ${this._tab === v.id ? "on" : ""}" data-action="tab" data-tab="${v.id}"><ha-icon icon="${v.icon}"></ha-icon><span>${v.name}</span></button>`).join("")}${this._admin ? `<button class="hnav hgear" data-action="tab" data-tab="shutset" title="Rollwerk-Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}</nav>`;
   }
 
   _viewShutters() {
@@ -9221,8 +9235,8 @@ class HauswerkPanel extends HTMLElement {
     const s = this._rwStatus || {};
     const profiles = this._rwProfiles();
     const rows = [
-      { g: "Rollläden", id: "cwiz", icon: "mdi:auto-fix", c: "#0ea5e9", title: "Rollladen hinzufügen", sum: "Assistent: Richtung, Fensterkontakt, Raum und Profil in sechs Schritten", words: "assistent neu hinzufügen rollladen" },
-      { g: "Rollläden", id: "rwcovers", icon: "mdi:window-shutter-settings", c: "#0ea5e9", title: "Welche Rollläden?",
+      { g: "Rollläden", id: "cwiz", hidden: true, icon: "mdi:auto-fix", c: "#0ea5e9", title: "Rollladen hinzufügen", sum: "Assistent: Richtung, Fensterkontakt, Raum und Profil in sechs Schritten", words: "assistent neu hinzufügen rollladen" },
+      { g: "Rollläden", id: "rwcovers", hidden: true, icon: "mdi:window-shutter-settings", c: "#0ea5e9", title: "Welche Rollläden?",
         sum: covers.length ? `${covers.length} gewählt` : "Noch keine gewählt", warn: !covers.length, words: "rollladen rollo jalousie auswahl geräte" },
       ...covers.map((c) => ({
         g: "Rollläden", id: `rwc:${c.id}`, icon: "mdi:window-shutter", c: c.cfg.auto === false ? "#94a3b8" : "#38bdf8",
@@ -9237,14 +9251,18 @@ class HauswerkPanel extends HTMLElement {
           sum: this._rwProfSum(x), words: `verhalten profil ${x.name} zeiten sonnenschutz lüften ausnahmen` };
       }),
       { g: "Profile", id: "rwp::tag", icon: "mdi:plus", c: "#0ea5e9", title: "Neues Profil", sum: "z. B. für eine Fassade oder das Schlafzimmer – startet als Kopie von „Standard“", words: "profil verhalten neu anlegen kopie" },
-      { g: "Allgemein", id: "rwstorm", icon: "mdi:weather-windy-variant", c: "#ef4444", title: "Sturmschutz",
+      { g: "Schutz", id: "rwstorm", val: p.rw_storm !== false ? `ab ${fmt(p.storm_kmh ?? 70, 0)} km/h` : "aus", icon: "mdi:weather-windy-variant", c: "#ef4444", title: "Sturmschutz",
         sum: p.rw_storm !== false ? `hoch ab ${fmt(p.storm_kmh ?? 70, 0)} km/h Böen${s.gust != null ? ` · jetzt ${fmt(s.gust, 0)} km/h` : ""}` : "Aus", words: "sturm wind böen schutz" },
-      { g: "Allgemein", id: "rwcal", icon: "mdi:arrow-expand-vertical", c: "#0ea5e9", title: "Kalibrierung",
+      (() => { const n = covers.filter((c) => this._rwIsDoor(c.id)).length, ok = covers.filter((c) => this._rwIsDoor(c.id) && this._rwLockContacts(c).length).length;
+        return { g: "Schutz", id: "rwlock", val: n ? `${ok} von ${n} Türen` : "keine Tür", warn: ok < n, icon: "mdi:door-open", c: "#f97316", title: "Aussperrschutz",
+          sum: n ? (ok < n ? "Nicht jede Tür hat einen Kontakt – bei offener Tür würde der Rollladen herunterfahren" : "Bei offener Tür fährt kein Rollladen herunter") : "Kein Rollladen an einer Tür erkannt", words: "tür terrasse balkon aussperren kontakt offen" }; })(),
+      { g: "Schutz", go: "secset", icon: "mdi:weather-lightning-rainy", c: "#ef4444", title: "Wetter-Schutz (Wachwerk)", sum: "Bei Unwetterwarnung Markisen ein, Rollläden auf Sturmstellung, offene Fenster melden", words: "unwetter warnung dwd nina markise" },
+      { g: "Wartung", id: "rwcal", val: { off: "von Hand", away: "wenn niemand da", time: `um ${p.rw_cal_time || "11:00"}` }[p.rw_cal_auto || "off"], warn: covers.some((c) => c.rs.cal?.slow?.length), icon: "mdi:arrow-expand-vertical", c: "#0ea5e9", title: "Kalibrierung",
         sum: `${{ off: "nur von Hand", away: "automatisch, wenn niemand zu Hause ist", time: `automatisch um ${p.rw_cal_time || "11:00"} Uhr` }[p.rw_cal_auto || "off"]}${covers.some((c) => c.rs.cal?.slow?.length) ? " · ein Motor fährt langsamer" : ""}`,
         words: "kalibrieren kalibrierung endlage fahrzeit referenzfahrt laufzeit" },
-      { g: "Allgemein", id: "rwrecovery", x: true, icon: "mdi:restart", c: "#64748b", title: "Nach Neustart",
+      { g: "Wartung", id: "rwrecovery", val: { never: "nichts", outage: "verpasste", always: "immer" }[p.rw_recovery || "never"], icon: "mdi:restart", c: "#64748b", title: "Nach Neustart",
         sum: { never: "nichts nachholen", outage: "verpasste Wechsel nachholen", always: "immer auf Sollstellung fahren" }[p.rw_recovery || "never"], words: "neustart stromausfall nachholen recovery" },
-      { g: "Allgemein", act: "rw-log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll",
+      { g: "Allgemein", act: "rw-log", hidden: true, icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll",
         sum: "Fahrten, Übersteuerungen von Hand und Einstellungs-Änderungen von Rollwerk", words: "protokoll log fahrten verlauf änderungen" },
       { g: "Allgemein", go: "house", icon: "mdi:home-cog-outline", c: "#94a3b8", title: "Aus Hauswerk übernommen",
         sum: "Anwesenheit, Urlaub, Feiertage, Sonnenstand, Wetter, Sturmgrenze und Böen-Sensor – gelten für alle Module", words: "anwesenheit urlaub sonne wetter feiertage hauswerk" },
@@ -9267,6 +9285,19 @@ class HauswerkPanel extends HTMLElement {
           body: `<div class="wxrows">${row("rt0", "Sturmschutz", `hoch ab ${fmt(p.storm_kmh ?? 70, 0)} km/h Böen`, sw("rw_storm"), "Bei Sturm fahren die Rollläden hoch, damit der Behang nicht beschädigt wird, und bleiben oben, bis die Böen 15 Minuten lang unter 80 % der Grenze liegen. Je Rollladen abschaltbar.")}</div>
             <div class="rq-facts"><span style="--c:${s.storm ? "#ef4444" : "#22c55e"}"><ha-icon icon="mdi:weather-windy"></ha-icon>${s.gust != null ? `Böen jetzt ${fmt(s.gust, 0)} km/h` : "keine Windwerte"}</span>${s.storm ? `<span style="--c:#ef4444"><ha-icon icon="mdi:alert"></ha-icon>Sturmschutz aktiv</span>` : ""}</div>
             <p class="muted small"><ha-icon icon="mdi:home-cog-outline"></ha-icon>Sturmgrenze und Böen-Sensor stehen unter <button class="link inline" data-action="settings-go" data-sub="weather">Hauswerk › Wetter</button> – sie gelten für alle Module.</p>` };
+      case "rwlock": {
+        const covers = this._rwCovers();
+        const doors = covers.filter((c) => this._rwIsDoor(c.id));
+        const rest = covers.filter((c) => !this._rwIsDoor(c.id));
+        const line = (c) => { const k = this._rwLockContacts(c);
+          return `<button class="ev" data-action="pop-open" data-pop="rwc:${esc(c.id)}|win"><ha-icon icon="${k.length ? "mdi:door-closed-lock" : "mdi:door-open"}" style="color:${k.length ? "#22c55e" : "#f59e0b"}"></ha-icon>
+            <span class="grow"><b>${esc(this._entityName(c.id))}</b><small>${k.length ? `fährt nicht herunter, solange ${esc(k.map((e) => this._entityName(e)).join(" oder "))} offen` : "kein Kontakt – fährt auch bei offener Tür herunter"}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`; };
+        return { icon: "mdi:door-open", c: "#f97316", title: "Aussperrschutz", sub: "Rollwerk · Rollläden an Türen",
+          body: `<p class="muted">Steht eine Tür offen, fährt ihr Rollladen nicht herunter – damit niemand ausgesperrt wird. Der Kontakt kommt aus dem Heizwerk-Raum (Türkontakt) oder wird am Rollladen als „ganz offen“ eingetragen.</p>
+            <div class="lbl">An Türen</div><div class="evlist">${doors.length ? doors.map(line).join("") : `<p class="muted small">Kein Rollladen an einer Tür erkannt (Name mit „Tür“, „Terrasse“, „Balkon“ oder eigener Kontakt „ganz offen“).</p>`}</div>
+            ${rest.filter((c) => this._rwLockContacts(c).length).length ? `<div class="lbl">Weitere mit Kontakt</div><div class="evlist">${rest.filter((c) => this._rwLockContacts(c).length).map(line).join("")}</div>` : ""}`,
+          foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+      }
       case "rwcal": {
         const { segs, minutes, dis } = this._setHelpers(p);
         const auto = p.rw_cal_auto || "off";
@@ -9486,9 +9517,13 @@ class HauswerkPanel extends HTMLElement {
           return `<div class="rwdel"><b><ha-icon icon="mdi:delete-alert-outline"></ha-icon>Profil „${esc(p.name || "")}“ löschen?</b>
             ${n ? `<label class="field"><span>${n} ${n === 1 ? "Rollladen nutzt" : "Rollläden nutzen"} dieses Profil und ${n === 1 ? "bekommt" : "bekommen"} dann:</span><select data-rwdel>${others.map((x) => `<option value="${esc(x.id)}" ${x.id === d.replace ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : `<p class="muted small">Kein Rollladen nutzt dieses Profil.</p>`}
             <div class="rwdel-b"><button class="secondary" data-action="rwp-del-no">Behalten</button><button class="primary danger-bg" data-action="rwp-del"><ha-icon icon="mdi:delete-outline"></ha-icon>Löschen</button></div></div>`;
-        })() : ""}<label class="field rwname"><span><ha-icon icon="mdi:form-textbox"></ha-icon> Name des Profils</span>${text("name").replace("<input ", `<input placeholder="z. B. Süd mit Hitze" `)}</label><div class="rwtop">${tl ? `<div class="grow">${this._rwDayBar(tl)}</div>` : `<span class="grow muted small">${isNew ? "Tagesleiste nach dem Anlegen" : ""}</span>`}
-          <button class="rwexp ${ex ? "on" : ""}" data-action="rw-expert" title="Alle Einstellungen wie bei der Cover Control Automation"><ha-icon icon="mdi:school-outline"></ha-icon>Experte</button></div>
-        <div class="rwsecs">${RW_SECTIONS.map(([x, t, i, c, f]) => `<button class="rwsec ${x === sec ? "on" : ""} ${f && !(p.features || []).includes(f) ? "off" : ""}" data-action="rwp-sec" data-sec="${x}" style="--c:${c}"><ha-icon icon="${i}"></ha-icon>${t}</button>`).join("")}</div>${body}`,
+        })() : ""}<label class="field rwname"><span><ha-icon icon="mdi:form-textbox"></ha-icon> Name des Profils</span>${text("name").replace("<input ", `<input placeholder="z. B. Süd mit Hitze" `)}</label>${(() => {
+          if (isNew) return "";
+          const used = Object.entries(this._data.rollwerk?.covers || {}).filter(([, c]) => (c.profile || "standard") === d.pid).map(([eid]) => eid);
+          return `<div class="rwfor"><span class="muted small">Gilt für</span>${used.length ? used.map((eid) => `<button class="chip" data-action="pop-open" data-pop="rwc:${esc(eid)}"><ha-icon icon="mdi:window-shutter"></ha-icon>${esc(this._entityName(eid))}</button>`).join("") : `<em class="badge">unbenutzt</em>`}</div>`;
+        })()}<div class="rwtop">${tl ? `<div class="grow">${this._rwDayBar(tl)}</div>` : `<span class="grow muted small">${isNew ? "Tagesleiste nach dem Anlegen" : ""}</span>`}</div>
+        <div class="rwsecs">${RW_SECTIONS.map(([x, t, i, c, f]) => `<button class="rwsec ${x === sec ? "on" : ""} ${f && !(p.features || []).includes(f) ? "off" : ""}" data-action="rwp-sec" data-sec="${x}" style="--c:${c}"><ha-icon icon="${i}"></ha-icon>${t}</button>`).join("")}
+          <button class="rwexp ${ex ? "on" : ""}" data-action="rw-expert" title="Alle Einstellungen wie bei der Cover Control Automation"><ha-icon icon="mdi:school-outline"></ha-icon>Experte</button></div>${body}`,
       foot: `${this._admin && d.pid && this._rwProfiles().length > 1 ? `<button class="icon boxed danger" data-action="rwp-del" title="Profil löschen" aria-label="Profil löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ""}
         <button class="secondary" data-action="pop-close">${this._admin ? "Abbrechen" : "Schließen"}</button>
         ${this._admin ? `<button class="primary" data-action="rwp-save"><ha-icon icon="mdi:content-save-outline"></ha-icon>${isNew ? "Anlegen" : "Speichern"}</button>` : ""}`,
@@ -9709,8 +9744,9 @@ class HauswerkPanel extends HTMLElement {
     return { open, tilted };
   }
 
-  _rwcPop(entityId) {
+  _rwcPop(entityId, tab0) {
     const d = this._pop.draft;
+    if (!d.tab) d.tab = tab0 || "ctl";
     if (!d.cfg) d.cfg = clone(this._data.rollwerk?.covers?.[entityId] || {});
     const c = d.cfg;
     const dis = this._admin ? "" : "disabled";
@@ -9730,12 +9766,10 @@ class HauswerkPanel extends HTMLElement {
     return {
       icon: "mdi:window-shutter", c: "#0ea5e9", title: "Rollladen", sub: `${esc(this._entityName(entityId))}${rs.area ? ` · ${esc(rs.area)}` : ""}`,
       body: `
-        <div class="wxrows">${tog("auto", true, "Automatik", "nach dem Profil fahren")}${tog("storm", true, "Sturmschutz", "bei Sturm hochfahren")}</div>
-        <div class="field"><span><ha-icon icon="mdi:tune-variant"></ha-icon> Profil</span>
-          <div class="segs small">${profiles.map((x) => `<button class="seg ${x.id === pid ? "on" : ""}" data-action="rwc-set" data-k="profile" data-v="${esc(x.id)}" ${dis}>${esc(x.name)}</button>`).join("")}</div></div>
-        ${this._rwDayBar(this._rwStatus?.timelines?.[pid])}
-        <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>${esc(this._rwProfSum({ id: pid, ...(this._data.rollwerk?.profiles?.[pid] || {}) }))} · <button class="link inline" data-action="pop-open" data-pop="rwp:${esc(pid)}:tag">Profil bearbeiten</button></p>
-        <label class="field"><span><ha-icon icon="mdi:home-thermometer-outline"></ha-icon> Raum aus Heizwerk</span>
+        ${rs.reason ? `<div class="rq-facts"><span style="--c:#0ea5e9"><ha-icon icon="mdi:robot-outline"></ha-icon>${esc(rs.reason)}${rs.target != null ? ` → ${rs.target} %` : ""}</span>${rs.up ? `<span><ha-icon icon="mdi:weather-sunset-up"></ha-icon>${rs.up.join("–")}</span>` : ""}${rs.down ? `<span><ha-icon icon="mdi:weather-sunset-down"></ha-icon>${rs.down.join("–")}</span>` : ""}</div>` : ""}
+        <nav class="segs small rwc-tabs">${[["ctl", "Steuerung", "mdi:robot-outline"], ["win", "Fenster & Raum", "mdi:window-open-variant"], ["cal", "Kalibrierung", "mdi:arrow-expand-vertical"]]
+          .map(([v, l, i]) => `<button class="seg ${d.tab === v ? "on" : ""}" data-action="rwc-tab" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</nav>
+        ${d.tab === "win" ? `        <label class="field"><span><ha-icon icon="mdi:home-thermometer-outline"></ha-icon> Raum aus Heizwerk</span>
           <select data-rwc="room" ${dis}><option value="">${autoRoom ? `automatisch: ${esc(autoRoom.name)}` : "automatisch (keiner gefunden)"}</option>${Object.values(this._data.rooms || {}).sort((a, b) => a.name.localeCompare(b.name, "de")).map((r) => `<option value="${esc(r.id)}" ${c.room === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}<option value="none" ${c.room === "none" ? "selected" : ""}>keiner</option></select></label>
         <div class="lbl">Fenster- und Türkontakte</div>
         <div class="segs small">${[["heizwerk", "Aus Heizwerk", !room], ["own", "Eigene"], ["none", "Keine"]].map(([v, l, off]) => `<button class="seg ${cmode === v ? "on" : ""}" data-action="rwc-cmode" data-v="${v}" ${off || dis ? "disabled" : ""}>${l}</button>`).join("")}</div>
@@ -9745,8 +9779,12 @@ class HauswerkPanel extends HTMLElement {
           <label class="field"><span><ha-icon icon="mdi:window-open-variant"></ha-icon> Kontakt „gekippt“ – Lüften</span>${sel("contact_tilted")}</label>
           <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nur nötig, wenn der Kontakt nicht schon im Heizwerk-Raum steht – z. B. eine Tür, die fürs Heizen keine Rolle spielt.</p>` : ""}
         ${cmode === "none" ? `<p class="muted small"><ha-icon icon="mdi:alert-outline"></ha-icon>Ohne Kontakt fährt der Rollladen auch bei offener Tür herunter.</p>` : ""}
-        ${this._rwCalHtml(entityId)}
-        ${rs.reason ? `<div class="rq-facts"><span style="--c:#0ea5e9"><ha-icon icon="mdi:robot-outline"></ha-icon>${esc(rs.reason)}${rs.target != null ? ` → ${rs.target} %` : ""}</span>${rs.up ? `<span><ha-icon icon="mdi:weather-sunset-up"></ha-icon>${rs.up.join("–")}</span>` : ""}${rs.down ? `<span><ha-icon icon="mdi:weather-sunset-down"></ha-icon>${rs.down.join("–")}</span>` : ""}</div>` : ""}`,
+        ` : d.tab === "cal" ? this._rwCalHtml(entityId) : `        <div class="wxrows">${tog("auto", true, "Automatik", "nach dem Profil fahren")}${tog("storm", true, "Sturmschutz", "bei Sturm hochfahren")}</div>
+        <div class="field"><span><ha-icon icon="mdi:tune-variant"></ha-icon> Profil</span>
+          <div class="segs small">${profiles.map((x) => `<button class="seg ${x.id === pid ? "on" : ""}" data-action="rwc-set" data-k="profile" data-v="${esc(x.id)}" ${dis}>${esc(x.name)}</button>`).join("")}</div></div>
+        ${this._rwDayBar(this._rwStatus?.timelines?.[pid])}
+        <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>${esc(this._rwProfSum({ id: pid, ...(this._data.rollwerk?.profiles?.[pid] || {}) }))} · <button class="link inline" data-action="pop-open" data-pop="rwp:${esc(pid)}:tag">Profil bearbeiten</button></p>
+        `}`,
       foot: `<button class="secondary" data-action="pop-close">${this._admin ? "Abbrechen" : "Schließen"}</button>
         ${this._admin ? `<button class="primary" data-action="rwc-save" data-id="${esc(entityId)}"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button>` : ""}`,
     };
@@ -9761,7 +9799,7 @@ class HauswerkPanel extends HTMLElement {
       this._hass.callWS({ type: "hauswerk/rollwerk/calibration", entity_id: entityId, action: ci?.data?.read_at ? "get" : "read" })
         .then((r) => { cache[entityId] = { data: r, at: Date.now() }; })
         .catch((e) => { cache[entityId] = { data: { error: e?.message || "nicht erreichbar" }, at: Date.now() }; })
-        .finally(() => this._pop?.id === `rwc:${entityId}` && this._renderPop?.());
+        .finally(() => String(this._pop?.id || "").startsWith(`rwc:${entityId}`) && this._renderPop?.());
     }
     const d = ci?.data;
     const head = `<div class="lbl"><ha-icon icon="mdi:arrow-expand-vertical"></ha-icon> Kalibrierung</div>`;
@@ -11176,6 +11214,7 @@ class HauswerkPanel extends HTMLElement {
     const rows = all.filter((r) => !r.hidden);
     if (!rows.length) return `<section class="card empty small"><p>Hier gibt es nichts einzustellen.</p></section>`;
     if (scope === "heat") return this._heatSettingsHtml(rows, row, card);
+    if (scope === "rw") return this._rwSettingsHtml(rows, row, card);
     const warn = rows.filter((r) => r.warn);
     const oft = (r) => r.t === "oft" || SET_OFT.includes(r.id);
     const fine = (r) => r.t === "fein" || r.x || SET_FINE.includes(r.id) || (scope !== "sys" && ["Protokoll", "Aus Hauswerk übernommen"].includes(r.title));
@@ -11194,6 +11233,81 @@ class HauswerkPanel extends HTMLElement {
         g === "Räume" && this._admin && this._rooms().length ? `<span class="grow"></span><button class="link" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon>Raum</button>` : "")),
       fin.length ? `<details class="card sgroup sg-fine" ${this._setFineOpen ? "open" : ""}><summary class="sg-h" data-action="set-fine"><ha-icon icon="mdi:tune-variant"></ha-icon>Feinheiten<span class="count">${fin.length}</span><span class="grow"></span><ha-icon class="sg-chev" icon="mdi:chevron-down"></ha-icon></summary>${fin.map(row).join("")}</details>` : "",
     ].join("");
+  }
+
+  /** Rollladen an einer Tür (Name, Kontakt im Raum bzw. eigener „ganz offen“)? */
+  _rwIsDoor(id) {
+    const c = this._data.rollwerk?.covers?.[id] || {};
+    return !!c.contact_open || /t(ü|ue)r|door|terrass|balkon|garten/i.test(`${id} ${this._entityName(id)}`);
+  }
+
+  /** Kontakte, die einen Rollladen am Herunterfahren hindern (eigener „ganz offen“ bzw. Türen aus Heizwerk). */
+  _rwLockContacts(c) {
+    const cfg = c.cfg || {};
+    if (cfg.contacts === "none") return [];
+    if (cfg.contact_open) return [cfg.contact_open];
+    if (cfg.contact_tilted) return [];
+    return this._rwRoomContacts(this._rwRoomFor(c.id, cfg.room)).open;
+  }
+
+  /** Was in Rollwerk gerade Handlungsbedarf hat. */
+  _rwTodos() {
+    const out = [];
+    const p = this._data.settings || {};
+    for (const c of this._rwCovers()) {
+      const n = this._entityName(c.id), k = c.rs.cal || {};
+      if (!c.st || ["unavailable", "unknown"].includes(c.st.state)) out.push({ lvl: "warn", icon: "mdi:lan-disconnect", text: `${n} nicht erreichbar`, sub: "Funk, Strom oder Aktor prüfen", pop: `rwc:${c.id}` });
+      if ((k.slow || []).length) out.push({ lvl: "warn", icon: "mdi:speedometer-slow", text: `${n} fährt langsamer`, sub: k.slow.map((d) => `${d === "down" ? "ab" : "auf"} ${fmt(k[d], 0)} s statt ${fmt(k.base?.[d], 0)} s`).join(" · "), pop: `rwc:${c.id}|cal` });
+      else if (Number(p.rw_cal_runs ?? 20) > 0 && (k.partial || 0) >= Number(p.rw_cal_runs ?? 20)) out.push({ lvl: "info", icon: "mdi:arrow-expand-vertical", text: `${n}: kalibrieren empfohlen`, sub: `${k.partial} Teilfahrten seit der letzten Endlage`, pop: `rwc:${c.id}|cal` });
+      if (c.cfg.auto === false) out.push({ lvl: "info", icon: "mdi:robot-off-outline", text: `${n}: Automatik aus`, sub: "fährt nur von Hand", pop: `rwc:${c.id}` });
+      if (this._rwIsDoor(c.id) && !this._rwLockContacts(c).length) out.push({ lvl: "warn", icon: "mdi:door-open", text: `${n}: kein Aussperrschutz`, sub: "Tür ohne Kontakt – bei offener Tür würde der Rollladen herunterfahren", pop: `rwc:${c.id}|win` });
+    }
+    const used = new Set(this._rwCovers().map((c) => c.cfg.profile || "standard"));
+    for (const x of this._rwProfiles()) if (!used.has(x.id) && x.id !== "standard") out.push({ lvl: "info", icon: "mdi:tune-variant", text: `Profil „${x.name}“ unbenutzt`, sub: "Keinem Rollladen zugeordnet – zuordnen oder löschen", pop: `rwp:${x.id}:tag` });
+    return out.slice(0, 8);
+  }
+
+  /** Rollwerk-Einstellungen: Jetzt wichtig, Rollläden nach Raum, Profile als Karten, Schutz, Wartung. */
+  _rwSettingsHtml(rows, row, card) {
+    const todo = this._rwTodos();
+    const now = todo.length ? `<section class="card sgroup ${todo.some((t) => t.lvl === "warn") ? "sg-warn" : ""}"><div class="sg-h"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>Jetzt wichtig<span class="count">${todo.length}</span></div>
+      ${todo.map((h) => `<button class="srow ${h.lvl === "warn" ? "warn" : ""}" data-action="pop-open" data-pop="${esc(h.pop)}"><span class="sr-ic" style="--c:${h.lvl === "warn" ? "#f59e0b" : "#0ea5e9"}"><ha-icon icon="${h.icon}"></ha-icon></span>
+        <span class="sr-t"><b>${esc(h.text)}</b><small>${esc(h.sub || "")}</small></span><ha-icon class="sr-go" icon="mdi:chevron-right"></ha-icon></button>`).join("")}</section>` : "";
+    const covers = this._rwCovers();
+    const byRoom = {};
+    for (const c of covers) { const r = this._rwRoomFor(c.id, c.cfg.room); const k = r?.name || c.rs.area || "Ohne Raum"; (byRoom[k] = byRoom[k] || []).push(c); }
+    const coverCard = (c) => {
+      const p = this._rwPos(c.st), bad = !c.st || ["unavailable", "unknown"].includes(c.st.state);
+      const prof = this._rwProfName(c.cfg.profile);
+      const icons = [this._rwIsDoor(c.id) ? (this._rwLockContacts(c).length ? ["mdi:door-closed-lock", "Aussperrschutz"] : ["mdi:door-open", "Tür ohne Kontakt"]) : null,
+        c.cfg.contact_open || c.cfg.contact_tilted ? ["mdi:link-variant", "eigene Kontakte"] : null,
+        c.cfg.auto === false ? ["mdi:robot-off-outline", "Automatik aus"] : null].filter(Boolean);
+      const warn = bad || (c.rs.cal?.slow || []).length || (this._rwIsDoor(c.id) && !this._rwLockContacts(c).length);
+      return `<button class="hs-room rw-sc ${c.cfg.auto === false ? "off" : ""}" style="--rc:#38bdf8" data-action="pop-open" data-pop="rwc:${esc(c.id)}">
+        <span class="hs-rh">${this._rwWin(c, p, "small")}<b>${esc(this._entityName(c.id))}</b>${warn ? `<i class="hs-dot"></i>` : ""}</span>
+        <small>${bad ? "nicht erreichbar" : p == null ? esc(c.st.state) : p >= 95 ? "offen" : p <= 5 ? "zu" : `${fmt(p, 0)} %`}${c.rs.reason && c.cfg.auto !== false ? ` · ${esc(c.rs.reason)}` : ""}</small>
+        <span class="rw-tags"><em class="badge tag">${esc(prof)}</em>${icons.map(([i, t]) => `<ha-icon icon="${i}" title="${t}"></ha-icon>`).join("")}</span></button>`;
+    };
+    const add = this._admin ? `<button class="hs-room add" data-action="pop-open" data-pop="cwiz"><ha-icon icon="mdi:plus"></ha-icon><b>Rollladen hinzufügen</b><small>Assistent in sechs Schritten</small></button>` : "";
+    const head = (t, n, extra = "") => `<div class="sg-h">${t}${n != null ? `<span class="count">${n}</span>` : ""}<span class="grow"></span>${extra}</div>`;
+    const coversHtml = `<section class="card sgroup">${head("Rollläden", covers.length, this._admin ? `<button class="link" data-action="pop-open" data-pop="rwcovers"><ha-icon icon="mdi:format-list-checks"></ha-icon>Auswahl</button>` : "")}
+      ${Object.entries(byRoom).sort(([a], [b]) => a.localeCompare(b, "de")).map(([room, list]) => `<div class="lbl rw-room-h">${esc(room)}</div><div class="hs-rooms">${list.map(coverCard).join("")}</div>`).join("")}
+      ${add ? `<div class="hs-rooms" style="margin-top:10px">${add}</div>` : ""}</section>`;
+    const profs = this._rwProfiles();
+    const profCard = (x) => {
+      const used = covers.filter((c) => (c.cfg.profile || "standard") === x.id);
+      const tl = this._rwStatus?.timelines?.[x.id];
+      return `<button class="hs-room rw-pc ${used.length ? "" : "off"}" style="--rc:#f59e0b" data-action="pop-open" data-pop="rwp:${esc(x.id)}:tag">
+        <span class="hs-rh"><ha-icon icon="mdi:tune-variant"></ha-icon><b>${esc(x.name)}</b>${used.length ? "" : `<em class="badge">unbenutzt</em>`}</span>
+        ${tl ? `<span class="rw-pbar">${this._rwDayBar(tl, true)}</span>` : ""}
+        <small>${esc(this._rwProfSum(x))}</small>
+        <small class="muted">${used.length ? `gilt für ${esc(used.map((c) => this._entityName(c.id)).join(", "))}` : "keinem Rollladen zugeordnet"}</small></button>`;
+    };
+    const profsHtml = `<section class="card sgroup">${head("Profile", profs.length)}<div class="hs-rooms rw-profs">${profs.map(profCard).join("")}
+      ${this._admin ? `<button class="hs-room add" data-action="pop-open" data-pop="rwp::tag"><ha-icon icon="mdi:plus"></ha-icon><b>Neues Profil</b><small>startet als Kopie von „Standard“</small></button>` : ""}</div></section>`;
+    const links = `<div class="rw-links"><button class="link" data-action="rw-log"><ha-icon icon="mdi:text-box-search-outline"></ha-icon>Protokoll</button>
+      <button class="link" data-action="tab" data-tab="house"><ha-icon icon="mdi:home-cog-outline"></ha-icon>Aus Hauswerk: Anwesenheit, Urlaub, Sonne, Wetter, Sturmgrenze</button></div>`;
+    return `${now}${coversHtml}${profsHtml}<div class="hs-groups">${["Schutz", "Wartung"].map((g) => { const l = rows.filter((r) => r.g === g); return l.length ? card(g, l) : ""; }).join("")}</div>${links}`;
   }
 
   /** Heizwerk-Einstellungen: „Jetzt wichtig“, Gruppen nach Fragen, Räume als Karten mit Zustand. */
@@ -11672,7 +11786,7 @@ class HauswerkPanel extends HTMLElement {
       const c = (this._repBodies || {})[id.slice(5)];
       return { icon: c?.icon || "mdi:chart-bar", c: "#0ea5e9", title: c?.title || "Bericht", sub: "Bericht", wide: true, body: `<div class="rc-pop">${c?.body || ""}</div>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     }
-    if (String(id).startsWith("rwc:")) return this._rwcPop(id.slice(4));
+    if (String(id).startsWith("rwc:")) { const [eid, tab] = id.slice(4).split("|"); return this._rwcPop(eid, tab); }
     if (String(id).startsWith("rwpos:")) return this._rwPosPop(id.slice(6));
     if (String(id).startsWith("kwapp:")) return this._kwAppPop(id.slice(6));
     if (String(id).startsWith("bwtimer:")) return this._bwTimerPop(Number(id.slice(8)));
@@ -13829,6 +13943,8 @@ class HauswerkPanel extends HTMLElement {
 
   async _onClickInner(e) {
     const path = e.composedPath();
+    // Rollladen-Kachel lange gedrückt: Einstellungen sind offen – den Klick danach nicht als „Höhe einstellen“ werten
+    if (this._rwLongAt && Date.now() - this._rwLongAt < 900 && path.some((n) => String(n.dataset?.pop || "").startsWith("rwpos:"))) return;
     // Tabletmodus: Bildschirmschoner weckt nur auf, nach dem Wischen kein Klick
     if (path.some((n) => n.id === "saver")) {
       e.preventDefault();
@@ -15634,6 +15750,10 @@ class HauswerkPanel extends HTMLElement {
         this._toast("Profil gelöscht");
         break;
       }
+      case "rwc-tab":
+        this._pop.draft.tab = el.dataset.v;
+        this._renderPop();
+        break;
       case "rwc-cmode": {
         const d = this._pop.draft, v = el.dataset.v;
         d.own = v === "own";
@@ -15989,12 +16109,18 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 
 /* Unterleiste im Modul Heizen */
 /* Heizwerk-Einstellungen: Gruppen, Raumkarten */
+.rw-room-h { margin:12px 0 6px; } .rw-room-h:first-of-type { margin-top:4px; }
+.rw-sc .hs-rh .rwm-win, .rw-sc .hs-rh svg { flex:none; }
+.rw-tags { display:flex; align-items:center; gap:6px; margin-top:4px; }
+.rw-tags ha-icon { --mdc-icon-size:16px; color:var(--muted); }
+.rw-pc small { white-space:normal; }
+.rw-pbar { display:block; margin:4px 0; }
+.rw-links { display:flex; flex-wrap:wrap; gap:6px 16px; margin:4px 4px 12px; }
 .hs-groups { display:block; }
 :host([tablet]) .hs-groups, :host([wide]) .hs-groups { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; align-items:start; }
 @media (min-width: 1000px) { .hs-groups { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; align-items:start; } .hs-groups > .sgroup { margin:0; } }
-.hs-rooms { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
-@media (min-width: 700px) { .hs-rooms { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
-@media (min-width: 1100px) { .hs-rooms { grid-template-columns:repeat(4, minmax(0, 1fr)); } }
+.hs-rooms { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.hs-rooms.rw-profs { grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); }
 .hs-room { all:unset; cursor:pointer; box-sizing:border-box; display:flex; flex-direction:column; gap:3px; padding:12px; border-radius:14px; background:var(--card2); border-left:4px solid var(--rc, var(--accent)); min-width:0; }
 .hs-room.off { opacity:.55; }
 .hs-room small { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -16006,6 +16132,8 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .hs-room.add { border-left-color:transparent; border:1.5px dashed var(--line); align-items:center; justify-content:center; text-align:center; background:none; }
 .hs-room.add ha-icon { color:var(--accent); }
 .hs-room.add small { white-space:normal; }
+.rwfor { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 10px; }
+.rwc-tabs { margin:6px 0 12px; }
 .heatnav { display:flex; gap:4px; padding:4px; margin:0 0 16px; border-radius:16px; background:var(--card); border:1px solid var(--line); overflow-x:auto; scrollbar-width:none; }
 .heatnav::-webkit-scrollbar { display:none; }
 .hnav { all:unset; cursor:pointer; flex:1 0 auto; display:flex; align-items:center; justify-content:center; gap:8px; padding:10px 14px; border-radius:12px; font-weight:600; font-size:14px; color:var(--muted); white-space:nowrap; }

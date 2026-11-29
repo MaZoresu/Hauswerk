@@ -480,7 +480,7 @@ def test_vorheizen_im_tagesplan(panel):
 
 @pytest.mark.parametrize("view,mod,rows", [
     ("house", "haus", ["radio"]), ("settings", "heizen", ["demand", "calibration"]),
-    ("shutset", "rollwerk", ["rwrecovery"]), ("kwset", "kraftwerk", []),
+    ("shutset", "rollwerk", []), ("kwset", "kraftwerk", []),
 ])
 def test_experte_je_modul(panel, view, mod, rows):
     """Jedes Modul hat oben in den Einstellungen den Haken „Experteneinstellungen“; nur damit erscheinen dessen Profi-Einstellungen."""
@@ -2863,6 +2863,9 @@ def test_rollwerk_kalibrierung_panel(panel):
     """Rollladen-Fenster › Kalibrierung: Fahrzeiten, langsamer Motor, Referenzfahrt am Aktor, Jetzt kalibrieren; Einstellung automatisch."""
     p = panel
     p.js(f"{EL}._openPop('rwc:cover.ra_wohnzimmer')")
+    p.wait(200)
+    assert "Steuerung" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop [data-action="rwc-tab"][data-v="cal"]')
     p.wait(600)
     p.js(f"{EL}._renderPop()")
     p.wait(200)
@@ -2904,3 +2907,37 @@ def test_heimweg_vorheizen_panel(panel):
     p.click('[data-action="homeward-dev"][data-id="prox1"]')
     p.wait(300)
     assert any(m["type"] == "hauswerk/heizen/settings/save" and m["settings"].get("homeward_devices") == ["prox1"] for m in p.sent())
+
+
+
+def test_rollwerk_einstellungen_neu(panel):
+    """Rollwerk-Einstellungen: Jetzt wichtig, Rollläden als Karten nach Raum, Profile mit „gilt für“, Schutz, Wartung, Zahnrad, langer Druck."""
+    p = panel
+    p.view("shutset")
+    p.wait(300)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText").upper()
+    for g in ("JETZT WICHTIG", "ROLLLÄDEN", "PROFILE", "SCHUTZ", "WARTUNG", "AUSSPERRSCHUTZ"):
+        assert g in txt, g
+    assert "OFT GEBRAUCHT" not in txt and "FEINHEITEN" not in txt
+    assert "UNBENUTZT" in txt and "GILT FÜR" in txt
+    assert p.has('.rw-sc[data-pop^="rwc:"]') and p.has('.hs-room.add[data-pop="cwiz"]') and p.has('.hs-room.add[data-pop="rwp::tag"]')
+    p.click('.srow[data-pop="rwlock"]')
+    p.wait(200)
+    assert "An Türen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
+    # Profil-Fenster: gilt für
+    p.js(f"{EL}._openPop('rwp:standard:tag')")
+    p.wait(200)
+    assert p.has("#pop .rwfor .chip") and p.has("#pop .rwsecs .rwexp")
+    p.js(f"{EL}._closePop()")
+    # Zahnrad in der Rollwerk-Leiste
+    p.view("shutters")
+    assert p.has('.heatnav .hgear[data-tab="shutset"]')
+    # langer Druck auf eine Kachel öffnet die Einstellungen des Rollladens
+    box = p.page.evaluate(f"(() => {{ const r = {EL}.shadowRoot.querySelector('[data-pop^=\"rwpos:\"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + 10]; }})()")
+    p.page.mouse.move(*box)
+    p.page.mouse.down()
+    p.wait(800)
+    p.page.mouse.up()
+    p.wait(200)
+    assert (p.js(f"{EL}._pop?.id") or "").startswith("rwc:")
