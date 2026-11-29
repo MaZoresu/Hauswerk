@@ -110,7 +110,8 @@ class Haus:
         # Zustände für die Module
         self.away = False
         self.approaching = False
-        self.homeward: list[tuple[float, bool]] = []   # je Entfernungs-Sensor: (km, kommt näher)
+        self.homeward: dict[str, tuple[float, bool, float]] = {}   # je Entfernungs-Sensor: (km, kommt näher, seit)
+        self.homeward_extra: list[str] = []                         # weitere Sensoren (z. B. Heizwerk › Proximity-Geräte)
         self.away_for = 0.0  # Sekunden, seit die letzte Person gegangen ist
         self._prox: dict[str, tuple[float, float]] = {}  # Entfernungs-Sensor -> (letzter Abstand km, Zeit der letzten Annäherung)
         self._dir_ids: dict[str, str | None] = {}         # Entfernungs-Sensor -> Bewegungs-Sensor der Integration „Nähe“
@@ -393,8 +394,8 @@ class Haus:
     def _update_homeward(self) -> None:
         """Abstand und Richtung je Entfernungs-Sensor (für „näher als“ und fürs Vorheizen auf dem Heimweg)."""
         now = dt_util.utcnow().timestamp()
-        out = []
-        for entity_id in self.settings.get("proximity_sensors") or []:
+        out: dict[str, tuple[float, bool, float]] = {}
+        for entity_id in dict.fromkeys([*(self.settings.get("proximity_sensors") or []), *self.homeward_extra]):
             state = self.hass.states.get(entity_id)
             if state is None or state.state in BAD_STATES:
                 continue
@@ -409,13 +410,37 @@ class Haus:
             self._prox[entity_id] = (km, drop)
             direction = self._direction(entity_id)
             towards = direction == "towards" if direction is not None else bool(drop and now - drop <= PROXIMITY_TREND)
-            out.append((km, towards))
+            prev = self.homeward.get(entity_id)
+            since = prev[2] if prev and prev[1] and towards else now
+            out[entity_id] = (km, towards, since)
         self.homeward = out
 
-    def homeward_within(self, km: float | None) -> float | None:
-        """Kommt jemand näher und ist höchstens km entfernt (None = egal wie weit)? → kleinster Abstand, sonst None."""
-        hits = [d for d, towards in self.homeward if towards and (km is None or d <= km)]
+    def homeward_within(self, km: float | None, sensors: list[str] | None = None, hold_s: float = 0) -> float | None:
+        """Kommt jemand näher, höchstens km entfernt (None = egal wie weit), seit mindestens hold_s Sekunden?
+        sensors: nur diese Entfernungs-Sensoren (None = alle bekannten). → kleinster Abstand in km, sonst None."""
+        now = dt_util.utcnow().timestamp()
+        hits = [d for eid, (d, towards, since) in self.homeward.items()
+                if towards and (sensors is None or eid in sensors) and (km is None or d <= km) and now - since >= hold_s]
         return min(hits) if hits else None
+
+    def proximity_sensors_of(self, devices: list[str]) -> list[str]:
+        """Entfernungs-Sensoren der gewählten Geräte der Integration „Nähe“ (Proximity)."""
+        if not devices:
+            return []
+        try:
+            reg = er.async_get(self.hass)
+            out = []
+            for dev in devices:
+                for e in er.async_entries_for_device(reg, dev):
+                    if e.domain != "sensor" or getattr(e, "disabled_by", None):
+                        continue
+                    uid = getattr(e, "unique_id", None) or ""
+                    st = self.hass.states.get(e.entity_id)
+                    if "dist_to_zone" in uid or (st is not None and st.attributes.get("device_class") == "distance"):
+                        out.append(e.entity_id)
+            return out
+        except Exception:  # noqa: BLE001 - Register nicht verfügbar
+            return []
 
     def _near_home(self) -> bool:
         """Auf dem Heimweg: näher als die Grenze UND unterwegs zur Wohnung.

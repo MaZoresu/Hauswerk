@@ -2,6 +2,15 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.118.0 – 2026-11-29
+
+### Geändert – Heizwerk › Auf dem Heimweg (wie „Proximity / Geo Fencing“)
+- **Nähe-Geräte wählen:** Unter Heizwerk › Einstellungen › Abwesenheit & Urlaub › „Auf dem Heimweg“ die Geräte der Integration „Nähe“ (Proximity) antippen, z. B. „Proxi Jens“ und „Proxi Julia“ – mit Abstand und Richtung jetzt („4200 m · kommt näher“). Keins gewählt: die Entfernungs-Sensoren unter Anwesenheit.
+- **Abstand frei in Metern** (0 = egal wie weit) statt fester Stufen, und **Dauer:** so viele Minuten muss jemand näher kommen, bevor geheizt wird (Standard 2 Min.) – kurze Ausreißer der Ortung starten die Heizung nicht.
+- Heizt, sobald ein gewähltes Gerät „kommt näher“ (towards) im Abstand meldet; hält die Person an oder entfernt sich, gilt wieder „abwesend“. Die Einstellung zeigt, wenn gerade vorgeheizt wird.
+- **Je Raum ausnehmbar:** Raum › Regelung › „Auf dem Heimweg vorheizen“ (z. B. Gästezimmer).
+- Die Stufen aus 0.117.0 werden übernommen (z. B. „ab 10 km“ → 10 000 m).
+
 ## 0.117.0 – 2026-11-29
 
 ### Neu – Heizwerk › Auf dem Heimweg heizen

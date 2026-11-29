@@ -3595,44 +3595,59 @@ def test_verzoegerte_rueckmeldung_kein_von_hand(hw):
 
 
 def test_heimweg_heizt_schon(hw):
-    """Heizwerk › Auf dem Heimweg: kommt jemand näher (höchstens 10 km), heizt Heizwerk schon nach Plan statt abgesenkt."""
+    """Heizwerk › Auf dem Heimweg (wie Proximity / Geo Fencing): Nähe-Gerät gewählt, kommt näher innerhalb des Abstands,
+    mindestens x Min. lang → heizt nach Plan; Raum ausgenommen bleibt abgesenkt; anhalten → wieder abwesend; alte Stufen werden übernommen."""
     async def run():
         STORES.clear()
         REG.clear()
         NOW[0] = datetime(2026, 11, 16, 16, 0, tzinfo=timezone.utc)  # Mo 17:00
-        STORES["hauswerk.heizen"] = {"rooms": {"wz": {"id": "wz", "name": "Wohnzimmer", "type": "heizkoerper", "comfort": 22, "eco": 18,
-                                              "climates": ["climate.wz"], "enabled": True,
-                                              "schedule": [{"start": "06:00", "end": "22:00", "days": [0, 1, 2, 3, 4, 5, 6]}]}},
+        room = lambda rid, name, **kw: {"id": rid, "name": name, "type": "heizkoerper", "comfort": 22, "eco": 18,  # noqa: E731
+                                        "climates": [f"climate.{rid}"], "enabled": True,
+                                        "schedule": [{"start": "06:00", "end": "22:00", "days": [0, 1, 2, 3, 4, 5, 6]}], **kw}
+        STORES["hauswerk.heizen"] = {"rooms": {"wz": room("wz", "Wohnzimmer"), "gz": room("gz", "Gästezimmer", homeward=False)},
                             "plans": {}, "settings": {"away_mode": "temp", "away_temp": 17, "homeward_heat": "10"}}
         hass = Hass()
-        hass.set("climate.wz", "heat", {"current_temperature": 20.0, "temperature": 22.0}, "Thermostat WZ")
+        for rid in ("wz", "gz"):
+            hass.set(f"climate.{rid}", "heat", {"current_temperature": 20.0, "temperature": 22.0}, rid)
         hass.set("person.jens", "not_home", {}, "Jens")
-        hass.set("sensor.dist", "25", {"unit_of_measurement": "km"}, "Abstand Jens")
+        hass.set("sensor.prox_dist", "25000", {"unit_of_measurement": "m", "device_class": "distance"}, "Entfernung von Jens")
+        hass.set("sensor.prox_dir", "stationary", {"options": ["arrived", "away_from", "stationary", "towards"]}, "Bewegung von Jens")
+        REG["sensor.prox_dist"] = types.SimpleNamespace(entity_id="sensor.prox_dist", device_id="prox1", domain="sensor", disabled_by=None,
+                                                        platform="proximity", unique_id="abc_jens_dist_to_zone")
+        REG["sensor.prox_dir"] = types.SimpleNamespace(entity_id="sensor.prox_dir", device_id="prox1", domain="sensor", disabled_by=None,
+                                                       platform="proximity", unique_id="abc_jens_dir_of_travel")
         log, haus, ctl = await _setup(hw, hass)
-        await haus.async_save_settings({"persons": ["person.jens"], "proximity_sensors": ["sensor.dist"], "away_delay": 0})
+        # alte Stufe „10“ (km) aus 0.117.0 → an, 10 000 m
+        assert ctl.settings["homeward_heat"] == "on" and ctl.settings["homeward_m"] == 10000
+        await haus.async_save_settings({"persons": ["person.jens"], "away_delay": 0})
+        await ctl.async_save_settings({"homeward_devices": ["prox1"], "homeward_m": 10000, "homeward_min": 2})
         NOW[0] += timedelta(hours=1)
         await ctl.async_start()
         await ctl.async_evaluate()
-        assert ctl.status()["rooms"]["wz"]["mode"] == "abwesend"
-        # näher, aber noch über 10 km → weiter abwesend
-        NOW[0] += timedelta(minutes=5)
-        hass.set("sensor.dist", "15", {"unit_of_measurement": "km"}, "Abstand Jens")
+        mode = lambda rid: ctl.status()["rooms"][rid]["mode"]  # noqa: E731
+        assert mode("wz") == "abwesend"
+        # kommt näher, aber noch über 10 km
+        hass.set("sensor.prox_dir", "towards", {"options": ["arrived", "away_from", "stationary", "towards"]}, "Bewegung von Jens")
+        hass.set("sensor.prox_dist", "15000", {"unit_of_measurement": "m", "device_class": "distance"}, "Entfernung von Jens")
         await ctl.async_evaluate()
-        assert ctl.status()["rooms"]["wz"]["mode"] == "abwesend"
-        # unter 10 km und kommt näher → heizt nach Plan
-        NOW[0] += timedelta(minutes=5)
-        hass.set("sensor.dist", "8", {"unit_of_measurement": "km"}, "Abstand Jens")
+        assert mode("wz") == "abwesend"
+        # innerhalb 10 km – aber erst nach 2 Min. auf dem Heimweg
+        hass.set("sensor.prox_dist", "8000", {"unit_of_measurement": "m", "device_class": "distance"}, "Entfernung von Jens")
         await ctl.async_evaluate()
-        assert ctl.status()["rooms"]["wz"]["mode"] == "komfort"
+        assert mode("wz") == "abwesend"
+        NOW[0] += timedelta(minutes=3)
+        await ctl.async_evaluate()
+        assert mode("wz") == "komfort" and mode("gz") == "abwesend"
+        assert ctl.status()["homeward"] == "8,0 km entfernt"
         assert any(e["title"] == "Auf dem Heimweg – Heizung startet" for e in log.entries)
-        # bleibt stehen (20 Min. kein kleinerer Abstand) → wieder abwesend
-        NOW[0] += timedelta(minutes=20)
+        # hält an → wieder abwesend
+        hass.set("sensor.prox_dir", "stationary", {"options": ["arrived", "away_from", "stationary", "towards"]}, "Bewegung von Jens")
         await ctl.async_evaluate()
-        assert ctl.status()["rooms"]["wz"]["mode"] == "abwesend"
-        # Einstellung aus → kein Vorheizen
+        assert mode("wz") == "abwesend"
+        # aus → kein Vorheizen
         await ctl.async_save_settings({"homeward_heat": "off"})
-        NOW[0] += timedelta(minutes=1)
-        hass.set("sensor.dist", "5", {"unit_of_measurement": "km"}, "Abstand Jens")
+        hass.set("sensor.prox_dir", "towards", {"options": ["arrived", "away_from", "stationary", "towards"]}, "Bewegung von Jens")
+        NOW[0] += timedelta(minutes=5)
         await ctl.async_evaluate()
-        assert ctl.status()["rooms"]["wz"]["mode"] == "abwesend"
+        assert mode("wz") == "abwesend"
     asyncio.run(run())

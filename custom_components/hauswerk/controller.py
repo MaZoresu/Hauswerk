@@ -213,6 +213,11 @@ class Heizen:
         # Alle gespeicherten Einstellungen merken: der Hauswerk-Kern übernimmt daraus beim ersten Start seine
         self.loaded_settings = dict(stored.get("settings") or {})
         self.settings.update({k: v for k, v in self.loaded_settings.items() if k in HEAT_DEFAULTS})
+        # „Auf dem Heimweg heizen“ aus 0.117.0 (Stufen in km) → an mit Abstand in m
+        legacy = self.settings.get("homeward_heat")
+        if legacy not in ("off", "on", None):
+            self.settings["homeward_heat"] = "on"
+            self.settings["homeward_m"] = 0 if legacy == "any" else float(legacy) * 1000
         self.rooms = stored.get("rooms") or {}
         self.stats = stored.get("stats") or {}
         self.turned_off = stored.get("turned_off") or {}
@@ -1034,6 +1039,7 @@ class Heizen:
             "liming": self._liming,
             "eco_force": bool(self.settings.get("eco_force")),
             "long_away": getattr(self, "_long_away", False),
+            "homeward": (lambda h: None if h is None else (f"{h * 1000:.0f} m" if h < 1 else f"{self._t(h)} km") + " entfernt")(getattr(self, "_homeward", None)),
             "boiler": self.boiler(),
             "demand": {**{k: v for k, v in self.demand.items() if k != "since_no_need"},
                        "action": self.settings.get("demand_action") or "lower"} if self.settings.get("demand_entity") else None,
@@ -1558,6 +1564,9 @@ class Heizen:
         now_local = dt_util.now()
         now = dt_util.utcnow().timestamp()
         week_min = week_minute(now_local.weekday(), now_local.hour, now_local.minute)
+        hw_mode = self.settings.get("homeward_heat") or "off"
+        hw_sensors = self.haus.proximity_sensors_of(self.settings.get("homeward_devices") or []) if hw_mode != "off" else []
+        self.haus.homeward_extra = hw_sensors
         self.haus.update()
         self.haus.update_radio()
         self._scan_refs(now)
@@ -1601,13 +1610,15 @@ class Heizen:
         else:
             self._summer = False
         # Auf dem Heimweg schon heizen: Kommt jemand näher (Integration „Nähe“), gilt das Haus fürs Heizen als bewohnt
-        hw_mode = self.settings.get("homeward_heat") or "off"
         homeward = None
         if away and not vacation and hw_mode != "off":
-            homeward = self.haus.homeward_within(None if hw_mode == "any" else float(hw_mode))
+            dist = float(self.settings.get("homeward_m") or 0)
+            homeward = self.haus.homeward_within(dist / 1000 if dist > 0 else None, hw_sensors or None,
+                                                 float(self.settings.get("homeward_min") or 0) * 60)
         self._homeward = homeward
         self._flip("homeward", homeward is not None, "Auf dem Heimweg – Heizung startet", None, "presence",
-                   f"{self._t(homeward)} km entfernt, kommt näher" if homeward is not None else None)
+                   (f"{homeward * 1000:.0f} m" if homeward < 1 else f"{self._t(homeward)} km") + " entfernt, kommt näher" if homeward is not None else None)
+        away_all = away
         if homeward is not None:
             away = False
         force_eco = bool(self.settings.get("eco_force"))
@@ -1682,7 +1693,7 @@ class Heizen:
                 self.settings,
                 plan_min,
                 window_paused=paused,
-                away=away,
+                away=away or (away_all and room.get("homeward") is False),
                 vacation=vacation,
                 override=override["temp"] if override else None,
                 boost=bool(override and override.get("boost")),

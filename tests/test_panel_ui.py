@@ -2876,3 +2876,23 @@ def test_rollwerk_kalibrierung_panel(panel):
     p.click('[data-action="set-seg"][data-key="rw_cal_auto"][data-v="away"]')
     p.wait(300)
     assert any(m["type"].endswith("settings/save") and m.get("settings", {}).get("rw_cal_auto") == "away" for m in p.sent())
+
+
+def test_heimweg_vorheizen_panel(panel):
+    """Heizwerk › Abwesenheit & Urlaub › Auf dem Heimweg: Nähe-Geräte wählen, Abstand und Dauer; Raum ausnehmbar."""
+    p = panel
+    p.js(f"""(() => {{ const h = {EL}._hass;
+      h.entities = {{ ...(h.entities || {{}}), 'sensor.prox_dist': {{ entity_id: 'sensor.prox_dist', device_id: 'prox1', platform: 'proximity' }},
+        'sensor.prox_dir': {{ entity_id: 'sensor.prox_dir', device_id: 'prox1', platform: 'proximity' }} }};
+      h.devices = {{ ...(h.devices || {{}}), prox1: {{ id: 'prox1', name: 'Proxi Jens' }} }};
+      h.states['sensor.prox_dist'] = {{ entity_id: 'sensor.prox_dist', state: '4200', attributes: {{ device_class: 'distance', unit_of_measurement: 'm' }} }};
+      h.states['sensor.prox_dir'] = {{ entity_id: 'sensor.prox_dir', state: 'towards', attributes: {{ options: ['arrived', 'away_from', 'stationary', 'towards'] }} }};
+      {EL}._data.settings.homeward_heat = 'on'; }})()""")
+    p.js(f"{EL}._openPop('_absence')")
+    p.wait(300)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    for w in ("Auf dem Heimweg", "Proxi Jens", "4200 m · kommt näher", "Abstand", "Mindestens so lange auf dem Heimweg"):
+        assert w in pop, w
+    p.click('[data-action="homeward-dev"][data-id="prox1"]')
+    p.wait(300)
+    assert any(m["type"] == "hauswerk/heizen/settings/save" and m["settings"].get("homeward_devices") == ["prox1"] for m in p.sent())

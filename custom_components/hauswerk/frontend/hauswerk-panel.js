@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.117.0";
+const VERSION = "0.118.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -9959,6 +9959,36 @@ class HauswerkPanel extends HTMLElement {
     return head + `<section class="card">${this._sectionHead("mdi:pipe", "Anlage jetzt")}${this._bGraphic(E, { burning, dhwOn, trouble })}</section>` + this._bCurveCard(E, c, out) + this._bFlowCard() + this._bCurveTrial() + this._bAdvice(E, c, out);
   }
 
+  /** Heizwerk › Auf dem Heimweg: Geräte der Integration „Nähe“, Abstand, Dauer – wie Proximity / Geo Fencing. */
+  _homewardHtml(p, dis) {
+    const on = (p.homeward_heat || "off") !== "off";
+    const ents = this._hass?.entities || {};
+    const devs = this._hass?.devices || {};
+    const prox = [...new Set(Object.values(ents).filter((e) => e.platform === "proximity" && e.device_id).map((e) => e.device_id))];
+    const chosen = p.homeward_devices || [];
+    const sensorsOf = (d) => Object.values(ents).filter((e) => e.device_id === d && e.entity_id.startsWith("sensor.")).map((e) => this._hass.states[e.entity_id]).filter(Boolean);
+    const now = (d) => {
+      const dist = sensorsOf(d).find((st) => st.attributes.device_class === "distance");
+      const dir = sensorsOf(d).find((st) => (st.attributes.options || []).includes("towards"));
+      const dirTxt = { towards: "kommt näher", away_from: "entfernt sich", stationary: "steht", arrived: "zu Hause" }[dir?.state] || "";
+      return dist ? `${dist.state} ${dist.attributes.unit_of_measurement || ""}${dirTxt ? ` · ${dirTxt}` : ""}` : "";
+    };
+    const hw = this._status?.homeward;
+    return `<div class="field">${this._setHelpers(p).segs("homeward_heat", [["off", "Aus"], ["on", "Vorheizen auf dem Heimweg"]], "off")}</div>
+      ${on ? `
+      <div class="field"><span><ha-icon icon="mdi:map-marker-distance"></ha-icon> Nähe-Geräte (Integration „Nähe“ / Proximity)</span>
+        ${prox.length ? `<div class="chips">${prox.map((d) => { const sel = chosen.includes(d); const nm = devs[d]?.name_by_user || devs[d]?.name || d;
+          return `<button class="chip ${sel ? "on" : ""}" data-action="homeward-dev" data-id="${esc(d)}" ${dis}><ha-icon icon="${sel ? "mdi:check-circle" : "mdi:circle-outline"}"></ha-icon>${esc(nm)}${now(d) ? `<small> · ${esc(now(d))}</small>` : ""}</button>`; }).join("")}</div>`
+          : `<p class="muted small">Keine Geräte der Integration „Nähe“ gefunden – Einstellungen › Geräte & Dienste › Integration hinzufügen › „Nähe“, je Person bzw. für alle Bewohner.</p>`}
+        ${!chosen.length ? `<p class="muted small">Keins gewählt: Es gelten die Entfernungs-Sensoren unter <button class="link inline" data-action="settings-go" data-sub="presence">Anwesenheit</button>.</p>` : ""}</div>
+      <div class="row2">
+        <label class="field"><span><ha-icon icon="mdi:map-marker-radius-outline"></ha-icon> Abstand (0 = egal wie weit)</span><div class="unit"><input type="number" step="100" min="0" max="500000" data-set="homeward_m" value="${Math.round(p.homeward_m ?? 5000)}" ${dis}><i>m</i></div></label>
+        <label class="field"><span><ha-icon icon="mdi:timer-outline"></ha-icon> Mindestens so lange auf dem Heimweg</span><div class="unit"><input type="number" step="1" min="0" max="60" data-set="homeward_min" value="${p.homeward_min ?? 2}" ${dis}><i>Min.</i></div></label>
+      </div>
+      ${hw ? `<p class="rp-todo" style="--c:#22c55e"><ha-icon icon="mdi:map-marker-path"></ha-icon><span>Gerade auf dem Heimweg – ${esc(hw)}, Heizwerk heizt schon.</span></p>` : ""}
+      <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Ist niemand zu Hause und meldet ein gewähltes Gerät „kommt näher“ (Richtung „towards“) innerhalb des Abstands – mindestens so viele Minuten lang –, heizt Heizwerk nach Plan statt abgesenkt; ist jemand zu Hause, ohnehin. Hält die Person an oder entfernt sich wieder, gilt wieder „abwesend“. Nicht im Urlaub. Einzelne Räume lassen sich ausnehmen (Raum › Regelung).</p>` : ""}`;
+  }
+
   /** Steilheit: eine Nachkommastelle, bei 0,05-Schritten zwei. */
   _stp(v) {
     if (v == null || Number.isNaN(Number(v))) return "?";
@@ -11720,10 +11750,7 @@ class HauswerkPanel extends HTMLElement {
               : `<div class="field"><span>Höchstens</span>${this._stepper("set", "away_temp", p.away_temp)}</div>`}` : ""}
             <label class="field narrow"><span><ha-icon icon="mdi:snowflake-thermometer"></ha-icon> Frostschutz, wenn so lange niemand da war (0 = nie)</span><div class="unit"><input type="number" step="1" min="0" max="60" data-set="long_away_days" value="${p.long_away_days ?? 0}" ${dis}><i>Tage</i></div></label>
             ${head("mdi:map-marker-path", "Auf dem Heimweg")}
-            <div class="field"><span>Schon heizen, wenn jemand auf dem Heimweg ist</span>${segs("homeward_heat", [["off", "Aus"], ["5", "ab 5 km"], ["10", "ab 10 km"], ["20", "ab 20 km"], ["30", "ab 30 km"], ["any", "Sobald unterwegs"]], "off")}</div>
-            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>${(p.proximity_sensors || []).length
-              ? "Kommt eine Person näher (Integration „Nähe“: Richtung „towards“, sonst ein kleiner werdender Abstand) und ist sie höchstens so weit weg, heizt Heizwerk nach Plan statt abgesenkt – die Räume sind beim Ankommen schon warm. Hält sie unterwegs an, gilt nach 15 Min. wieder „abwesend“. Nicht im Urlaub."
-              : `Dafür braucht Hauswerk einen Entfernungs-Sensor, z. B. aus der Integration „Nähe“ – einzutragen unter <button class="link inline" data-action="settings-go" data-sub="presence">Anwesenheit › Auf dem Heimweg</button>.`}</p>
+            ${this._homewardHtml(p, dis)}
             ${head("mdi:palm-tree", "Im Urlaub")}
             <div class="field"><span>Temperatur im Urlaub (alle Räume)</span>${this._stepper("set", "vacation_temp", p.vacation_temp)}</div>`,
         };
@@ -12894,6 +12921,7 @@ class HauswerkPanel extends HTMLElement {
 
       control: () => `
         ${check("manual_device", "mdi:hand-back-right-outline", "Am Gerät gedreht übernehmen", "Dreht jemand am Thermostat selbst, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_device !== false })}
+        ${check("homeward", "mdi:map-marker-path", "Auf dem Heimweg vorheizen", "Kommt jemand nach Hause (Heizwerk › Abwesenheit & Urlaub › Auf dem Heimweg), heizt dieser Raum schon vor. Aus: bleibt abgesenkt, bis jemand da ist.", { on: r.homeward !== false })}
         ${check("manual_ui", "mdi:cellphone-cog", "In Home Assistant geändert übernehmen", "Ändert jemand das Thermostat in Home Assistant oder der App, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_ui !== false })}
         ${r.type === "heizkoerper" ? check("compensation", "mdi:thermometer-plus", "Nach Raumsensor nachführen", "Misst das Thermostat am Heizkörper zu warm, wird der Sollwert um die Differenz (max. 4 °C) angehoben.", { disabled: !r.temp_sensor }) : ""}
         ${r.type === "heizkoerper" && !r.temp_sensor ? `<p class="muted small"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>Nachführen braucht einen Raumsensor (Reiter Geräte).</p>` : ""}
@@ -15392,6 +15420,14 @@ class HauswerkPanel extends HTMLElement {
       case "rwpos-go":
         await this._rwPosGo(el.dataset.id, Number(el.dataset.v));
         break;
+      case "homeward-dev": {
+        const cur = this._data.settings.homeward_devices || [];
+        const id = el.dataset.id;
+        const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+        this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { homeward_devices: next } });
+        this._renderPop?.();
+        break;
+      }
       case "rwcal-run":
       case "rwcal-ref":
       case "rwcal-read": {
