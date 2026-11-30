@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.125.0";
+const VERSION = "0.125.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3383,8 +3383,8 @@ class HauswerkPanel extends HTMLElement {
       const bat = bs.entities?.battery ? this._bwNum(bs.entities.battery) : null;
       mods.push({ tab: "garden", logo: "beetwerk", c: "var(--mc-garden)", name: "Beetwerk", val: mv ? mv.label : `${bs.zones.length} Zonen`, sub: bat != null ? `Akku ${fmt(bat, 0)} %` : "", on: !!(mv && /mäht|gießt/i.test(mv.label)) });
     }
-    const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" data-action="tab" data-tab="${m.tab}">
-      <span class="mc-ic logo">${MODULE_LOGOS[m.logo] || ""}</span><span class="mc-n">${m.name}</span><b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small></button>`).join("");
+    const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" data-action="tab" data-tab="${m.tab}" title="${m.name}" aria-label="${m.name}">
+      <span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span><b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small></button>`).join("");
     // Räume, nach Stockwerk gruppiert
     const rooms = this._mcRooms();
     const loose = this._mcRooms(true).filter((x) => !x.name);
@@ -16591,7 +16591,7 @@ span.mc-chip { cursor:default; }
 .mc-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
 :host([tablet]) .mc-grid { grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:12px; }
 @media (min-width: 900px) { .mc-grid { grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); } }
-.mc-tile { all:unset; cursor:pointer; box-sizing:border-box; display:flex; flex-direction:column; gap:2px; min-width:0; padding:14px; border-radius:16px; background:var(--card); border:1px solid var(--line); transition:border-color .2s; }
+.mc-tile { all:unset; cursor:pointer; box-sizing:border-box; position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; min-width:0; min-height:104px; padding:14px; border-radius:16px; background:var(--card); border:1px solid var(--line); transition:border-color .2s; }
 .mc-tile:active { transform:scale(.98); }
 .mc-tile.on { border-color:color-mix(in srgb, var(--mc, var(--mc-on)) 45%, var(--line)); }
 .mc-ic.logo { display:block; width:30px; height:30px; margin-bottom:6px; } .mc-ic.logo svg { width:30px; height:30px; display:block; }
@@ -16603,6 +16603,12 @@ span.mc-chip { cursor:default; }
 .mc-ri { --mdc-icon-size:24px; color:var(--muted); }
 .mc-room.on .mc-ri { color:var(--mc-on); }
 .mc-fl { display:flex; gap:3px; } .mc-fl ha-icon { --mdc-icon-size:16px; }
+.mc-room { justify-content:flex-start; min-height:0; }
+/* Oversized Corner Icon: groß, angeschnitten in der Ecke oben rechts */
+.mc-corner { position:absolute; top:-14px; right:-14px; pointer-events:none; }
+.mc-corner.logo { width:78px; height:78px; top:-12px; right:-12px; opacity:.9; } .mc-corner.logo svg { width:78px; height:78px; display:block; }
+.mc-tile .mc-v, .mc-tile .mc-n, .mc-tile small { position:relative; }
+.mc-mod .mc-v { margin-top:auto; }
 /* ---------- Minimal Control: Raum-Fenster ---------- */
 .mc-ps { padding:4px 0 12px; } .mc-ps + .mc-ps { border-top:1px solid var(--line); padding-top:12px; }
 .mc-ph { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; } .mc-ph small { font-weight:400; color:var(--muted); }

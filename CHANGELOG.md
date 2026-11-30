@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.125.1 – 2026-11-30
+
+### Geändert – Minimal Control (Test)
+- **Modulkacheln ohne Namen:** Das Modul-Logo steht groß und angeschnitten in der Ecke oben rechts („Oversized Corner Icon“); darunter nur noch der Wert und eine Zeile. Der Name bleibt als Tooltip und für Screenreader.
+
 ## 0.125.0 – 2026-11-30
 
 ### Geändert – Minimal Control (Test)
