@@ -2,6 +2,12 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.128.2 – 2026-11-30
+
+### Minimal Control (Test)
+- **Tabletmodus:** Raumkacheln wieder entfernt – rechts stehen nur die Modulkacheln, dieselben wie am Handy (Wachwerk, Heizwerk, Kraftwerk, Rollwerk, Lichtwerk, Beetwerk, Wartung, Termine).
+- Die Kraftwerk-Kachel erscheint jetzt auch, wenn nur Hausverbrauch oder Batterie eingerichtet sind.
+
 ## 0.128.1 – 2026-11-30
 
 ### Minimal Control (Test)

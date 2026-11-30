@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.128.1";
+const VERSION = "0.128.2";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3363,7 +3363,7 @@ class HauswerkPanel extends HTMLElement {
       const avg = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null;
       mods.push({ tab: "overview", logo: "heizen", c: "var(--mc-heat)", name: "Heizwerk", val: avg != null ? `${fmt(avg)}°` : "–", sub: f.heating ? `${f.heating} ${f.heating === 1 ? "Raum heizt" : "Räume heizen"}` : "alles warm", on: !!f.heating, extra: f.open ? `${f.open} Fenster offen` : "" });
     }
-    if ((this._data.settings.kw_solar || []).length || this._data.settings.kw_grid) {
+    if ((this._data.settings.kw_solar || []).length || this._data.settings.kw_grid || this._data.settings.kw_home || this._data.settings.kw_battery) {
       const fl = this._kwFlow();
       mods.push({ tab: "kwflow", logo: "kraftwerk", c: "var(--mc-power)", name: "Kraftwerk", val: fl.solar != null ? this._kwFmt(fl.solar) : fl.home != null ? this._kwFmt(fl.home) : "–", sub: fl.solar != null ? "Solar jetzt" : "Verbrauch", on: (fl.solar ?? 0) > 50,
         extra: fl.grid != null ? `${fl.grid > 0 ? "Bezug" : "Einspeisung"} ${this._kwFmt(Math.abs(fl.grid))}` : "" });
@@ -3439,8 +3439,7 @@ class HauswerkPanel extends HTMLElement {
       const side = `<div class="mc-clock big"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
         ${this._mcWeather()}
         ${this._nowBox(warn, true) || `<div class="ws-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles in Ordnung</div>`}`;
-      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main"><div class="mc-grid">${modHtml}</div>
-        ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}</div></div>`;
+      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main"><div class="mc-grid">${modHtml}</div></div></div>`;
     }
     return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
   }
