@@ -2,6 +2,14 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.127.0 – 2026-11-30
+
+### Minimal Control (Test)
+- **Wetter mit Stundenvorhersage statt Wetterkachel:** über „Bereiche“ eine Wetteranzeige – Temperatur, Wetterlage mit Höchst-/Tiefstwert, ein Satz zum Tag und die nächsten 12 Stunden (Symbol, Temperatur, Regenwahrscheinlichkeit ab 20 %). Antippen öffnet die Wetter-Details.
+- **Warnsymbol bei amtlicher Warnung** (DWD/NINA) rechts in der Wetteranzeige, rot bei Unwetter, mit Zahl bei mehreren. Antippen zeigt die Warnung mit vollem Text.
+- **Tabletmodus:** links wieder die Spalte wie im ersten Entwurf – große Uhr, Datum, Wetter mit Stundenvorhersage und Warnsymbol, 5 Tage, „Jetzt wichtig“ bzw. „Alles in Ordnung“; rechts die Modulkacheln.
+- **Wartung mit eigenem Logo** im Stil der Module (Haus mit Schraubenschlüssel, grau).
+
 ## 0.126.0 – 2026-11-30
 
 ### Minimal Control (Test)

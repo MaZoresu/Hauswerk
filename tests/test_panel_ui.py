@@ -3019,5 +3019,10 @@ def test_minimal_control(panel):
     p.page.wait_for_timeout(300)
     assert any(c.get("type") == "hauswerk/heizen/override" for c in p.sent())
     assert p.has(".mc-mod[data-tab='lights']") and p.has(".mc-sub")
-    assert p.has(".mc-mod[data-pop='wx'] .mc-corner.badge") and p.has(".mc-mod[data-tab='maint']")
+    assert not p.has(".mc-mod[data-pop='wx']") and p.has(".mc-wxc") and p.has(".mc-mod[data-tab='maint'] .mc-corner.logo svg")
+    if p.has(".mc-warn"):
+        p.click(".mc-warn")
+        p.wait()
+        assert p.has("#pop .mc-wn")
+        p.js(f"{EL}._closePop()")
     p.js("localStorage.removeItem('hauswerk.mc')")
