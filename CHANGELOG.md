@@ -2,6 +2,17 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.128.0 – 2026-11-30
+
+### Minimal Control (Test)
+- **Termine-Kachel** mit eigenem Logo im Modulstil (Haus mit Kalender, rosé): „Heute“/„Morgen“ mit „Müll · Restabfall“, sonst die Uhrzeit des nächsten Termins und sein Titel bzw. „frei“. Antippen öffnet die Termine.
+- **Wetter in dezenten Farben:** Symbole je Wetterlage leicht getönt (Sonne gedecktes Gold, Regen Taubenblau, Wolken Grau …), Frost und Hitze in der Temperatur zart blau bzw. terrakotta, die Wetterkarte mit einem kaum sichtbaren Schimmer in der Farbe der Wetterlage.
+- **Dezenter Hintergrund** statt reinem Schwarz bzw. Grau: drei sehr leichte Farbschleier (blau oben links, grün oben rechts, warm unten) – in Hell und Dunkel; Weihnachten unverändert.
+- Schnellknopf „Lichter an“ im Kopf entfernt.
+
+### Hinweise (Glocke)
+- **„Gut zu wissen“ ist zugeklappt** und zeigt die Anzahl; antippen klappt auf. Beim nächsten Öffnen wieder zu.
+
 ## 0.127.0 – 2026-11-30
 
 ### Minimal Control (Test)

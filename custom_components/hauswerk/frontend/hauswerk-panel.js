@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.127.0";
+const VERSION = "0.128.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3353,7 +3353,6 @@ class HauswerkPanel extends HTMLElement {
       <div class="mc-chips">
         ${chip(pres[0], pres[1], pres[2], `data-action="pop-open" data-pop="presq"`)}
         ${wws ? chip(wws.tone === "ok" ? "mdi:shield-check-outline" : "mdi:shield-alert-outline", wws.tone === "ok" ? "Gesichert" : wws.title, wws.tone === "ok" ? "on" : wws.tone === "warn" ? "err" : "warn", `data-action="tab" data-tab="security"`) : ""}
-        ${lights.length ? chip("mdi:lightbulb-group-outline", lOn.length ? `${lOn.length} ${lOn.length === 1 ? "Licht" : "Lichter"} an` : "Alle Lichter aus", lOn.length ? "on" : "", `data-action="tab" data-tab="lights"`) : ""}
         ${warn.length ? chip("mdi:alert-outline", warn.length === 1 ? warn[0].text : `${warn.length} Warnungen`, "warn", `data-action="hints-open"`) : ""}
       </div></section>`;
     // Bereiche: je Modul höchstens drei Angaben
@@ -3390,6 +3389,19 @@ class HauswerkPanel extends HTMLElement {
       const list = due.length ? due : soon;
       mods.push({ tab: "maint", logo: "wartung", c: due.some((t) => t.left < -14) ? "var(--mc-err)" : due.length ? "var(--mc-warn)" : soon.length ? "#1D9E75" : "var(--mc-on)", name: "Wartung",
         val: due.length ? `${due.length} fällig` : soon.length ? `${soon.length} bald` : "erledigt", sub: list.length ? list.slice(0, 2).map((t) => t.name).join(", ") : mt.length ? "alles erledigt" : "noch keine Aufgaben", on: due.length > 0 });
+    }
+    {
+      this._calLoad?.();
+      const waste = st.waste_due;
+      const nowD = new Date();
+      const ev = this._calFetch(this._allCals(), 2).filter((e) => e.allDay || new Date(e.end || e.start) > nowD);
+      if (waste || ev.length || this._allCals().length) {
+        const e0 = ev[0];
+        const when = (e) => { if (e.allDay) return new Date(e.start).toDateString() === nowD.toDateString() ? "heute" : "morgen"; const d = new Date(e.start); return `${d.toDateString() === nowD.toDateString() ? "" : "morgen "}${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`; };
+        mods.push({ pop: "agenda", logo: "termine", c: waste ? "var(--mc-on)" : "var(--mc-cal)", name: "Termine",
+          val: waste ? (waste.when === "heute" ? "Heute" : "Morgen") : e0 ? when(e0) : "frei",
+          sub: waste ? `Müll · ${(waste.types || []).join(", ")}` : e0 ? e0.title : "heute und morgen keine Termine", on: !!waste });
+      }
     }
     const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" ${m.pop ? `data-action="pop-open" data-pop="${m.pop}"` : `data-action="tab" data-tab="${m.tab}"`} title="${m.name}" aria-label="${m.name}">
       ${m.logo ? `<span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span>` : `<span class="mc-corner badge" aria-hidden="true"><ha-icon icon="${m.icon}"></ha-icon></span>`}<b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small></button>`).join("");
@@ -3446,12 +3458,14 @@ class HauswerkPanel extends HTMLElement {
     const d0 = x?.daily?.[0];
     const now = Date.now();
     const hours = (x?.hourly || []).filter((h) => new Date(h.datetime) > now - 30 * 60000).slice(0, 12);
-    return `<section class="card mc-wxc">
-      <div class="mc-wxt"><button class="mc-wxnow" data-action="pop-open" data-pop="wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b>
+    const wcol = (c) => /rain|pour|hail/.test(c || "") ? "var(--wx-rain)" : /snow/.test(c || "") ? "var(--wx-snow)" : /lightning/.test(c || "") ? "var(--wx-storm)" : /sunny|clear-day/.test(c || "") ? "var(--wx-sun)" : /night/.test(c || "") ? "var(--wx-night)" : /partly/.test(c || "") ? "var(--wx-part)" : "var(--wx-cloud)";
+    const tcol = (t) => t == null ? "" : t <= 0 ? "var(--wx-cold)" : t >= 25 ? "var(--wx-hot)" : "";
+    return `<section class="card mc-wxc" style="--wc:${wcol(x?.st?.state)}">
+      <div class="mc-wxt"><button class="mc-wxnow" data-action="pop-open" data-pop="wx"><ha-icon icon="${w.icon}" style="color:var(--wc)"></ha-icon><b style="${tcol(w.temp) ? `color:${tcol(w.temp)}` : ""}">${fmt(w.temp)}°</b>
         <span><b>${esc(w.label)}${d0 ? ` · ${fmt(d0.temperature, 0)}° / ${d0.templow != null ? `${fmt(d0.templow, 0)}°` : "–"}` : ""}</b>${sent ? `<small>${esc(sent)}</small>` : ""}</span></button>
         ${warns.length ? `<button class="mc-warn ${severe ? "err" : ""}" data-action="pop-open" data-pop="mcwarn" title="${esc(warns.map((a) => a.title).join(" · "))}" aria-label="Amtliche Warnung anzeigen"><ha-icon icon="mdi:alert"></ha-icon>${warns.length > 1 ? `<em>${warns.length}</em>` : ""}</button>` : ""}</div>
       ${hours.length ? `<div class="mc-hours">${hours.map((h, i) => { const pp = h.precipitation_probability; const t = new Date(h.datetime);
-        return `<span><small>${i === 0 ? "jetzt" : `${t.getHours()} Uhr`}</small><ha-icon icon="${(WEATHER[h.condition] || ["mdi:weather-partly-cloudy"])[0]}"></ha-icon><b>${fmt(h.temperature, 0)}°</b><i>${pp != null && pp >= 20 ? `${fmt(pp, 0)} %` : "&nbsp;"}</i></span>`; }).join("")}</div>` : ""}
+        return `<span><small>${i === 0 ? "jetzt" : `${t.getHours()} Uhr`}</small><ha-icon icon="${(WEATHER[h.condition] || ["mdi:weather-partly-cloudy"])[0]}" style="color:${wcol(h.condition)}"></ha-icon><b style="${tcol(h.temperature) ? `color:${tcol(h.temperature)}` : ""}">${fmt(h.temperature, 0)}°</b><i>${pp != null && pp >= 20 ? `${fmt(pp, 0)} %` : "&nbsp;"}</i></span>`; }).join("")}</div>` : ""}
     </section>`;
   }
 
@@ -12792,7 +12806,8 @@ class HauswerkPanel extends HTMLElement {
           sub: h.length ? `${warn.length} zu beheben · ${info.length} zur Info` : "Alles in Ordnung",
           body: h.length
             ? `${warn.length ? `<div class="lbl">Bitte beheben</div><div class="hints">${warn.map(row).join("")}</div>` : ""}
-               ${info.length ? `<div class="lbl" style="margin-top:14px">Gut zu wissen</div><div class="hints">${info.map(row).join("")}</div>` : ""}`
+               ${info.length ? `<button class="hint-fold ${this._hintsInfo ? "open" : ""}" data-action="hints-info" aria-expanded="${this._hintsInfo ? "true" : "false"}"><b>Gut zu wissen</b><span class="vsec-n">${info.length}</span><span class="grow"></span><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+                 ${this._hintsInfo ? `<div class="hints">${info.map(row).join("")}</div>` : ""}` : ""}`
             : `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Keine Hinweise – alles läuft.</div>`,
           foot: `<button class="secondary" data-action="pop-close">Schließen</button>`,
         };
@@ -14662,7 +14677,12 @@ class HauswerkPanel extends HTMLElement {
         this._renderMain();
         this._toast("Für heute ausgeblendet – unter der Glocke steht es weiter");
         break;
+      case "hints-info":
+        this._hintsInfo = !this._hintsInfo;
+        this._renderPop();
+        break;
       case "hints-open":
+        this._hintsInfo = false;
         this._openPop("hints");
         break;
       case "plan-open":
@@ -16466,6 +16486,15 @@ MODULE_LOGOS.wartung = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <path d="M26.6 28.2 20 34.4" stroke="#fde68a" stroke-width="3" stroke-linecap="round"/>
   <path d="M30.6 22.6a3.7 3.7 0 1 0 .9 4.1l-2.6-.4-.7-2.4z" fill="#fff"/>
 </svg>`;
+MODULE_LOGOS.termine = `<svg viewBox="0 0 48 48" aria-hidden="true">
+  <defs><linearGradient id="tmlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f9a8d4"/><stop offset="1" stop-color="#be185d"/></linearGradient></defs>
+  <rect width="48" height="48" rx="13" fill="url(#tmlg)"/>
+  <path d="M10.5 23.5 24 11.5l13.5 12" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M14.8 21.8V34.2a2.8 2.8 0 0 0 2.8 2.8h12.8a2.8 2.8 0 0 0 2.8-2.8V21.8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18.4" y="22.4" width="11.2" height="10.4" rx="2" fill="#fff"/>
+  <rect x="18.4" y="22.4" width="11.2" height="3" rx="1.5" fill="#fbcfe8"/>
+  <circle cx="22" cy="28.6" r="1.3" fill="#be185d"/><circle cx="26" cy="28.6" r="1.3" fill="#be185d" opacity=".5"/>
+</svg>`;
 MODULE_LOGOS.lichtwerk = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <defs><linearGradient id="lwlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a5b4fc"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs>
   <rect width="48" height="48" rx="13" fill="url(#lwlg)"/>
@@ -16662,6 +16691,15 @@ span.mc-chip { cursor:default; }
 /* Oversized Corner Icon: groß, angeschnitten in der Ecke oben rechts */
 .mc-corner { position:absolute; top:-14px; right:-14px; pointer-events:none; }
 .mc-corner.badge { width:78px; height:78px; top:-12px; right:-12px; border-radius:22px; background:var(--mc); display:flex; align-items:center; justify-content:center; padding:10px 10px 0 0; box-sizing:border-box; color:#fff; --mdc-icon-size:36px; opacity:.9; }
+:host([mc]) { --mc-cal:#B4457A; --wx-sun:#C99A2E; --wx-part:#9A8F6A; --wx-cloud:#8A96A3; --wx-rain:#5B8DB8; --wx-snow:#8FB3CC; --wx-storm:#8E7CC3; --wx-night:#7C86B8; --wx-cold:#5B8DB8; --wx-hot:#C2774A; }
+:host([mc][dark]) { --mc-cal:#E58BB4; --wx-sun:#E9C46A; --wx-part:#C9BE95; --wx-cloud:#A3AEBA; --wx-rain:#8DB7DC; --wx-snow:#B9D3E6; --wx-storm:#B2A3E3; --wx-night:#A7B0DC; --wx-cold:#8DB7DC; --wx-hot:#E8A07A; }
+.mc-wxc { background:linear-gradient(135deg, color-mix(in srgb, var(--wc, var(--muted)) 9%, var(--card)), var(--card) 70%) !important; }
+.mc-hours span:first-child { background:color-mix(in srgb, var(--wc, var(--muted)) 12%, var(--card2)); }
+.mc-hours i { color:var(--wx-rain) !important; }
+/* Dezenter Hintergrund statt reinem Schwarz/Grau: zwei sehr leichte Farbschleier */
+:host([mc]:not([xmas])) { background-image:radial-gradient(900px 520px at 8% -8%, color-mix(in srgb, var(--mc-shutter) 9%, transparent), transparent 70%), radial-gradient(800px 500px at 100% 0%, color-mix(in srgb, var(--mc-on) 7%, transparent), transparent 70%), radial-gradient(1000px 700px at 50% 110%, color-mix(in srgb, var(--mc-heat) 5%, transparent), transparent 70%) !important; background-attachment:fixed; }
+.hint-fold { all:unset; cursor:pointer; box-sizing:border-box; width:100%; display:flex; align-items:center; gap:8px; margin-top:14px; padding:10px 4px; border-top:1px solid var(--line); color:var(--muted); }
+.hint-fold b { color:var(--text); font-size:14px; } .hint-fold ha-icon { transition:transform .2s; } .hint-fold.open ha-icon { transform:rotate(180deg); }
 :host([tablet]) .mc-start.mc-wall { display:grid; grid-template-columns:340px minmax(0, 1fr); gap:24px; align-items:start; }
 .mc-wall .mc-side { display:flex; flex-direction:column; gap:14px; }
 .mc-clock.big b { font-size:72px; } .mc-clock.big small { font-size:16px; }

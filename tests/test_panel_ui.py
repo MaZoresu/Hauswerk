@@ -2994,6 +2994,14 @@ def test_beetwerk_einstellungen_neu(panel):
 def test_minimal_control(panel):
     """Minimal Control (Test): Haken unter Darstellung, Startseite mit Kopf, Bereichen und Räumen, Raum-Fenster."""
     p = panel
+    p.js(f"() => {EL}._openPop('hints')")
+    p.wait()
+    if p.has("#pop .hint-fold"):
+        n = p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .hints').length")
+        p.click("#pop .hint-fold")
+        p.wait()
+        assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .hints').length") == n + 1
+    p.js(f"{EL}._closePop()")
     p.js("localStorage.removeItem('hauswerk.mc')")
     p.view("start")
     p.wait()
@@ -3019,6 +3027,7 @@ def test_minimal_control(panel):
     p.page.wait_for_timeout(300)
     assert any(c.get("type") == "hauswerk/heizen/override" for c in p.sent())
     assert p.has(".mc-mod[data-tab='lights']") and p.has(".mc-sub")
+    assert p.has(".mc-mod[data-pop='agenda'] .mc-corner.logo svg") and "Licht an" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-chips').innerText")
     assert not p.has(".mc-mod[data-pop='wx']") and p.has(".mc-wxc") and p.has(".mc-mod[data-tab='maint'] .mc-corner.logo svg")
     if p.has(".mc-warn"):
         p.click(".mc-warn")
