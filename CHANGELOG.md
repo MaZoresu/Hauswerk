@@ -2,6 +2,16 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.126.0 – 2026-11-30
+
+### Minimal Control (Test)
+- **Wetterkachel** als erste Kachel bei „Bereiche“: Temperatur groß, Wetterlage und „Regen ab 14:00“ bzw. Höchst-/Tiefstwert; das Wetter-Symbol groß in der Ecke, Farbe nach Wetterlage. Antippen öffnet die Wetter-Details. Das Wetter oben im Kopf entfällt dafür.
+- **Wartungskachel:** „3 fällig“, „2 bald“ oder „erledigt“ mit den nächsten Aufgaben; Farbe rot bei mehr als 14 Tagen überfällig, orange bei fällig. Antippen öffnet die Wartung.
+- **Tabletmodus:** Die Startseite zeigt nur noch die Modulkacheln (Wetter, Werke, Wartung) – groß, vier je Zeile, ohne Kopf und Räume.
+
+### Behoben
+- **Weihnachten ließ sich am Tablet nicht abschalten:** Das Tablet hat ein eigenes Design (Dieses Tablet › Hell/Dunkel); die Auswahl unter Darstellung wirkte dort nicht. Jetzt steht das Design des Tablets unter Darstellung › Design direkt über der allgemeinen Auswahl („Wie unten“ übernimmt diese).
+
 ## 0.125.1 – 2026-11-30
 
 ### Geändert – Minimal Control (Test)

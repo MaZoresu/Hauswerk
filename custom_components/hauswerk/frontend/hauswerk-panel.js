@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.125.1";
+const VERSION = "0.126.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3349,7 +3349,7 @@ class HauswerkPanel extends HTMLElement {
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
     const head = `<section class="mc-head">
       <div class="mc-hr"><div class="mc-clock"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
-      ${w ? `<button class="mc-wx" data-action="pop-open" data-pop="wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b><small>${esc(w.label)}</small></button>` : ""}</div>
+</div>
       <div class="mc-chips">
         ${chip(pres[0], pres[1], pres[2], `data-action="pop-open" data-pop="presq"`)}
         ${wws ? chip(wws.tone === "ok" ? "mdi:shield-check-outline" : "mdi:shield-alert-outline", wws.tone === "ok" ? "Gesichert" : wws.title, wws.tone === "ok" ? "on" : wws.tone === "warn" ? "err" : "warn", `data-action="tab" data-tab="security"`) : ""}
@@ -3358,6 +3358,15 @@ class HauswerkPanel extends HTMLElement {
       </div></section>`;
     // Bereiche: je Modul höchstens drei Angaben
     const mods = [];
+    if (w) {
+      const x = this._wxData();
+      const d0 = x?.daily?.[0];
+      const rain = (x?.hourly || []).slice(0, 12).find((h) => (h.precipitation_probability ?? 0) >= 50 || (h.precipitation ?? 0) >= 0.5);
+      const cond = x?.st?.state || "";
+      const wc = /rain|pour|hail|snow|lightning/.test(cond) ? "#378ADD" : /sunny|clear/.test(cond) ? "#EF9F27" : /night/.test(cond) ? "#534AB7" : "#888780";
+      mods.push({ pop: "wx", icon: w.icon, c: wc, name: "Wetter", val: `${fmt(w.temp)}°`, sub: w.label,
+        extra: rain ? `Regen ab ${new Date(rain.datetime).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : d0 ? `${fmt(d0.temperature, 0)}° / ${d0.templow != null ? `${fmt(d0.templow, 0)}°` : "–"}` : "" });
+    }
     const f = this._facts();
     if (f.rooms.length) {
       const temps = f.rooms.map((r) => S[r.id]?.room_temp).filter((t) => t != null);
@@ -3383,8 +3392,16 @@ class HauswerkPanel extends HTMLElement {
       const bat = bs.entities?.battery ? this._bwNum(bs.entities.battery) : null;
       mods.push({ tab: "garden", logo: "beetwerk", c: "var(--mc-garden)", name: "Beetwerk", val: mv ? mv.label : `${bs.zones.length} Zonen`, sub: bat != null ? `Akku ${fmt(bat, 0)} %` : "", on: !!(mv && /mäht|gießt/i.test(mv.label)) });
     }
-    const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" data-action="tab" data-tab="${m.tab}" title="${m.name}" aria-label="${m.name}">
-      <span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span><b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small></button>`).join("");
+    const mt = this._status?.dienste?.tasks;
+    if (mt) {
+      const due = mt.filter((t) => t.left != null && t.left <= 0);
+      const soon = mt.filter((t) => !due.includes(t) && ((t.left != null && t.left <= 14) || t.book));
+      const list = due.length ? due : soon;
+      mods.push({ tab: "maint", icon: due.length ? "mdi:wrench-clock" : "mdi:wrench-check-outline", c: due.some((t) => t.left < -14) ? "var(--mc-err)" : due.length ? "var(--mc-warn)" : soon.length ? "#1D9E75" : "var(--mc-on)", name: "Wartung",
+        val: due.length ? `${due.length} fällig` : soon.length ? `${soon.length} bald` : "erledigt", sub: list.length ? list.slice(0, 2).map((t) => t.name).join(", ") : mt.length ? "alles erledigt" : "noch keine Aufgaben", on: due.length > 0 });
+    }
+    const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" ${m.pop ? `data-action="pop-open" data-pop="${m.pop}"` : `data-action="tab" data-tab="${m.tab}"`} title="${m.name}" aria-label="${m.name}">
+      ${m.logo ? `<span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span>` : `<span class="mc-corner badge" aria-hidden="true"><ha-icon icon="${m.icon}"></ha-icon></span>`}<b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small></button>`).join("");
     // Räume, nach Stockwerk gruppiert
     const rooms = this._mcRooms();
     const loose = this._mcRooms(true).filter((x) => !x.name);
@@ -3414,6 +3431,7 @@ class HauswerkPanel extends HTMLElement {
     const main = `<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
       ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}
       ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
+    if (this._tablet) return `<div class="mc-start mc-wall"><div class="mc-grid">${modHtml}</div></div>`;
     return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
   }
 
@@ -13033,6 +13051,8 @@ class HauswerkPanel extends HTMLElement {
           icon: "mdi:palette-outline", c: "#a78bfa", title: "Darstellung", sub: "Hauswerk · für alle Module und Benutzer",
           body: `
             ${head("mdi:theme-light-dark", "Design")}
+            ${this._tablet ? `<p class="note"><ha-icon icon="mdi:tablet-dashboard"></ha-icon>Dieses Tablet hat ein eigenes Design. Es gilt statt der Auswahl darunter:</p>
+              <div class="field"><div class="segs small">${[["sun", "Nach Sonnenstand"], ["global", "Wie unten"], ["light", "Hell"], ["dark", "Dunkel"], ["xmas", "Weihnachten"]].map(([v, l]) => `<button class="seg ${this._tabletOpt("theme", "sun") === v ? "on" : ""}" data-action="tablet-opt" data-k="theme" data-v="${v}">${l}</button>`).join("")}</div></div>` : ""}
             <div class="field">${segs("look_theme", [["auto", "Wie Home Assistant", "mdi:home-assistant"], ["sun", "Nach Sonnenstand", "mdi:weather-sunset"], ["light", "Hell", "mdi:white-balance-sunny"], ["dark", "Dunkel", "mdi:weather-night"], ["xmas", "Weihnachten", "mdi:pine-tree"]], "auto")}</div>
             ${head("mdi:palette-outline", "Akzentfarbe")}
             <div class="swatches">
@@ -16606,6 +16626,13 @@ span.mc-chip { cursor:default; }
 .mc-room { justify-content:flex-start; min-height:0; }
 /* Oversized Corner Icon: groß, angeschnitten in der Ecke oben rechts */
 .mc-corner { position:absolute; top:-14px; right:-14px; pointer-events:none; }
+.mc-corner.badge { width:78px; height:78px; top:-12px; right:-12px; border-radius:22px; background:var(--mc); display:flex; align-items:center; justify-content:center; padding:10px 10px 0 0; box-sizing:border-box; color:#fff; --mdc-icon-size:36px; opacity:.9; }
+:host .mc-start.mc-wall { display:block; }
+.mc-wall .mc-grid { grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:16px; }
+.mc-wall .mc-tile { min-height:170px; padding:20px; border-radius:20px; }
+.mc-wall .mc-v { font-size:40px; } .mc-wall .mc-tile small { font-size:15px; }
+.mc-wall .mc-corner.logo, .mc-wall .mc-corner.badge { width:104px; height:104px; top:-16px; right:-16px; } .mc-wall .mc-corner.logo svg { width:104px; height:104px; }
+.mc-wall .mc-corner.badge { border-radius:28px; --mdc-icon-size:46px; padding:14px 14px 0 0; }
 .mc-corner.logo { width:78px; height:78px; top:-12px; right:-12px; opacity:.9; } .mc-corner.logo svg { width:78px; height:78px; display:block; }
 .mc-tile .mc-v, .mc-tile .mc-n, .mc-tile small { position:relative; }
 .mc-mod .mc-v { margin-top:auto; }
