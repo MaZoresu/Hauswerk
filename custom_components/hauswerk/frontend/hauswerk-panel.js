@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.124.0";
+const VERSION = "0.125.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -757,9 +757,15 @@ class HauswerkPanel extends HTMLElement {
       if (d.pos != null && (cur === d.pos || Date.now() - (d.at || 0) > 90000)) this._pop.draft = {};
       this._renderPop();
     }
+    // Minimal Control: Raum-Fenster zeigt Licht und Rollläden live (höchstens alle 0,7 s)
+    else if (this._pop?.id?.startsWith?.("mcroom:") && Date.now() - (this._mcPopAt || 0) > 700) {
+      this._mcPopAt = Date.now();
+      clearTimeout(this._mcPopT);
+      this._mcPopT = setTimeout(() => this._pop?.id?.startsWith?.("mcroom:") && this._renderPop(), 120);
+    }
     // Startseite mit Shortcuts, Werten, Wetter oder Fenstern: Änderungen in HA zeigen (höchstens alle 3 s)
-    else if (this._tab === "start" && this._data && !this._busy && Date.now() - (this._hassAt || 0) > (this._tablet ? 10000 : 3000) &&
-      this._widgets().some((w) => ["shortcuts", "values", "weather", "windows", "energy"].includes(w.type))) {
+    else if (this._tab === "start" && this._data && !this._busy && !this._pop && Date.now() - (this._hassAt || 0) > (this._tablet ? 10000 : 3000) &&
+      (this._mc || this._widgets().some((w) => ["shortcuts", "values", "weather", "windows", "energy"].includes(w.type)))) {
       this._hassAt = Date.now();
       this._renderMain();
     }
@@ -1735,6 +1741,7 @@ class HauswerkPanel extends HTMLElement {
     this._renderChrome();
     // Hintergrund passend zum Bereich: Startseite oder Heizen
     this.setAttribute("view", MODULES[0].views.includes(this._tab) ? "heat" : "start");
+    this.setAttribute("tab", this._tab);
     if (!this._data) return;
     const view = { start: this._viewStart, house: this._viewHouse, log: this._viewLog, maint: this._viewMaint, overview: this._viewOverview, vent: this._viewVent, plans: this._viewPlans, report: this._viewReport, boiler: this._viewBoiler, settings: this._viewSettings, room: this._viewRoom,
       shutters: this._viewShutters, shutset: () => this._settingsPage("rw"),
@@ -3300,18 +3307,19 @@ class HauswerkPanel extends HTMLElement {
     try { return localStorage.getItem("hauswerk.mc") === "1"; } catch (e) { return false; }
   }
 
-  /** Räume für Minimal Control: Heizwerk-Räume, Lichter und Rollläden je Bereich. */
-  _mcRooms() {
+  /** Räume für Minimal Control: Heizwerk-Räume, Lichter und Rollläden je Bereich – nach Stockwerk und der Anordnung aus Lichtwerk. */
+  _mcRooms(withLoose = false) {
     const map = new Map();
-    const get = (name) => { const k = name || "Weitere"; if (!map.has(k)) map.set(k, { name: k, room: null, lights: [], covers: [] }); return map.get(k); };
+    const get = (name) => { const k = name || ""; if (!map.has(k)) map.set(k, { name: k, room: null, lights: [], covers: [] }); return map.get(k); };
     for (const r of this._rooms()) {
       const area = (r.climates || []).map((c) => this._areaOf(c)).find(Boolean) || r.name;
       get(area).room = r;
     }
     if (this._data.lichtwerk) for (const l of this._lwLights()) get(l.ls.area || this._areaOf(l.id)).lights.push(l);
     if (this._data.rollwerk) for (const c of this._rwCovers()) get(this._areaOf(c.id)).covers.push(c);
-    return [...map.values()].filter((x) => x.room || x.lights.length || x.covers.length)
-      .sort((a, b) => (a.name === "Weitere") - (b.name === "Weitere") || a.name.localeCompare(b.name, "de"));
+    const list = [...map.values()].filter((x) => (withLoose || x.name) && (x.room || x.lights.length || x.covers.length));
+    for (const x of list) x.fl = x.name ? this._lwFloorOf(x.name) : { floor: 99, pos: 99 };
+    return list.sort((a, b) => a.fl.floor - b.fl.floor || a.fl.pos - b.fl.pos || a.name.localeCompare(b.name, "de"));
   }
 
   _mcScenes(areaName) {
@@ -3322,30 +3330,33 @@ class HauswerkPanel extends HTMLElement {
     });
   }
 
-  /** Startseite Minimal Control: Kopf (Zeit, Wetter, Anwesenheit, Sicherheit, Licht, Warnungen), Module, Räume. */
+  /** Startseite Minimal Control: Kopf (Zeit, Wetter, Anwesenheit, Sicherheit, Licht, Warnungen), Bereiche, Räume nach Stockwerk. */
   _mcStart() {
     const now = new Date();
     const w = this._weather();
     const S = this._status?.rooms || {};
+    const st = this._status || {};
     const people = this._people();
     const home = people.filter((p) => p.home);
-    const st = this._status || {};
-    const pres = st.vacation ? ["mdi:palm-tree", "Urlaub"] : st.away ? ["mdi:home-export-outline", "Niemand zu Hause"] : ["mdi:home-heart", home.length ? home.map((p) => p.name).join(", ") : "Zu Hause"];
+    const pres = st.vacation ? ["mdi:palm-tree", "Urlaub", ""] : st.away ? ["mdi:home-export-outline", "Niemand zu Hause", ""] : ["mdi:home-heart", home.length ? home.map((p) => p.name).join(", ") : "Zu Hause", "on"];
     const wws = st.wachwerk?.configured ? this._wwLevel(st.wachwerk) : null;
     const lights = this._data.lichtwerk ? this._lwLights() : [];
     const lOn = lights.filter((l) => l.st?.state === "on");
-    const warn = this._hints().filter((h) => h.lvl === "warn");
-    const chip = (icon, text, tone = "", act = "") => `<${act ? "button" : "span"} class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon>${esc(text)}</${act ? "button" : "span"}>`;
+    // Warnungen: nur echte, gleiche zusammengefasst, nichts, was schon im Sicherheits-Feld steht
+    const secTxt = new Set([...(st.wachwerk?.warnings || []).map((x) => x.title), wws && wws.tone !== "ok" ? wws.title : ""].filter(Boolean));
+    const seen = new Set();
+    const warn = this._hints().filter((h) => h.lvl === "warn").filter((h) => { const k = String(h.text); if (seen.has(k) || [...secTxt].some((t) => k.includes(t) || t.includes(k))) return false; seen.add(k); return true; });
+    const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
     const head = `<section class="mc-head">
-      <div class="mc-clock"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
-      ${w ? `<button class="mc-wx" data-action="pop-open" data-pop="wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b><small>${esc(w.label)}</small></button>` : ""}
+      <div class="mc-hr"><div class="mc-clock"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
+      ${w ? `<button class="mc-wx" data-action="pop-open" data-pop="wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b><small>${esc(w.label)}</small></button>` : ""}</div>
       <div class="mc-chips">
-        ${chip(pres[0], pres[1], st.away || st.vacation ? "" : "on", `data-action="pop-open" data-pop="presq"`)}
+        ${chip(pres[0], pres[1], pres[2], `data-action="pop-open" data-pop="presq"`)}
         ${wws ? chip(wws.tone === "ok" ? "mdi:shield-check-outline" : "mdi:shield-alert-outline", wws.tone === "ok" ? "Gesichert" : wws.title, wws.tone === "ok" ? "on" : wws.tone === "warn" ? "err" : "warn", `data-action="tab" data-tab="security"`) : ""}
         ${lights.length ? chip("mdi:lightbulb-group-outline", lOn.length ? `${lOn.length} ${lOn.length === 1 ? "Licht" : "Lichter"} an` : "Alle Lichter aus", lOn.length ? "on" : "", `data-action="tab" data-tab="lights"`) : ""}
-        ${warn.length ? chip("mdi:alert-outline", warn.length === 1 ? warn[0].text : `${warn.length} Warnungen`, "warn", `data-action="pop-open" data-pop="hints"`) : ""}
+        ${warn.length ? chip("mdi:alert-outline", warn.length === 1 ? warn[0].text : `${warn.length} Warnungen`, "warn", `data-action="hints-open"`) : ""}
       </div></section>`;
-    // Module: höchstens drei Angaben je Kachel
+    // Bereiche: je Modul höchstens drei Angaben
     const mods = [];
     const f = this._facts();
     if (f.rooms.length) {
@@ -3361,65 +3372,96 @@ class HauswerkPanel extends HTMLElement {
     const covers = this._data.rollwerk ? this._rwCovers() : [];
     if (covers.length) {
       const pos = covers.map((c) => this._rwPos(c.st)).filter((v) => v != null);
-      const nx = covers.map((c) => (c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "")).find(Boolean)?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-      mods.push({ tab: "shutters", logo: "rollwerk", c: "var(--mc-shutter)", name: "Rollwerk", val: `${pos.filter((v) => v >= 95).length}/${covers.length}`, sub: "offen", on: false, extra: nx ? `als Nächstes ${nx}` : "" });
+      const nx = covers.map((c) => (c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "")).find(Boolean);
+      mods.push({ tab: "shutters", logo: "rollwerk", c: "var(--mc-shutter)", name: "Rollwerk", val: `${pos.filter((v) => v >= 95).length} offen`, sub: `${pos.filter((v) => v <= 5).length} zu`, on: false, extraHtml: nx ? `<span class="mc-nx">${nx}</span>` : "" });
+    }
+    if (lights.length) mods.push({ tab: "lights", logo: "lichtwerk", c: "var(--mc-light)", name: "Lichtwerk", val: lOn.length ? `${lOn.length} an` : "aus", sub: `von ${lights.length}`, on: lOn.length > 0 });
+    if (wws) mods.push({ tab: "security", logo: "wachwerk", c: wws.tone === "ok" ? "var(--mc-on)" : wws.tone === "warn" ? "var(--mc-err)" : "var(--mc-warn)", name: "Wachwerk", val: wws.tone === "ok" ? "ruhig" : wws.tone === "warn" ? "Alarm" : "Hinweis", sub: wws.tone === "ok" ? "" : wws.title, on: wws.tone !== "ok" });
+    const bs = st.beetwerk;
+    if (bs?.entities?.mower || (bs?.zones || []).length) {
+      const mv = bs.entities?.mower ? this._bwMowerState(bs) : null;
+      const bat = bs.entities?.battery ? this._bwNum(bs.entities.battery) : null;
+      mods.push({ tab: "garden", logo: "beetwerk", c: "var(--mc-garden)", name: "Beetwerk", val: mv ? mv.label : `${bs.zones.length} Zonen`, sub: bat != null ? `Akku ${fmt(bat, 0)} %` : "", on: !!(mv && /mäht|gießt/i.test(mv.label)) });
     }
     const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" data-action="tab" data-tab="${m.tab}">
-      <span class="mc-ic logo">${MODULE_LOGOS[m.logo] || ""}</span><span class="mc-n">${m.name}</span><b class="mc-v">${esc(m.val)}</b><small>${esc(m.sub)}${m.extra ? ` · ${esc(m.extra)}` : ""}</small></button>`).join("");
+      <span class="mc-ic logo">${MODULE_LOGOS[m.logo] || ""}</span><span class="mc-n">${m.name}</span><b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small></button>`).join("");
+    // Räume, nach Stockwerk gruppiert
     const rooms = this._mcRooms();
-    const roomHtml = rooms.map((x) => {
+    const loose = this._mcRooms(true).filter((x) => !x.name);
+    const FL = { "-1": "Keller", 0: "Erdgeschoss", 1: "Obergeschoss", 2: "Dachgeschoss", 3: "Dachgeschoss", 9: "Außen" };
+    const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const roomTile = (x) => {
       const rs = x.room ? S[x.room.id] || {} : {};
       const lo = x.lights.filter((l) => l.st?.state === "on").length;
       const cp = x.covers.map((c) => this._rwPos(c.st)).filter((v) => v != null);
       const flags = [
-        rs.heating || rs.valve > 0 ? ["mdi:fire", "var(--mc-heat)"] : null,
-        rs.windows_open ? ["mdi:window-open-variant", "var(--mc-warn)"] : null,
-        lo ? ["mdi:lightbulb-on-outline", "#facc15"] : null,
-        cp.length && cp.some((v) => v < 95) ? ["mdi:window-shutter", "var(--mc-shutter)"] : null,
-        rs.mode === "manuell" ? ["mdi:hand-back-right-outline", "#8b5cf6"] : null,
+        rs.heating || rs.valve > 0 ? ["mdi:fire", "var(--mc-heat)", "heizt"] : null,
+        rs.windows_open ? ["mdi:window-open-variant", "var(--mc-warn)", "Fenster offen"] : null,
+        lo ? ["mdi:lightbulb-on-outline", "var(--mc-lamp)", `${lo} Licht an`] : null,
+        cp.length && cp.some((v) => v <= 5) ? ["mdi:window-shutter", "var(--mc-shutter)", "Rollladen zu"] : null,
+        rs.mode === "manuell" ? ["mdi:hand-back-right-outline", "var(--mc-hand)", "von Hand"] : null,
       ].filter(Boolean);
       const icon = x.room ? roomIcon(x.room) : x.lights.length ? "mdi:lightbulb-outline" : "mdi:window-shutter";
+      const val = rs.room_temp != null ? `${fmt(rs.room_temp)}°` : x.lights.length ? (lo ? `${lo} an` : "aus") : cp.length ? `${fmt(avg(cp), 0)} %` : "–";
+      const sub = [rs.humidity != null ? `${fmt(rs.humidity, 0)} %` : "", rs.target != null ? `Soll ${fmt(rs.target)}°` : "", rs.room_temp == null && x.lights.length ? `${x.lights.length} ${x.lights.length === 1 ? "Licht" : "Lichter"}` : ""].filter(Boolean).join(" · ");
       return `<button class="mc-tile mc-room ${lo || rs.heating ? "on" : ""}" data-action="pop-open" data-pop="mcroom:${esc(x.name)}">
-        <span class="mc-rh"><ha-icon class="mc-ri" icon="${icon}"></ha-icon><span class="mc-fl">${flags.map(([i, c]) => `<ha-icon icon="${i}" style="color:${c}"></ha-icon>`).join("")}</span></span>
-        <span class="mc-n">${esc(x.name)}</span>
-        <b class="mc-v">${rs.room_temp != null ? `${fmt(rs.room_temp)}°` : x.lights.length ? (lo ? `${lo} an` : "aus") : cp.length ? `${fmt(cp.reduce((a, b) => a + b, 0) / cp.length, 0)} %` : "–"}</b>
-        <small>${[rs.humidity != null ? `${fmt(rs.humidity, 0)} %` : "", rs.target != null ? `Soll ${fmt(rs.target)}°` : "", x.lights.length && rs.room_temp != null ? `${lo}/${x.lights.length} Licht` : "", rs.room_temp == null && x.lights.length ? `${x.lights.length} ${x.lights.length === 1 ? "Licht" : "Lichter"}` : "", cp.length && (rs.room_temp != null || x.lights.length) ? `Rollladen ${fmt(cp.reduce((a, b) => a + b, 0) / cp.length, 0)} %` : ""].filter(Boolean).join(" · ")}</small></button>`;
-    }).join("");
-    return `<div class="mc-start">${head}
-      <div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
-      ${roomHtml ? `<div class="mc-sec">Räume</div><div class="mc-grid">${roomHtml}</div>` : ""}</div>`;
+        <span class="mc-rh"><ha-icon class="mc-ri" icon="${icon}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${t}"></ha-icon>`).join("")}</span></span>
+        <span class="mc-n">${esc(x.name)}</span><b class="mc-v">${val}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+    };
+    const floors = [...new Set(rooms.map((x) => x.fl.floor))];
+    const roomHtml = floors.map((fl) => `${floors.length > 1 ? `<div class="mc-sub">${FL[fl] ?? `Ebene ${fl}`}</div>` : ""}<div class="mc-grid">${rooms.filter((x) => x.fl.floor === fl).map(roomTile).join("")}</div>`).join("");
+    const nLoose = loose.reduce((n, x) => n + x.lights.length + x.covers.length, 0);
+    const main = `<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
+      ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}
+      ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
+    return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
   }
 
   /** Raum-Fenster: nur, was es in diesem Raum wirklich gibt – Heizung, Licht, Rollläden, Szenen. */
   _mcRoomPop(name) {
     const x = this._mcRooms().find((r) => r.name === name);
-    if (!x) return { title: "Raum nicht gefunden", body: "", foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+    if (!x) return { title: "Raum nicht gefunden", body: "", foot: "", open: true };
     const parts = [];
     if (x.room) {
       const room = x.room, rs = this._status?.rooms?.[room.id] || {};
+      const t = rs.target ?? room.comfort ?? 21;
+      const cf = room.comfort ?? 21, ec = room.eco ?? 18;
+      const manual = ["manuell", "boost"].includes(rs.mode);
       parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:radiator" style="color:var(--mc-heat)"></ha-icon>Heizung<span class="grow"></span><small>${esc(rs.mode_label || "")}</small></div>
-        <div class="mc-temp"><b>${fmt(rs.room_temp)}°</b><span>Soll ${fmt(rs.target)}°${rs.humidity != null ? ` · ${fmt(rs.humidity, 0)} %` : ""}</span></div>
+        <div class="mc-temp"><b>${fmt(rs.room_temp)}°</b><span>${rs.humidity != null ? `${fmt(rs.humidity, 0)} % Feuchte` : ""}</span></div>
+        <div class="mc-set">
+          <button class="mc-sb" data-action="mc-temp" data-id="${esc(room.id)}" data-t="${Math.round((t - 0.5) * 2) / 2}" aria-label="kälter"><ha-icon icon="mdi:minus"></ha-icon></button>
+          <span class="mc-sv"><b>${fmt(t)}°</b><small>Soll</small></span>
+          <button class="mc-sb" data-action="mc-temp" data-id="${esc(room.id)}" data-t="${Math.round((t + 0.5) * 2) / 2}" aria-label="wärmer"><ha-icon icon="mdi:plus"></ha-icon></button>
+        </div>
+        <div class="mc-pills">
+          <button class="${Math.abs(t - cf) < 0.05 ? "on" : ""}" data-action="mc-temp" data-id="${esc(room.id)}" data-t="${cf}"><ha-icon icon="mdi:sofa-outline"></ha-icon>Komfort ${fmt(cf)}°</button>
+          <button class="${Math.abs(t - ec) < 0.05 ? "on" : ""}" data-action="mc-temp" data-id="${esc(room.id)}" data-t="${ec}"><ha-icon icon="mdi:leaf"></ha-icon>Eco ${fmt(ec)}°</button>
+          ${manual ? `<button data-action="mc-resume" data-id="${esc(room.id)}"><ha-icon icon="mdi:calendar-sync-outline"></ha-icon>Zum Plan</button>` : ""}
+        </div>
         ${(room.climates || []).length && room.enabled !== false ? `<div class="pop-tl">${this._schedStrip(room, rs)}</div>` : ""}
-        <button class="mc-wide" data-action="room-quick" data-id="${esc(room.id)}"><ha-icon icon="mdi:thermostat"></ha-icon>Komfort, Eco oder Temperatur ändern<ha-icon icon="mdi:chevron-right"></ha-icon></button></div>`);
+        <button class="link mc-more" data-action="room-quick" data-id="${esc(room.id)}">Dauer, Boost, Kamin …</button></div>`);
     }
     if (x.lights.length) {
-      parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:lightbulb-group-outline" style="color:#facc15"></ha-icon>Licht<span class="grow"></span>
-        ${x.lights.length > 1 ? `<button class="link" data-action="lw-cmd" data-ids="${esc(x.lights.map((l) => l.id).join(","))}" data-a="${x.lights.some((l) => l.st?.state === "on") ? "off" : "on"}">${x.lights.some((l) => l.st?.state === "on") ? "Alle aus" : "Alle an"}</button>` : ""}</div>
+      const any = x.lights.some((l) => l.st?.state === "on");
+      parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:lightbulb-group-outline" style="color:var(--mc-lamp)"></ha-icon>Licht<span class="grow"></span>
+        ${x.lights.length > 1 ? `<button class="link" data-action="lw-cmd" data-ids="${esc(x.lights.map((l) => l.id).join(","))}" data-a="${any ? "off" : "on"}">${any ? "Alle aus" : "Alle an"}</button>` : ""}</div>
         ${x.lights.map((l) => { const on = l.st?.state === "on", bad = !l.st || ["unavailable", "unknown"].includes(l.st.state), pct = this._lwPct(l);
-          return `<div class="mc-li"><button class="mc-lb ${on ? "on" : ""}" style="--lc:${this._lwColor(l)}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${on ? "off" : "on"}" ${bad ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, on, bad)}"></ha-icon></button>
+          const dim = !bad && (l.st?.attributes?.supported_color_modes || []).some((m) => m !== "onoff");
+          return `<div class="mc-li"><button class="mc-lb ${on ? "on" : ""}" style="--lc:${this._lwColor(l)}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${on ? "off" : "on"}" ${bad ? "disabled" : ""} aria-label="${on ? "ausschalten" : "einschalten"}"><ha-icon icon="${this._lwIco(l, on, bad)}"></ha-icon></button>
             <button class="mc-lt" data-action="pop-open" data-pop="lwbri:${esc(l.id)}"><b>${esc(this._lwName(l))}</b><small>${bad ? "nicht erreichbar" : on ? `an${pct != null ? ` · ${pct} %` : ""}` : "aus"}</small></button>
-            ${on && pct != null ? `<span class="mc-bar"><i style="width:${pct}%;background:${this._lwColor(l)}"></i></span>` : ""}</div>`; }).join("")}</div>`);
+            ${dim ? `<span class="mc-dim">${[[5, "mdi:weather-night"], [30, ""], [70, ""], [100, ""]].map(([v, i]) => `<button class="${on && pct != null && Math.abs(pct - v) < 8 ? "on" : ""}" style="--lc:${this._lwColor(l)}" data-action="mc-bri" data-id="${esc(l.id)}" data-v="${v}">${i ? `<ha-icon icon="${i}"></ha-icon>` : v}</button>`).join("")}</span>` : ""}</div>`; }).join("")}</div>`);
     }
     if (x.covers.length) {
       parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:window-shutter" style="color:var(--mc-shutter)"></ha-icon>Rollläden</div>
         ${x.covers.map((c) => { const p = this._rwPos(c.st), bad = !c.st || ["unavailable", "unknown"].includes(c.st.state), nx = c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "";
-          return `<div class="mc-li"><button class="mc-lt" data-action="pop-open" data-pop="rwpos:${esc(c.id)}"><b>${esc(this._entityName(c.id))}</b><small>${p == null ? "–" : `${fmt(p, 0)} %`} · ${c.cfg.auto === false ? "Automatik aus" : nx ? `als Nächstes ${esc(nx)}` : "Automatik"}</small></button>
-            <span class="mc-cb">${["open:mdi:arrow-up", "stop:mdi:stop", "close:mdi:arrow-down"].map((v) => { const [a, i] = [v.split(":")[0], v.slice(v.indexOf(":") + 1)]; return `<button data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="${a}" ${bad ? "disabled" : ""}><ha-icon icon="${i}"></ha-icon></button>`; }).join("")}</span></div>`; }).join("")}</div>`);
+          return `<div class="mc-li"><span class="mc-win"><i style="height:${100 - (p ?? 0)}%"></i></span><button class="mc-lt" data-action="pop-open" data-pop="rwpos:${esc(c.id)}"><b>${esc(this._entityName(c.id))}</b><small>${p == null ? "–" : `${fmt(p, 0)} %`} · ${c.cfg.auto === false ? "Automatik aus" : nx ? `<span class="mc-nx">${nx}</span>` : "Automatik"}</small></button>
+            <span class="mc-cb">${[["open", "mdi:arrow-up", "hoch"], ["stop", "mdi:stop", "Stopp"], ["close", "mdi:arrow-down", "runter"]].map(([a, i, t]) => `<button data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="${a}" ${bad ? "disabled" : ""} aria-label="${t}"><ha-icon icon="${i}"></ha-icon></button>`).join("")}</span></div>`; }).join("")}</div>`);
     }
     const sc = this._mcScenes(x.name);
-    if (sc.length) parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:palette-outline"></ha-icon>Szenen</div><div class="mc-scn">${sc.map((id) => `<button data-action="mc-scene" data-id="${esc(id)}"><ha-icon icon="${this._hass.states[id]?.attributes?.icon || "mdi:palette-outline"}"></ha-icon>${esc(this._entityName(id))}</button>`).join("")}</div></div>`);
+    if (sc.length) parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:palette-outline"></ha-icon>Szenen</div><div class="mc-pills">${sc.map((id) => `<button data-action="mc-scene" data-id="${esc(id)}"><ha-icon icon="${this._hass.states[id]?.attributes?.icon || "mdi:palette-outline"}"></ha-icon>${esc(this._entityName(id))}</button>`).join("")}</div></div>`);
     return { icon: x.room ? roomIcon(x.room) : "mdi:door", c: "var(--mc-on)", title: esc(x.name), sub: [x.room ? "Heizung" : "", x.lights.length ? `${x.lights.length} Licht${x.lights.length > 1 ? "er" : ""}` : "", x.covers.length ? `${x.covers.length} Rollladen` : ""].filter(Boolean).join(" · "),
-      body: parts.join(""), foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+      body: parts.join(""), foot: "", open: true };
   }
 
   // ------------------------------------------------------------ Start (Zuhause mit Modul-Kacheln)
@@ -16107,6 +16149,20 @@ class HauswerkPanel extends HTMLElement {
         this._renderPop();
         this._renderMain();
         break;
+      case "mc-temp": {
+        const room = this._data.rooms[el.dataset.id];
+        const t = Math.max(5, Math.min(30, Number(el.dataset.t)));
+        await this._ws({ type: "hauswerk/heizen/override", room_id: el.dataset.id, temp: t, hours: null });
+        this._toast(`${room?.name || ""}: ${fmt(t)} °C bis zum nächsten Planwechsel`);
+        break;
+      }
+      case "mc-resume":
+        await this._ws({ type: "hauswerk/heizen/override", room_id: el.dataset.id, temp: null });
+        this._toast("Zurück zum Plan");
+        break;
+      case "mc-bri":
+        await this._hass.callService("light", "turn_on", { entity_id: el.dataset.id, brightness_pct: Number(el.dataset.v) });
+        break;
       case "mc-scene":
         await this._hass.callService("scene", "turn_on", { entity_id: el.dataset.id });
         this._toast("Szene aktiviert");
@@ -16481,8 +16537,10 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .rw-pc small { white-space:normal; }
 .rw-pbar { display:block; margin:4px 0; }
 /* ---------- Minimal Control (Test): Design-Tokens ---------- */
-:host([mc]) { --mc-heat:#C76C26; --mc-power:#148876; --mc-shutter:#287ABD; --mc-on:#21865B; --mc-warn:#B86D17; --mc-err:#CB4545; }
-:host([mc][dark]) { --mc-heat:#F0A15B; --mc-power:#58D6B2; --mc-shutter:#75BAF4; --mc-on:#65D6A0; --mc-warn:#F3BE65; --mc-err:#F07878; }
+:host([mc]) { --mc-heat:#C76C26; --mc-power:#148876; --mc-shutter:#287ABD; --mc-on:#21865B; --mc-warn:#B86D17; --mc-err:#CB4545; --mc-light:#5B5BD6; --mc-garden:#3B7D3A; --mc-lamp:#C9A100; --mc-hand:#7C5CD6; }
+:host([mc][dark]) { --mc-heat:#F0A15B; --mc-power:#58D6B2; --mc-shutter:#75BAF4; --mc-on:#65D6A0; --mc-warn:#F3BE65; --mc-err:#F07878; --mc-light:#A5A8F7; --mc-garden:#8BD48A; --mc-lamp:#FACC15; --mc-hand:#B39DF5; }
+/* Startseite: Wetter und Anwesenheit stehen im eigenen Kopf – oben schlanker */
+:host([mc][tab="start"]) .hacts .hinfo, :host([mc]) .ttl span { display:none; }
 :host([mc]:not([xmas])) { --bg:#F5F7FA; --card:#FFFFFF; --card2:#E9EEF3; --text:#202A35; --muted:#647383; --line:#DCE3EA; --accent:#21865B; --ink:#fff; --shadow:0 1px 2px rgba(16,24,40,.05); color-scheme:light; }
 :host([mc][dark]:not([xmas])) { --bg:#101419; --card:#1B222B; --card2:#252E38; --text:#F1F4F7; --muted:#9AA6B2; --line:#303A46; --accent:#65D6A0; --ink:#0b2a1c; --shadow:none; color-scheme:dark; }
 :host([mc]) { --r:16px; background-image:none !important; }
@@ -16491,7 +16549,31 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 :host([mc]) .hero, :host([mc]) .khero, :host([mc]) .mhead { background-image:none !important; }
 :host([mc]) .wtile, :host([mc]) .room, :host([mc]) .rmini, :host([mc]) .hs-room { box-shadow:none; }
 /* ---------- Minimal Control: Startseite ---------- */
+.sheet-foot:empty { display:none; }
 .mc-start { display:flex; flex-direction:column; gap:12px; }
+.mc-main { display:flex; flex-direction:column; gap:10px; min-width:0; }
+:host([tablet]) .mc-start { display:grid; grid-template-columns:300px minmax(0, 1fr); gap:28px; align-items:start; }
+@media (min-width: 1000px) { .mc-start { display:grid; grid-template-columns:300px minmax(0, 1fr); gap:28px; align-items:start; } }
+:host([tablet]) .mc-side { position:sticky; top:12px; } :host([tablet]) .mc-head { grid-template-columns:1fr; }
+:host([tablet]) .mc-hr { flex-direction:column; align-items:flex-start; gap:14px; } :host([tablet]) .mc-clock b { font-size:64px; }
+:host([tablet]) .mc-wx { justify-items:start; } :host([tablet]) .mc-chips { flex-direction:column; align-items:stretch; } :host([tablet]) .mc-chip { padding:11px 14px; font-size:14px; }
+@media (min-width: 1000px) { .mc-head { grid-template-columns:1fr; } .mc-hr { flex-direction:column; align-items:flex-start; gap:14px; } .mc-chips { flex-direction:column; align-items:stretch; } .mc-wx { justify-items:start; } }
+.mc-hr { display:flex; align-items:center; justify-content:space-between; gap:12px; grid-column:1 / -1; }
+.mc-chip span { overflow:hidden; text-overflow:ellipsis; }
+.mc-sub { font-size:12px; color:var(--muted); padding:4px 4px 0; letter-spacing:.02em; }
+.mc-note { display:flex; gap:6px; align-items:center; font-size:12.5px; color:var(--muted); margin:2px 4px; } .mc-note ha-icon { --mdc-icon-size:16px; }
+.mc-nx { display:inline-flex; align-items:center; gap:1px; } .mc-nx ha-icon { --mdc-icon-size:14px; }
+.mc-set { display:flex; align-items:center; justify-content:center; gap:22px; margin:10px 0 6px; }
+.mc-sb { all:unset; cursor:pointer; width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--card2); --mdc-icon-size:24px; }
+.mc-sb:active { background:color-mix(in srgb, var(--mc-heat) 22%, var(--card2)); }
+.mc-sv { display:flex; flex-direction:column; align-items:center; min-width:90px; } .mc-sv b { font-size:34px; font-weight:600; line-height:1; color:var(--mc-heat); } .mc-sv small { font-size:12px; color:var(--muted); margin-top:4px; }
+.mc-pills { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0; }
+.mc-pills button { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:9px 14px; border-radius:12px; background:var(--card2); font-size:14px; border:1px solid transparent; }
+.mc-pills button.on { border-color:var(--mc-heat); } .mc-pills ha-icon { --mdc-icon-size:18px; color:var(--muted); }
+.mc-more { font-size:13px; margin-top:4px; }
+.mc-dim { display:flex; gap:4px; } .mc-dim button { all:unset; cursor:pointer; min-width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:12.5px; background:var(--card2); color:var(--muted); --mdc-icon-size:16px; }
+.mc-dim button.on { background:color-mix(in srgb, var(--lc) 22%, var(--card2)); color:var(--text); font-weight:600; }
+.mc-win { width:28px; height:34px; border-radius:6px; border:2px solid var(--line); position:relative; overflow:hidden; } .mc-win i { position:absolute; left:0; right:0; top:0; background:color-mix(in srgb, var(--mc-shutter) 55%, var(--card2)); }
 .mc-head { display:grid; grid-template-columns:1fr auto; gap:10px 16px; align-items:center; padding:6px 2px 2px; }
 .mc-clock { display:flex; flex-direction:column; }
 .mc-clock b { font-size:40px; font-weight:600; letter-spacing:-.02em; line-height:1; font-variant-numeric:tabular-nums; }

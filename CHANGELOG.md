@@ -2,6 +2,22 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.125.0 – 2026-11-30
+
+### Geändert – Minimal Control (Test)
+- **Raum-Fenster live:** Licht und Rollläden zeigen ihren neuen Zustand sofort, ohne das Fenster neu zu öffnen.
+- **Heizung direkt im Raum-Fenster:** Soll groß mit − / + (je 0,5 °C), Knöpfe „Komfort“ und „Eco“, „Zum Plan“ bei Hand-Betrieb, darunter der Tagesplan. Dauer, Boost und Kamin über „Dauer, Boost, Kamin …“.
+- **Helligkeit direkt:** je dimmbarer Leuchte vier Stufen (Nacht · 30 · 70 · 100 %) in derselben Zeile.
+- **Rollläden** mit kleinem Fenster-Symbol für die Stellung und der nächsten Fahrt mit Pfeil.
+- Kein „Schließen“-Knopf mehr unten – Antippen daneben oder × oben schließt.
+- **Bereiche vollständig:** Lichtwerk, Wachwerk und Beetwerk kommen zu Heizwerk, Kraftwerk und Rollwerk. Rollwerk klarer: „2 offen“, darunter „1 zu · 15:20 ↓“.
+- **Räume nach Stockwerk** (Erdgeschoss, Obergeschoss, Außen …) in der Reihenfolge aus Lichtwerk › „Räume im Haus anordnen“; Räume nur mit Licht zeigen „aus“ bzw. „2 an“ statt „–“.
+- **Geräte ohne Bereich** erscheinen nicht mehr als Raum „Ohne Raum“; ein Hinweis nennt, wie viele es sind.
+- **Warnungen:** gleiche Meldungen zusammengefasst, und was schon im Sicherheits-Feld steht, zählt nicht noch einmal.
+- **Tablet und breite Bildschirme:** links Uhr, Wetter und Status untereinander, rechts Bereiche und Räume – weniger Scrollen.
+- **Kopfzeile schlanker:** auf der Startseite ohne doppeltes Wetter und Anwesenheit, ohne Versionszeile.
+- Semantische Farben werden für Symbole und große Zahlen genutzt, kleiner Text bleibt in Schriftfarbe (Kontrast nach WCAG AA).
+
 ## 0.124.0 – 2026-11-30
 
 ### Neu – „Minimal Control“ zum Testen (ersetzt „Neues Layout“)
