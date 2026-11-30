@@ -2990,26 +2990,25 @@ def test_beetwerk_einstellungen_neu(panel):
     assert "Saison-Hinweise" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
 
 
-def test_neues_layout_wachwerk(panel):
-    """Neues Layout (Test): Haken unter Darstellung, Wachwerk mit Statuskopf, Kacheln, Stufen und Punkten."""
+
+def test_minimal_control(panel):
+    """Minimal Control (Test): Haken unter Darstellung, Startseite mit Kopf, Bereichen und Räumen, Raum-Fenster."""
     p = panel
-    p.js("localStorage.removeItem('hauswerk.neu')")
-    p.view("secset")
+    p.js("localStorage.removeItem('hauswerk.mc')")
+    p.view("start")
     p.wait()
-    assert not p.has("#set-list .nl-hero")
+    assert not p.has(".mc-start")
     p.js(f"() => {EL}._openPop('look')")
     p.wait()
-    p.click('#pop input[data-action="look-nl"]')
+    p.click('#pop input[data-action="look-mc"]')
     p.wait()
-    assert p.js("localStorage.getItem('hauswerk.neu')") == "1"
+    assert p.js("localStorage.getItem('hauswerk.mc')") == "1" and p.js(f"{EL}.hasAttribute('mc')")
     p.js(f"{EL}._closePop()")
-    p.view("secset")
+    p.view("start")
     p.wait()
-    assert p.has("#set-list .nl-hero") and p.has('#set-list .nl-t[data-k="ww_wx"]') and p.has('#set-list .nl-steps')
-    p.click('#set-list .nl-t[data-k="ww_leave_check"]')
-    p.page.wait_for_timeout(500)
-    assert p.js(f"{EL}._data.settings.ww_leave_check") is False
-    p.click('#set-list .nl-steps button[data-v="60"]')
-    p.page.wait_for_timeout(500)
-    assert p.js(f"{EL}._data.settings.ww_door_min") == 60
-    p.js("localStorage.removeItem('hauswerk.neu')")
+    assert p.has(".mc-start .mc-head") and p.has(".mc-mod") and p.has(".mc-room")
+    room = p.js(f"{EL}.shadowRoot.querySelector('.mc-room').dataset.pop")
+    p.js(f"() => {{ {EL}._openPop('{room}'); }}")
+    p.wait()
+    assert p.has("#pop .mc-ps")
+    p.js("localStorage.removeItem('hauswerk.mc')")

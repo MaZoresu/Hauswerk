@@ -2,6 +2,15 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.124.0 – 2026-11-30
+
+### Neu – „Minimal Control“ zum Testen (ersetzt „Neues Layout“)
+- **Einschalten:** Darstellung › Auf diesem Gerät › „Minimal Control (Test)“. Gilt je Gerät, am Handy und im Tabletmodus; ohne Haken bleibt alles wie bisher. Hell/Dunkel folgt weiter dem Design (Automatisch, Hell, Dunkel, Nach Sonnenstand); bei „Weihnachten“ bleiben dessen Farben.
+- **Zentrale Farben (Design-Tokens):** ruhige Flächen für Hell (Hintergrund #F5F7FA, Kacheln weiß) und Dunkel (#101419, Kacheln #1B222B), Text, Trennlinien sowie feste Farben für Heizung, Kraftwerk, Rollwerk, aktiv, Warnung und Fehler – je in einer hellen und einer dunklen Fassung. Flache Karten mit einheitlicher Rundung, ohne Farbverläufe und Hintergrundmuster, kaum Schatten. Alle bestehenden Symbole bleiben.
+- **Startseite:** oben Uhrzeit, Datum und Wetter, darunter Chips für Anwesenheit, Sicherheit, Lichter an und Warnungen. Dann **Bereiche** (Heizwerk, Kraftwerk, Rollwerk – je zwei bis drei Angaben) und **Räume** als Kacheln mit dem Raum-Symbol, Temperatur, Feuchte und kleinen Symbolen für heizt, Fenster offen, Licht an, Rollladen und von Hand. Handy zweispaltig, Tablet drei bis vier Spalten.
+- **Raum-Fenster** (Antippen einer Raumkachel): nur, was der Raum hat – Heizung mit Tagesplan und Komfort/Eco/Temperatur, Lichter zum Schalten (Antippen des Namens: Helligkeit & Farbe), Rollläden mit ↑ ■ ↓ und nächster Fahrt, Szenen des Bereichs.
+- Das Test-Layout aus 0.123.0 ist entfernt.
+
 ## 0.123.0 – 2026-11-30
 
 ### Neu – Neues Layout (Test), zuerst in Wachwerk

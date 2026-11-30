@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.123.0";
+const VERSION = "0.124.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -808,6 +808,7 @@ class HauswerkPanel extends HTMLElement {
     if (bg === "daytime") this.setAttribute("sky", this._skyPhase());
     else this.removeAttribute("sky");
     this.setAttribute("size", this._lookSize());
+    this.toggleAttribute("mc", this._mc);
     this._statusBar();
   }
 
@@ -1271,7 +1272,6 @@ class HauswerkPanel extends HTMLElement {
       root.addEventListener("pointerdown", (e) => this._unlockPress(e));
       root.addEventListener("pointerdown", (e) => this._svAckPress(e));
       root.addEventListener("pointerdown", (e) => this._rwLongPress(e));
-      root.addEventListener("pointerdown", (e) => this._nlLongPress(e));
       if (!this._keyBound) {
         this._keyBound = true;
         window.addEventListener("keydown", (e) => {
@@ -2441,19 +2441,6 @@ class HauswerkPanel extends HTMLElement {
   /** Wichtiges für den Bildschirmschoner: Warnungen, Sturm, offenes Fenster bei Regen. */
   /** Für heute quittierte Hinweise (je Gerät): ausgeblendet in „Jetzt wichtig“ und im Bildschirmschoner, nicht unter der Glocke. */
   /** Bildschirmschoner: Hinweis lange drücken (0,7 s) → für heute ausblenden. */
-  /** Neues Layout: Kachel lange drücken (0,5 s) öffnet die Feineinstellung (data-lp). */
-  _nlLongPress(e) {
-    const el = e.composedPath().find((n) => n.dataset?.lp);
-    if (!el) return;
-    const x0 = e.clientX, y0 = e.clientY;
-    const t = setTimeout(() => { this._nlLongAt = Date.now(); this._openPop(el.dataset.lp); }, 500);
-    const stop = () => { clearTimeout(t); window.removeEventListener("pointerup", stop); window.removeEventListener("pointercancel", stop); window.removeEventListener("pointermove", move); };
-    const move = (ev) => { if (Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) > 10) stop(); };
-    window.addEventListener("pointerup", stop);
-    window.addEventListener("pointercancel", stop);
-    window.addEventListener("pointermove", move);
-  }
-
   /** Rollladen-Kachel lange drücken (0,6 s): Einstellungen des Rollladens statt „Höhe einstellen“. */
   _rwLongPress(e) {
     const el = e.composedPath().find((n) => String(n.dataset?.pop || "").startsWith("rwpos:"));
@@ -3307,8 +3294,137 @@ class HauswerkPanel extends HTMLElement {
     </div>`;
   }
 
+  // ------------------------------------------------------------ Minimal Control (Test)
+  /** Minimal Control auf diesem Gerät (Handy und Tabletmodus). */
+  get _mc() {
+    try { return localStorage.getItem("hauswerk.mc") === "1"; } catch (e) { return false; }
+  }
+
+  /** Räume für Minimal Control: Heizwerk-Räume, Lichter und Rollläden je Bereich. */
+  _mcRooms() {
+    const map = new Map();
+    const get = (name) => { const k = name || "Weitere"; if (!map.has(k)) map.set(k, { name: k, room: null, lights: [], covers: [] }); return map.get(k); };
+    for (const r of this._rooms()) {
+      const area = (r.climates || []).map((c) => this._areaOf(c)).find(Boolean) || r.name;
+      get(area).room = r;
+    }
+    if (this._data.lichtwerk) for (const l of this._lwLights()) get(l.ls.area || this._areaOf(l.id)).lights.push(l);
+    if (this._data.rollwerk) for (const c of this._rwCovers()) get(this._areaOf(c.id)).covers.push(c);
+    return [...map.values()].filter((x) => x.room || x.lights.length || x.covers.length)
+      .sort((a, b) => (a.name === "Weitere") - (b.name === "Weitere") || a.name.localeCompare(b.name, "de"));
+  }
+
+  _mcScenes(areaName) {
+    const E = this._hass.entities || {}, D = this._hass.devices || {}, A = this._hass.areas || {};
+    return Object.keys(this._hass.states).filter((id) => id.startsWith("scene.")).filter((id) => {
+      const e = E[id]; const aid = e?.area_id || D[e?.device_id]?.area_id;
+      return aid && (A[aid]?.name || aid) === areaName;
+    });
+  }
+
+  /** Startseite Minimal Control: Kopf (Zeit, Wetter, Anwesenheit, Sicherheit, Licht, Warnungen), Module, Räume. */
+  _mcStart() {
+    const now = new Date();
+    const w = this._weather();
+    const S = this._status?.rooms || {};
+    const people = this._people();
+    const home = people.filter((p) => p.home);
+    const st = this._status || {};
+    const pres = st.vacation ? ["mdi:palm-tree", "Urlaub"] : st.away ? ["mdi:home-export-outline", "Niemand zu Hause"] : ["mdi:home-heart", home.length ? home.map((p) => p.name).join(", ") : "Zu Hause"];
+    const wws = st.wachwerk?.configured ? this._wwLevel(st.wachwerk) : null;
+    const lights = this._data.lichtwerk ? this._lwLights() : [];
+    const lOn = lights.filter((l) => l.st?.state === "on");
+    const warn = this._hints().filter((h) => h.lvl === "warn");
+    const chip = (icon, text, tone = "", act = "") => `<${act ? "button" : "span"} class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon>${esc(text)}</${act ? "button" : "span"}>`;
+    const head = `<section class="mc-head">
+      <div class="mc-clock"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
+      ${w ? `<button class="mc-wx" data-action="pop-open" data-pop="wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b><small>${esc(w.label)}</small></button>` : ""}
+      <div class="mc-chips">
+        ${chip(pres[0], pres[1], st.away || st.vacation ? "" : "on", `data-action="pop-open" data-pop="presq"`)}
+        ${wws ? chip(wws.tone === "ok" ? "mdi:shield-check-outline" : "mdi:shield-alert-outline", wws.tone === "ok" ? "Gesichert" : wws.title, wws.tone === "ok" ? "on" : wws.tone === "warn" ? "err" : "warn", `data-action="tab" data-tab="security"`) : ""}
+        ${lights.length ? chip("mdi:lightbulb-group-outline", lOn.length ? `${lOn.length} ${lOn.length === 1 ? "Licht" : "Lichter"} an` : "Alle Lichter aus", lOn.length ? "on" : "", `data-action="tab" data-tab="lights"`) : ""}
+        ${warn.length ? chip("mdi:alert-outline", warn.length === 1 ? warn[0].text : `${warn.length} Warnungen`, "warn", `data-action="pop-open" data-pop="hints"`) : ""}
+      </div></section>`;
+    // Module: höchstens drei Angaben je Kachel
+    const mods = [];
+    const f = this._facts();
+    if (f.rooms.length) {
+      const temps = f.rooms.map((r) => S[r.id]?.room_temp).filter((t) => t != null);
+      const avg = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null;
+      mods.push({ tab: "overview", logo: "heizen", c: "var(--mc-heat)", name: "Heizwerk", val: avg != null ? `${fmt(avg)}°` : "–", sub: f.heating ? `${f.heating} ${f.heating === 1 ? "Raum heizt" : "Räume heizen"}` : "alles warm", on: !!f.heating, extra: f.open ? `${f.open} Fenster offen` : "" });
+    }
+    if ((this._data.settings.kw_solar || []).length || this._data.settings.kw_grid) {
+      const fl = this._kwFlow();
+      mods.push({ tab: "kwflow", logo: "kraftwerk", c: "var(--mc-power)", name: "Kraftwerk", val: fl.solar != null ? this._kwFmt(fl.solar) : fl.home != null ? this._kwFmt(fl.home) : "–", sub: fl.solar != null ? "Solar jetzt" : "Verbrauch", on: (fl.solar ?? 0) > 50,
+        extra: fl.grid != null ? `${fl.grid > 0 ? "Bezug" : "Einspeisung"} ${this._kwFmt(Math.abs(fl.grid))}` : "" });
+    }
+    const covers = this._data.rollwerk ? this._rwCovers() : [];
+    if (covers.length) {
+      const pos = covers.map((c) => this._rwPos(c.st)).filter((v) => v != null);
+      const nx = covers.map((c) => (c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "")).find(Boolean)?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+      mods.push({ tab: "shutters", logo: "rollwerk", c: "var(--mc-shutter)", name: "Rollwerk", val: `${pos.filter((v) => v >= 95).length}/${covers.length}`, sub: "offen", on: false, extra: nx ? `als Nächstes ${nx}` : "" });
+    }
+    const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" data-action="tab" data-tab="${m.tab}">
+      <span class="mc-ic logo">${MODULE_LOGOS[m.logo] || ""}</span><span class="mc-n">${m.name}</span><b class="mc-v">${esc(m.val)}</b><small>${esc(m.sub)}${m.extra ? ` · ${esc(m.extra)}` : ""}</small></button>`).join("");
+    const rooms = this._mcRooms();
+    const roomHtml = rooms.map((x) => {
+      const rs = x.room ? S[x.room.id] || {} : {};
+      const lo = x.lights.filter((l) => l.st?.state === "on").length;
+      const cp = x.covers.map((c) => this._rwPos(c.st)).filter((v) => v != null);
+      const flags = [
+        rs.heating || rs.valve > 0 ? ["mdi:fire", "var(--mc-heat)"] : null,
+        rs.windows_open ? ["mdi:window-open-variant", "var(--mc-warn)"] : null,
+        lo ? ["mdi:lightbulb-on-outline", "#facc15"] : null,
+        cp.length && cp.some((v) => v < 95) ? ["mdi:window-shutter", "var(--mc-shutter)"] : null,
+        rs.mode === "manuell" ? ["mdi:hand-back-right-outline", "#8b5cf6"] : null,
+      ].filter(Boolean);
+      const icon = x.room ? roomIcon(x.room) : x.lights.length ? "mdi:lightbulb-outline" : "mdi:window-shutter";
+      return `<button class="mc-tile mc-room ${lo || rs.heating ? "on" : ""}" data-action="pop-open" data-pop="mcroom:${esc(x.name)}">
+        <span class="mc-rh"><ha-icon class="mc-ri" icon="${icon}"></ha-icon><span class="mc-fl">${flags.map(([i, c]) => `<ha-icon icon="${i}" style="color:${c}"></ha-icon>`).join("")}</span></span>
+        <span class="mc-n">${esc(x.name)}</span>
+        <b class="mc-v">${rs.room_temp != null ? `${fmt(rs.room_temp)}°` : x.lights.length ? (lo ? `${lo} an` : "aus") : cp.length ? `${fmt(cp.reduce((a, b) => a + b, 0) / cp.length, 0)} %` : "–"}</b>
+        <small>${[rs.humidity != null ? `${fmt(rs.humidity, 0)} %` : "", rs.target != null ? `Soll ${fmt(rs.target)}°` : "", x.lights.length && rs.room_temp != null ? `${lo}/${x.lights.length} Licht` : "", rs.room_temp == null && x.lights.length ? `${x.lights.length} ${x.lights.length === 1 ? "Licht" : "Lichter"}` : "", cp.length && (rs.room_temp != null || x.lights.length) ? `Rollladen ${fmt(cp.reduce((a, b) => a + b, 0) / cp.length, 0)} %` : ""].filter(Boolean).join(" · ")}</small></button>`;
+    }).join("");
+    return `<div class="mc-start">${head}
+      <div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
+      ${roomHtml ? `<div class="mc-sec">Räume</div><div class="mc-grid">${roomHtml}</div>` : ""}</div>`;
+  }
+
+  /** Raum-Fenster: nur, was es in diesem Raum wirklich gibt – Heizung, Licht, Rollläden, Szenen. */
+  _mcRoomPop(name) {
+    const x = this._mcRooms().find((r) => r.name === name);
+    if (!x) return { title: "Raum nicht gefunden", body: "", foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+    const parts = [];
+    if (x.room) {
+      const room = x.room, rs = this._status?.rooms?.[room.id] || {};
+      parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:radiator" style="color:var(--mc-heat)"></ha-icon>Heizung<span class="grow"></span><small>${esc(rs.mode_label || "")}</small></div>
+        <div class="mc-temp"><b>${fmt(rs.room_temp)}°</b><span>Soll ${fmt(rs.target)}°${rs.humidity != null ? ` · ${fmt(rs.humidity, 0)} %` : ""}</span></div>
+        ${(room.climates || []).length && room.enabled !== false ? `<div class="pop-tl">${this._schedStrip(room, rs)}</div>` : ""}
+        <button class="mc-wide" data-action="room-quick" data-id="${esc(room.id)}"><ha-icon icon="mdi:thermostat"></ha-icon>Komfort, Eco oder Temperatur ändern<ha-icon icon="mdi:chevron-right"></ha-icon></button></div>`);
+    }
+    if (x.lights.length) {
+      parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:lightbulb-group-outline" style="color:#facc15"></ha-icon>Licht<span class="grow"></span>
+        ${x.lights.length > 1 ? `<button class="link" data-action="lw-cmd" data-ids="${esc(x.lights.map((l) => l.id).join(","))}" data-a="${x.lights.some((l) => l.st?.state === "on") ? "off" : "on"}">${x.lights.some((l) => l.st?.state === "on") ? "Alle aus" : "Alle an"}</button>` : ""}</div>
+        ${x.lights.map((l) => { const on = l.st?.state === "on", bad = !l.st || ["unavailable", "unknown"].includes(l.st.state), pct = this._lwPct(l);
+          return `<div class="mc-li"><button class="mc-lb ${on ? "on" : ""}" style="--lc:${this._lwColor(l)}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${on ? "off" : "on"}" ${bad ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, on, bad)}"></ha-icon></button>
+            <button class="mc-lt" data-action="pop-open" data-pop="lwbri:${esc(l.id)}"><b>${esc(this._lwName(l))}</b><small>${bad ? "nicht erreichbar" : on ? `an${pct != null ? ` · ${pct} %` : ""}` : "aus"}</small></button>
+            ${on && pct != null ? `<span class="mc-bar"><i style="width:${pct}%;background:${this._lwColor(l)}"></i></span>` : ""}</div>`; }).join("")}</div>`);
+    }
+    if (x.covers.length) {
+      parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:window-shutter" style="color:var(--mc-shutter)"></ha-icon>Rollläden</div>
+        ${x.covers.map((c) => { const p = this._rwPos(c.st), bad = !c.st || ["unavailable", "unknown"].includes(c.st.state), nx = c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "";
+          return `<div class="mc-li"><button class="mc-lt" data-action="pop-open" data-pop="rwpos:${esc(c.id)}"><b>${esc(this._entityName(c.id))}</b><small>${p == null ? "–" : `${fmt(p, 0)} %`} · ${c.cfg.auto === false ? "Automatik aus" : nx ? `als Nächstes ${esc(nx)}` : "Automatik"}</small></button>
+            <span class="mc-cb">${["open:mdi:arrow-up", "stop:mdi:stop", "close:mdi:arrow-down"].map((v) => { const [a, i] = [v.split(":")[0], v.slice(v.indexOf(":") + 1)]; return `<button data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="${a}" ${bad ? "disabled" : ""}><ha-icon icon="${i}"></ha-icon></button>`; }).join("")}</span></div>`; }).join("")}</div>`);
+    }
+    const sc = this._mcScenes(x.name);
+    if (sc.length) parts.push(`<div class="mc-ps"><div class="mc-ph"><ha-icon icon="mdi:palette-outline"></ha-icon>Szenen</div><div class="mc-scn">${sc.map((id) => `<button data-action="mc-scene" data-id="${esc(id)}"><ha-icon icon="${this._hass.states[id]?.attributes?.icon || "mdi:palette-outline"}"></ha-icon>${esc(this._entityName(id))}</button>`).join("")}</div></div>`);
+    return { icon: x.room ? roomIcon(x.room) : "mdi:door", c: "var(--mc-on)", title: esc(x.name), sub: [x.room ? "Heizung" : "", x.lights.length ? `${x.lights.length} Licht${x.lights.length > 1 ? "er" : ""}` : "", x.covers.length ? `${x.covers.length} Rollladen` : ""].filter(Boolean).join(" · "),
+      body: parts.join(""), foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+  }
+
   // ------------------------------------------------------------ Start (Zuhause mit Modul-Kacheln)
   _viewStart() {
+    if (this._mc && this._data && !this._wEdit) return this._mcStart();
     if (this._tablet && this._tabletOpt("tstart", "wall") === "wall" && this._data && !this._wEdit) return this._wallStart();
     const f = this._facts();
     const n = f.rooms.length;
@@ -7094,122 +7210,6 @@ class HauswerkPanel extends HTMLElement {
   _bwZoneValves(z) {
     const c = (this._data.settings.bw_zones || []).find((x) => x.zone === z.zone) || {};
     return (c.valves || (c.valve ? [c.valve] : null)) || z.valves || (z.valve ? [z.valve] : []);
-  }
-
-  // ------------------------------------------------------------ Neues Layout (Test): Bausteine für alle Werke
-  /** Neues Layout (Test) auf diesem Gerät – Handy und Tabletmodus. */
-  get _nl() {
-    try { return localStorage.getItem("hauswerk.neu") === "1"; } catch (e) { return false; }
-  }
-
-  /** Statuskopf: Symbol im Kreis (grün = ok, Modulfarbe = läuft, orange = Hinweis, rot = Alarm), ein Satz. */
-  _nlHero(lvl, icon, title, sub = "", c = C.ok) {
-    const col = { ok: C.ok, act: c, warn: C.sun, alarm: C.alert }[lvl] || C.ok;
-    return `<section class="card nl-hero nl-${lvl}" style="--nc:${col}"><span class="nl-orb"><i></i><ha-icon icon="${icon}"></ha-icon></span>
-      <span class="nl-ht"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></section>`;
-  }
-
-  /** Aktions-Kacheln statt Schalter: gefüllt = an, gestrichelt = aus. Tippen schaltet, lange drücken öffnet die Feineinstellung. */
-  _nlTiles(items, c = C.ok) {
-    const dis = this._admin ? "" : "disabled";
-    return `<div class="nl-tiles" style="--nc:${c}">${items.map((t) => `<button class="nl-t ${t.on ? "on" : ""}" ${t.key ? `data-action="nl-set" data-k="${t.key}" data-v='${JSON.stringify(!t.on)}'` : t.pop ? `data-action="pop-open" data-pop="${t.pop}"` : ""} ${t.lp ? `data-lp="${t.lp}"` : ""} title="${esc(t.label)}: ${t.on ? "an" : "aus"}" aria-pressed="${t.on ? "true" : "false"}" ${dis}>
-      <span class="nl-ic"><ha-icon icon="${t.icon}"></ha-icon></span><span class="nl-tl">${esc(t.label)}</span></button>`).join("")}</div>`;
-  }
-
-  /** Stufen statt Schieberegler: wenige sinnvolle Werte zum Antippen. */
-  _nlSteps(key, vals, cur, unit = "", c = C.ok) {
-    const dis = this._admin ? "" : "disabled";
-    const has = vals.some((v) => v === cur);
-    return `<span class="nl-steps" style="--nc:${c}">${vals.map((v) => `<button class="${v === cur ? "on" : ""}" data-action="nl-set" data-k="${key}" data-v='${JSON.stringify(v)}' ${dis}>${fmt(v, 0)}</button>`).join("")}${has ? "" : `<button class="on">${fmt(cur, 0)}</button>`}${unit ? `<em>${unit}</em>` : ""}</span>`;
-  }
-
-  /** Punktreihe: ein Punkt je Gerät (grün ok, orange Hinweis, rot Alarm, grau nicht erreichbar). */
-  _nlDots(list, pop) {
-    if (!list.length) return `<span class="nl-none">keine</span>`;
-    return `<span class="nl-dots">${list.map((d) => `<i class="${d.lvl}" title="${esc(d.title || "")}"></i>`).join("")}</span>`;
-  }
-
-  _nlRow(icon, label, right, attrs = "", lvl = "") {
-    return `<${attrs ? "button" : "div"} class="nl-row ${lvl}" ${attrs}><ha-icon icon="${icon}"></ha-icon><span class="nl-rl">${esc(label)}</span>${right}</${attrs ? "button" : "div"}>`;
-  }
-
-  _nlCard(title, body, extra = "") {
-    return `<section class="card nl-card"><div class="nl-ch"><span>${esc(title)}</span>${extra}</div>${body}</section>`;
-  }
-
-  /** Batterie eines Geräts (%, aus einem Batterie-Sensor am selben Gerät) – je Darstellung einmal gesammelt. */
-  _nlBattery(eid) {
-    const reg = this._hass.entities || {};
-    if (!this._nlBat || this._nlBat.t < Date.now() - 5000) {
-      const map = {};
-      for (const [id, e] of Object.entries(reg)) {
-        if (!e.device_id) continue;
-        const st = this._hass.states[id];
-        if (st?.attributes?.device_class !== "battery") continue;
-        const v = id.startsWith("binary_sensor.") ? (st.state === "on" ? 5 : st.state === "off" ? 100 : null) : parseFloat(st.state);
-        if (v != null && !isNaN(v)) map[e.device_id] = Math.min(map[e.device_id] ?? 101, v);
-      }
-      this._nlBat = { t: Date.now(), map };
-    }
-    const dev = reg[eid]?.device_id;
-    return dev ? this._nlBat.map[dev] ?? null : null;
-  }
-
-  /** Wachwerk-Einstellungen im neuen Layout. */
-  _wwSettingsNl() {
-    const ws = this._status?.wachwerk || {};
-    const p = this._data.settings;
-    const S = this._hass.states;
-    const on = (k) => p[k] !== false;
-    const lim = Number(this._data.settings.battery_low ?? 20);
-    const since = (iso) => iso ? Math.round((Date.now() - new Date(iso)) / 60000) : null;
-    const dot = (x, kind) => {
-      const st = S[x.entity];
-      const bat = this._nlBattery(x.entity);
-      const name = this._withRoom(x.name || this._entityName(x.entity), this._areaOf(x.entity));
-      if (!st || ["unavailable", "unknown"].includes(st.state)) return { lvl: "off", title: `${name}: nicht erreichbar`, name, why: "nicht erreichbar" };
-      if (x.on) return kind === "door" ? { lvl: "warn", title: `${name}: offen seit ${since(x.since)} Min.`, name, why: `offen · ${since(x.since)} Min.` } : { lvl: "alarm", title: `${name}: ALARM`, name, why: "Alarm" };
-      if (bat != null && bat <= lim) return { lvl: "warn", title: `${name}: Batterie ${fmt(bat, 0)} %`, name, why: `Batterie ${fmt(bat, 0)} %` };
-      return { lvl: "ok", title: `${name}: ${kind === "door" ? "zu" : "ok"}${bat != null ? ` · Batterie ${fmt(bat, 0)} %` : ""}`, name };
-    };
-    const smoke = (ws.smoke || []).map((x) => dot(x)), co = (ws.co || []).map((x) => dot(x)), water = (ws.water || []).map((x) => dot(x)), doors = (ws.doors || []).map((x) => dot(x, "door"));
-    const all = [...smoke, ...co, ...water];
-    const doorMin = Number(p.ww_door_min ?? 30);
-    const longOpen = (ws.doors || []).filter((x) => x.on && since(x.since) >= doorMin);
-    const prot = ["ww_fire_covers", "ww_fire_lights", "ww_wx", "ww_leave_check"].filter((k) => !on(k)).length;
-    const alarm = all.filter((d) => d.lvl === "alarm");
-    const issues = [...all, ...doors.filter((d, i) => d.lvl === "off" || (ws.doors[i].on && since(ws.doors[i].since) >= doorMin))].filter((d) => d.lvl === "warn" || d.lvl === "off");
-    const warns = ws.warnings || [];
-    let hero;
-    if (alarm.length) hero = this._nlHero("alarm", "mdi:fire-alert", `Alarm: ${alarm.map((d) => d.name).join(", ")}`, "Fluchtweg frei halten");
-    else if (warns.length) hero = this._nlHero("warn", "mdi:alert", warns[0].title, warns.length > 1 ? `und ${warns.length - 1} weitere Warnung${warns.length > 2 ? "en" : ""}` : "");
-    else if (ws.wx?.active) hero = this._nlHero("act", "mdi:weather-lightning-rainy", "Unwetterschutz aktiv", (ws.wx.active.done || []).join(" · "), "#dc2626");
-    else if (issues.length || prot > 1) hero = this._nlHero("warn", "mdi:shield-half-full", issues.length ? `${issues.length} ${issues.length === 1 ? "Hinweis" : "Hinweise"}` : `${prot} Schutzfunktionen aus`, issues.length ? issues.slice(0, 2).map((d) => `${d.name} ${d.why}`).join(" · ") : "");
-    else hero = this._nlHero("ok", "mdi:shield-check", "Alles sicher", [`${all.length} Melder`, `${doors.length} ${doors.length === 1 ? "Tür" : "Türen"}`, "keine Warnung"].join(" · "));
-    const now = issues.length ? this._nlCard("Jetzt wichtig", issues.slice(0, 5).map((d) => this._nlRow(d.why?.startsWith("Batterie") ? "mdi:battery-alert-variant-outline" : d.why?.startsWith("offen") ? "mdi:door-open" : "mdi:wifi-off", d.name, `<span class="nl-v warn">${esc(d.why || "")}</span>`, `data-action="pop-open" data-pop="${d.why?.startsWith("offen") ? "wwdoors" : "wwdetect"}"`, "warn")).join("")) : "";
-    const det = `data-action="pop-open" data-pop="wwdetect"`;
-    const melder = this._nlCard("Melder",
-      `${this._nlRow("mdi:smoke-detector-variant", "Rauch", this._nlDots(smoke), det)}${this._nlRow("mdi:molecule-co", "CO", this._nlDots(co), det)}${this._nlRow("mdi:water-alert", "Wasser", this._nlDots(water), det)}
-      <div class="nl-sub">Bei Rauch oder CO</div>${this._nlTiles([{ icon: "mdi:arrow-collapse-up", label: "Rollläden hoch", key: "ww_fire_covers", on: on("ww_fire_covers"), lp: "wwfire" }, { icon: "mdi:lightbulb-on-outline", label: "Licht an", key: "ww_fire_lights", on: on("ww_fire_lights"), lp: "wwfire" }])}`);
-    const tueren = this._nlCard("Türen",
-      `${this._nlRow("mdi:door", "Türen & Tore", this._nlDots(doors), `data-action="pop-open" data-pop="wwdoors"`)}
-      ${this._nlRow("mdi:timer-sand", "Melden nach", this._nlSteps("ww_door_min", [15, 30, 60], doorMin, "Min."))}
-      ${this._nlTiles([{ icon: "mdi:walk", label: "Check beim Gehen", key: "ww_leave_check", on: on("ww_leave_check"), lp: "wwdoors" }])}`);
-    const wx = on("ww_wx");
-    const wetter = this._nlCard("Wetter & Warnungen",
-      `${this._nlTiles([{ icon: "mdi:weather-lightning-rainy", label: "Unwetter", key: "ww_wx", on: wx, lp: "wwwx" },
-        ...(wx ? [{ icon: "mdi:storefront-outline", label: "Markisen", key: "ww_wx_awnings", on: on("ww_wx_awnings"), lp: "wwwx" }, { icon: "mdi:window-shutter", label: "Rollläden", key: "ww_wx_covers", on: on("ww_wx_covers"), lp: "wwwx" },
-          { icon: "mdi:robot-mower-outline", label: "Mäher", key: "ww_wx_mower", on: on("ww_wx_mower"), lp: "wwwx" }, { icon: "mdi:window-open-variant", label: "Fenster", key: "ww_wx_windows", on: on("ww_wx_windows"), lp: "wwwx" }] : [])])}
-      ${wx && on("ww_wx_windows") ? this._nlRow("mdi:clock-alert-outline", "Vorwarnung", this._nlSteps("ww_wx_hours", [1, 3, 6], Number(p.ww_wx_hours ?? 3), "Std.")) : ""}
-      ${this._nlRow("mdi:alert-outline", "Warnquellen", warns.length ? `<span class="nl-v warn">${warns.length} aktiv</span>` : this._nlDots((ws.entities?.warn || []).map((x) => ({ lvl: S[x] && !["unavailable", "unknown"].includes(S[x].state) ? "ok" : "off", title: this._entityName(x) }))), `data-action="pop-open" data-pop="wwwarn"`)}`);
-    const AL = { disarmed: "unscharf", armed_away: "scharf · abwesend", armed_home: "scharf · zu Hause", armed_night: "scharf · Nacht", triggered: "ALARM", arming: "wird scharf", pending: "Verzögerung" };
-    const bellAgo = ws.bell?.last ? since(ws.bell.last) : null;
-    const alarmC = this._nlCard("Alarm & Klingel",
-      `${this._nlRow("mdi:shield-lock-outline", "Alarmanlage", `<span class="nl-v ${ws.alarm?.state === "triggered" ? "alarm" : ""}">${ws.alarm ? esc(AL[ws.alarm.state] || ws.alarm.state || "–") : "keine"}</span>`, `data-action="pop-open" data-pop="wwalarm"`)}
-      ${this._nlRow("mdi:doorbell", "Klingel", `<span class="nl-v">${ws.bell ? (bellAgo == null ? "–" : bellAgo < 60 ? `vor ${bellAgo} Min.` : bellAgo < 1440 ? `vor ${Math.round(bellAgo / 60)} Std.` : `${ws.bell.week}× in 7 Tagen`) : "keine"}</span>`, `data-action="pop-open" data-pop="wwalarm"`)}
-      ${this._nlRow("mdi:cctv", "Kamera", `<span class="nl-v">${ws.entities?.camera ? esc(this._entityName(ws.entities.camera)) : "keine"}</span>`, `data-action="pop-open" data-pop="wwalarm"`)}`);
-    const links = `<div class="rw-links"><button class="link" data-action="tab" data-tab="log"><ha-icon icon="mdi:text-box-search-outline"></ha-icon>Protokoll</button><span class="muted small nl-hint"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon>Kachel lange drücken: Feineinstellung</span></div>`;
-    return `<div class="nl-page">${hero}${now}<div class="hs-groups nl-groups">${melder}${tueren}${wetter}${alarmC}</div>${links}</div>`;
   }
 
   /** Was in Beetwerk gerade Handlungsbedarf hat. */
@@ -11471,7 +11471,6 @@ class HauswerkPanel extends HTMLElement {
     if (scope === "rw") return this._rwSettingsHtml(rows, row, card);
     if (scope === "lw") return this._lwSettingsHtml(rows, row, card);
     if (scope === "bw") return this._bwSettingsHtml(rows, row, card);
-    if (scope === "ww" && this._nl) return this._wwSettingsNl();
     const warn = rows.filter((r) => r.warn);
     const oft = (r) => r.t === "oft" || SET_OFT.includes(r.id);
     const fine = (r) => r.t === "fein" || r.x || SET_FINE.includes(r.id) || (scope !== "sys" && ["Protokoll", "Aus Hauswerk übernommen"].includes(r.title));
@@ -12089,6 +12088,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _popDef(id) {
+    if (String(id).startsWith("mcroom:")) return this._mcRoomPop(id.slice(7));
     if (id === "agenda") return this._agendaPop();
     if (id.startsWith("vent:")) return this._ventPop(id.slice(5)) || { title: "Raum nicht gefunden", body: "", foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     if (id === "ventinfo") {
@@ -13011,8 +13011,8 @@ class HauswerkPanel extends HTMLElement {
               .map(([v, l, i]) => `<button class="seg ${size === v ? "on" : ""}" data-action="look-size" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`)
               .join("")}</div></div>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Die Größe gilt nur für dieses Gerät und sofort – z. B. größer auf dem Wand-Tablet, kompakter am Handy. Alles andere gilt nach dem Speichern für alle.</p>
-            <label class="check"><span><b>Neues Layout (Test)</b><small>Einstellungen mit Statuskopf, Symbol-Kacheln statt Schaltern, Stufen statt Zahlenfeldern und Punkten je Gerät – zuerst in Wachwerk. Gilt nur für dieses Gerät, am Handy und im Tabletmodus; Design, Weihnachten und Hell/Dunkel bleiben.</small></span>
-              <span class="switch"><input type="checkbox" data-action="look-nl" ${this._nl ? "checked" : ""}><span></span></span></label>
+            <label class="check"><span><b>Minimal Control (Test)</b><small>Ruhiges, flaches Design mit eigenen Hell-/Dunkel-Farben, Startseite mit Status, Modulen und Raumkacheln. Gilt nur für dieses Gerät, am Handy und im Tabletmodus. Design (Automatisch, Hell, Dunkel, Sonnenstand, Weihnachten) gilt weiter.</small></span>
+              <span class="switch"><input type="checkbox" data-action="look-mc" ${this._mc ? "checked" : ""}><span></span></span></label>
             ${this._startBox()}
             ${head("mdi:tablet-dashboard", "Tablet")}
             <button class="srow" data-action="pop-open" data-pop="tablet"><span class="sr-ic" style="--c:#2dd4bf"><ha-icon icon="mdi:tablet-dashboard"></ha-icon></span><span class="sr-t"><b>${this._tablet ? "Dieses Tablet" : "Als Tablet verwenden"}</b><small>Startseite, Kacheln, Bildschirmschoner, Nacht und Sperre – nur für dieses Gerät</small></span><ha-icon class="sr-go" icon="mdi:chevron-right"></ha-icon></button>`,
@@ -14292,7 +14292,6 @@ class HauswerkPanel extends HTMLElement {
     const path = e.composedPath();
     // Rollladen-Kachel lange gedrückt: Einstellungen sind offen – den Klick danach nicht als „Höhe einstellen“ werten
     if (this._rwLongAt && Date.now() - this._rwLongAt < 900 && path.some((n) => String(n.dataset?.pop || "").startsWith("rwpos:"))) return;
-    if (this._nlLongAt && Date.now() - this._nlLongAt < 900 && path.some((n) => n.dataset?.lp)) return;
     // Tabletmodus: Bildschirmschoner weckt nur auf, nach dem Wischen kein Klick
     if (path.some((n) => n.id === "saver")) {
       e.preventDefault();
@@ -16102,28 +16101,15 @@ class HauswerkPanel extends HTMLElement {
         this._pop.draft.tab = el.dataset.v;
         this._renderPop();
         break;
-      case "nl-set": {
-        if (!this._admin) break;
-        const k = el.dataset.k;
-        let v;
-        try { v = JSON.parse(el.dataset.v); } catch (err) { break; }
-        const old = this._data.settings[k] ?? null;
-        el.classList.add("nl-pop");
-        try {
-          this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { [k]: v } });
-        } catch (err) {
-          break;
-        }
-        if (this._settings) this._settings[k] = v;
-        this._undo = { key: k, old };
-        setTimeout(() => this._refreshSettings(), 220);
-        this._toast("Gespeichert", true);
-        break;
-      }
-      case "look-nl":
-        try { localStorage.setItem("hauswerk.neu", this._nl ? "0" : "1"); } catch (err) { /* privat */ }
+      case "look-mc":
+        try { localStorage.setItem("hauswerk.mc", this._mc ? "0" : "1"); } catch (err) { /* privat */ }
+        this._applyLook(this._pop?.id === "look" ? this._settings : null);
         this._renderPop();
         this._renderMain();
+        break;
+      case "mc-scene":
+        await this._hass.callService("scene", "turn_on", { entity_id: el.dataset.id });
+        this._toast("Szene aktiviert");
         break;
       case "bw-tab":
         this._pop.draft.t = el.dataset.v;
@@ -16494,52 +16480,61 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .rw-tags ha-icon { --mdc-icon-size:16px; color:var(--muted); }
 .rw-pc small { white-space:normal; }
 .rw-pbar { display:block; margin:4px 0; }
-/* Neues Layout (Test) */
-@keyframes nlPulse { 0% { transform:scale(.8); opacity:.55; } 100% { transform:scale(1.6); opacity:0; } }
-@keyframes nlBlink { 50% { opacity:.3; } }
-@keyframes nlPop { 0% { transform:scale(1); } 40% { transform:scale(1.16); } 100% { transform:scale(1); } }
-:host([tablet]) .tscroll #set-list > .nl-page { column-span:all; }
-.nl-page > .card { margin-bottom:14px; }
-.nl-hero { display:flex; align-items:center; gap:16px; padding:16px 18px; }
-.nl-orb { position:relative; width:56px; height:56px; flex:none; display:flex; align-items:center; justify-content:center; }
-.nl-orb i { position:absolute; inset:0; border-radius:50%; background:var(--nc); opacity:.35; animation:nlPulse 2.6s ease-out infinite; }
-.nl-alarm .nl-orb i { animation-duration:1s; }
-.nl-orb ha-icon { position:relative; width:46px; height:46px; border-radius:50%; background:var(--nc); color:#fff; display:flex; align-items:center; justify-content:center; --mdc-icon-size:26px; }
-.nl-ht { display:flex; flex-direction:column; gap:2px; min-width:0; }
-.nl-ht b { font-size:18px; }
-.nl-ht small { font-size:13px; color:var(--muted); }
-.nl-card { padding:12px 14px; }
-.nl-ch { display:flex; align-items:center; font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:2px 2px 8px; }
-.nl-sub { font-size:12px; color:var(--muted); margin:10px 2px 6px; }
-.nl-row { all:unset; box-sizing:border-box; width:100%; display:flex; align-items:center; gap:12px; padding:10px 2px; min-height:44px; cursor:default; }
-button.nl-row { cursor:pointer; }
-.nl-row + .nl-row { border-top:1px solid var(--line); }
-.nl-row > ha-icon { --mdc-icon-size:20px; color:var(--muted); flex:none; }
-.nl-row.warn > ha-icon { color:#f59e0b; }
-.nl-rl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; }
-.nl-v { font-size:14px; color:var(--muted); white-space:nowrap; }
-.nl-v.warn { color:#f59e0b; } .nl-v.alarm { color:#ef4444; font-weight:700; }
-.nl-none { font-size:13px; color:var(--muted); }
-.nl-dots { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:5px; max-width:55%; }
-.nl-dots i { width:12px; height:12px; border-radius:50%; background:#22c55e; display:block; }
-.nl-dots i.warn { background:#f59e0b; animation:nlBlink 1.4s infinite; }
-.nl-dots i.alarm { background:#ef4444; animation:nlBlink .6s infinite; }
-.nl-dots i.off { background:transparent; border:2px solid var(--muted); box-sizing:border-box; opacity:.6; }
-.nl-tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(76px, 1fr)); gap:8px; padding:6px 0 4px; }
-.nl-t { all:unset; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:6px; padding:4px 0; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-.nl-ic { width:52px; height:52px; border-radius:16px; display:flex; align-items:center; justify-content:center; --mdc-icon-size:26px; color:var(--muted); border:2px dashed var(--line); box-sizing:border-box; transition:background .25s, color .25s, border-color .25s; }
-.nl-t.on .nl-ic { background:var(--nc); color:#fff; border-color:transparent; }
-.nl-t.nl-pop .nl-ic { animation:nlPop .3s; }
-.nl-tl { font-size:12px; color:var(--muted); text-align:center; line-height:1.2; }
-.nl-t.on .nl-tl { color:var(--text); }
-.nl-steps { display:flex; align-items:center; gap:4px; }
-.nl-steps button { all:unset; cursor:pointer; min-width:34px; text-align:center; padding:6px 8px; border-radius:10px; font-size:14px; background:var(--card2); color:var(--muted); }
-.nl-steps button.on { background:var(--nc); color:#fff; font-weight:700; }
-.nl-steps em { font-style:normal; font-size:13px; color:var(--muted); margin-left:2px; }
-.nl-hint { display:flex; align-items:center; gap:4px; margin-left:auto; }
-:host([tablet]) .nl-ic { width:64px; height:64px; --mdc-icon-size:32px; }
-:host([tablet]) .nl-tiles { grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); }
-@media (prefers-reduced-motion: reduce) { .nl-orb i, .nl-dots i, .nl-t.nl-pop .nl-ic { animation:none; } }
+/* ---------- Minimal Control (Test): Design-Tokens ---------- */
+:host([mc]) { --mc-heat:#C76C26; --mc-power:#148876; --mc-shutter:#287ABD; --mc-on:#21865B; --mc-warn:#B86D17; --mc-err:#CB4545; }
+:host([mc][dark]) { --mc-heat:#F0A15B; --mc-power:#58D6B2; --mc-shutter:#75BAF4; --mc-on:#65D6A0; --mc-warn:#F3BE65; --mc-err:#F07878; }
+:host([mc]:not([xmas])) { --bg:#F5F7FA; --card:#FFFFFF; --card2:#E9EEF3; --text:#202A35; --muted:#647383; --line:#DCE3EA; --accent:#21865B; --ink:#fff; --shadow:0 1px 2px rgba(16,24,40,.05); color-scheme:light; }
+:host([mc][dark]:not([xmas])) { --bg:#101419; --card:#1B222B; --card2:#252E38; --text:#F1F4F7; --muted:#9AA6B2; --line:#303A46; --accent:#65D6A0; --ink:#0b2a1c; --shadow:none; color-scheme:dark; }
+:host([mc]) { --r:16px; background-image:none !important; }
+:host([mc]:not([xmas])) .top { background:var(--bg); border-bottom:1px solid var(--line); }
+:host([mc]) .card, :host([mc]) section.card { box-shadow:var(--shadow); border:1px solid var(--line); border-radius:16px; background-image:none; }
+:host([mc]) .hero, :host([mc]) .khero, :host([mc]) .mhead { background-image:none !important; }
+:host([mc]) .wtile, :host([mc]) .room, :host([mc]) .rmini, :host([mc]) .hs-room { box-shadow:none; }
+/* ---------- Minimal Control: Startseite ---------- */
+.mc-start { display:flex; flex-direction:column; gap:12px; }
+.mc-head { display:grid; grid-template-columns:1fr auto; gap:10px 16px; align-items:center; padding:6px 2px 2px; }
+.mc-clock { display:flex; flex-direction:column; }
+.mc-clock b { font-size:40px; font-weight:600; letter-spacing:-.02em; line-height:1; font-variant-numeric:tabular-nums; }
+.mc-clock small { font-size:14px; color:var(--muted); margin-top:4px; }
+.mc-wx { all:unset; cursor:pointer; display:grid; grid-template-columns:auto auto; column-gap:8px; align-items:center; justify-items:end; }
+.mc-wx ha-icon { --mdc-icon-size:30px; color:var(--muted); grid-row:span 2; }
+.mc-wx b { font-size:26px; font-weight:600; } .mc-wx small { font-size:13px; color:var(--muted); }
+.mc-chips { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px; }
+.mc-chip { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:12px; background:var(--card); border:1px solid var(--line); font-size:13px; color:var(--text); max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+span.mc-chip { cursor:default; }
+.mc-chip ha-icon { --mdc-icon-size:18px; color:var(--muted); }
+.mc-chip.on ha-icon { color:var(--mc-on); } .mc-chip.warn ha-icon { color:var(--mc-warn); } .mc-chip.err ha-icon { color:var(--mc-err); }
+.mc-chip.err { border-color:color-mix(in srgb, var(--mc-err) 45%, var(--line)); }
+.mc-sec { font-size:13px; font-weight:600; color:var(--muted); padding:8px 4px 0; }
+.mc-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+:host([tablet]) .mc-grid { grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:12px; }
+@media (min-width: 900px) { .mc-grid { grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); } }
+.mc-tile { all:unset; cursor:pointer; box-sizing:border-box; display:flex; flex-direction:column; gap:2px; min-width:0; padding:14px; border-radius:16px; background:var(--card); border:1px solid var(--line); transition:border-color .2s; }
+.mc-tile:active { transform:scale(.98); }
+.mc-tile.on { border-color:color-mix(in srgb, var(--mc, var(--mc-on)) 45%, var(--line)); }
+.mc-ic.logo { display:block; width:30px; height:30px; margin-bottom:6px; } .mc-ic.logo svg { width:30px; height:30px; display:block; }
+.mc-n { font-size:14px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mc-v { font-size:24px; font-weight:600; line-height:1.2; font-variant-numeric:tabular-nums; }
+.mc-tile small { font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mc-mod.on .mc-v { color:var(--mc); }
+.mc-rh { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+.mc-ri { --mdc-icon-size:24px; color:var(--muted); }
+.mc-room.on .mc-ri { color:var(--mc-on); }
+.mc-fl { display:flex; gap:3px; } .mc-fl ha-icon { --mdc-icon-size:16px; }
+/* ---------- Minimal Control: Raum-Fenster ---------- */
+.mc-ps { padding:4px 0 12px; } .mc-ps + .mc-ps { border-top:1px solid var(--line); padding-top:12px; }
+.mc-ph { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; } .mc-ph small { font-weight:400; color:var(--muted); }
+.mc-temp { display:flex; align-items:baseline; gap:10px; } .mc-temp b { font-size:32px; font-weight:600; } .mc-temp span { color:var(--muted); font-size:14px; }
+.mc-wide { all:unset; cursor:pointer; box-sizing:border-box; width:100%; display:flex; align-items:center; gap:10px; margin-top:8px; padding:12px; border-radius:12px; background:var(--card2); font-size:14px; }
+.mc-wide ha-icon:last-child { margin-left:auto; color:var(--muted); }
+.mc-li { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; padding:6px 0; }
+.mc-lb { all:unset; cursor:pointer; width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--card2); color:var(--muted); --mdc-icon-size:22px; }
+.mc-lb.on { color:var(--lc); background:color-mix(in srgb, var(--lc) 18%, var(--card2)); }
+.mc-lt { all:unset; cursor:pointer; display:flex; flex-direction:column; min-width:0; } .mc-lt b { font-weight:500; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mc-lt small { font-size:12.5px; color:var(--muted); }
+.mc-bar { width:56px; height:4px; border-radius:2px; background:var(--card2); overflow:hidden; } .mc-bar i { display:block; height:100%; }
+.mc-cb { display:flex; gap:6px; } .mc-cb button { all:unset; cursor:pointer; width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--card2); --mdc-icon-size:20px; }
+.mc-cb button:active { background:color-mix(in srgb, var(--mc-shutter) 22%, var(--card2)); }
+.mc-scn { display:flex; flex-wrap:wrap; gap:8px; } .mc-scn button { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:9px 14px; border-radius:12px; background:var(--card2); font-size:14px; }
 .bw-sc { display:flex; align-items:center; gap:12px; width:100%; padding:10px 8px; border:0; background:none; color:inherit; text-align:left; cursor:pointer; border-radius:12px; }
 .bw-sc .grow { display:flex; flex-direction:column; gap:2px; min-width:0; } .bw-sc b { font-size:16px; } .bw-sc small { font-size:13px; }
 .bw-sc .bw-art.sm { width:72px; flex:0 0 72px; }
