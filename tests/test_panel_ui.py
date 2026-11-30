@@ -2988,3 +2988,28 @@ def test_beetwerk_einstellungen_neu(panel):
     p.js(f"() => {EL}._openPop('bwseason')")
     p.wait()
     assert "Saison-Hinweise" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+
+
+def test_neues_layout_wachwerk(panel):
+    """Neues Layout (Test): Haken unter Darstellung, Wachwerk mit Statuskopf, Kacheln, Stufen und Punkten."""
+    p = panel
+    p.js("localStorage.removeItem('hauswerk.neu')")
+    p.view("secset")
+    p.wait()
+    assert not p.has("#set-list .nl-hero")
+    p.js(f"() => {EL}._openPop('look')")
+    p.wait()
+    p.click('#pop input[data-action="look-nl"]')
+    p.wait()
+    assert p.js("localStorage.getItem('hauswerk.neu')") == "1"
+    p.js(f"{EL}._closePop()")
+    p.view("secset")
+    p.wait()
+    assert p.has("#set-list .nl-hero") and p.has('#set-list .nl-t[data-k="ww_wx"]') and p.has('#set-list .nl-steps')
+    p.click('#set-list .nl-t[data-k="ww_leave_check"]')
+    p.page.wait_for_timeout(500)
+    assert p.js(f"{EL}._data.settings.ww_leave_check") is False
+    p.click('#set-list .nl-steps button[data-v="60"]')
+    p.page.wait_for_timeout(500)
+    assert p.js(f"{EL}._data.settings.ww_door_min") == 60
+    p.js("localStorage.removeItem('hauswerk.neu')")

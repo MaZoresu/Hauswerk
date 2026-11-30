@@ -2,6 +2,18 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.123.0 – 2026-11-30
+
+### Neu – Neues Layout (Test), zuerst in Wachwerk
+- **Zum Ausprobieren:** Darstellung › Auf diesem Gerät › „Neues Layout (Test)“. Gilt je Gerät, am Handy und im Tabletmodus; ohne Haken bleibt alles wie bisher. Design, Akzentfarbe, Weihnachten und Hell/Dunkel bzw. Sonnenstand gelten weiter.
+- **Bausteine für alle Werke:**
+  - **Statuskopf:** ein Symbol im Kreis und ein Satz – grün „Alles sicher“ mit ruhigem Puls, orange bei Hinweisen, rot und schneller Puls bei Alarm, Modulfarbe wenn etwas läuft.
+  - **Aktions-Kacheln statt Schalter:** gefüllt = an, gestrichelt = aus. Antippen schaltet sofort (mit „Rückgängig“), lange drücken öffnet die Feineinstellung.
+  - **Stufen statt Zahlenfeldern:** z. B. 15 · 30 · 60 Min. zum Antippen.
+  - **Punktreihen statt Gerätelisten:** ein Punkt je Gerät – grün ok, orange blinkend Hinweis (Batterie, Tür offen), rot Alarm, grau nicht erreichbar.
+  - Bewegung nur mit Bedeutung; „Bewegung reduzieren“ am Gerät stellt sie ab.
+- **Wachwerk › Einstellungen** im neuen Layout: Statuskopf, „Jetzt wichtig“ nur bei Bedarf, Melder (Rauch, CO, Wasser als Punkte; Fluchtweg als Kacheln), Türen (Punkte, Melden nach 15/30/60 Min., Check beim Gehen), Wetter & Warnungen (Unwetter, Markisen, Rollläden, Mäher, Fenster; Vorwarnung 1/3/6 Std.), Alarm & Klingel. Am Tablet größere Kacheln, Karten zweispaltig.
+
 ## 0.122.1 – 2026-11-29
 
 ### Behoben – Rollwerk nach einem Neustart
