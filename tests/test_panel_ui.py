@@ -3028,7 +3028,8 @@ def test_minimal_control(panel):
     assert any(c.get("type") == "hauswerk/heizen/override" for c in p.sent())
     assert p.has(".mc-mod[data-tab='lights']") and p.has(".mc-sub")
     assert p.has(".mc-mod[data-pop='agenda'] .mc-corner.logo svg") and "Licht an" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-chips').innerText")
-    assert not p.has(".mc-mod[data-pop='wx']") and p.has(".mc-wxc") and p.has(".mc-mod[data-tab='maint'] .mc-corner.logo svg")
+    assert not p.has(".mc-mod[data-pop='wx']")
+    assert p.js(f"{EL}.shadowRoot.querySelector('.mc-mod').dataset.tab") == "security" and p.has(".mc-wxc") and p.has(".mc-mod[data-tab='maint'] .mc-corner.logo svg")
     if p.has(".mc-warn"):
         p.click(".mc-warn")
         p.wait()

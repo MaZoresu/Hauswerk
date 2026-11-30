@@ -2,6 +2,13 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.128.1 – 2026-11-30
+
+### Minimal Control (Test)
+- **Wachwerk zuerst:** Die Wachwerk-Kachel steht am Handy, am PC und im Tabletmodus als erste Kachel.
+- **Tabletmodus:** rechts unter den Modulkacheln jetzt auch die Raumkacheln (nach Stockwerk) wie am Handy; die Seite scrollt, die linke Spalte bleibt stehen. Modulkacheln etwas kompakter, damit mehr auf den Bildschirm passt.
+- **Tabletmodus, linke Spalte:** Uhrzeit und Datum mittig; die Wochenvorhersage entfällt (die Stundenvorhersage bleibt).
+
 ## 0.128.0 – 2026-11-30
 
 ### Minimal Control (Test)

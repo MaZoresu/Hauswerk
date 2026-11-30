@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.128.0";
+const VERSION = "0.128.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2031,7 +2031,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall")) || (tab === "vent" && !!tin.querySelector(".vwall"));
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall"));
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -3375,7 +3375,7 @@ class HauswerkPanel extends HTMLElement {
       mods.push({ tab: "shutters", logo: "rollwerk", c: "var(--mc-shutter)", name: "Rollwerk", val: `${pos.filter((v) => v >= 95).length} offen`, sub: `${pos.filter((v) => v <= 5).length} zu`, on: false, extraHtml: nx ? `<span class="mc-nx">${nx}</span>` : "" });
     }
     if (lights.length) mods.push({ tab: "lights", logo: "lichtwerk", c: "var(--mc-light)", name: "Lichtwerk", val: lOn.length ? `${lOn.length} an` : "aus", sub: `von ${lights.length}`, on: lOn.length > 0 });
-    if (wws) mods.push({ tab: "security", logo: "wachwerk", c: wws.tone === "ok" ? "var(--mc-on)" : wws.tone === "warn" ? "var(--mc-err)" : "var(--mc-warn)", name: "Wachwerk", val: wws.tone === "ok" ? "ruhig" : wws.tone === "warn" ? "Alarm" : "Hinweis", sub: wws.tone === "ok" ? "" : wws.title, on: wws.tone !== "ok" });
+    if (wws) mods.unshift({ tab: "security", logo: "wachwerk", c: wws.tone === "ok" ? "var(--mc-on)" : wws.tone === "warn" ? "var(--mc-err)" : "var(--mc-warn)", name: "Wachwerk", val: wws.tone === "ok" ? "ruhig" : wws.tone === "warn" ? "Alarm" : "Hinweis", sub: wws.tone === "ok" ? "" : wws.title, on: wws.tone !== "ok" });
     const bs = st.beetwerk;
     if (bs?.entities?.mower || (bs?.zones || []).length) {
       const mv = bs.entities?.mower ? this._bwMowerState(bs) : null;
@@ -3436,13 +3436,11 @@ class HauswerkPanel extends HTMLElement {
       ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
     if (this._tablet) {
       // Tablet: Spalte mit Uhr, Wetter und Stundenvorhersage wie im ersten Entwurf, rechts die Modulkacheln
-      const days = (this._wxData()?.daily || []).slice(0, 5);
-      const dn = (d) => { const dt = new Date(d); return dt.toDateString() === new Date().toDateString() ? "Heute" : dt.toLocaleDateString("de-DE", { weekday: "short" }); };
       const side = `<div class="mc-clock big"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
         ${this._mcWeather()}
-        ${days.length ? `<div class="mc-days">${days.map((d) => `<span><small>${dn(d.datetime)}</small><ha-icon icon="${(WEATHER[d.condition] || ["mdi:weather-partly-cloudy"])[0]}"></ha-icon><b>${fmt(d.temperature, 0)}°</b><em>${d.templow != null ? `${fmt(d.templow, 0)}°` : ""}</em></span>`).join("")}</div>` : ""}
         ${this._nowBox(warn, true) || `<div class="ws-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles in Ordnung</div>`}`;
-      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main"><div class="mc-grid">${modHtml}</div></div></div>`;
+      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main"><div class="mc-grid">${modHtml}</div>
+        ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}</div></div>`;
     }
     return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
   }
@@ -16700,9 +16698,9 @@ span.mc-chip { cursor:default; }
 :host([mc]:not([xmas])) { background-image:radial-gradient(900px 520px at 8% -8%, color-mix(in srgb, var(--mc-shutter) 9%, transparent), transparent 70%), radial-gradient(800px 500px at 100% 0%, color-mix(in srgb, var(--mc-on) 7%, transparent), transparent 70%), radial-gradient(1000px 700px at 50% 110%, color-mix(in srgb, var(--mc-heat) 5%, transparent), transparent 70%) !important; background-attachment:fixed; }
 .hint-fold { all:unset; cursor:pointer; box-sizing:border-box; width:100%; display:flex; align-items:center; gap:8px; margin-top:14px; padding:10px 4px; border-top:1px solid var(--line); color:var(--muted); }
 .hint-fold b { color:var(--text); font-size:14px; } .hint-fold ha-icon { transition:transform .2s; } .hint-fold.open ha-icon { transform:rotate(180deg); }
-:host([tablet]) .mc-start.mc-wall { display:grid; grid-template-columns:340px minmax(0, 1fr); gap:24px; align-items:start; }
+:host([tablet]) .mc-start.mc-wall { display:grid; grid-template-columns:320px minmax(0, 1fr); gap:24px; align-items:start; }
 .mc-wall .mc-side { display:flex; flex-direction:column; gap:14px; }
-.mc-clock.big b { font-size:72px; } .mc-clock.big small { font-size:16px; }
+.mc-clock.big { align-items:center; text-align:center; } .mc-clock.big b { font-size:72px; } .mc-clock.big small { font-size:16px; }
 .mc-wxc { padding:14px 16px; }
 .mc-wxt { display:flex; align-items:flex-start; gap:10px; }
 .mc-wxnow { all:unset; cursor:pointer; flex:1; min-width:0; display:grid; grid-template-columns:auto auto 1fr; align-items:center; gap:4px 10px; }
@@ -16717,10 +16715,11 @@ span.mc-chip { cursor:default; }
 .mc-hours small { font-size:11.5px; color:var(--muted); } .mc-hours ha-icon { --mdc-icon-size:22px; color:var(--muted); } .mc-hours b { font-size:14px; font-weight:600; } .mc-hours i { font-style:normal; font-size:11px; color:var(--mc-shutter); }
 .mc-days { display:grid; grid-template-columns:repeat(5, 1fr); gap:4px; } .mc-days span { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; } .mc-days small { color:var(--muted); } .mc-days ha-icon { --mdc-icon-size:22px; color:var(--muted); } .mc-days em { font-style:normal; color:var(--muted); font-size:12px; }
 .mc-wn + .mc-wn { border-top:1px solid var(--line); margin-top:10px; padding-top:10px; } .mc-wn b { font-size:15px; } .mc-wn p { margin:6px 0; white-space:pre-line; line-height:1.45; } .mc-wn small { color:var(--muted); }
-.mc-wall .mc-grid { grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:16px; }
-.mc-wall .mc-tile { min-height:170px; padding:20px; border-radius:20px; }
-.mc-wall .mc-v { font-size:40px; } .mc-wall .mc-tile small { font-size:15px; }
-.mc-wall .mc-corner.logo, .mc-wall .mc-corner.badge { width:104px; height:104px; top:-16px; right:-16px; } .mc-wall .mc-corner.logo svg { width:104px; height:104px; }
+.mc-wall .mc-grid { grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:12px; }
+.mc-wall .mc-tile { min-height:128px; padding:16px 18px; border-radius:18px; }
+.mc-wall .mc-v { font-size:32px; } .mc-wall .mc-tile small { font-size:14px; }
+.mc-wall .mc-room { min-height:0; padding:14px 16px; border-radius:16px; } .mc-wall .mc-room .mc-v { font-size:28px; } .mc-wall .mc-room small { font-size:13px; } .mc-wall .mc-main { gap:12px; }
+.mc-wall .mc-corner.logo, .mc-wall .mc-corner.badge { width:88px; height:88px; top:-14px; right:-14px; } .mc-wall .mc-corner.logo svg { width:88px; height:88px; }
 .mc-wall .mc-corner.badge { border-radius:28px; --mdc-icon-size:46px; padding:14px 14px 0 0; }
 .mc-corner.logo { width:78px; height:78px; top:-12px; right:-12px; opacity:.9; } .mc-corner.logo svg { width:78px; height:78px; display:block; }
 .mc-tile .mc-v, .mc-tile .mc-n, .mc-tile small { position:relative; }
