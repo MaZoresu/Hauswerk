@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.135.2";
+const VERSION = "0.135.3";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -17696,6 +17696,10 @@ select { font:inherit; color:var(--text); background:var(--bg); border:1px solid
 input[type=time] { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:12px; padding:10px 13px; width:100%; color-scheme:dark; }
 .timebox input[type=time] { border:none; padding:9px 0; background:none; width:76px; font-size:20px; font-weight:700; box-shadow:none; }
 input[type=text], input[type=number], input[type=date], input[type=search] { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:12px; padding:11px 13px; min-width:0; width:100%; color-scheme:dark; }
+/* iOS Safari: Datumsfelder haben sonst eine feste Mindestbreite und Höhe und ragen aus dem Fenster */
+input[type=date], input[type=datetime-local] { -webkit-appearance:none; appearance:none; display:block; max-width:100%; min-height:44px; }
+input[type=date]::-webkit-date-and-time-value, input[type=datetime-local]::-webkit-date-and-time-value { text-align:left; min-height:1.2em; }
+.field { min-width:0; }
 input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 .unit { display:flex; align-items:center; gap:8px; }
 .unit i { font-style:normal; color:var(--muted); font-size:13px; min-width:30px; }

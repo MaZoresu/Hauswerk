@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.135.3 – 2026-12-01
+
+### Behoben – iPhone
+- **Datumsfelder ragten aus dem Fenster:** In Safari (iPhone/iPad) haben Datumsfelder eine feste Mindestbreite – z. B. unter Wartung › Aufgabe „Zuletzt erledigt“ und „von/bis“ standen sie über den Rand und überlappten sich. Jetzt passen sie sich der Breite an, überall in Hauswerk.
+
 ## 0.135.2 – 2026-12-01
 
 ### Behoben – Lichtwerk (Minimal Control)
