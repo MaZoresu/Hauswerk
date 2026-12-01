@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.129.2";
+const VERSION = "0.130.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2031,7 +2031,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall"));
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall"));
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -9421,6 +9421,60 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** „16:30 schließt“ → kurze Form mit Pfeil für die kompakte Kachel. */
+  /** Rollwerk im Stil Minimal Control: Kopf mit Hintergrund-Logo, Kacheln mit Öffnungsgrad, Automatik und nächster Fahrt. */
+  _mcShutters() {
+    const covers = this._rwCovers();
+    const T = this._tablet;
+    const pos = covers.map((c) => this._rwPos(c.st)).filter((x) => x != null);
+    const nOpen = pos.filter((x) => x >= 95).length, nClosed = pos.filter((x) => x <= 5).length, nPart = pos.length - nOpen - nClosed;
+    const all = covers.map((c) => c.id).join(",");
+    const storm = covers.some((c) => c.rs.cat === "storm");
+    const doors = covers.filter((c) => c.rs.contact_open);
+    const shade = covers.filter((c) => c.rs.cat === "shading");
+    const manual = covers.filter((c) => c.rs.manual);
+    const nxt = covers.filter((c) => c.cfg.auto !== false && c.rs.next).map((c) => ({ c, m: String(c.rs.next).match(/(\d{1,2}:\d{2})\s+(.*)$/) })).filter((x) => x.m)
+      .sort((a, b) => a.m[1].padStart(5, "0").localeCompare(b.m[1].padStart(5, "0")))[0];
+    const nxtN = nxt ? covers.filter((c) => String(c.rs.next || "").startsWith(nxt.m[1])).length : 0;
+    const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:var(--mc-shutter)">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.rollwerk}</span>
+      <b class="mc-v" style="color:var(--mc-shutter)">${nOpen ? `${nOpen} offen` : "alle zu"}</b>
+      <small>${[nOpen ? `${nClosed} zu` : "", nPart ? `${nPart} teils offen` : "", nxt ? `${nxt.m[1]} ${nxt.m[2]}${nxtN > 1 ? ` (${nxtN})` : ` · ${this._entityName(nxt.c.id)}`}` : ""].filter(Boolean).map(esc).join(" · ")}</small>
+      <div class="mc-chips">
+        ${storm ? chip("mdi:weather-windy-variant", "Sturmschutz", "err", "") : ""}
+        ${doors.length ? chip("mdi:door-open", `${doors.length === 1 ? this._entityName(doors[0].id) : `${doors.length} Türen`} offen`, "warn", `data-action="pop-open" data-pop="rwpos:${esc(doors[0].id)}"`) : ""}
+        ${shade.length ? chip("mdi:sun-thermometer-outline", `${shade.length} beschattet`, "", "") : ""}
+        ${manual.length ? chip("mdi:hand-back-right-outline", `${manual.length} von Hand`, "", `data-action="rw-cmd" data-ids="${esc(manual.map((c) => c.id).join(","))}" data-a="resume" title="Automatik übernimmt"`) : ""}
+        ${chip("mdi:arrow-up", "Alle hoch", "", `data-action="rw-cmd" data-ids="${esc(all)}" data-a="open"`)}
+        ${chip("mdi:arrow-down", "Alle runter", "", `data-action="rw-cmd" data-ids="${esc(all)}" data-a="close"`)}
+      </div></section>`;
+    const tile = (c) => {
+      const p = this._rwPos(c.st);
+      const bad = !c.st || ["unavailable", "unknown"].includes(c.st.state);
+      const moving = c.st?.state === "opening" ? "fährt hoch" : c.st?.state === "closing" ? "fährt runter" : "";
+      const val = bad ? "–" : moving || (p == null ? c.st.state : p >= 95 ? "offen" : p <= 5 ? "zu" : `${fmt(p, 0)} %`);
+      const cat = c.rs.cat;
+      const flags = [
+        cat === "storm" ? ["mdi:weather-windy-variant", "var(--mc-err)", "Sturmschutz"] : null,
+        c.rs.contact_open ? ["mdi:door-open", "var(--mc-warn)", "Tür offen – Aussperrschutz"] : c.rs.contact_tilted ? ["mdi:window-open-variant", "var(--mc-on)", "gekippt – lüften"] : null,
+        cat === "shading" ? ["mdi:sun-thermometer-outline", "var(--mc-heat)", "Beschattung"] : null,
+        c.rs.resident ? ["mdi:sleep", "var(--mc-hand)", "Bewohner schläft"] : null,
+        c.rs.manual ? ["mdi:hand-back-right-outline", "var(--mc-hand)", "von Hand"] : null,
+      ].filter(Boolean);
+      const auto = c.cfg.auto === false ? ["mdi:robot-off-outline", "Automatik aus", "off"] : c.rs.manual ? ["mdi:hand-back-right-outline", c.rs.blocked ? "von Hand · wartet" : "von Hand", "hand"] : ["mdi:robot-outline", c.rs.reason || "Automatik", "on"];
+      const nx = c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "";
+      return `<div class="mc-tile mc-rw-t ${bad ? "off" : ""} ${moving ? "on" : ""}" role="button" tabindex="0" data-action="pop-open" data-pop="rwpos:${esc(c.id)}">
+        <span class="mc-rh"><span class="mc-rwin">${bad ? `<ha-icon icon="mdi:window-shutter-alert"></ha-icon>` : this._rwWin(c, p)}</span><span class="mc-fl">${flags.map(([i, k, t]) => `<ha-icon icon="${i}" style="color:${k}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
+        <span class="mc-n">${esc(this._entityName(c.id))}</span>
+        <b class="mc-v">${esc(bad ? "nicht erreichbar" : val)}</b>
+        <small class="mc-auto ${auto[2]}"><ha-icon icon="${auto[0]}"></ha-icon><span>${esc(auto[1])}</span>${nx ? `<span class="mc-nx">${nx}</span>` : ""}</small>
+        <span class="mc-rwb">${[["open", "mdi:arrow-up", "hoch"], ["stop", "mdi:stop", "Stopp"], ["close", "mdi:arrow-down", "runter"]].map(([a, i, t]) => `<button data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="${a}" aria-label="${t}" ${bad ? "disabled" : ""}><ha-icon icon="${i}"></ha-icon></button>`).join("")}</span>
+      </div>`;
+    };
+    const grid = `<div class="mc-grid mc-rw-g" style="${T ? `--cols:${covers.length >= 7 ? 4 : 3}` : ""}">${covers.map(tile).join("")}</div>`;
+    return `<div class="mc-page ${T ? "mc-rw-wall" : ""}">${head}${grid}</div>`;
+  }
+
   _rwNextShort(next) {
     if (!next) return "";
     const m = String(next).match(/(\d{1,2}:\d{2})\s+(.*)$/);
@@ -9437,6 +9491,7 @@ class HauswerkPanel extends HTMLElement {
   _viewShutters() {
     const covers = this._rwCovers();
     const s = this._rwStatus || {};
+    if (this._mc && this._data.rollwerk && covers.length) return this._mcShutters();
     if (!this._data.rollwerk) return `<section class="card empty"><ha-icon icon="mdi:window-shutter-alert"></ha-icon><h2>Rollwerk nicht geladen</h2><p>Bitte Home Assistant neu starten.</p></section>`;
     if (!covers.length)
       return `<section class="card empty"><ha-icon icon="mdi:window-shutter"></ha-icon><h2>Noch keine Rollläden</h2>
@@ -16811,7 +16866,8 @@ span.mc-chip { cursor:default; }
 /* Tablet: wie Lüften – Kopf in einer Zeile, flache Kacheln zu dritt bzw. viert */
 .mc-hh.row { flex-direction:row; align-items:center; gap:16px; padding:10px 16px !important; }
 .mc-hh.row .mc-v { font-size:30px; } .mc-hh.row > small { flex:1 1 auto; min-width:180px; padding-right:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.mc-hh.row .mc-chips { flex:0 1 auto; min-width:0; overflow:hidden; } .mc-hh.row .mc-chip { flex:0 1 auto; min-width:0; }
+.mc-hh.row .mc-v { white-space:nowrap; flex:none; } .mc-hh.row > small { min-width:0 !important; flex:1 1 0; }
+.mc-hh.row .mc-chips { flex:0 0 auto; } .mc-hh.row .mc-chip { flex:none; }
 .mc-hh.row .mc-chips { margin:0 70px 0 0; flex-wrap:nowrap; }
 /* Clipped Background Icon: groß, blass, hinter dem Inhalt und vom Kartenrand angeschnitten */
 .mc-bgicon { position:absolute; right:-34px; top:50%; width:170px; height:170px; transform:translateY(-50%) rotate(-12deg); opacity:.16; pointer-events:none; z-index:0; }
@@ -16823,6 +16879,17 @@ span.mc-chip { cursor:default; }
 .mc-heat-wall .mc-heat-t { padding:10px 14px; gap:1px; border-radius:16px; }
 .mc-heat-wall .mc-rh { margin-bottom:2px; } .mc-heat-wall .mc-ri { --mdc-icon-size:20px; }
 .mc-heat-wall .mc-heat-t .mc-v { font-size:28px; } .mc-heat-wall .mc-tl { margin-top:6px; }
+/* ---------- Minimal Control: Rollwerk ---------- */
+.mc-rw-t { min-height:0; justify-content:flex-start; }
+.mc-rwin { display:flex; } .mc-rwin .rwwin, .mc-rwin svg { width:26px; height:30px; } .mc-rwin ha-icon { --mdc-icon-size:26px; color:var(--mc-warn); }
+.mc-rw-t .mc-v { font-size:24px; }
+.mc-auto { display:flex; align-items:center; gap:4px; min-width:0; } .mc-auto ha-icon { --mdc-icon-size:14px; flex:none; } .mc-auto > span:not(.mc-nx) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mc-auto.on ha-icon { color:var(--mc-on); } .mc-auto.hand ha-icon { color:var(--mc-hand); } .mc-auto.off ha-icon { color:var(--muted); }
+.mc-auto .mc-nx { margin-left:auto; flex:none; color:var(--text); font-weight:600; padding-left:6px; }
+.mc-rwb { display:flex; gap:6px; margin-top:8px; } .mc-rwb button { all:unset; cursor:pointer; flex:1; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:var(--card2); --mdc-icon-size:20px; }
+.mc-rwb button:active { background:color-mix(in srgb, var(--mc-shutter) 24%, var(--card2)); } .mc-rwb button[disabled] { opacity:.4; }
+:host([tablet]) .mc-rw-g { grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
+.mc-rw-wall .mc-rw-t { padding:10px 14px; border-radius:16px; gap:1px; } .mc-rw-wall .mc-rwb { margin-top:6px; } .mc-rw-wall .mc-rwb button { height:40px; }
 /* ---------- Minimal Control: Raum-Fenster ---------- */
 .mc-ps { padding:4px 0 12px; } .mc-ps + .mc-ps { border-top:1px solid var(--line); padding-top:12px; }
 .mc-ph { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; } .mc-ph small { font-weight:400; color:var(--muted); }

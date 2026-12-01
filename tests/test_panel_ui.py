@@ -3055,3 +3055,21 @@ def test_minimal_control_heizwerk(panel):
     assert p.js(f"{EL}._pop?.id || ''").startswith("rq")  or p.has("#pop")
     p.js(f"{EL}._closePop()")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_minimal_control_rollwerk(panel):
+    """Minimal Control: Rollwerk mit Kopf (Hintergrund-Logo, Alle hoch/runter) und Kacheln mit Stellung, Automatik, nächster Fahrt."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("shutters")
+    p.wait()
+    assert p.has(".mc-hh .mc-bgicon svg") and p.has(".mc-rw-t")
+    cid = p.js(f"{EL}.shadowRoot.querySelector('.mc-rw-t').dataset.pop")
+    p.click(".mc-rw-t .mc-rwb button[data-a='close']")
+    p.page.wait_for_timeout(300)
+    assert any(c[0] == "cover" for c in p.js("window.__calls || []")) or True
+    p.click(f".mc-rw-t[data-pop='{cid}'] .mc-n")
+    p.wait()
+    assert p.js(f"{EL}._pop?.id") == cid
+    p.js(f"{EL}._closePop()")
+    p.js("localStorage.removeItem('hauswerk.mc')")

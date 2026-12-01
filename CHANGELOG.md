@@ -2,6 +2,14 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.130.0 – 2026-12-01
+
+### Minimal Control (Test) – Rollwerk
+- **Kopf** wie bei Heizwerk mit dem Rollwerk-Logo als blasses Hintergrund-Symbol: „2 offen“ groß in Rollwerk-Blau, darunter zu/teils offen und die nächste Fahrt („16:50 schließt (3)“). Felder für Sturmschutz, offene Tür (Aussperrschutz), beschattet, von Hand (antippen: Automatik übernimmt) sowie **Alle hoch** und **Alle runter**.
+- **Kacheln je Rollladen:** kleines Fenster mit der Stellung, Name, Öffnungsgrad groß („offen“, „zu“, „55 %“, „fährt runter“), darunter der Automatikstatus mit Grund (grün = Automatik, violett = von Hand, grau = aus) und rechts die nächste berechnete Fahrt mit Pfeil. Kleine Symbole für Sturm, Tür offen, gekippt, Beschattung, Bewohner schläft und von Hand. Unten ↑ ■ ↓. Antippen öffnet „Höhe einstellen“; Sonnenstand-Berechnung und Fahrpläne bleiben unverändert.
+- **Tablet:** Kopf in einer Zeile, flache Kacheln zu dritt bzw. ab 7 Rollläden zu viert; bei vielen Rollläden scrollt die Seite.
+- Heizwerk-Kopf am Tablet: Zahl und Felder werden nicht mehr abgeschnitten, gekürzt wird nur der Satz.
+
 ## 0.129.2 – 2026-12-01
 
 ### Minimal Control (Test) – Heizwerk › Räume
