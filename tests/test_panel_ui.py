@@ -3091,3 +3091,18 @@ def test_minimal_control_kraftwerk(panel):
     p.wait()
     assert p.has(".mc-cons #kw-cons")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_minimal_control_lichtwerk(panel):
+    """Minimal Control: Lichtwerk mit Kopf und Leuchten-Kacheln; Lampe schaltet, Kachel öffnet Helligkeit."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("lights")
+    p.wait()
+    assert p.has(".mc-hh .mc-bgicon svg") and p.has(".mc-lw-t")
+    lid = p.js(f"{EL}.shadowRoot.querySelector('.mc-lw-t').dataset.pop")
+    p.click(f".mc-lw-t[data-pop='{lid}'] .mc-n")
+    p.wait()
+    assert p.js(f"{EL}._pop?.id") == lid
+    p.js(f"{EL}._closePop()")
+    p.js("localStorage.removeItem('hauswerk.mc')")

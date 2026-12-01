@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.131.1";
+const VERSION = "0.132.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2031,7 +2031,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall"));
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall"));
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -6443,6 +6443,58 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Lichtwerk-Lage für Kopfkachel und Widget „Lage“. */
+  /** Lichtwerk im Stil Minimal Control: Kopf mit Hintergrund-Logo, Leuchten als Kacheln mit Lampe zum Schalten. */
+  _mcLights(lights) {
+    const T = this._tablet;
+    const isBad = (l) => !l.st || ["unavailable", "unknown"].includes(l.st.state);
+    const on = lights.filter((l) => l.st?.state === "on");
+    const bad = lights.filter(isBad);
+    const manual = lights.filter((l) => l.ls.manual && !l.ls.ccu && l.cfg.auto !== false);
+    const away = this._status?.away && on.length;
+    const key = (nx) => (nx.day ? 1440 : 0) + (nx.min ?? 0);
+    const nexts = lights.filter((l) => l.cfg.auto !== false && l.ls.next?.min != null).map((l) => ({ l, nx: l.ls.next })).sort((a, b) => key(a.nx) - key(b.nx));
+    const n0 = nexts[0];
+    const nN = n0 ? nexts.filter((x) => Math.abs(key(x.nx) - key(n0.nx)) < 20 && x.nx.action === n0.nx.action).length : 0;
+    const chip = (icon, text, tone, act = "") => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:var(--mc-light)">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.lichtwerk}</span>
+      <b class="mc-v" style="color:var(--mc-light)">${on.length ? `${on.length} an` : "alle aus"}</b>
+      <small>${esc([`von ${lights.length}`, n0 ? `${n0.nx.action === "on" ? "an" : "aus"} ${this._lwWhen(n0.nx)}${nN > 1 ? ` (${nN} Lichter)` : ` · ${this._lwNameRoom(n0.l)}`}` : ""].filter(Boolean).join(" · "))}</small>
+      <div class="mc-chips">
+        ${away ? chip("mdi:home-export-outline", "Niemand zu Hause – Licht an", "warn") : ""}
+        ${bad.length ? chip("mdi:lightbulb-alert-outline", `${bad.length} nicht erreichbar`, "err", `data-action="pop-open" data-pop="lwl:${esc(bad[0].id)}"`) : ""}
+        ${manual.length ? chip("mdi:hand-back-right-outline", `${manual.length} von Hand`, "", `data-action="pop-open" data-pop="lwbri:${esc(manual[0].id)}"`) : ""}
+        ${on.length ? chip("mdi:lightbulb-off-outline", "Alle aus", "", `data-action="lw-cmd" data-ids="${esc(on.map((l) => l.id).join(","))}" data-a="off"`) : ""}
+      </div></section>`;
+    const tile = (l) => {
+      const b = isBad(l);
+      const isOn = l.st?.state === "on";
+      const pct = this._lwPct(l);
+      const dim = l.id.startsWith("light.") && (l.ls.modes || []).some((m) => m !== "onoff");
+      const hl = l.ls.health || {};
+      const ccuMotion = l.ls.ccu && this._lwLinkPeers(l).some((x) => x.name === l.ls.ccu && x.kind === "motion");
+      const flags = [
+        l.ls.ccu ? [ccuMotion ? "mdi:motion-sensor" : "mdi:link-variant", "var(--mc-shutter)", `HmIP · ${l.ls.ccu}`] : null,
+        l.ls.motion ? ["mdi:motion-sensor", "var(--mc-on)", "Bewegung"] : null,
+        l.ls.manual && !l.ls.ccu && l.cfg.auto !== false ? ["mdi:hand-back-right-outline", "var(--mc-hand)", "von Hand – Automatik wartet"] : null,
+        isOn && l.ls.night ? ["mdi:weather-night", "var(--mc-light)", "Nachtlicht"] : null,
+        hl.fail ? ["mdi:alert-circle-outline", "var(--mc-err)", "schaltet nicht"] : null,
+        hl.battery_low ? ["mdi:battery-alert-variant-outline", "var(--mc-err)", "Batterie schwach"] : null,
+      ].filter(Boolean);
+      const nx = l.cfg.auto !== false ? l.ls.next : null;
+      const sub = b ? "nicht erreichbar" : isOn && l.ls.off ? this._lwOffTxt(l.ls.off) : l.cfg.auto === false ? "kein Profil" : l.ls.reason || this._lwProfName(l.cfg.profile);
+      return `<div class="mc-tile mc-lw-t ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
+        <span class="mc-rh"><button class="mc-lamp ${isOn ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>
+          <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
+        <span class="mc-n">${esc(this._lwNameRoom(l))}</span>
+        <b class="mc-v">${b ? "–" : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
+        <small class="mc-auto"><span>${esc(sub)}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small>
+        ${dim && !b ? `<span class="mc-lbar"><i style="width:${isOn ? pct ?? 0 : 0}%"></i></span>` : ""}
+      </div>`;
+    };
+    return `<div class="mc-page ${T ? "mc-lw-wall" : ""}">${head}<div class="mc-grid mc-lw-g" style="${T ? `--cols:${lights.length >= 7 ? 4 : 3}` : ""}">${lights.map(tile).join("")}</div></div>`;
+  }
+
   _lwBrief(lights) {
     const s = this._lwStatus || {};
     const on = lights.filter((l) => l.st?.state === "on");
@@ -6493,6 +6545,7 @@ class HauswerkPanel extends HTMLElement {
       return `<section class="card empty"><ha-icon icon="mdi:lightbulb-outline"></ha-icon><h2>Noch keine Lichter</h2>
         <p>Wähle die Lichter, die Lichtwerk schalten soll – nach Sonne, Helligkeit, Uhrzeit, Bewegung oder einer anderen Entität, mit Nachtlicht und dynamischem Licht. Vorbild ist das Blueprint „Smart Light“.</p>
         ${this._admin ? `<button class="primary" data-action="pop-open" data-pop="lwadd"><ha-icon icon="mdi:auto-fix"></ha-icon>Licht hinzufügen</button>` : ""}</section>`;
+    if (this._mc) return this._mcLights(lights);
     const head = this._lwBrief(lights);
     const groups = new Map();
     for (const l of lights) {
@@ -16957,6 +17010,18 @@ span.mc-chip { cursor:default; }
 .mc-kw2 { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.2fr); gap:14px; align-items:stretch; } .mc-kw-wall .mc-kw-flow { height:100%; box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; }
 .mc-cons { margin-bottom:12px; } .mc-kw2 > div { display:flex; flex-direction:column; gap:12px; }
 :host([tablet]) .mc-kw-g { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+/* ---------- Minimal Control: Lichtwerk ---------- */
+.mc-lw-t { min-height:0; justify-content:flex-start; }
+.mc-lw-t.on { border-color:color-mix(in srgb, var(--lc) 45%, var(--line)); background:linear-gradient(160deg, color-mix(in srgb, var(--lc) 9%, var(--card)), var(--card) 65%); }
+.mc-lw-t.bad { opacity:.7; }
+.mc-lamp { all:unset; cursor:pointer; width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--card2); color:var(--muted); --mdc-icon-size:22px; transition:background .2s, color .2s; }
+.mc-lamp.on { color:var(--lc); background:color-mix(in srgb, var(--lc) 20%, var(--card2)); }
+.mc-lamp[disabled] { color:var(--mc-warn); }
+.mc-lw-t .mc-n em { font-style:normal; color:var(--muted); opacity:.8; }
+.mc-lw-t .mc-v { font-size:22px; }
+.mc-lbar { display:block; height:4px; border-radius:2px; background:var(--card2); margin-top:8px; overflow:hidden; } .mc-lbar i { display:block; height:100%; background:var(--lc); }
+:host([tablet]) .mc-lw-g { grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
+.mc-lw-wall .mc-lw-t { padding:10px 14px; border-radius:16px; gap:1px; }
 /* ---------- Minimal Control: Raum-Fenster ---------- */
 .mc-ps { padding:4px 0 12px; } .mc-ps + .mc-ps { border-top:1px solid var(--line); padding-top:12px; }
 .mc-ph { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; } .mc-ph small { font-weight:400; color:var(--muted); }

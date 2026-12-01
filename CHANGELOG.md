@@ -2,6 +2,13 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.132.0 – 2026-12-01
+
+### Minimal Control (Test) – Lichtwerk › Licht
+- **Kopf** mit dem Lichtwerk-Logo als blasses Hintergrund-Symbol: „5 an“ groß, darunter „von 14“ und die nächste Schaltung („aus 23:00 (2 Lichter)“). Felder für „Niemand zu Hause – Licht an“, nicht erreichbar, von Hand und **Alle aus**.
+- **Kachel je Leuchte:** Lampe in der echten Lichtfarbe zum Schalten (antippen), Name mit Raum („Decke · Küche“), Helligkeit groß („80 %“, „an“, „aus“), darunter Grund bzw. Ablauftimer und rechts die nächste Schaltung; eine dünne Leiste zeigt die Helligkeit dimmbarer Leuchten. Eingeschaltete Kacheln mit zartem Schimmer in der Lichtfarbe. Kleine Symbole für HmIP-Verknüpfung, Bewegung, von Hand, Nachtlicht, schaltet nicht und Batterie schwach. Antippen der Kachel öffnet Helligkeit & Farbe.
+- **Tablet:** Kopf in einer Zeile, flache Kacheln zu dritt bzw. ab 7 Leuchten zu viert; bei vielen Leuchten scrollt die Seite.
+
 ## 0.131.1 – 2026-12-01
 
 ### Minimal Control (Test) – Kraftwerk
