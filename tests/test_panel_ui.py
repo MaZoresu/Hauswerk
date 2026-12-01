@@ -3124,6 +3124,13 @@ def test_minimal_control_lichtwerk(panel):
     # nach Stockwerk gruppiert
     secs = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-lw-sec span')].map((e) => e.textContent)")
     assert secs[0] == "Erdgeschoss" and secs[-1] == "Außen"
+    # Stockwerke aus Home Assistant (ohne Ebene) haben Vorrang vor alter eigener Einstellung; Name aus HA
+    p.js(f"""() => {{ const h = {EL}._hass; h.areas = {{ ...(h.areas || {{}}), kueche: {{ area_id: 'kueche', name: 'Küche', floor_id: 'og' }}, wz: {{ area_id: 'wz', name: 'Wohnzimmer', floor_id: 'ug' }} }};
+      h.floors = {{ og: {{ floor_id: 'og', name: 'Obergeschoss', level: null }}, ug: {{ floor_id: 'ug', name: 'Untergeschoss', level: null }} }};
+      {EL}._data.settings.lw_house = {{ 'Küche': [0, 0] }}; {EL}._renderMain(); }}""")
+    p.wait()
+    secs = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-lw-sec span')].map((e) => e.textContent)")
+    assert secs[0] == "Untergeschoss" and "Obergeschoss" in secs and "Erdgeschoss" not in secs and secs[-1] == "Außen", secs
     lid = p.js(f"{EL}.shadowRoot.querySelector('.mc-lw-t').dataset.pop")
     p.click(f".mc-lw-t[data-pop='{lid}'] .mc-n")
     p.wait()

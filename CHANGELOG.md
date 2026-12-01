@@ -2,6 +2,13 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.135.1 – 2026-12-01
+
+### Behoben – Stockwerke aus Home Assistant
+- **Alles stand im Erdgeschoss:** Lichtwerk nahm das Stockwerk aus Home Assistant nur, wenn dort eine Ebene (Zahl) eingetragen ist – sonst wurde es am Raumnamen erraten („Esszimmer“ → Erdgeschoss). Jetzt zählt das Stockwerk des Bereichs immer; ohne Ebene wird sie aus dem Namen des Stockwerks bestimmt (Untergeschoss/Keller, Erdgeschoss, Obergeschoss, Dachgeschoss).
+- Die Überschriften tragen den Namen aus Home Assistant (z. B. „Untergeschoss“). Außenbereiche wie Garten und Vorgarten stehen weiter unter „Außen“.
+- Das Stockwerk aus Home Assistant hat Vorrang vor einer früheren Zuordnung unter „Räume im Haus anordnen“; dort lässt sich nur noch für Räume ohne Stockwerk eins wählen, die Reihenfolge bleibt einstellbar. Gilt auch fürs Haus-Bild am Tablet und die Raumkacheln der Startseite.
+
 ## 0.135.0 – 2026-12-01
 
 ### Minimal Control (Test) – Lichtwerk neu aufgeteilt

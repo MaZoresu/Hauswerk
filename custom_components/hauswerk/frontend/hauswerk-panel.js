@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.135.0";
+const VERSION = "0.135.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -5676,14 +5676,41 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Stockwerk und Reihenfolge je Raum fürs Haus-Bild: eigene Einstellung, sonst Stockwerk aus Home Assistant, sonst am Namen. */
+  /** Stockwerk eines Bereichs aus Home Assistant: Ebene des Stockwerks, sonst aus dessen Namen („Obergeschoss“, „Untergeschoss“ …). */
+  _lwHaFloor(area) {
+    const ar = Object.values(this._hass?.areas || {}).find((a) => a.name === area || a.area_id === area);
+    const fl = ar?.floor_id ? this._hass?.floors?.[ar.floor_id] : null;
+    if (!fl) return null;
+    if (typeof fl.level === "number") return Math.max(-1, Math.min(3, fl.level));
+    const n = `${fl.name || ""} ${fl.floor_id || ""}`.toLowerCase();
+    if (/keller|unter|souterrain|basement|\bug\b|\bkg\b/.test(n)) return -1;
+    if (/dach|spitz|attic|\bdg\b/.test(n)) return 2;
+    if (/ober|\bog\b|1\.\s*(og|stock)|first|upstairs/.test(n)) return 1;
+    if (/erd|\beg\b|parterre|ground|downstairs/.test(n)) return 0;
+    if (/außen|aussen|garten|outdoor|outside/.test(n)) return 9;
+    const all = Object.values(this._hass?.floors || {});
+    return all.length ? Math.min(3, all.indexOf(fl)) : null;
+  }
+
+  /** Name des Stockwerks aus Home Assistant für eine Gruppe von Räumen (z. B. „Untergeschoss“). */
+  _lwHaFloorName(rooms) {
+    for (const r of rooms) {
+      const ar = Object.values(this._hass?.areas || {}).find((a) => a.name === r.area || a.area_id === r.area);
+      const fl = ar?.floor_id ? this._hass?.floors?.[ar.floor_id] : null;
+      if (fl?.name) return fl.name;
+    }
+    return null;
+  }
+
   _lwFloorOf(area) {
     const own = this._data?.settings?.lw_house?.[area];
-    if (own) return { floor: own[0], pos: own[1] };
-    const ar = Object.values(this._hass?.areas || {}).find((a) => a.name === area);
-    const fl = ar?.floor_id ? this._hass?.floors?.[ar.floor_id] : null;
-    if (fl && fl.level != null) return { floor: Math.max(-1, Math.min(3, fl.level)), pos: 99 };
     const n = String(area).toLowerCase();
-    if (/garten|terrasse|balkon|außen|aussen|hof|einfahrt|carport|eingang au|vorplatz|weg\b/.test(n)) return { floor: 9, pos: 99 };
+    const outside = /garten|terrasse|balkon|außen|aussen|hof|einfahrt|carport|eingang au|vorplatz|weg\b/.test(n);
+    const ha = this._lwHaFloor(area);
+    // Stockwerk aus Home Assistant hat Vorrang (Außenbereiche bleiben Laterne); eigene Einstellung nur für Reihenfolge bzw. Räume ohne Stockwerk
+    if (ha != null) return { floor: outside ? 9 : ha, pos: own ? own[1] : 99, ha: true };
+    if (own) return { floor: own[0], pos: own[1] };
+    if (outside) return { floor: 9, pos: 99 };
     if (/keller|heizungsraum|hobby/.test(n)) return { floor: -1, pos: 99 };
     if (/\bdg\b|dach|spitzboden/.test(n)) return { floor: 2, pos: 99 };
     if (/\bog\b|ober/.test(n)) return { floor: 1, pos: 99 };
@@ -5758,13 +5785,14 @@ class HauswerkPanel extends HTMLElement {
     const areas = [...new Set(lights.map((l) => l.ls.area || "Ohne Raum"))].sort((a, b) => a.localeCompare(b, "de"));
     const rows = this._lwFloors(areas.map((a) => [a, []]));
     const FL = [[2, "Dachgeschoss"], [1, "Obergeschoss"], [0, "Erdgeschoss"], [-1, "Keller"], [9, "Außen (Laterne neben dem Haus)"]];
-    const sel = (area, f) => `<select data-lwhfloor="${esc(area)}" ${this._admin ? "" : "disabled"}>${FL.map(([v, t]) => `<option value="${v}" ${v === f ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+    const sel = (area, f) => this._lwFloorOf(area).ha ? `<small class="muted" title="Stockwerk aus Home Assistant (Bereiche › Stockwerke)">aus HA</small>`
+      : `<select data-lwhfloor="${esc(area)}" ${this._admin ? "" : "disabled"}>${FL.map(([v, t]) => `<option value="${v}" ${v === f ? "selected" : ""}>${t}</option>`).join("")}</select>`;
     const body = FL.filter(([f]) => rows.has(f)).map(([f, t]) => `<div class="lbl">${t}</div><div class="lwh-list">${rows.get(f).map((it, k, arr) => `
       <div class="lwh-row"><b class="grow">${esc(it.area)}</b>${sel(it.area, f)}
         <button class="icon" data-action="lwh-move" data-a="${esc(it.area)}" data-d="-1" ${k === 0 ? "disabled" : ""} title="weiter links"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
         <button class="icon" data-action="lwh-move" data-a="${esc(it.area)}" data-d="1" ${k === arr.length - 1 ? "disabled" : ""} title="weiter rechts"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div>`).join("")}</div>`).join("");
     return { icon: "mdi:home-floor-1", c: "#6366f1", title: "Räume im Haus", sub: "Lichtwerk · Haus-Bild am Tablet",
-      body: `<p class="muted small">Ohne Einstellung gilt das Stockwerk aus Home Assistant (Bereiche › Stockwerke), sonst wird es am Namen erraten. Pfeile ordnen die Fenster von links nach rechts.</p>${body}
+      body: `<p class="muted small">Das Stockwerk kommt aus Home Assistant (Bereiche › Stockwerke); Außenbereiche wie Garten stehen als Laterne daneben. Nur Räume ohne Stockwerk in Home Assistant lassen sich hier zuordnen. Pfeile ordnen die Fenster von links nach rechts.</p>${body}
         ${this._admin && Object.keys(this._data.settings.lw_house || {}).length ? `<button class="link" data-action="lwh-reset"><ha-icon icon="mdi:restore"></ha-icon>Automatisch anordnen</button>` : ""}` };
   }
 
@@ -6560,7 +6588,7 @@ class HauswerkPanel extends HTMLElement {
       const loose = floors.get(f).filter((r) => !r.area).flatMap((r) => r.list);
       const all = [...rooms.flatMap((r) => r.list), ...loose];
       const nOn = all.filter((l) => l.st?.state === "on").length;
-      const title = order.length > 1 || T ? `<div class="mc-sec mc-lw-sec"><span>${FLOOR[f] ?? "Weitere"}</span><small></small><em>${nOn ? `${nOn} an` : ""}</em></div>` : "";
+      const title = order.length > 1 || T ? `<div class="mc-sec mc-lw-sec"><span>${esc(f !== 9 && this._lwHaFloorName(rooms) || FLOOR[f] || "Weitere")}</span><small></small><em>${nOn ? `${nOn} an` : ""}</em></div>` : "";
       return `${title}<div class="mc-grid mc-lw-g ${T ? "flat" : ""}" style="--cols:${cols}">${all.map(tile).join("")}</div>`;
     }).join("");
     return `<div class="mc-page ${T ? "mc-lw-wall" : ""}">${head}${secs}</div>`;
