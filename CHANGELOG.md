@@ -2,6 +2,15 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.137.0 – 2026-12-01
+
+### Minimal Control (Test) – Beetwerk
+- **Kopf** mit dem Beetwerk-Logo als blasses Hintergrund-Symbol: groß „Mäht · 64 %“, „In der Station“, „Winterpause“ bzw. „Braucht Hilfe“ in der Farbe des Zustands, darunter seit wann, worauf er wartet oder der nächste Start. Felder: gießt gerade (mit Restzeit), „Garten belegen“ bzw. „belegt bis 18:00 · frei geben“, Verschleiß und „Einstellen“.
+- **Mähroboter-Karte:** das gezeichnete Bild im Zustand, Zustand groß, Akku als Balken; Knöpfe Mähen bzw. Pause, Zur Station, Feierabend, Winterpause bzw. Saison starten; Messer, Betriebsstunden und Bodenfeuchte als kleine Felder (orange, wenn fällig bzw. zu nass); darunter der Mähplan der nächsten 7 Tage. Antippen öffnet alle Details (Zeitpläne, Mähzeiten, Statistik).
+- **Bewässerung als flache Kacheln je Zone:** Bedarf („12 Min.“) bzw. Restzeit beim Gießen, Wasserbilanz, rechts Gießen bzw. Stopp; „alle mit Bedarf“ in der Überschrift. Hinweis, wenn der Boden nach dem Gießen nicht feuchter wurde, und Wasser dieser Saison.
+- **Grünlandtemperatursumme** im Stil der Karten.
+- **Tablet:** Kopf in einer Zeile, links der Mähroboter, rechts Bewässerung und Grünlandtemperatursumme.
+
 ## 0.136.1 – 2026-12-01
 
 ### Neu – Wachwerk › Klingel

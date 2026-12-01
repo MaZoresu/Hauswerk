@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import json
+import re
 
 import functools
 import http.server
@@ -1092,7 +1093,7 @@ def test_kraftwerk_geraete_fertigerkennung(panel):
     assert "noch 1:00 Std." in text and "läuft seit 45 Min." in text and "Fertig" in text and "1:42 Std. · 0,82 kWh" in text and "64 % Sonne" in text
     # laufende/fertige groß mit Ring und Kurve, bereite als Zeile mit Startzeit-Tipp; „heute“ zusammengefasst
     assert p.has('.ap-card.running .ap-ring svg') and p.has('.ap-card.done .ap-curve') and p.has('.ap-row[data-pop="kwrun:spueler"]')
-    assert "Heute 1 Durchlauf" in text and "Gelernt" not in text
+    assert re.search(r"Heute \d+ Durchl", text) and "Gelernt" not in text  # Anzahl hängt von der Uhrzeit ab (Beispiel-Verlauf)
     # Korrekturen erst nach „Stimmt nicht?“
     assert not p.has('.ap-card [data-a="no_run"]')
     p.click('[data-action="ap-fix"][data-id="waschmaschine"]')
@@ -3162,4 +3163,20 @@ def test_minimal_control_wachwerk(panel):
     p.wait()
     assert "Rauchalarm!" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText") and p.has(".mc-ww-t.alarm")
     p.js(f"() => {{ const w = {EL}._status.wachwerk; w.smoke[0].on = false; w.smoke[0].state = 'off'; w.fire = false; }}")
+    p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_minimal_control_beetwerk(panel):
+    """Minimal Control: Beetwerk mit Kopf, Mäher-Karte mit Knöpfen, Zonen als Kacheln; Mäher-Fenster per Antippen."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("garden")
+    p.wait()
+    assert "Mäht" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText") and p.has(".mc-hh .mc-bgicon svg")
+    assert p.has('.mc-bw-m [data-action="bw-svc"][data-s="pause"]') and p.has(".mc-bw-m .bw-art")
+    assert p.has('.mc-ww-t [data-action="bw-water"]') and p.has(".mc-card.gts")
+    p.click(".mc-bw-hero")
+    p.wait()
+    assert p.js(f"{EL}._pop?.id") == "bwmow"
+    p.js(f"{EL}._closePop()")
     p.js("localStorage.removeItem('hauswerk.mc')")
