@@ -12,6 +12,7 @@ Läuft, wenn Playwright installiert ist (im CI immer); die Schema-Prüfung brauc
 from __future__ import annotations
 
 from datetime import datetime
+import json
 
 import functools
 import http.server
@@ -3072,4 +3073,17 @@ def test_minimal_control_rollwerk(panel):
     p.wait()
     assert p.js(f"{EL}._pop?.id") == cid
     p.js(f"{EL}._closePop()")
+    p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_minimal_control_kraftwerk(panel):
+    """Minimal Control: Kraftwerk › Energiefluss mit Kopf (live), Fluss und Tageswerten als Kacheln."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.js(f"() => Object.assign({EL}._data.settings, {json.dumps(KW)})")
+    p.view("kwflow")
+    p.wait()
+    assert p.has("#kw-brief .mc-hh .mc-bgicon svg") and p.has(".mc-kw-flow .kwd")
+    p.js(f"() => {EL}._kwLive()")
+    assert p.has("#kw-brief .mc-hh")
     p.js("localStorage.removeItem('hauswerk.mc')")

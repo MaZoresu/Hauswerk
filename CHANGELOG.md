@@ -2,6 +2,15 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.131.0 – 2026-12-01
+
+### Minimal Control (Test) – Kraftwerk › Energiefluss
+- **Kopf** mit dem Kraftwerk-Logo als blasses Hintergrund-Symbol: Solar jetzt groß (sonst Hausverbrauch), darunter Haus, Bezug bzw. Einspeisung und Akku. Felder „57 % autark heute“, „1,7 kW Überschuss – gute Zeit“ und „1 auffällig“ (öffnet die Hinweise). Aktualisiert sich live.
+- **Feste Farben je Energieart** in Hell und Dunkel: Solar gedecktes Gold, Haus Blau, Netzbezug Violett, Einspeisung Grün, Akku Rosé – in Kopf und Tageswerten gleich.
+- **Energiefluss** als ruhige Karte mit „live“, darunter wie lange der Akku reicht.
+- **Heute** als Kacheln: erzeugt, verbraucht, Netzbezug, eingespeist, aus Akku, Kosten netto – je mit Symbol in der Farbe der Energieart. Dazu Solar-Prognose und Verbraucher jetzt.
+- **Tablet:** Kopf in einer Zeile, links Energiefluss und Verbraucher, rechts Tageswerte (drei je Zeile) und Prognose; die Seite scrollt bei Bedarf.
+
 ## 0.130.1 – 2026-12-01
 
 ### Behoben – Minimal Control (Test)

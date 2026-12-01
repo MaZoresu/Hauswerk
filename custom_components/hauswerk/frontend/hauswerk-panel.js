@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.130.1";
+const VERSION = "0.131.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2031,7 +2031,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall"));
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall"));
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -8152,7 +8152,7 @@ class HauswerkPanel extends HTMLElement {
     const cons = root.getElementById("kw-cons");
     if (cons) cons.innerHTML = this._kwConsHtml(fl);
     const brief = root.getElementById("kw-brief");
-    if (brief) brief.innerHTML = this._kwBrief(fl, this._kwPrefs()?.ok ? this._kwStats("today") : null);
+    if (brief) brief.innerHTML = this._mc ? this._mcKwHead(fl, this._kwPrefs()?.ok ? this._kwStats("today") : null) : this._kwBrief(fl, this._kwPrefs()?.ok ? this._kwStats("today") : null);
   }
 
   _kwConsHtml(fl) {
@@ -8330,6 +8330,7 @@ class HauswerkPanel extends HTMLElement {
     const consHtml = fl.cons.length && (!this._tablet || fl.cons.some((c) => (c.w ?? 0) >= 50)) ? `<section class="card">${this._sectionHead("mdi:power-plug-outline", "Verbraucher jetzt")}<div id="kw-cons" class="kc">${this._kwConsHtml(fl)}</div></section>` : "";
     const todayHtml = P && !P.ok ? this._kwEnergyHint() : `<section class="card">${this._sectionHead("mdi:calendar-today", "Heute", `<button class="link tiny" data-action="tab" data-tab="kwrep"><span>Verlauf</span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`)}${today}</section>`;
     const finds = this._kwFindings();
+    if (this._mc) return this._mcKw(fl, st, P, finds);
     if (this._wall()) return this._kwWall(fl, st, P, flowHtml, finds);
     if (this._tablet) return `<div id="kw-brief">${this._kwBrief(fl, st)}</div>${finds}
       <div class="kw2"><div>${flowHtml}${consHtml}</div><div>${todayHtml}${this._kwForecastCard(fl)}</div></div>`;
@@ -8340,6 +8341,52 @@ class HauswerkPanel extends HTMLElement {
       ${this._kwForecastCard(fl)}
       ${consHtml}
       ${todayHtml}`;
+  }
+
+  /** Kraftwerk-Kopf im Stil Minimal Control (live aktualisiert über #kw-brief). */
+  _mcKwHead(fl, st) {
+    const T = this._tablet;
+    const t = st?.total;
+    const sol = fl.solar ?? null, home = fl.home ?? null, grid = fl.grid ?? null;
+    const surplus = grid != null && grid < -50;
+    const big = sol != null && sol > 20 ? [this._kwFmt(sol), "Solar jetzt", "var(--en-solar)"] : home != null ? [this._kwFmt(home), "Hausverbrauch", "var(--en-home)"] : ["–", "", "var(--mc-power)"];
+    const line = [big[1], sol != null && sol > 20 && home != null ? `Haus ${this._kwFmt(home)}` : "", grid != null ? (grid > 5 ? `Bezug ${this._kwFmt(grid)}` : grid < -5 ? `Einspeisung ${this._kwFmt(-grid)}` : "kein Netzbezug") : "",
+      fl.soc != null ? `Akku ${fmt(fl.soc, 0)} %` : ""].filter(Boolean).join(" · ");
+    const chip = (icon, text, tone, act = "") => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    const nF = (this._status?.kw_watch?.findings || []).length;
+    return `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:var(--mc-power)">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.kraftwerk}</span>
+      <b class="mc-v" style="color:${big[2]}">${big[0]}</b>
+      <small>${esc(line)}</small>
+      <div class="mc-chips">
+        ${t?.autark != null ? chip("mdi:shield-sun-outline", `${fmt(t.autark, 0)} % autark heute`, "on") : ""}
+        ${surplus ? chip("mdi:washing-machine", `${this._kwFmt(-grid)} Überschuss – gute Zeit`, "on") : ""}
+        ${nF ? chip("mdi:alert-outline", `${nF} auffällig`, "warn", `data-action="pop-open" data-pop="hints"`) : ""}
+      </div></section>`;
+  }
+
+  /** Kraftwerk › Energiefluss im Stil Minimal Control: Kopf, Fluss, Tageswerte als Kacheln, Verbraucher, Prognose. */
+  _mcKw(fl, st, P, finds) {
+    const T = this._tablet;
+    const t = st?.total;
+    const tileK = (icon, color, val, cap, sub = "") => `<div class="mc-tile mc-kk" style="--mc:${color}"><span class="mc-kic"><ha-icon icon="${icon}"></ha-icon></span><b class="mc-v">${val}</b><small>${esc(cap)}${sub ? ` · ${esc(sub)}` : ""}</small></div>`;
+    const net = t && (t.costV != null || t.compV != null) ? (t.costV ?? 0) - (t.compV ?? 0) : null;
+    const kpis = !P ? `<div class="chart-empty"><div class="spinner"></div></div>` : !P.ok ? this._kwEnergyHint() : !t ? `<div class="chart-empty"><div class="spinner"></div></div>` : `<div class="mc-grid mc-kw-g">
+      ${P.solar.length ? tileK("mdi:solar-power-variant", "var(--en-solar)", this._kwKwh(t.solar), "erzeugt", t.own != null ? `${fmt(t.own, 0)} % selbst genutzt` : "") : ""}
+      ${tileK("mdi:home-lightning-bolt-outline", "var(--en-home)", this._kwKwh(t.use), "verbraucht", t.autark != null ? `${fmt(t.autark, 0)} % autark` : "")}
+      ${P.imp.length ? tileK("mdi:transmission-tower-import", "var(--en-grid)", this._kwKwh(t.imp), "Netzbezug", t.costV != null ? `${t.approx ? "ca. " : ""}${this._kwEur(t.costV)}` : "") : ""}
+      ${P.exp.length ? tileK("mdi:transmission-tower-export", "var(--en-exp)", this._kwKwh(t.exp), "eingespeist", t.compV != null ? `+${this._kwEur(t.compV)}` : "") : ""}
+      ${P.bin.length || P.bout.length ? tileK("mdi:home-battery-outline", "var(--en-batt)", this._kwKwh(t.bout), "aus Akku", `${this._kwKwh(t.bin)} geladen`) : ""}
+      ${net != null ? tileK("mdi:cash", net > 0 ? "var(--mc-err)" : "var(--mc-on)", this._kwEur(Math.abs(net)), net > 0 ? "Kosten netto" : "Ertrag netto") : ""}
+    </div>`;
+    const bt = fl.has.batt ? this._kwBatt(fl) : null;
+    const flow = `<section class="card mc-card mc-kw-flow"><div class="mc-ch"><span>Jetzt</span><span class="kw-live"><i></i>live</span></div>${this._kwDiagram(fl)}
+      ${bt ? `<div class="mc-note ${bt.empty ? "warn" : ""}"><ha-icon icon="${bt.empty ? "mdi:battery-alert-variant-outline" : "mdi:battery-clock-outline"}"></ha-icon>${bt.empty ? "Akku leer vor Sonnenaufgang" : `Akku reicht bis ca. ${bt.until ? bt.until.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "–"}`}</div>` : ""}</section>`;
+    const cons = fl.cons.length ? `<section class="card mc-card"><div class="mc-ch"><span>Verbraucher jetzt</span></div><div id="kw-cons" class="kc">${this._kwConsHtml(fl)}</div></section>` : "";
+    const today = `<div class="mc-sec">Heute <button class="link tiny" data-action="tab" data-tab="kwrep">Bericht</button></div>${kpis}`;
+    const head = `<div id="kw-brief">${this._mcKwHead(fl, st)}</div>`;
+    if (T) return `<div class="mc-page mc-kw-wall">${head}<div class="mc-kw2"><div>${flow}${cons}</div><div>${today}${this._kwForecastCard(fl)}</div></div></div>`;
+    return `<div class="mc-page">${head}${flow}${today}${this._kwForecastCard(fl)}${cons}</div>`;
   }
 
   /** Auffälliges aus dem Kraftwerk-Wächter (Stromfresser, Grundlast, Störungen). */
@@ -16895,6 +16942,18 @@ span.mc-chip { cursor:default; }
 .mc-rwb button:active { background:color-mix(in srgb, var(--mc-shutter) 24%, var(--card2)); } .mc-rwb button[disabled] { opacity:.4; }
 :host([tablet]) .mc-rw-g { grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
 .mc-rw-wall .mc-rw-t { padding:10px 14px; border-radius:16px; gap:1px; } .mc-rw-wall .mc-rwb { margin-top:6px; } .mc-rw-wall .mc-rwb button { height:40px; }
+/* ---------- Minimal Control: Kraftwerk ---------- */
+:host([mc]) { --en-solar:#C99A2E; --en-home:#287ABD; --en-grid:#7C5CD6; --en-exp:#148876; --en-batt:#B4457A; }
+:host([mc][dark]) { --en-solar:#E9C46A; --en-home:#75BAF4; --en-grid:#B39DF5; --en-exp:#58D6B2; --en-batt:#E58BB4; }
+.mc-card { padding:14px 16px; } .mc-ch { display:flex; align-items:center; justify-content:space-between; font-size:13px; font-weight:600; color:var(--muted); margin-bottom:8px; }
+.mc-kw-flow .kwd { max-width:420px; margin:0 auto; display:block; } .mc-kw-wall .mc-kw-flow .kwd { max-width:340px; }
+.mc-kk { min-height:0; justify-content:flex-start; gap:2px; }
+.mc-kic { width:30px; height:30px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--mc) 14%, transparent); color:var(--mc); --mdc-icon-size:18px; margin-bottom:6px; }
+.mc-kk .mc-v { font-size:22px; }
+.mc-sec .link.tiny { float:right; font-weight:500; }
+.mc-note.warn { color:var(--mc-warn); }
+.mc-kw2 { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); gap:14px; align-items:start; } .mc-kw2 > div { display:flex; flex-direction:column; gap:12px; }
+:host([tablet]) .mc-kw-g { grid-template-columns:repeat(3, minmax(0, 1fr)); }
 /* ---------- Minimal Control: Raum-Fenster ---------- */
 .mc-ps { padding:4px 0 12px; } .mc-ps + .mc-ps { border-top:1px solid var(--line); padding-top:12px; }
 .mc-ph { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; } .mc-ph small { font-weight:400; color:var(--muted); }
