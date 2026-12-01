@@ -1089,7 +1089,23 @@ def test_kraftwerk_geraete_fertigerkennung(panel):
     p = panel
     p.view("kwdev")
     text = p.js(f"{EL}.shadowRoot.textContent")
-    assert "läuft seit 45 Min." in text and "noch ca." in text and "Fertig – 1:42 Std." in text and "Gelernt aus 6 Durchläufen" in text
+    assert "noch 1:00 Std." in text and "läuft seit 45 Min." in text and "Fertig" in text and "1:42 Std. · 0,82 kWh" in text and "64 % Sonne" in text
+    # laufende/fertige groß mit Ring und Kurve, bereite als Zeile mit Startzeit-Tipp; „heute“ zusammengefasst
+    assert p.has('.ap-card.running .ap-ring svg') and p.has('.ap-card.done .ap-curve') and p.has('.ap-row[data-pop="kwrun:spueler"]')
+    assert "Heute 1 Durchlauf" in text and "Gelernt" not in text
+    # Korrekturen erst nach „Stimmt nicht?“
+    assert not p.has('.ap-card [data-a="no_run"]')
+    p.click('[data-action="ap-fix"][data-id="waschmaschine"]')
+    p.wait()
+    assert p.has('.ap-card [data-id="waschmaschine"][data-a="finished"]')
+    # Details im Fenster: große Kurve, Verlauf, Gelerntes, Korrektur
+    p.click('.ap-card.running .ap-tx')
+    p.wait()
+    assert p.js(f"{EL}._pop?.id") == "kwrun:waschmaschine"
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert p.has('#pop .ap-curve.big') and "Letzte Durchläufe" in pop and "Was Kraftwerk gelernt hat" in pop and "Ist schon fertig" in pop
+    p.js(f"{EL}._closePop()")
+    p.wait()
     assert any(h["text"] == "Trockner fertig" for h in p.js(f"{EL}._hints()"))
     p.click('[data-action="app-act"][data-id="trockner"][data-a="ack"]')
     p.wait(300)
@@ -1107,7 +1123,7 @@ def test_kraftwerk_geraete_fertigerkennung(panel):
     saved = [m for m in p.sent() if m["type"] == "hauswerk/heizen/settings/save"][-1]["settings"]["kw_appliances"]
     new = saved[-1]
     assert new["id"] == "spuelmaschine_kueche" and new["type"] == "geschirrspueler" and new["important"] is True
-    assert new["power"] == "sensor.steckdose_trockner_leistung" and len(saved) == 3
+    assert new["power"] == "sensor.steckdose_trockner_leistung" and len(saved) == 4
 
 
 def test_rollwerk_zeiten_und_beschattung_nur_bei_waerme(panel):
@@ -2625,7 +2641,7 @@ def test_wartung_bereich(panel):
     p.wait(200)
     p.js(f"""() => {{ const r = {EL}.shadowRoot; r.querySelector('#pop [data-mt="pro_name"]').value = 'Heizung Müller'; r.querySelector('#pop [data-mt="phone"]').value = '0341 1234';
         r.querySelector('#pop [data-mt="appt"]').value = '2026-12-10T09:00'; r.querySelector('#pop [data-mt="warranty"]').value = '2027-05-01';
-        r.querySelector('#pop [data-mt="unit"]').value = 'bar'; r.querySelector('#pop [data-mt="win_from_t"]').value = '15.3.'; r.querySelector('#pop [data-mt="win_to_t"]').value = '30.04.'; }}""")
+        r.querySelector('#pop [data-mt="unit"]').value = 'bar'; r.querySelector('#pop [data-mt="win_from_d"]').value = '15'; r.querySelector('#pop [data-mt="win_from_m"]').value = '3'; r.querySelector('#pop [data-mt="win_to_d"]').value = '30'; r.querySelector('#pop [data-mt="win_to_m"]').value = '4'; }}""")
     p.click('#pop [data-action="mt-save"]')
     p.wait(400)
     saved = [m["settings"]["hd_tasks"] for m in p.sent() if m["type"].endswith("settings/save") and "hd_tasks" in m.get("settings", {})]
@@ -3090,7 +3106,11 @@ def test_minimal_control_kraftwerk(panel):
     assert not p.has("#kw-cons")
     p.view("kwdev")
     p.wait()
-    assert p.has(".mc-cons #kw-cons")
+    # Geräte: Kopf, Verbraucher ohne die Geräte der Fertigerkennung als gestapelter Balken
+    assert p.has(".mc-hh .mc-bgicon svg") and p.has(".mc-cons .ap-stack i")
+    cons = p.js(f"{EL}.shadowRoot.querySelector('.mc-cons').innerText")
+    assert "Wärmepumpe" in cons and "Waschmaschine" not in cons
+    assert "1 läuft · 1 fertig" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText")
     p.js("localStorage.removeItem('hauswerk.mc')")
 
 

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.133.0";
+const VERSION = "0.134.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -743,6 +743,11 @@ class HauswerkPanel extends HTMLElement {
       this._kwAt = Date.now();
       this._kwLive();
     }
+    // Kraftwerk › Geräte: Restzeit, Leistung und Verbraucher live (höchstens alle 5 s)
+    else if (this._tab === "kwdev" && this._data && !this._busy && !this._pop && Date.now() - (this._kwDevAt || 0) > 5000) {
+      this._kwDevAt = Date.now();
+      this._renderMain();
+    }
     // Rollläden-Seite: Stellung sofort zeigen, sobald Home Assistant sie meldet
     else if (this._tab === "shutters" && this._data && !this._busy && !this._pop && this._rwChanged(hass)) {
       clearTimeout(this._rwT);
@@ -1112,8 +1117,9 @@ class HauswerkPanel extends HTMLElement {
         this._perfMsg("meldung.heizwerk", status);
         this._status = status;
         if (["start", "overview", "security"].includes(this._tab) && !this._busy) this._renderMain();
+        else if (this._tab === "kwdev" && !this._busy && !this._pop) this._renderMain();
         else this._renderChrome();
-        if (this._pop?.id === "presq") this._renderPop();
+        if (this._pop?.id === "presq" || this._pop?.id?.startsWith?.("kwrun:")) this._renderPop();
       },
       { type: "hauswerk/heizen/subscribe" }
     );
@@ -2031,7 +2037,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall"));
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall"));
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -4195,8 +4201,7 @@ class HauswerkPanel extends HTMLElement {
           <div class="lbl">Nur in diesen Monaten (Saison)</div>
           <div class="mt-months">${M.map((m, i) => `<button class="pill ${months.has(i + 1) ? "on" : ""}" data-action="mt-month" data-m="${i + 1}">${m}</button>`).join("")}</div>
           <div class="lbl">Oder fester Zeitraum (jedes Jahr)</div>
-          <div class="mt-win"><label class="field narrow"><span>von</span><input type="text" inputmode="numeric" data-mt="win_from_t" placeholder="15.03." maxlength="6" value="${esc(d.win_from_t ?? this._mdTxt(d.win_from))}"></label>
-            <label class="field narrow"><span>bis</span><input type="text" inputmode="numeric" data-mt="win_to_t" placeholder="30.04." maxlength="6" value="${esc(d.win_to_t ?? this._mdTxt(d.win_to))}"></label></div>
+          <div class="mt-win">${this._mdSel("von", "win_from", d)}${this._mdSel("bis", "win_to", d)}</div>
           <small class="muted">Fällig zu Beginn der Saison bzw. des Zeitraums, erledigt sein soll sie bis zu dessen Ende – einmal je Jahr. Ein Zeitraum hat Vorrang vor den Monaten (auch über den Jahreswechsel, z. B. 01.12.–15.01.). Mit Intervall: frühestens nach dem Intervall, aber nur in der Saison.</small>
           <label class="field narrow"><span>Nach Grünlandtemperatursumme (Beetwerk)</span><select data-mt="gts"><option value="">nein</option><option value="200" ${Number(d.gts) === 200 ? "selected" : ""}>ab 200 °C – Vegetationsbeginn</option>${d.gts && Number(d.gts) !== 200 ? `<option value="${d.gts}" selected>ab ${d.gts} °C</option>` : ""}</select></label>
           <div class="lbl">Nach Nutzung</div>
@@ -4239,6 +4244,23 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** „15.3.“ / „15.03“ → „03-15“ (gültiges Datum), sonst null. */
+  /** Tag und Monat als Auswahl (ohne Tastatur – Handys zeigen bei Zahlenfeldern oft keinen Punkt). */
+  _mdSel(label, key, d) {
+    const [m0, d0] = (d[key] || "").split("-");
+    const day = d[`${key}_d`] ?? (d0 ? String(Number(d0)) : ""), mon = d[`${key}_m`] ?? (m0 ? String(Number(m0)) : "");
+    const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+    return `<div class="field"><span>${label}</span><div class="mt-md">
+      <select data-mt="${key}_d" aria-label="${label} Tag"><option value="">Tag</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${day === String(i + 1) ? "selected" : ""}>${i + 1}.</option>`).join("")}</select>
+      <select data-mt="${key}_m" aria-label="${label} Monat"><option value="">Monat</option>${MON.map((n, i) => `<option value="${i + 1}" ${mon === String(i + 1) ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>`;
+  }
+
+  /** Auswahl Tag/Monat → "MM-DD"; leer → "", ungültig/halb → null. */
+  _mdFromSel(day, mon) {
+    if (!day && !mon) return "";
+    if (!day || !mon) return null;
+    return this._mdParse(`${day}.${mon}.`);
+  }
+
   _mdParse(txt) {
     const m = /^\s*(\d{1,2})\.(\d{1,2})\.?\s*$/.exec(txt || "");
     if (!m) return null;
@@ -8685,54 +8707,240 @@ class HauswerkPanel extends HTMLElement {
   _viewKwDev() {
     const list = this._data.settings.kw_appliances || [];
     const st = this._status?.appliances || {};
-    const card = (c) => {
-      const a = st[c.id] || { state: "idle", learning: true, n: 0, model: {} };
-      const m = a.model || {};
-      const [label, col, sic] = APP_STATE[a.state] || APP_STATE.idle;
-      const watt = a.watt;
-      const now = Date.now() / 1000;
-      let main = "";
-      if (a.run && (a.state === "running" || a.state === "ending")) {
-        const pc = a.state === "ending" ? Math.min(100, (a.run.quiet / Math.max(1, a.run.wait)) * 100) : a.run.eta ? Math.min(100, ((now - a.run.start) / Math.max(1, a.run.eta - a.run.start)) * 100) : 0;
-        main = `<div class="ap-run ${a.state}"><div class="vt-bar"><i style="width:${pc}%"></i></div><b>${esc(this._appLine(a))}</b>
-          <small>${fmt(a.run.wh / 1000, 2)} kWh bisher${a.run.pauses ? ` · ${a.run.pauses} Pause${a.run.pauses > 1 ? "n" : ""}` : ""}${a.state === "ending" ? " · kurze Pausen im Programm sind normal – erst nach genug Ruhe gilt es als fertig" : ""}</small></div>`;
-      } else if (a.state === "done" && a.last)
-        main = `<div class="ap-run done"><b>Fertig – ${this._durTxt(a.last.dur)}, ${fmt(a.last.wh / 1000, 2)} kWh</b><small>Ende ${new Date(a.last.end * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} · erkannt ${new Date(a.last.detected * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}${a.last.why && a.last.why !== "Ruhe" ? ` · ${esc(a.last.why)}` : ""}</small></div>`;
-      else main = `<div class="ap-run idle"><b>${a.learning ? `Lernphase – ${a.n} von 3 Durchläufen` : "Bereit"}</b><small>${a.learning ? "Bis dahin wartet Kraftwerk vorsichtig länger, bevor es „fertig“ meldet." : "Startet automatisch, sobald das Gerät Strom zieht."}</small></div>`;
-      const btn = (act, txt, icon, cls = "secondary") => `<button class="${cls} small" data-action="app-act" data-id="${esc(c.id)}" data-a="${act}"><ha-icon icon="${icon}"></ha-icon>${txt}</button>`;
-      const acts = a.state === "done" ? btn("ack", "Gesehen", "mdi:check", "primary") + btn("still_running", "Läuft noch", "mdi:play-outline") + btn("no_run", "Kein Durchlauf", "mdi:close")
-        : a.state === "running" || a.state === "ending" ? btn("finished", "Ist schon fertig", "mdi:check-all") + btn("no_run", "Kein Durchlauf", "mdi:close") : "";
-      const learned = a.n ? [
-        `Gelernt aus ${a.n} Durchl${a.n === 1 ? "auf" : "äufen"}`,
-        m.dur_lo != null ? `Dauer meist ${this._durTxt(m.dur_lo)}${m.dur_hi && m.dur_hi - m.dur_lo > 120 ? `–${this._durTxt(m.dur_hi)}` : ""}` : "",
-        m.pause_max ? `längste Pause im Programm ${this._durTxt(m.pause_max)}` : "keine Pausen im Programm",
-        `fertig nach ${this._durTxt(m.end_wait)} Ruhe`,
-        m.tail_s ? `Nachlauf (Knitterschutz/Anzeige) bis ${this._durTxt(m.tail_s)}${m.tail_w ? `, Spitzen bis ${fmt(m.tail_w, 0)} W` : ""}` : "",
-        `aktiv ab ${fmt(m.active_w, 0)} W${m.quiet_w != null ? ` (Ruhe/Anzeige bis ${fmt(m.quiet_w, 1)} W)` : ""}`,
-        m.kwh_med ? `Ø ${fmt(m.kwh_med, 2)} kWh` : "",
-        m.interval ? `Messwert etwa alle ${this._durTxt(m.interval)}` : "",
-      ].filter(Boolean).join(" · ") : `Startwerte für ${APP_TYPES[c.type]?.label || "Gerät"}: fertig nach ${this._durTxt(m.end_wait)} Ruhe, aktiv ab ${fmt(m.active_w, 0)} W`;
-      const hist = (a.history || []).slice(0, 5);
-      return `<article class="card ap-c">
-        <div class="vt-h"><span class="sr-ic" style="--c:${col}"><ha-icon icon="${APP_TYPES[c.type]?.icon || "mdi:power-plug-outline"}"></ha-icon></span><b>${esc(c.name)}</b>
-          <span class="vt-chip" style="--c:${col}"><ha-icon icon="${sic}"></ha-icon>${a.learning && a.state === "idle" ? "Lernphase" : label}</span>
-          <button class="icon" data-action="pop-open" data-pop="kwapp:${esc(c.id)}" title="Einstellen"><ha-icon icon="mdi:cog-outline"></ha-icon></button></div>
-        ${main}
-        <div class="ap-w"><ha-icon icon="mdi:flash-outline"></ha-icon>${a.gap ? `<span class="warn">Messwert fehlt – zählt nicht als Ende</span>` : `jetzt ${watt == null ? "–" : `${fmt(watt, watt < 10 ? 1 : 0)} W`}`}</div>
-        ${acts ? `<div class="ap-acts">${acts}</div>` : ""}
-        <details class="role-help"><summary>Was Kraftwerk gelernt hat</summary><p class="muted small">${esc(learned)}</p>
-          ${hist.length ? `<div class="ap-hist">${hist.map((h) => `<span><b>${new Date(h.start * 1000).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} ${new Date(h.start * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b>${this._durTxt(h.dur)} · ${fmt(h.wh / 1000, 2)} kWh${h.max_pause ? ` · Pause bis ${this._durTxt(h.max_pause)}` : ""}${h.why && h.why !== "Ruhe" ? ` · ${esc(h.why)}` : ""}</span>`).join("")}</div>` : ""}
-        </details>
-      </article>`;
-    };
-    const fl0 = this._mc && this._kwConfigured(this._data.settings) ? this._kwFlow() : null;
-    const consTop = fl0 && fl0.cons.length ? `<section class="card mc-card mc-cons"><div class="mc-ch"><span>Verbraucher jetzt</span><span class="kw-live"><i></i>live</span></div><div id="kw-cons" class="kc">${this._kwConsHtml(fl0)}</div></section>` : "";
-    const head = consTop + this._sectionHead("mdi:washing-machine", "Geräte mit Fertigerkennung", this._admin ? `<button class="link" data-action="pop-open" data-pop="kwapp:new"><ha-icon icon="mdi:plus"></ha-icon>Gerät</button>` : "");
+    const S = (c) => st[c.id] || { state: "idle", learning: true, n: 0, model: {} };
+    const T = this._tablet && this._mc;
+    const fl = this._kwConfigured(this._data.settings) ? this._kwFlow() : null;
+    const pr = this._kwPrices(null);
+    const busy = list.filter((c) => ["running", "ending", "done"].includes(S(c).state));
+    const ready = list.filter((c) => !busy.includes(c));
+    const add = this._admin ? `<button class="link" data-action="pop-open" data-pop="kwapp:new"><ha-icon icon="mdi:plus"></ha-icon>Gerät</button>` : "";
+    const head = this._mc ? this._kwDevHead(list, S, fl) : this._sectionHead("mdi:washing-machine", "Geräte mit Fertigerkennung", add);
     if (!list.length)
       return head + `<section class="card empty"><ha-icon icon="mdi:washing-machine"></ha-icon><h2>Waschmaschine, Trockner & Co. melden, wenn sie fertig sind</h2>
         <p class="muted">Kraftwerk lernt am Stromverbrauch einer Mess-Steckdose, wie ein Durchlauf aussieht – mit Pausen, Nachlauf und Knitterschutz – und meldet das Ende einmal aufs Handy.</p>
         ${this._admin ? `<button class="primary" data-action="pop-open" data-pop="kwapp:new"><ha-icon icon="mdi:plus"></ha-icon>Gerät einrichten</button>` : ""}</section>`;
-    return head + `<div class="vt-grid">${list.map(card).join("")}</div>`;
+    const cards = busy.length ? `<div class="ap-grid">${busy.map((c) => this._apCard(c, S(c), pr)).join("")}</div>` : "";
+    const today = this._apToday(list, S, pr);
+    const hint = this._apStartHint(fl);
+    const rows = ready.length ? `${this._mc ? `<div class="mc-sec">Bereit</div>` : ""}<section class="card ap-ready">${ready.map((c) => this._apRow(c, S(c), hint)).join("")}</section>` : "";
+    const cons = this._mc && fl ? this._kwDevCons(fl) : "";
+    if (T) return `<div class="mc-page mc-kwdev-wall">${head}<div class="mc-kw2 ap-wall"><div>${cards || `<section class="card mc-card ap-none"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Gerade läuft nichts.</span></section>`}${today}</div><div>${rows}${cons}</div></div></div>`;
+    return `${this._mc ? `<div class="mc-page">` : ""}${head}${cards}${today}${rows}${cons}${this._mc ? "</div>" : ""}`;
+  }
+
+  /** Kopf im Stil Minimal Control: was läuft, wann es fertig ist, Haus jetzt und Überschuss. */
+  _kwDevHead(list, S, fl) {
+    const T = this._tablet;
+    const hm = (s) => new Date(s * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const run = list.filter((c) => ["running", "ending"].includes(S(c).state)), done = list.filter((c) => S(c).state === "done");
+    const big = [run.length ? `${run.length} läuft` : "", done.length ? `${done.length} fertig` : ""].filter(Boolean).join(" · ") || (list.length === 1 ? "bereit" : `${list.length} bereit`);
+    const next = run.map((c) => ({ c, a: S(c) })).filter((x) => x.a.run?.eta).sort((x, y) => x.a.run.eta - y.a.run.eta)[0];
+    const line = done.length ? `${done.map((c) => c.name).join(", ")} fertig – ausräumen`
+      : next ? `${next.c.name} fertig gegen ${hm(Math.max(next.a.run.eta, Date.now() / 1000 + 60))}`
+      : run.length ? `${run.map((c) => c.name).join(", ")} ${run.length > 1 ? "laufen" : "läuft"}` : "Startet von selbst, sobald ein Gerät Strom zieht";
+    const home = fl?.home ?? null, grid = fl?.grid ?? null;
+    const chip = (icon, text, tone, act = "") => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    return `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:var(--mc-power)">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.kraftwerk}</span>
+      <b class="mc-v" style="color:${run.length ? "var(--en-home)" : done.length ? "var(--mc-on)" : "var(--mc-power)"}">${esc(big)}</b>
+      <small>${esc(line)}</small>
+      <div class="mc-chips">
+        ${home != null ? chip("mdi:home-lightning-bolt-outline", `Haus ${this._kwFmt(home)}`, "", `data-action="tab" data-tab="kwflow"`) : ""}
+        ${grid != null && grid < -50 ? chip("mdi:solar-power-variant", `${this._kwFmt(-grid)} Überschuss – gute Zeit`, "on") : ""}
+        ${this._admin ? chip("mdi:plus", "Gerät", "", `data-action="pop-open" data-pop="kwapp:new"`) : ""}
+      </div></section>`;
+  }
+
+  /** Fortschrittsring mit Gerätesymbol: läuft (füllt sich), Ende wird geprüft (gestrichelt), fertig (pulsiert). */
+  _apRing(c, a, size = 64) {
+    const now = Date.now() / 1000;
+    const r = 26, C = 2 * Math.PI * r;
+    let pc = 0, cls = a.state;
+    if (a.state === "running" && a.run) pc = a.run.eta ? Math.min(0.97, (now - a.run.start) / Math.max(60, a.run.eta - a.run.start)) : null;
+    else if (a.state === "ending" && a.run) pc = Math.min(1, a.run.quiet / Math.max(1, a.run.wait));
+    else if (a.state === "done") pc = 1;
+    if (pc == null) cls += " spin";
+    const arc = pc == null ? `stroke-dasharray="${(C * 0.25).toFixed(1)} ${C.toFixed(1)}"` : `stroke-dasharray="${(C * pc).toFixed(1)} ${C.toFixed(1)}"`;
+    return `<span class="ap-ring ${cls}" style="width:${size}px;height:${size}px"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="${r}" class="bg"/><circle cx="32" cy="32" r="${r}" class="fg" ${arc} transform="rotate(-90 32 32)"/></svg>
+      <ha-icon icon="${APP_TYPES[c.type]?.icon || "mdi:power-plug-outline"}"></ha-icon></span>`;
+  }
+
+  /** Lernphase als Punkte: ●●○ */
+  _apDots(a) {
+    return `<span class="ap-dots" title="Lernphase – ${a.n || 0} von 3 Durchläufen">${[0, 1, 2].map((i) => `<i class="${i < (a.n || 0) ? "on" : ""}"></i>`).join("")}</span>`;
+  }
+
+  /** Leistungskurve (Watt je Abschnitt); läuft das Gerät, zeigt die Breite die übliche Dauer. */
+  _apCurve(curve, cs, a, big = false) {
+    if (!curve?.length || curve.length < 2) return "";
+    const W = big ? 320 : 200, H = big ? 90 : 34;
+    const total = a?.state === "running" || a?.state === "ending" ? Math.max(curve.length, Math.round((a.model?.dur_med || 0) / (cs || 60))) : curve.length;
+    const max = Math.max(...curve, 1);
+    const x = (i) => ((i / Math.max(1, total - 1)) * W).toFixed(1), y = (w) => (H - 2 - (w / max) * (H - 4)).toFixed(1);
+    const pts = curve.map((w, i) => `${x(i)},${y(w)}`).join(" ");
+    const end = x(curve.length - 1);
+    return `<svg class="ap-curve ${big ? "big" : ""}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+      <polygon points="0,${H} ${pts} ${end},${H}" class="area"/><polyline points="${pts}" class="line"/>
+      ${total > curve.length ? `<line x1="${end}" y1="0" x2="${end}" y2="${H}" class="now"/><line x1="${W - 0.5}" y1="0" x2="${W - 0.5}" y2="${H}" class="eta"/>` : ""}</svg>`;
+  }
+
+  /** Kosten eines Durchlaufs: Netzanteil × Bezugspreis (ohne Angabe zum Sonnenanteil: alles aus dem Netz). */
+  _apCost(wh, selfPct, pr) {
+    if (!pr?.imp || wh == null) return null;
+    return (wh / 1000) * (1 - (selfPct ?? 0) / 100) * pr.imp;
+  }
+
+  _apMeta(a, pr) {
+    const parts = [];
+    if (a.state === "done" && a.last) {
+      const L = a.last;
+      parts.push(this._durTxt(L.dur), `${fmt(L.wh / 1000, 2)} kWh`);
+      const cost = this._apCost(L.wh, L.self_pct, pr);
+      if (cost != null) parts.push(`${pr.approx ? "ca. " : ""}${this._kwEur(cost)}`);
+      if (L.self_pct != null) parts.push(`${L.self_pct} % Sonne`);
+    } else if (a.run) {
+      parts.push(a.gap ? "Messwert fehlt" : `${fmt(a.watt ?? 0, (a.watt ?? 0) < 10 ? 1 : 0)} W`, `${fmt(a.run.wh / 1000, 2)} kWh`);
+      if (a.run.pauses) parts.push(`${a.run.pauses} Pause${a.run.pauses > 1 ? "n" : ""}`);
+      if (a.run.self_pct != null) parts.push(`${a.run.self_pct} % Sonne`);
+    }
+    return parts.join(" · ");
+  }
+
+  /** Große Kachel eines laufenden oder fertigen Geräts. */
+  _apCard(c, a, pr, inPop = false) {
+    const now = Date.now() / 1000;
+    const hm = (s) => new Date(s * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const [label, col] = APP_STATE[a.state] || APP_STATE.idle;
+    let big, sub;
+    if (a.state === "running" && a.run) {
+      const rest = a.run.eta ? a.run.eta - now : null;
+      big = rest != null ? (rest > 60 ? `noch ${this._durTxt(rest)}` : "gleich fertig") : `seit ${this._durTxt(a.run.elapsed)}`;
+      sub = rest != null ? `fertig ≈ ${hm(Math.max(a.run.eta, now + 60))} · läuft seit ${this._durTxt(now - a.run.start)}` : "Dauer wird noch gelernt";
+    } else if (a.state === "ending" && a.run) {
+      big = "gleich fertig";
+      sub = `Ende wird geprüft – ${this._durTxt(a.run.quiet)} von ${this._durTxt(a.run.wait)} Ruhe`;
+    } else {
+      big = "Fertig";
+      sub = a.last ? `seit ${hm(a.last.end)} – ausräumen` : "ausräumen";
+    }
+    const curve = a.run?.curve || (a.state === "done" ? a.last?.curve : null);
+    const cs = a.run?.cs || a.last?.cs;
+    const fix = this._apFix === c.id;
+    const btn = (act, txt, icon, cls = "secondary") => `<button class="${cls} small" data-action="app-act" data-id="${esc(c.id)}" data-a="${act}"><ha-icon icon="${icon}"></ha-icon>${txt}</button>`;
+    const fixes = a.state === "done" ? btn("still_running", "Läuft noch", "mdi:play-outline") + btn("no_run", "Kein Durchlauf", "mdi:close")
+      : btn("finished", "Ist schon fertig", "mdi:check-all") + btn("no_run", "Kein Durchlauf", "mdi:close");
+    return `<article class="${inPop ? "" : "card "}ap-card ${a.state}" style="--c:${col}" ${inPop ? "" : `data-action="pop-open" data-pop="kwrun:${esc(c.id)}"`}>
+      <div class="ap-top">${this._apRing(c, a)}
+        <div class="ap-tx"><span class="ap-name">${esc(c.name)}${a.learning ? this._apDots(a) : ""}</span><b class="ap-big">${esc(big)}</b><small>${esc(sub)}</small></div>
+        <span class="vt-chip" style="--c:${col}">${label}</span></div>
+      ${inPop ? "" : this._apCurve(curve, cs, a)}
+      <div class="ap-meta">${esc(this._apMeta(a, pr))}</div>
+      ${inPop ? (a.state === "done" ? `<div class="ap-acts">${btn("ack", "Gesehen", "mdi:check", "primary")}</div>` : "") : `<div class="ap-acts">${a.state === "done" ? btn("ack", "Gesehen", "mdi:check", "primary") : ""}
+        <button class="link small" data-action="ap-fix" data-id="${esc(c.id)}">${fix ? "Schließen" : "Stimmt nicht?"}</button>${fix ? `<span class="ap-fix">${fixes}</span>` : ""}</div>`}
+    </article>`;
+  }
+
+  /** Bereite Geräte als kompakte Zeile: Name, übliche Dauer, Lernphase, Tipp zur Startzeit. */
+  _apRow(c, a, hint) {
+    const m = a.model || {};
+    const avgW = m.kwh_med && m.dur_med ? (m.kwh_med * 1000) / (m.dur_med / 3600) : null;
+    const h = hint && (hint.now ? (avgW == null || hint.w >= 0.5 * avgW) : true) ? hint : null;
+    const info = a.learning ? `Lernphase – ${a.n || 0} von 3 Durchläufen` : `bereit · meist ${this._durTxt(m.dur_med || m.dur_lo)}${m.kwh_med ? ` · ${fmt(m.kwh_med, 2)} kWh` : ""}`;
+    return `<button class="ap-row" data-action="pop-open" data-pop="kwrun:${esc(c.id)}"><span class="ap-ric"><ha-icon icon="${APP_TYPES[c.type]?.icon || "mdi:power-plug-outline"}"></ha-icon></span>
+      <span class="grow"><b>${esc(c.name)}${a.learning ? this._apDots(a) : ""}</b><small>${esc(info)}${a.gap ? " · Messwert fehlt" : ""}</small>
+      ${h ? `<span class="ap-hint ${h.now ? "on" : ""}"><ha-icon icon="${h.now ? "mdi:solar-power-variant" : "mdi:clock-outline"}"></ha-icon>${esc(h.text)}</span>` : ""}</span>
+      <ha-icon class="ap-chev" icon="mdi:chevron-right"></ha-icon></button>`;
+  }
+
+  /** Beste Startzeit aus Überschuss jetzt bzw. Solar-Prognose. */
+  _apStartHint(fl) {
+    if (!fl?.has?.solar) return null;
+    if (fl.grid != null && fl.grid < -300) return { now: true, w: -fl.grid, text: "Jetzt starten – Sonnenstrom reicht" };
+    const plan = this._kwSolarPlan(this._kwForecast(), this._kwBase()?.w);
+    if (!plan?.surplus) return null;
+    const from = plan.surplus.from;
+    if (!plan.off && from.getTime() <= Date.now()) return null;
+    return { now: false, text: `${plan.off ? "morgen " : "besser "}ab ${from.getHours()} Uhr` };
+  }
+
+  /** Heute: Durchläufe, Energie, Kosten, Sonnenanteil aller Geräte. */
+  _apToday(list, S, pr) {
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const t0 = d0.getTime() / 1000;
+    let n = 0, wh = 0, cost = 0, self = 0, selfWh = 0, hasCost = !!pr?.imp;
+    for (const c of list)
+      for (const h of S(c).history || []) {
+        if ((h.end ?? h.start + h.dur) < t0) continue;
+        n += 1; wh += h.wh || 0;
+        if (hasCost) cost += this._apCost(h.wh, h.self_pct, pr);
+        if (h.self_pct != null) { self += (h.wh || 0) * h.self_pct; selfWh += h.wh || 0; }
+      }
+    if (!n) return "";
+    const parts = [`${n} Durchl${n === 1 ? "auf" : "äufe"}`, `${fmt(wh / 1000, 2)} kWh`, hasCost ? `${pr.approx ? "ca. " : ""}${this._kwEur(cost)}` : "", selfWh ? `${fmt(self / selfWh, 0)} % Sonne` : ""].filter(Boolean);
+    return `<div class="ap-today"><ha-icon icon="mdi:calendar-today"></ha-icon>Heute ${esc(parts.join(" · "))}</div>`;
+  }
+
+  /** Verbraucher jetzt ohne die Geräte der Fertigerkennung (stehen schon in den Kacheln): gestapelter Balken + Liste. */
+  _kwDevCons(fl) {
+    const own = new Set((this._data.settings.kw_appliances || []).map((a) => a.power).filter(Boolean));
+    const cons = fl.cons.filter((c) => !own.has(c.id) && (c.w ?? 0) >= 5);
+    if (!cons.length) return "";
+    const home = fl.home || 0;
+    const known = cons.reduce((a, c) => a + Math.max(0, c.w ?? 0), 0);
+    const appsW = fl.cons.filter((c) => own.has(c.id)).reduce((a, c) => a + Math.max(0, c.w ?? 0), 0);
+    const total = Math.max(home, known + appsW, 1);
+    const cols = ["#0ea5e9", "#8b5cf6", "#f59e0b", "#10b981", "#ec4899", "#14b8a6", "#f97316"];
+    const segs = [...cons.map((c, i) => ({ name: c.name, w: Math.max(0, c.w ?? 0), col: cols[i % cols.length] })),
+      ...(appsW > 5 ? [{ name: "Geräte oben", w: appsW, col: "color-mix(in srgb, var(--en-home) 40%, transparent)" }] : []),
+      ...(home > known + appsW + 5 ? [{ name: "Sonstiges", w: home - known - appsW, col: "var(--line)" }] : [])].filter((s) => s.w > 0);
+    const bar = `<div class="ap-stack">${segs.map((s) => `<i style="flex:${s.w.toFixed(0)} 1 0;background:${s.col}" title="${esc(s.name)} ${this._kwFmt(s.w)}"></i>`).join("")}</div>`;
+    const rows = cons.map((c, i) => `<div class="kc-row"><span class="kc-ic" style="color:${cols[i % cols.length]}"><ha-icon icon="${c.icon}"></ha-icon></span><span class="grow"><b>${esc(c.name)}</b></span>
+      <em>${this._kwFmt(c.w)}${home > 5 && c.w != null ? `<small>${fmt((Math.max(0, c.w) / home) * 100, 0)} %</small>` : ""}</em></div>`).join("");
+    return `<section class="card mc-card mc-cons"><div class="mc-ch"><span>Verbraucher jetzt</span><span class="kw-live"><i></i>live</span></div>${bar}<div class="kc">${rows}</div></section>`;
+  }
+
+  /** Fenster eines Geräts: Kurve, Stand, Verlauf, Gelerntes, Korrektur. */
+  _kwRunPop(id) {
+    const c = (this._data.settings.kw_appliances || []).find((x) => x.id === id);
+    if (!c) return { title: "Gerät nicht gefunden", body: "", foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+    const a = this._status?.appliances?.[id] || { state: "idle", learning: true, n: 0, model: {} };
+    const m = a.model || {};
+    const pr = this._kwPrices(null);
+    const [label, col] = APP_STATE[a.state] || APP_STATE.idle;
+    const hm = (s) => new Date(s * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const curve = a.run?.curve || a.last?.curve;
+    const cs = a.run?.cs || a.last?.cs || 60;
+    const start = a.run?.start || a.last?.start;
+    const chart = curve?.length >= 2 ? `<div class="ap-chart">${this._apCurve(curve, cs, a, true)}
+      <div class="ap-ax"><span>${start ? hm(start) : ""}</span><span>bis ${fmt(Math.max(...curve), 0)} W</span><span>${a.run ? (a.run.eta ? `≈ ${hm(a.run.eta)}` : "jetzt") : a.last ? hm(a.last.end) : ""}</span></div>
+      <small class="muted">${a.run ? "Laufender Durchlauf" : "Letzter Durchlauf"}${a.run && a.run.eta ? " – rechts endet die übliche Dauer" : ""}</small></div>`
+      : `<p class="muted small">Die Leistungskurve erscheint ab dem nächsten Durchlauf.</p>`;
+    const state = ["running", "ending", "done"].includes(a.state) ? this._apCard(c, a, pr, true) : `<div class="ap-top">${this._apRing(c, a)}<div class="ap-tx"><b class="ap-big">${a.learning ? "Lernphase" : "Bereit"}</b><small>${a.learning ? `${a.n || 0} von 3 Durchläufen – bis dahin wartet Kraftwerk vorsichtig länger, bevor es „fertig“ meldet.` : "Startet von selbst, sobald das Gerät Strom zieht."}</small></div>${a.learning ? this._apDots(a) : ""}</div>`;
+    const hist = (a.history || []).slice(0, 8);
+    const histHtml = hist.length ? `<div class="lbl">Letzte Durchläufe</div><div class="ap-hist2">${hist.map((h) => {
+      const cost = this._apCost(h.wh, h.self_pct, pr);
+      return `<div><b>${new Date(h.start * 1000).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} ${hm(h.start)}</b>
+        <span>${this._durTxt(h.dur)} · ${fmt(h.wh / 1000, 2)} kWh${cost != null ? ` · ${this._kwEur(cost)}` : ""}${h.self_pct != null ? ` · ${h.self_pct} % Sonne` : ""}${h.why && h.why !== "Ruhe" ? ` · ${esc(h.why)}` : ""}</span></div>`;
+    }).join("")}</div>` : "";
+    const learned = a.n ? [
+      m.dur_lo != null ? ["mdi:timer-outline", `Dauer meist ${this._durTxt(m.dur_lo)}${m.dur_hi && m.dur_hi - m.dur_lo > 120 ? `–${this._durTxt(m.dur_hi)}` : ""}`] : null,
+      ["mdi:pause-circle-outline", m.pause_max ? `längste Pause im Programm ${this._durTxt(m.pause_max)}` : "keine Pausen im Programm"],
+      ["mdi:flag-checkered", `fertig nach ${this._durTxt(m.end_wait)} Ruhe`],
+      m.tail_s ? ["mdi:sine-wave", `Nachlauf bis ${this._durTxt(m.tail_s)}${m.tail_w ? `, Spitzen bis ${fmt(m.tail_w, 0)} W` : ""}`] : null,
+      ["mdi:flash-outline", `aktiv ab ${fmt(m.active_w, 0)} W${m.quiet_w != null ? ` · Ruhe bis ${fmt(m.quiet_w, 1)} W` : ""}`],
+      m.kwh_med ? ["mdi:lightning-bolt-outline", `Ø ${fmt(m.kwh_med, 2)} kWh je Durchlauf`] : null,
+      m.interval ? ["mdi:timer-sand", `Messwert etwa alle ${this._durTxt(m.interval)}`] : null,
+    ].filter(Boolean) : [["mdi:school-outline", `Startwerte für ${APP_TYPES[c.type]?.label || "Gerät"}: fertig nach ${this._durTxt(m.end_wait)} Ruhe, aktiv ab ${fmt(m.active_w, 0)} W`]];
+    const btn = (act, txt, icon) => `<button class="secondary small" data-action="app-act" data-id="${esc(id)}" data-a="${act}"><ha-icon icon="${icon}"></ha-icon>${txt}</button>`;
+    const fixes = a.state === "done" ? btn("still_running", "Läuft noch", "mdi:play-outline") + btn("no_run", "Kein Durchlauf", "mdi:close")
+      : a.state === "running" || a.state === "ending" ? btn("finished", "Ist schon fertig", "mdi:check-all") + btn("no_run", "Kein Durchlauf", "mdi:close") : "";
+    return { icon: APP_TYPES[c.type]?.icon || "mdi:power-plug-outline", c: col, title: esc(c.name), sub: `Kraftwerk · ${label}`,
+      gear: this._admin ? `data-action="pop-open" data-pop="kwapp:${esc(id)}"` : "",
+      body: `<div class="ap-pop">${state}${chart}${histHtml}
+        <div class="lbl">Was Kraftwerk gelernt hat${a.n ? ` <span class="muted">· aus ${a.n} Durchl${a.n === 1 ? "auf" : "äufen"}</span>` : ""}</div>
+        <div class="ap-learn">${learned.map(([i, t]) => `<span><ha-icon icon="${i}"></ha-icon>${esc(t)}</span>`).join("")}</div>
+        ${fixes ? `<div class="lbl">Stimmt nicht?</div><div class="ap-acts">${fixes}</div><small class="muted">Kraftwerk lernt aus jeder Korrektur – z. B. künftig länger prüfen, wenn es zu früh „fertig“ war.</small>` : ""}</div>`,
+      foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
   }
 
   /** Einrichtung eines Geräts: Name, Typ, Leistungssensor, Zusatzsensoren, Kanäle. */
@@ -12468,6 +12676,7 @@ class HauswerkPanel extends HTMLElement {
     if (String(id).startsWith("rwc:")) { const [eid, tab] = id.slice(4).split("|"); return this._rwcPop(eid, tab); }
     if (String(id).startsWith("rwpos:")) return this._rwPosPop(id.slice(6));
     if (String(id).startsWith("kwapp:")) return this._kwAppPop(id.slice(6));
+    if (String(id).startsWith("kwrun:")) return this._kwRunPop(id.slice(6));
     if (String(id).startsWith("bwtimer:")) return this._bwTimerPop(Number(id.slice(8)));
     if (id === "bwmow" || id === "bwwat") {
       const bs = this._status?.beetwerk || {};
@@ -15951,12 +16160,12 @@ class HauswerkPanel extends HTMLElement {
         const str = (v, n) => (v == null ? "" : String(v)).trim().slice(0, n) || null;
         const rec = { name, icon: d.icon || "mdi:wrench-outline", days: Number(d.days) || 0, last: str(d.last, 10), room: str(d.room, 60), note: str(d.note, 200),
           months: d.months?.length ? d.months : null,
-          win_from: d.win_from_t != null ? this._mdParse(d.win_from_t) : d.win_from || null, win_to: d.win_to_t != null ? this._mdParse(d.win_to_t) : d.win_to || null, person: str(d.person, 80), device: str(d.device, 80), bought: str(d.bought, 10), warranty: str(d.warranty, 10),
+          win_from: d.win_from_d != null ? this._mdFromSel(d.win_from_d, d.win_from_m) || null : d.win_from || null, win_to: d.win_to_d != null ? this._mdFromSel(d.win_to_d, d.win_to_m) || null : d.win_to || null, person: str(d.person, 80), device: str(d.device, 80), bought: str(d.bought, 10), warranty: str(d.warranty, 10),
           part: str(d.part, 120), manual: /^(https?:\/\/|\/)/.test(d.manual || "") ? str(d.manual, 300) : null, unit: str(d.unit, 12), pro: !!d.pro,
           pro_name: d.pro ? str(d.pro_name, 80) : null, phone: d.pro ? str(d.phone, 40) : null, lead: d.pro ? Number(d.lead) || 42 : null,
           appt: str(d.appt, 16), once: d.once || undefined, due_on: d.due_on || undefined, wx: d.wx || null, gts: Number(d.gts) || null,
           use: d.use?.kind ? { kind: d.use.kind, src: str(d.use.src, 120), every: Math.max(0.1, Number(String(d.use.every).replace(",", ".")) || 1) } : null };
-        if (((d.win_from_t || "").trim() && !rec.win_from) || ((d.win_to_t || "").trim() && !rec.win_to)) return this._toast("Zeitraum bitte als Tag.Monat eingeben, z. B. 15.03.");
+        if ((d.win_from_d != null && this._mdFromSel(d.win_from_d, d.win_from_m) === null) || (d.win_to_d != null && this._mdFromSel(d.win_to_d, d.win_to_m) === null)) return this._toast("Zeitraum: bitte Tag und Monat wählen (z. B. 31. Feb gibt es nicht)");
         if (!rec.win_from !== !rec.win_to) return this._toast("Zeitraum: bitte „von“ und „bis“ angeben");
         if (!rec.days && !rec.months && !rec.use && !rec.once && !rec.win_from) return this._toast("Bitte ein Intervall, eine Saison, einen Zeitraum oder eine Nutzung wählen");
         for (const k of Object.keys(rec)) if (rec[k] === undefined) delete rec[k];
@@ -16542,6 +16751,10 @@ class HauswerkPanel extends HTMLElement {
         break;
       case "app-act":
         this._appAct(el.dataset.id, el.dataset.a);
+        break;
+      case "ap-fix":
+        this._apFix = this._apFix === el.dataset.id ? null : el.dataset.id;
+        this._renderMain();
         break;
       case "dash-create":
         this._dashCreate();
@@ -19032,7 +19245,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .mt-sec > summary::-webkit-details-marker { display:none; } .mt-sec > summary > ha-icon:first-child { color:#14b8a6; }
 .mt-sec[open] > summary > ha-icon:last-child { transform:rotate(180deg); }
 .mt-body { padding:0 14px 12px; display:flex; flex-wrap:wrap; gap:0 12px; } .mt-body > * { flex:1 1 100%; } .mt-body > .field.narrow { flex:1 1 180px; }
-.mt-win { display:flex; gap:10px; } .mt-win .field { flex:1; }
+.mt-win { display:flex; gap:10px; flex-wrap:wrap; } .mt-win .field { flex:1 1 240px; } .mt-md { display:flex; gap:6px; } .mt-md select { flex:1; min-width:0; }
 .mt-months { display:flex; flex-wrap:wrap; gap:6px; } .mt-months .pill { min-width:46px; justify-content:center; }
 .pill.on { background:color-mix(in srgb, #14b8a6 20%, var(--card)); border-color:#14b8a6; color:var(--text); font-weight:600; }
 .mphoto-row { display:flex; align-items:center; gap:12px; margin:6px 0; } .mphoto-row label.secondary { padding:10px 14px; border:1px solid var(--line); border-radius:12px; }
@@ -19657,6 +19870,63 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .ch-tts select { min-width:0; flex:1 1 140px; }
 .ch-route summary { font-size:12.5px; }
 .ch-own { display:flex; align-items:center; gap:8px; font-size:13px; margin:6px 0; }
+.ap-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:12px; }
+.ap-card { padding:14px 16px; display:flex; flex-direction:column; gap:10px; margin:0; cursor:pointer; }
+.ap-card.card:hover { border-color:color-mix(in srgb, var(--c) 45%, var(--line)); }
+.ap-top { display:flex; align-items:center; gap:14px; }
+.ap-top .vt-chip { align-self:flex-start; margin-left:auto; }
+.ap-tx { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 auto; }
+.ap-name { font-size:14px; font-weight:600; display:flex; align-items:center; gap:8px; }
+.ap-big { font-size:26px; font-weight:600; line-height:1.15; color:var(--c); }
+.ap-tx small { font-size:12.5px; color:var(--muted); }
+.ap-ring { position:relative; flex:none; display:grid; place-items:center; }
+.ap-ring svg { position:absolute; inset:0; width:100%; height:100%; }
+.ap-ring circle { fill:none; stroke-width:5; }
+.ap-ring .bg { stroke:color-mix(in srgb, var(--c, #64748b) 16%, transparent); }
+.ap-ring .fg { stroke:var(--c, #64748b); stroke-linecap:round; transition:stroke-dasharray .6s ease; }
+.ap-ring.ending .fg { stroke-dasharray:4 5 !important; animation:apdash 1.6s linear infinite; }
+.ap-ring.spin svg { animation:apspin 2.4s linear infinite; }
+.ap-ring.done { animation:appulse 2.4s ease-in-out infinite; border-radius:50%; }
+.ap-ring ha-icon { --mdc-icon-size:28px; color:var(--c, var(--muted)); }
+@keyframes apspin { to { transform:rotate(360deg); } }
+@keyframes apdash { to { stroke-dashoffset:-18; } }
+@keyframes appulse { 0%,100% { box-shadow:0 0 0 0 color-mix(in srgb, var(--c) 30%, transparent); } 50% { box-shadow:0 0 0 8px color-mix(in srgb, var(--c) 0%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .ap-ring, .ap-ring svg, .ap-ring .fg { animation:none !important; } }
+.ap-curve { width:100%; height:34px; display:block; }
+.ap-curve.big { height:90px; }
+.ap-curve .area { fill:color-mix(in srgb, var(--c, var(--en-home)) 18%, transparent); stroke:none; }
+.ap-curve .line { fill:none; stroke:var(--c, var(--en-home)); stroke-width:1.6; vector-effect:non-scaling-stroke; stroke-linejoin:round; }
+.ap-curve .now { stroke:var(--c, var(--en-home)); stroke-width:1; vector-effect:non-scaling-stroke; opacity:.6; }
+.ap-curve .eta { stroke:var(--muted); stroke-width:1; stroke-dasharray:3 3; vector-effect:non-scaling-stroke; }
+.ap-meta { font-size:13px; color:var(--muted); }
+.ap-acts { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.ap-acts .link.small { font-size:13px; }
+.ap-fix { display:inline-flex; flex-wrap:wrap; gap:8px; }
+.ap-dots { display:inline-flex; gap:3px; }
+.ap-dots i { width:7px; height:7px; border-radius:50%; background:color-mix(in srgb, var(--muted) 35%, transparent); }
+.ap-dots i.on { background:var(--mc-power, #f59e0b); }
+.ap-today { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); margin:8px 4px; }
+.ap-today ha-icon { --mdc-icon-size:16px; }
+.ap-ready { padding:4px 8px !important; display:flex; flex-direction:column; }
+.ap-row { all:unset; cursor:pointer; display:flex; align-items:center; gap:12px; padding:10px 8px; border-radius:12px; }
+.ap-row + .ap-row { border-top:1px solid var(--line); border-radius:0; }
+.ap-row .grow { display:flex; flex-direction:column; min-width:0; }
+.ap-row b { font-size:14px; display:flex; align-items:center; gap:8px; } .ap-row small { font-size:12.5px; color:var(--muted); }
+.ap-ric { width:36px; height:36px; border-radius:12px; display:grid; place-items:center; background:color-mix(in srgb, var(--muted) 12%, transparent); flex:none; }
+.ap-ric ha-icon { --mdc-icon-size:20px; color:var(--muted); }
+.ap-chev { --mdc-icon-size:20px; color:var(--muted); flex:none; }
+.ap-hint { align-self:flex-start; margin-top:5px; display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--muted); white-space:nowrap; padding:4px 8px; border-radius:10px; border:1px solid var(--line); }
+.ap-hint ha-icon { --mdc-icon-size:15px; } .ap-hint.on { color:var(--mc-on, #16a34a); border-color:color-mix(in srgb, var(--mc-on, #16a34a) 40%, var(--line)); }
+.ap-stack { display:flex; height:12px; border-radius:6px; overflow:hidden; gap:2px; margin:2px 0 10px; }
+.ap-stack i { min-width:3px; }
+.ap-none { display:flex; align-items:center; gap:10px; color:var(--muted); }
+.ap-pop { display:flex; flex-direction:column; gap:10px; }
+.ap-pop .ap-card { padding:0; cursor:default; }
+.ap-chart { display:flex; flex-direction:column; gap:4px; }
+.ap-ax { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+.ap-hist2 { display:flex; flex-direction:column; } .ap-hist2 > div { display:flex; flex-direction:column; padding:6px 0; border-top:1px solid var(--line); font-size:13px; } .ap-hist2 span { color:var(--muted); font-size:12.5px; }
+.ap-learn { display:flex; flex-direction:column; gap:6px; font-size:13px; } .ap-learn span { display:flex; gap:8px; align-items:center; } .ap-learn ha-icon { --mdc-icon-size:16px; color:var(--muted); }
+.mc-kwdev-wall .ap-wall > div { display:flex; flex-direction:column; gap:12px; } .mc-kwdev-wall .ap-grid { grid-template-columns:1fr; }
 .ap-c { padding:14px 16px; display:flex; flex-direction:column; gap:10px; margin:0; }
 .ap-run { display:flex; flex-direction:column; gap:4px; }
 .ap-run small { color:var(--muted); font-size:12.5px; }

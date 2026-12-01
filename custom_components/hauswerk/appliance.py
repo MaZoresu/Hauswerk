@@ -24,11 +24,13 @@ STORAGE_KEY = "hauswerk.geraete"
 class Appliances:
     """Geräte in Home Assistant: Sensoren beobachten, Zustand dauerhaft speichern, einmal melden."""
 
-    def __init__(self, hass: HomeAssistant, log, haus, get_config: Callable[[], list[dict]]) -> None:
+    def __init__(self, hass: HomeAssistant, log, haus, get_config: Callable[[], list[dict]],
+                 self_frac: Callable[[], float | None] | None = None) -> None:
         self.hass = hass
         self.log = log
         self.haus = haus
         self._config = get_config
+        self._self_frac = self_frac or (lambda: None)
         self._store: Store = Store(hass, 1, STORAGE_KEY)
         self.det: dict[str, Detector] = {}
         self.sent: dict[str, list[str]] = {}       # Durchlauf-ID → Kanäle, an die schon gemeldet wurde
@@ -118,16 +120,24 @@ class Appliances:
         for c in self._config():
             det = self.det.get(c["id"])
             if det is not None:
+                det.self_frac = self._frac()
                 before = det.state
                 det.tick(now)
                 self._events(c["id"], c, changed=before != det.state)
 
     def _feed(self, dev_id: str, c: dict, st: State | None, now: float) -> None:
         det = self.det[dev_id]
+        det.self_frac = self._frac()
         watt = None if st is None else to_watt(st.state, st.attributes.get("unit_of_measurement"))
         before = det.state
         det.feed(now, watt)
         self._events(dev_id, c, changed=before != det.state)
+
+    def _frac(self) -> float | None:
+        try:
+            return self._self_frac()
+        except Exception:  # noqa: BLE001 – Sensorwerte dürfen die Erkennung nie stören
+            return None
 
     def _events(self, dev_id: str, c: dict, changed: bool = False) -> None:
         det = self.det[dev_id]

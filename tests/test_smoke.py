@@ -1180,6 +1180,14 @@ def test_kraftwerk(hw):
         kw2 = hw.Kraftwerk(hass, log, haus)
         await kw2.async_load()
         assert kw2.settings["kw_solar"] == ["sensor.pv"]
+        # Anteil Solar/Akku am Hausverbrauch jetzt (für den Sonnenanteil je Durchlauf der Geräte)
+        assert kw.self_frac() is None  # Netz unbekannt
+        hass.set("sensor.netz", "500", {"unit_of_measurement": "W"}, "Netz")
+        hass.set("sensor.pv", "1.5", {"unit_of_measurement": "kW"}, "PV")
+        assert abs(kw.self_frac() - 0.75) < 1e-6  # Haus 2000 W, davon 500 W aus dem Netz
+        hass.set("sensor.netz", "-800", {"unit_of_measurement": "W"}, "Netz")
+        assert kw.self_frac() == 1.0
+        assert kw.appliances._frac() == 1.0
     asyncio.run(run())
 
 

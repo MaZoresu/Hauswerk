@@ -122,7 +122,8 @@ const settings = {
   notify_frost: true, notify_battery: true, notify_quiet: true, notify_quiet_from: "22:00", notify_quiet_to: "07:00", battery_low: 20,
   preheat_weather: true, workday_entity: "binary_sensor.arbeitstag", workday_calendar: "calendar.arbeitstag", main_calendar: "calendar.familie", kw_appliances: [
     { id: "waschmaschine", name: "Waschmaschine", type: "waschmaschine", power: "sensor.steckdose_waschmaschine_leistung", notify: ["mobile_app_jens"], notify_ha: true },
-    { id: "trockner", name: "Trockner", type: "trockner", power: "sensor.steckdose_trockner_leistung", notify: ["mobile_app_jens"] }], calendars: [], waste_calendars: ["calendar.muell"], waste_hidden: ["Sperrmüll"], waste_remind: "18:00", notify_waste: "normal", workday_as: 6, vent_rh: 65, demand_entity: "climate.vaillant_zone", demand_action: "lower", demand_low: 17, demand_valve: 15, demand_hold: 20, demand_preheat: 1, rw_covers: ["cover.ra_wohnzimmer", "cover.ra_kuche_links", "cover.ra_kuche_rechts", "cover.ma_terasse"], rw_shade: true, rw_shade_temp: 24, rw_shade_pos: 30,
+    { id: "trockner", name: "Trockner", type: "trockner", power: "sensor.steckdose_trockner_leistung", notify: ["mobile_app_jens"] },
+    { id: "spueler", name: "Geschirrspüler", type: "geschirrspueler", power: "sensor.steckdose_spueler_leistung", notify: ["mobile_app_jens"] }], calendars: [], waste_calendars: ["calendar.muell"], waste_hidden: ["Sperrmüll"], waste_remind: "18:00", notify_waste: "normal", workday_as: 6, vent_rh: 65, demand_entity: "climate.vaillant_zone", demand_action: "lower", demand_low: 17, demand_valve: 15, demand_hold: 20, demand_preheat: 1, rw_covers: ["cover.ra_wohnzimmer", "cover.ra_kuche_links", "cover.ra_kuche_rechts", "cover.ma_terasse"], rw_shade: true, rw_shade_temp: 24, rw_shade_pos: 30,
 };
 const rooms = {
   a1: { id: "a1", name: "Wohnzimmer", type: "heizkoerper", comfort: 21, eco: 18, fireplace: true, climates: ["climate.wohnzimmer", "climate.wohnzimmer_heizkoerper", "climate.wohnzimmer_heizkoerper2"], assist_entities: ["climate.wohnzimmer_heizkoerper2"], windows: [], enabled: true,
@@ -230,11 +231,17 @@ const status = {
   appliances: {
     waschmaschine: { state: "running", label: "Läuft", learning: false, n: 6, watt: 1932, gap: false,
       model: { n: 6, learning: false, active_w: 8, quiet_w: 3.1, start_w: 10, pause_max: 1500, end_wait: 2070, dur_med: 6300, dur_lo: 5400, dur_hi: 6900, kwh_med: 1.24, tail_s: 1620, tail_w: 2, interval: 150 },
-      run: { id: "1", start: Date.now() / 1000 - 2700, elapsed: 2700, wh: 980, quiet: 0, wait: 2070, pauses: 1, eta: Date.now() / 1000 + 3600 },
+      run: { id: "1", start: Date.now() / 1000 - 2700, elapsed: 2700, wh: 980, quiet: 0, wait: 2070, pauses: 1, eta: Date.now() / 1000 + 3600, cs: 60, self_pct: 72,
+        curve: Array.from({ length: 45 }, (_, i) => i < 3 ? 40 : i < 18 ? 1930 + (i % 3) * 12 : i < 30 ? 120 + (i % 4) * 30 : i < 33 ? 3 : 180 + (i % 5) * 20) },
       history: [{ start: Date.now() / 1000 - 86400, dur: 6480, wh: 1250, max_pause: 900, why: "Ruhe" }, { start: Date.now() / 1000 - 3 * 86400, dur: 5100, wh: 1010, max_pause: 1500, why: "Tür geöffnet" }] },
     trockner: { state: "done", label: "Fertig", learning: true, n: 2, watt: 0.4, gap: false,
       model: { n: 2, learning: true, active_w: 20, quiet_w: 0.6, start_w: 20, pause_max: 0, end_wait: 480, dur_med: 6000, dur_lo: 5900, dur_hi: 6100, kwh_med: 0.81, tail_s: 3600, tail_w: 14, interval: 120 },
-      last: { id: "2", start: Date.now() / 1000 - 8000, end: Date.now() / 1000 - 1900, dur: 6100, wh: 820, why: "Ruhe", detected: Date.now() / 1000 - 1400 }, history: [] },
+      last: { id: "2", start: Date.now() / 1000 - 8000, end: Date.now() / 1000 - 1900, dur: 6100, wh: 820, why: "Ruhe", detected: Date.now() / 1000 - 1400, cs: 60, self_pct: 64,
+        curve: Array.from({ length: 101 }, (_, i) => i < 85 ? 600 + Math.round(200 * Math.sin(i / 4)) : 80) },
+      history: [{ start: Date.now() / 1000 - 8000, end: Date.now() / 1000 - 1900, dur: 6100, wh: 820, max_pause: 0, why: "Ruhe", self_pct: 64 }] },
+    spueler: { state: "idle", label: "Bereit", learning: false, n: 5, watt: 0.3, gap: false,
+      model: { n: 5, learning: false, active_w: 6, quiet_w: 0.5, start_w: 10, pause_max: 900, end_wait: 1200, dur_med: 6900, dur_lo: 6600, dur_hi: 7200, kwh_med: 0.92, interval: 150 },
+      history: [{ start: Date.now() / 1000 - 90000, end: Date.now() / 1000 - 83000, dur: 7000, wh: 910, max_pause: 900, why: "Ruhe", self_pct: 20 }] },
   },
   waste_types: ["Bioabfall", "Gelbe Tonne", "Papier", "Restabfall", "Sperrmüll"],
   radio: { level: 22, entity: "sensor.ccu3_duty_cycle_level", busy: false, limit: 70, entities: ["sensor.ccu3_duty_cycle_level", "sensor.hmip_router_duty_cycle_level"], calls_hour: 31,

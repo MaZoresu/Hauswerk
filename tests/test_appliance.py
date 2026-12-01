@@ -156,3 +156,29 @@ def test_einheiten():
     assert A.to_watt("250", "mW") == 0.25
     assert A.to_watt("unavailable", "W") is None
     assert A.to_watt("12", None) == 12
+
+
+def test_kurve_und_sonnenanteil():
+    """Leistungskurve je Minute (bei langen Läufen zusammengefasst) und Anteil Solar/Akku am Durchlauf."""
+    det = A.Detector("waschmaschine")
+    det.self_frac = 0.75
+    t, _ = play(det, 0, [(5, 0.05), (20, 2000)])
+    st = det.status(t)
+    c = st["run"]["curve"]
+    assert st["state"] == "running" and len(c) >= 15 and max(c) == 2000 and st["run"]["cs"] == 60
+    assert st["run"]["self_pct"] == 75
+    det.self_frac = 0.25
+    t, _ = play(det, t, [(20, 2000), (60, 0.04)])
+    last = det.status(t)["last"]
+    assert 45 <= last["self_pct"] <= 55 and len(last["curve"]) >= 35
+    # sehr langer Lauf: höchstens 240 Punkte, Abschnitt verdoppelt
+    det2 = A.Detector("sonstiges")
+    play(det2, 0, [(1, 0.05), (300, 500)])
+    r = det2.status(301 * MIN)["run"]
+    assert len(r["curve"]) <= 240 and r["cs"] == 120 and "self_pct" not in r
+    # nur die letzten Durchläufe behalten ihre Kurve
+    det3 = A.Detector("waschmaschine")
+    t = 0
+    for _ in range(5):
+        t, _ = play(det3, t, WASH_A)
+    assert [bool(r.get("curve")) for r in det3.runs] == [False, False, True, True, True]

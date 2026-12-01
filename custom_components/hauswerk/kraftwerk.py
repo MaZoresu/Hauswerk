@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .appliance import Appliances
-from .appliance_logic import TYPES as APPLIANCE_TYPES
+from .appliance_logic import TYPES as APPLIANCE_TYPES, to_watt
 from .const import POWER_STORAGE_KEY
 from .core import Haus
 from .kw_watch import KwWatch
@@ -54,7 +54,7 @@ class Kraftwerk:
         self.haus = haus
         self._store: Store = Store(hass, 1, POWER_STORAGE_KEY)
         self.settings: dict[str, Any] = dict(KW_DEFAULTS)
-        self.appliances = Appliances(hass, log, haus, lambda: list(self.settings.get("kw_appliances") or []))
+        self.appliances = Appliances(hass, log, haus, lambda: list(self.settings.get("kw_appliances") or []), self.self_frac)
         haus.extra_status["appliances"] = self.appliances.status
         self.watch = KwWatch(hass, log, haus, lambda: self.settings)
         haus.extra_status["kw_watch"] = self.watch.status
@@ -89,6 +89,32 @@ class Kraftwerk:
         self._save()
         if "kw_appliances" in changed:
             self.appliances.async_setup()
+
+    def _watt(self, entity_id: str | None) -> float | None:
+        st = self.hass.states.get(entity_id or "")
+        return None if st is None else to_watt(st.state, st.attributes.get("unit_of_measurement"))
+
+    def self_frac(self) -> float | None:
+        """Anteil des Hausverbrauchs, der gerade nicht aus dem Netz kommt (Solar, Akku): 0–1, None = unbekannt."""
+        p = self.settings
+        grid = self._watt(p.get("kw_grid"))
+        if grid is None:
+            return None
+        if p.get("kw_grid_invert"):
+            grid = -grid
+        export = self._watt(p.get("kw_grid_export")) if p.get("kw_grid_export") else None
+        imp = max(0.0, grid)
+        net = grid - (export or 0.0) if export is not None else grid
+        home = self._watt(p.get("kw_home"))
+        if home is None:
+            solar = sum(w for w in (self._watt(e) for e in p.get("kw_solar") or []) if w is not None)
+            batt = self._watt(p.get("kw_battery")) or 0.0
+            if p.get("kw_battery_invert"):
+                batt = -batt
+            home = solar + net + batt
+        if home <= 10:
+            return None
+        return max(0.0, min(1.0, 1 - imp / home))
 
     def entities(self) -> list[str]:
         """Alle gewählten Sensoren (für Diagnose)."""

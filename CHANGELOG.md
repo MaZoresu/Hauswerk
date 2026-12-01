@@ -2,6 +2,24 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.134.0 – 2026-12-01
+
+### Kraftwerk › Geräte neu
+- **Kopf** wie bei den anderen Werken (Minimal Control): „1 läuft · 1 fertig“, darunter „Waschmaschine fertig gegen 14:20“ bzw. „Trockner fertig – ausräumen“; Felder für Haus jetzt, Überschuss („gute Zeit“) und „+ Gerät“.
+- **Laufende und fertige Geräte groß:** Fortschrittsring mit dem Gerätesymbol (läuft: füllt sich · Ende wird geprüft: orange gestrichelt · fertig: grün, pulsiert leicht), groß „noch 1:00 Std.“ mit „fertig ≈ 14:28“, darunter Leistung, Energie, Pausen und Sonnenanteil.
+- **Leistungskurve live** in der Kachel – Heizen, Pausen, Schleudern auf einen Blick; die gestrichelte Linie rechts zeigt, wann das Programm üblicherweise endet.
+- **Bereite Geräte kompakt** als Zeile: „bereit · meist 1:55 Std. · 0,92 kWh“, in der Lernphase Punkte ●●○.
+- **Beste Startzeit:** „Jetzt starten – Sonnenstrom reicht“ bei Überschuss, sonst „besser ab 11 Uhr“ bzw. „morgen ab 11 Uhr“ aus der Solar-Prognose.
+- **Kosten und Sonnenanteil je Durchlauf:** „1:42 Std. · 0,82 kWh · 0,09 € · 64 % Sonne“ – gezählt wird während des Durchlaufs, wie viel des Hausverbrauchs gerade aus Solar bzw. Akku kommt; Kosten nur für den Netzanteil (Preis aus dem Energie-Dashboard). Dazu „Heute 2 Durchläufe · 1,8 kWh · 0,40 €“. Erfasst ab dieser Version.
+- **Korrekturen nur auf Wunsch:** sichtbar bleibt „Gesehen“; „Läuft noch“, „Ist schon fertig“ und „Kein Durchlauf“ hinter „Stimmt nicht?“.
+- **Fenster je Gerät** (Kachel bzw. Zeile antippen): große Leistungskurve mit Uhrzeiten, letzte Durchläufe mit Kosten und Sonnenanteil, was Kraftwerk gelernt hat, Korrekturen; Zahnrad führt zur Einrichtung.
+- **Verbraucher jetzt** als gestapelter Balken mit Liste – ohne die Geräte der Fertigerkennung (stehen schon oben) und ohne Verbraucher unter 5 W.
+- **Tablet:** links die großen Kacheln, rechts bereite Geräte und Verbraucher; die Seite aktualisiert sich live.
+- Die Leistungskurven der letzten drei Durchläufe je Gerät werden gespeichert.
+
+### Behoben – Wartung
+- **Zeitraum ließ sich am Handy nicht eingeben:** Die Felder „von“ und „bis“ öffneten die Zahlentastatur ohne Punkt. Jetzt wählt man Tag und Monat aus zwei Listen (z. B. „15.“ und „Mär“).
+
 ## 0.133.0 – 2026-12-01
 
 ### Neu – Wartung: fester Zeitraum

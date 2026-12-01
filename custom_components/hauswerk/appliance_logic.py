@@ -40,6 +40,9 @@ TYPES: dict[str, dict[str, Any]] = {
 }
 LEARNED = 3            # ab so vielen Durchläufen gilt das Gerät als gelernt
 KEEP_RUNS = 20         # gespeicherte Durchläufe je Gerät
+CURVE_STEP = 60        # Leistungskurve: anfangs ein Punkt je Minute
+CURVE_MAX = 240        # … höchstens so viele Punkte (danach werden je zwei zusammengefasst)
+CURVE_KEEP = 3         # Kurven der letzten Durchläufe, die gespeichert bleiben
 TAIL_MAX = 3 * 3600    # Nachlauf höchstens so lange beobachten
 DONE_SHOW = 6 * 3600   # „Fertig“ so lange anzeigen (oder bis zum nächsten Start / „Gesehen“)
 CHECK_AFTER = 120      # ab so viel Ruhe heißt es „Ende wird geprüft“
@@ -95,6 +98,7 @@ class Detector:
         self.cand: float = 0.0                                  # Sekunden über der Startschwelle (Bereit)
         self.active_acc: float = 0.0                            # Sekunden am Stück aktiv (Läuft/Prüfen)
         self.events: list[tuple[str, dict]] = []
+        self.self_frac: float | None = None                     # Anteil aus Solar/Akku am Hausverbrauch jetzt (0–1), von außen gesetzt
         self.model: dict = {}
         self._learn()
 
@@ -208,6 +212,10 @@ class Detector:
         assert run is not None
         run["wh"] = run.get("wh", 0.0) + w * dt / 3600
         run["peak"] = max(run.get("peak", 0.0), w)
+        if self.self_frac is not None:
+            run["wh_self"] = run.get("wh_self", 0.0) + w * dt / 3600 * self.self_frac
+            run["wh_known"] = run.get("wh_known", 0.0) + w * dt / 3600
+        self._curve(run, dt, w)
         if active:
             self.active_acc += dt
             if self.state == "ending" and (self.active_acc >= m["spike_s"] or w >= 10 * m["active_w"]):
@@ -223,6 +231,24 @@ class Detector:
             run["quiet"] = run.get("quiet", 0.0) + dt
             run["quiet_w"] = max(run.get("quiet_w", 0.0), w)
             self._note_quiet(w)
+
+    @staticmethod
+    def _curve(run: dict, dt: float, w: float) -> None:
+        """Leistungskurve des Durchlaufs: Mittelwert je Abschnitt (anfangs 1 Min.), höchstens 240 Punkte."""
+        cs = run.setdefault("cs", CURVE_STEP)
+        acc = run.setdefault("cacc", [0.0, 0.0])  # [Ws, s] im laufenden Abschnitt
+        while dt > 0:
+            take = min(dt, cs - acc[1])
+            acc[0] += w * take
+            acc[1] += take
+            dt -= take
+            if acc[1] >= cs - 1e-6:
+                run.setdefault("curve", []).append(round(acc[0] / acc[1]))
+                acc[0] = acc[1] = 0.0
+                if len(run["curve"]) > CURVE_MAX:
+                    c = run["curve"]
+                    run["curve"] = [round((c[i] + c[i + 1]) / 2) if i + 1 < len(c) else c[i] for i in range(0, len(c), 2)]
+                    run["cs"] = cs = cs * 2
 
     def _note_quiet(self, w: float) -> None:
         if not self.quiet_levels or abs(self.quiet_levels[-1] - w) > 0.05:
@@ -302,9 +328,13 @@ class Detector:
         rec = {"id": run["id"], "start": run["start"], "end": end, "dur": round(dur), "wh": round(run.get("wh", 0), 1),
                "peak": round(run.get("peak", 0)), "pauses": run.get("pauses", []),
                "max_pause": max(run.get("pauses", []) + [0]), "quiet_w": round(run.get("quiet_w", 0), 2),
-               "why": why, "detected": t}
+               "why": why, "detected": t, "curve": run.get("curve") or [], "cs": run.get("cs", CURVE_STEP)}
+        if run.get("wh_known", 0) >= 0.5 * max(run.get("wh", 0), 1):
+            rec["self_pct"] = round(100 * run.get("wh_self", 0) / max(run["wh_known"], 1e-9))
         self.runs.append(rec)
         self.runs = self.runs[-KEEP_RUNS:]
+        for old in self.runs[:-CURVE_KEEP]:
+            old.pop("curve", None)
         self.last = rec
         self.state = "done"
         self.done_at = t
@@ -337,7 +367,8 @@ class Detector:
             # neue ID: die echte Fertigmeldung darf nach der Korrektur noch einmal kommen
             self.run = {"id": rec["id"].split("-")[0] + "-k", "start": rec["start"], "last_active": rec["end"], "wh": rec["wh"],
                         "peak": rec["peak"], "pauses": rec["pauses"] + [round(max(pause, rec["detected"] - rec["end"]))],
-                        "quiet": 0.0, "quiet_w": rec["quiet_w"], "corrected": True}
+                        "quiet": 0.0, "quiet_w": rec["quiet_w"], "corrected": True, "curve": list(rec.get("curve") or []),
+                        "cs": rec.get("cs", CURVE_STEP)}
             self.last = None
             self.state = "running"
             self.done_at = None
@@ -393,10 +424,13 @@ class Detector:
             run = self.run
             out["run"] = {"id": run["id"], "start": run["start"], "elapsed": round(t - run["start"]),
                           "wh": round(run.get("wh", 0), 1), "quiet": round(run.get("quiet", 0)),
-                          "wait": run.get("wait") or m["end_wait"], "pauses": len(run.get("pauses", []))}
+                          "wait": run.get("wait") or m["end_wait"], "pauses": len(run.get("pauses", [])),
+                          "curve": run.get("curve") or [], "cs": run.get("cs", CURVE_STEP)}
+            if run.get("wh_known", 0) >= 0.5 * max(run.get("wh", 0), 1):
+                out["run"]["self_pct"] = round(100 * run.get("wh_self", 0) / max(run["wh_known"], 1e-9))
             if m.get("dur_med"):
                 out["run"]["eta"] = run["start"] + m["dur_med"]
         if self.last:
-            out["last"] = {k: self.last.get(k) for k in ("id", "start", "end", "dur", "wh", "why", "detected")}
-        out["history"] = [{k: r.get(k) for k in ("start", "dur", "wh", "max_pause", "why")} for r in self.runs[-8:]][::-1]
+            out["last"] = {k: self.last.get(k) for k in ("id", "start", "end", "dur", "wh", "why", "detected", "curve", "cs", "self_pct", "pauses")}
+        out["history"] = [{k: r.get(k) for k in ("start", "end", "dur", "wh", "max_pause", "why", "self_pct")} for r in self.runs[-8:]][::-1]
         return out
