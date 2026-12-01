@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.130.0";
+const VERSION = "0.130.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -16748,7 +16748,12 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 :host([mc]:not([xmas])) { --bg:#F5F7FA; --card:#FFFFFF; --card2:#E9EEF3; --text:#202A35; --muted:#647383; --line:#DCE3EA; --accent:#21865B; --ink:#fff; --shadow:0 1px 2px rgba(16,24,40,.05); color-scheme:light; }
 :host([mc][dark]:not([xmas])) { --bg:#101419; --card:#1B222B; --card2:#252E38; --text:#F1F4F7; --muted:#9AA6B2; --line:#303A46; --accent:#65D6A0; --ink:#0b2a1c; --shadow:none; color-scheme:dark; }
 :host([mc]) { --r:16px; background-image:none !important; }
-:host([mc]:not([xmas])) .top { background:var(--bg); border-bottom:1px solid var(--line); }
+:host([mc]:not([xmas])) { --mc-text:#202A35; --mc-muted:#647383; --mc-card:#FFFFFF; --mc-line:#DCE3EA; }
+:host([mc][dark]:not([xmas])) { --mc-text:#F1F4F7; --mc-muted:#9AA6B2; --mc-card:#1B222B; --mc-line:#303A46; }
+/* Kopfzeile flach in den Layout-Farben – auch bei „Himmel nach Tageszeit“ (sonst weiße Schrift auf hellem Grund) */
+:host([mc]:not([xmas])) .top, :host([mc][sky]:not([xmas])) .top { background:var(--bg); border-bottom:1px solid var(--line);
+  --text:var(--mc-text); --muted:var(--mc-muted); --card:var(--mc-card); --line:var(--mc-line); --line2:color-mix(in srgb, var(--mc-text) 18%, transparent); color:var(--mc-text); }
+:host([mc][sky]:not([xmas])) .top .ttl small { color:var(--accent); opacity:1; }
 :host([mc]) .card, :host([mc]) section.card { box-shadow:var(--shadow); border:1px solid var(--line); border-radius:16px; background-image:none; }
 :host([mc]) .hero, :host([mc]) .khero, :host([mc]) .mhead { background-image:none !important; }
 :host([mc]) .wtile, :host([mc]) .room, :host([mc]) .rmini, :host([mc]) .hs-room { box-shadow:none; }

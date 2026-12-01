@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.130.1 – 2026-12-01
+
+### Behoben – Minimal Control (Test)
+- **Kopfzeile im hellen Design unlesbar:** Mit „Himmel nach Tageszeit“ (Darstellung) bekam die Kopfzeile morgens, abends und nachts weiße Schrift – Minimal Control zeichnet sie aber hell. Titel, „HAUSWERK“, Suche, Glocke und Zahnrad nutzen jetzt immer die Schrift- und Flächenfarben des Layouts.
+
 ## 0.130.0 – 2026-12-01
 
 ### Minimal Control (Test) – Rollwerk
