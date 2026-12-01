@@ -2,6 +2,14 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.129.0 – 2026-12-01
+
+### Minimal Control (Test) – Heizwerk › Räume
+- **Statuskopf:** Ø-Temperatur groß in Heizungsfarbe, das Heizwerk-Logo in der Ecke, darunter „1 Raum heizt · Komfort um 06:00 (Wohnzimmer)“. Felder für Anwesenheit (zu Hause, abwesend, Urlaub, auf dem Heimweg), offene Fenster, Räume von Hand und Kamin – antippen führt hin.
+- **Raumkacheln:** Raum-Symbol, Name, Ist groß mit „→ Soll“ (Soll in Heizungsfarbe, wenn der Raum zu kalt ist), Betriebsart mit Farbpunkt und nächstem Wechsel, darunter die Tagesleiste mit deutlicher Jetzt-Marke. Kleine Symbole für heizt, Ventil offen, Fenster offen, Kamin und von Hand. Antippen öffnet das Schnellmenü (Komfort/Eco, Temperatur, Dauer, Boost).
+- „Raum anlegen“ als gestrichelte Kachel am Ende; Handy zweispaltig, Tablet drei bis vier Spalten.
+- Lüften, Therme und Bericht bleiben vorerst im bisherigen Aufbau (mit den neuen Farben).
+
 ## 0.128.2 – 2026-11-30
 
 ### Minimal Control (Test)

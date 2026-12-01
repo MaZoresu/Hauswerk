@@ -11,6 +11,8 @@ Läuft, wenn Playwright installiert ist (im CI immer); die Schema-Prüfung brauc
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 import functools
 import http.server
 import importlib
@@ -2468,7 +2470,8 @@ def test_kraftwerk_bericht_monat(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     for w in ("Energie pro Tag", "Geräte ·", "Wärmepumpe"):
         assert w in txt, (w, txt[-1500:])
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.kwm-d .su').length") > 5
+    # am Monatsersten hat der laufende Monat erst einen Tag mit Solar
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.kwm-d .su').length") >= min(5, datetime.now().day)
     # Monat zurück
     p.click('[data-action="kw-month"][data-d="-1"]')
     p.wait(800)
@@ -3035,4 +3038,20 @@ def test_minimal_control(panel):
         p.wait()
         assert p.has("#pop .mc-wn")
         p.js(f"{EL}._closePop()")
+    p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_minimal_control_heizwerk(panel):
+    """Minimal Control: Heizwerk › Räume mit Statuskopf und Raumkacheln; Antippen öffnet das Schnellmenü."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.js(f"() => {EL}._applyLook()")
+    p.view("overview")
+    p.wait()
+    assert p.has(".mc-hh") and p.has(".mc-heat-t")
+    rid = p.js(f"{EL}.shadowRoot.querySelector('.mc-heat-t').dataset.id")
+    p.click(f".mc-heat-t[data-id='{rid}']")
+    p.wait()
+    assert p.js(f"{EL}._pop?.id || ''").startswith("rq")  or p.has("#pop")
+    p.js(f"{EL}._closePop()")
     p.js("localStorage.removeItem('hauswerk.mc')")
