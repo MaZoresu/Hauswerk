@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.131.0";
+const VERSION = "0.131.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -8138,7 +8138,7 @@ class HauswerkPanel extends HTMLElement {
   /** Live: nur Zahlen und Linien austauschen, damit die Animation nicht neu startet. */
   _kwLive() {
     const root = this.shadowRoot;
-    if (!root.querySelector(".kwd")) return;
+    if (!root.querySelector(".kwd") && !root.getElementById("kw-cons")) return;
     const fl = this._kwFlow();
     const v = this._kwView(fl);
     root.querySelectorAll("[data-kwv]").forEach((el) => { const t = v.text[el.dataset.kwv]; if (t != null && el.textContent !== t) el.textContent = t; });
@@ -8381,12 +8381,12 @@ class HauswerkPanel extends HTMLElement {
     </div>`;
     const bt = fl.has.batt ? this._kwBatt(fl) : null;
     const flow = `<section class="card mc-card mc-kw-flow"><div class="mc-ch"><span>Jetzt</span><span class="kw-live"><i></i>live</span></div>${this._kwDiagram(fl)}
-      ${bt ? `<div class="mc-note ${bt.empty ? "warn" : ""}"><ha-icon icon="${bt.empty ? "mdi:battery-alert-variant-outline" : "mdi:battery-clock-outline"}"></ha-icon>${bt.empty ? "Akku leer vor Sonnenaufgang" : `Akku reicht bis ca. ${bt.until ? bt.until.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "–"}`}</div>` : ""}</section>`;
-    const cons = fl.cons.length ? `<section class="card mc-card"><div class="mc-ch"><span>Verbraucher jetzt</span></div><div id="kw-cons" class="kc">${this._kwConsHtml(fl)}</div></section>` : "";
+      ${bt && (bt.empty || bt.until) ? `<div class="mc-note ${bt.empty ? "warn" : ""}"><ha-icon icon="${bt.empty ? "mdi:battery-alert-variant-outline" : "mdi:battery-clock-outline"}"></ha-icon>${bt.empty ? "Akku leer vor Sonnenaufgang" : `Akku reicht bis ca. ${bt.until ? bt.until.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "–"}`}</div>` : ""}</section>`;
     const today = `<div class="mc-sec">Heute <button class="link tiny" data-action="tab" data-tab="kwrep">Bericht</button></div>${kpis}`;
     const head = `<div id="kw-brief">${this._mcKwHead(fl, st)}</div>`;
-    if (T) return `<div class="mc-page mc-kw-wall">${head}<div class="mc-kw2"><div>${flow}${cons}</div><div>${today}${this._kwForecastCard(fl)}</div></div></div>`;
-    return `<div class="mc-page">${head}${flow}${today}${this._kwForecastCard(fl)}${cons}</div>`;
+    const fc = this._kwForecastCard(fl);
+    if (T) return `<div class="mc-page mc-kw-wall">${head}<div class="mc-kw2"><div>${flow}</div><div>${today}${fc}</div></div></div>`;
+    return `<div class="mc-page">${head}${flow}${today}${fc}</div>`;
   }
 
   /** Auffälliges aus dem Kraftwerk-Wächter (Stromfresser, Grundlast, Störungen). */
@@ -8647,7 +8647,9 @@ class HauswerkPanel extends HTMLElement {
         </details>
       </article>`;
     };
-    const head = this._sectionHead("mdi:washing-machine", "Geräte mit Fertigerkennung", this._admin ? `<button class="link" data-action="pop-open" data-pop="kwapp:new"><ha-icon icon="mdi:plus"></ha-icon>Gerät</button>` : "");
+    const fl0 = this._mc && this._kwConfigured(this._data.settings) ? this._kwFlow() : null;
+    const consTop = fl0 && fl0.cons.length ? `<section class="card mc-card mc-cons"><div class="mc-ch"><span>Verbraucher jetzt</span><span class="kw-live"><i></i>live</span></div><div id="kw-cons" class="kc">${this._kwConsHtml(fl0)}</div></section>` : "";
+    const head = consTop + this._sectionHead("mdi:washing-machine", "Geräte mit Fertigerkennung", this._admin ? `<button class="link" data-action="pop-open" data-pop="kwapp:new"><ha-icon icon="mdi:plus"></ha-icon>Gerät</button>` : "");
     if (!list.length)
       return head + `<section class="card empty"><ha-icon icon="mdi:washing-machine"></ha-icon><h2>Waschmaschine, Trockner & Co. melden, wenn sie fertig sind</h2>
         <p class="muted">Kraftwerk lernt am Stromverbrauch einer Mess-Steckdose, wie ein Durchlauf aussieht – mit Pausen, Nachlauf und Knitterschutz – und meldet das Ende einmal aufs Handy.</p>
@@ -16952,7 +16954,8 @@ span.mc-chip { cursor:default; }
 .mc-kk .mc-v { font-size:22px; }
 .mc-sec .link.tiny { float:right; font-weight:500; }
 .mc-note.warn { color:var(--mc-warn); }
-.mc-kw2 { display:grid; grid-template-columns:minmax(0, 1.1fr) minmax(0, 1fr); gap:14px; align-items:start; } .mc-kw2 > div { display:flex; flex-direction:column; gap:12px; }
+.mc-kw2 { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.2fr); gap:14px; align-items:stretch; } .mc-kw-wall .mc-kw-flow { height:100%; box-sizing:border-box; display:flex; flex-direction:column; justify-content:center; }
+.mc-cons { margin-bottom:12px; } .mc-kw2 > div { display:flex; flex-direction:column; gap:12px; }
 :host([tablet]) .mc-kw-g { grid-template-columns:repeat(3, minmax(0, 1fr)); }
 /* ---------- Minimal Control: Raum-Fenster ---------- */
 .mc-ps { padding:4px 0 12px; } .mc-ps + .mc-ps { border-top:1px solid var(--line); padding-top:12px; }

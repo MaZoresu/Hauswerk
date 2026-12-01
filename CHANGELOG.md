@@ -2,6 +2,13 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.131.1 – 2026-12-01
+
+### Minimal Control (Test) – Kraftwerk
+- **„Verbraucher jetzt“ steht jetzt unter Geräte** – oben, live aktualisiert, über den Geräten mit Fertigerkennung.
+- **Energiefluss neu geordnet:** Tablet – Kopf in einer Zeile, links der Energiefluss über die ganze Höhe, rechts die Tageswerte (3 × 2 Kacheln) und darunter die Solar-Prognose; alles auf einer Seite. Handy – Kopf, Energiefluss, Tageswerte, Prognose.
+- „Akku reicht bis ca. –“ erscheint nicht mehr, wenn gerade keine Zeit berechnet werden kann.
+
 ## 0.131.0 – 2026-12-01
 
 ### Minimal Control (Test) – Kraftwerk › Energiefluss

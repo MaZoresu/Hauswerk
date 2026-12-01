@@ -3086,4 +3086,8 @@ def test_minimal_control_kraftwerk(panel):
     assert p.has("#kw-brief .mc-hh .mc-bgicon svg") and p.has(".mc-kw-flow .kwd")
     p.js(f"() => {EL}._kwLive()")
     assert p.has("#kw-brief .mc-hh")
+    assert not p.has("#kw-cons")
+    p.view("kwdev")
+    p.wait()
+    assert p.has(".mc-cons #kw-cons")
     p.js("localStorage.removeItem('hauswerk.mc')")
