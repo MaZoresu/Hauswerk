@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.134.0";
+const VERSION = "0.134.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4202,7 +4202,7 @@ class HauswerkPanel extends HTMLElement {
           <div class="mt-months">${M.map((m, i) => `<button class="pill ${months.has(i + 1) ? "on" : ""}" data-action="mt-month" data-m="${i + 1}">${m}</button>`).join("")}</div>
           <div class="lbl">Oder fester Zeitraum (jedes Jahr)</div>
           <div class="mt-win">${this._mdSel("von", "win_from", d)}${this._mdSel("bis", "win_to", d)}</div>
-          <small class="muted">Fällig zu Beginn der Saison bzw. des Zeitraums, erledigt sein soll sie bis zu dessen Ende – einmal je Jahr. Ein Zeitraum hat Vorrang vor den Monaten (auch über den Jahreswechsel, z. B. 01.12.–15.01.). Mit Intervall: frühestens nach dem Intervall, aber nur in der Saison.</small>
+          <small class="muted">Fällig zu Beginn der Saison bzw. des Zeitraums, erledigt sein soll sie bis zu dessen Ende – einmal je Jahr. Beim Zeitraum zählen nur Tag und Monat, nicht das Jahr. Ein Zeitraum hat Vorrang vor den Monaten (auch über den Jahreswechsel, z. B. 01.12.–15.01.). Mit Intervall: frühestens nach dem Intervall, aber nur in der Saison.</small>
           <label class="field narrow"><span>Nach Grünlandtemperatursumme (Beetwerk)</span><select data-mt="gts"><option value="">nein</option><option value="200" ${Number(d.gts) === 200 ? "selected" : ""}>ab 200 °C – Vegetationsbeginn</option>${d.gts && Number(d.gts) !== 200 ? `<option value="${d.gts}" selected>ab ${d.gts} °C</option>` : ""}</select></label>
           <div class="lbl">Nach Nutzung</div>
           <div class="rq-quick">${[["", "Aus"], ["runs", "Durchläufe"], ["on", "Betriebsstunden"], ["counter", "Zählerstand"]].map(([k, l]) => `<button class="pill ${(use?.kind || "") === k ? "on" : ""}" data-action="mt-use" data-k="${k}">${l}</button>`).join("")}</div>
@@ -4244,21 +4244,22 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** „15.3.“ / „15.03“ → „03-15“ (gültiges Datum), sonst null. */
-  /** Tag und Monat als Auswahl (ohne Tastatur – Handys zeigen bei Zahlenfeldern oft keinen Punkt). */
+  /** Ein Datumsfeld je Grenze (Kalender des Geräts); das Jahr zählt nicht – gespeichert wird nur Tag und Monat. */
   _mdSel(label, key, d) {
-    const [m0, d0] = (d[key] || "").split("-");
-    const day = d[`${key}_d`] ?? (d0 ? String(Number(d0)) : ""), mon = d[`${key}_m`] ?? (m0 ? String(Number(m0)) : "");
-    const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-    return `<div class="field"><span>${label}</span><div class="mt-md">
-      <select data-mt="${key}_d" aria-label="${label} Tag"><option value="">Tag</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${day === String(i + 1) ? "selected" : ""}>${i + 1}.</option>`).join("")}</select>
-      <select data-mt="${key}_m" aria-label="${label} Monat"><option value="">Monat</option>${MON.map((n, i) => `<option value="${i + 1}" ${mon === String(i + 1) ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>`;
+    let v = d[`${key}_dt`];
+    if (v == null && d[key]) {
+      let y = new Date().getFullYear();
+      if (d[key] === "02-29") while (new Date(y, 1, 29).getMonth() !== 1) y += 1;
+      v = `${y}-${d[key]}`;
+    }
+    return `<label class="field"><span>${label}</span><input type="date" data-mt="${key}_dt" value="${esc(v || "")}"></label>`;
   }
 
-  /** Auswahl Tag/Monat → "MM-DD"; leer → "", ungültig/halb → null. */
-  _mdFromSel(day, mon) {
-    if (!day && !mon) return "";
-    if (!day || !mon) return null;
-    return this._mdParse(`${day}.${mon}.`);
+  /** Datumsfeld "JJJJ-MM-TT" → "MM-DD"; leer → "", ungültig → null. */
+  _mdFromDate(v) {
+    if (!v) return "";
+    const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(v);
+    return m ? `${m[1]}-${m[2]}` : null;
   }
 
   _mdParse(txt) {
@@ -16160,12 +16161,12 @@ class HauswerkPanel extends HTMLElement {
         const str = (v, n) => (v == null ? "" : String(v)).trim().slice(0, n) || null;
         const rec = { name, icon: d.icon || "mdi:wrench-outline", days: Number(d.days) || 0, last: str(d.last, 10), room: str(d.room, 60), note: str(d.note, 200),
           months: d.months?.length ? d.months : null,
-          win_from: d.win_from_d != null ? this._mdFromSel(d.win_from_d, d.win_from_m) || null : d.win_from || null, win_to: d.win_to_d != null ? this._mdFromSel(d.win_to_d, d.win_to_m) || null : d.win_to || null, person: str(d.person, 80), device: str(d.device, 80), bought: str(d.bought, 10), warranty: str(d.warranty, 10),
+          win_from: d.win_from_dt != null ? this._mdFromDate(d.win_from_dt) || null : d.win_from || null, win_to: d.win_to_dt != null ? this._mdFromDate(d.win_to_dt) || null : d.win_to || null, person: str(d.person, 80), device: str(d.device, 80), bought: str(d.bought, 10), warranty: str(d.warranty, 10),
           part: str(d.part, 120), manual: /^(https?:\/\/|\/)/.test(d.manual || "") ? str(d.manual, 300) : null, unit: str(d.unit, 12), pro: !!d.pro,
           pro_name: d.pro ? str(d.pro_name, 80) : null, phone: d.pro ? str(d.phone, 40) : null, lead: d.pro ? Number(d.lead) || 42 : null,
           appt: str(d.appt, 16), once: d.once || undefined, due_on: d.due_on || undefined, wx: d.wx || null, gts: Number(d.gts) || null,
           use: d.use?.kind ? { kind: d.use.kind, src: str(d.use.src, 120), every: Math.max(0.1, Number(String(d.use.every).replace(",", ".")) || 1) } : null };
-        if ((d.win_from_d != null && this._mdFromSel(d.win_from_d, d.win_from_m) === null) || (d.win_to_d != null && this._mdFromSel(d.win_to_d, d.win_to_m) === null)) return this._toast("Zeitraum: bitte Tag und Monat wählen (z. B. 31. Feb gibt es nicht)");
+        if ((d.win_from_dt != null && this._mdFromDate(d.win_from_dt) === null) || (d.win_to_dt != null && this._mdFromDate(d.win_to_dt) === null)) return this._toast("Zeitraum: bitte ein gültiges Datum wählen");
         if (!rec.win_from !== !rec.win_to) return this._toast("Zeitraum: bitte „von“ und „bis“ angeben");
         if (!rec.days && !rec.months && !rec.use && !rec.once && !rec.win_from) return this._toast("Bitte ein Intervall, eine Saison, einen Zeitraum oder eine Nutzung wählen");
         for (const k of Object.keys(rec)) if (rec[k] === undefined) delete rec[k];
@@ -19245,7 +19246,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .mt-sec > summary::-webkit-details-marker { display:none; } .mt-sec > summary > ha-icon:first-child { color:#14b8a6; }
 .mt-sec[open] > summary > ha-icon:last-child { transform:rotate(180deg); }
 .mt-body { padding:0 14px 12px; display:flex; flex-wrap:wrap; gap:0 12px; } .mt-body > * { flex:1 1 100%; } .mt-body > .field.narrow { flex:1 1 180px; }
-.mt-win { display:flex; gap:10px; flex-wrap:wrap; } .mt-win .field { flex:1 1 240px; } .mt-md { display:flex; gap:6px; } .mt-md select { flex:1; min-width:0; }
+.mt-win { display:flex; gap:10px; flex-wrap:wrap; } .mt-win .field { flex:1 1 130px; min-width:0; }
 .mt-months { display:flex; flex-wrap:wrap; gap:6px; } .mt-months .pill { min-width:46px; justify-content:center; }
 .pill.on { background:color-mix(in srgb, #14b8a6 20%, var(--card)); border-color:#14b8a6; color:var(--text); font-weight:600; }
 .mphoto-row { display:flex; align-items:center; gap:12px; margin:6px 0; } .mphoto-row label.secondary { padding:10px 14px; border:1px solid var(--line); border-radius:12px; }

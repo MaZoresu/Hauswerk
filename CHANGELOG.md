@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.134.1 – 2026-12-01
+
+### Geändert – Wartung
+- **Zeitraum mit je einem Datumsfeld:** „von“ und „bis“ sind wieder je ein Feld – mit dem Kalender des Geräts statt Tag- und Monatsliste. Das Jahr spielt keine Rolle; gespeichert werden nur Tag und Monat, die Aufgabe gilt jedes Jahr.
+
 ## 0.134.0 – 2026-12-01
 
 ### Kraftwerk › Geräte neu

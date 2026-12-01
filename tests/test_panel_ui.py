@@ -2641,7 +2641,7 @@ def test_wartung_bereich(panel):
     p.wait(200)
     p.js(f"""() => {{ const r = {EL}.shadowRoot; r.querySelector('#pop [data-mt="pro_name"]').value = 'Heizung Müller'; r.querySelector('#pop [data-mt="phone"]').value = '0341 1234';
         r.querySelector('#pop [data-mt="appt"]').value = '2026-12-10T09:00'; r.querySelector('#pop [data-mt="warranty"]').value = '2027-05-01';
-        r.querySelector('#pop [data-mt="unit"]').value = 'bar'; r.querySelector('#pop [data-mt="win_from_d"]').value = '15'; r.querySelector('#pop [data-mt="win_from_m"]').value = '3'; r.querySelector('#pop [data-mt="win_to_d"]').value = '30'; r.querySelector('#pop [data-mt="win_to_m"]').value = '4'; }}""")
+        r.querySelector('#pop [data-mt="unit"]').value = 'bar'; r.querySelector('#pop [data-mt="win_from_dt"]').value = '2027-03-15'; r.querySelector('#pop [data-mt="win_to_dt"]').value = '2027-04-30'; }}""")
     p.click('#pop [data-action="mt-save"]')
     p.wait(400)
     saved = [m["settings"]["hd_tasks"] for m in p.sent() if m["type"].endswith("settings/save") and "hd_tasks" in m.get("settings", {})]
