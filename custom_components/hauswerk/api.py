@@ -253,6 +253,8 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_mower_care"): NOTIFY_MODE,
         vol.Optional("notify_power"): NOTIFY_MODE,
         vol.Optional("notify_mower_guard"): NOTIFY_MODE,
+        vol.Optional("notify_irrigation"): NOTIFY_MODE,
+        vol.Optional("notify_irrigation_alarm"): NOTIFY_MODE,
         vol.Optional("notify_smoke"): NOTIFY_MODE,
         vol.Optional("notify_water"): NOTIFY_MODE,
         vol.Optional("notify_warn"): NOTIFY_MODE,
@@ -277,11 +279,31 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("bw_blades_days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=365)),
         vol.Optional("bw_zones"): vol.All([vol.Schema({vol.Required("zone"): ENTITY, vol.Optional("valve"): _opt(ENTITY),
                                                       vol.Optional("valves"): vol.All([ENTITY], vol.Length(max=6)), vol.Optional("auto"): bool,
-                                                      vol.Optional("soil"): _opt(ENTITY), vol.Optional("flow"): _opt(vol.All(vol.Coerce(float), vol.Range(min=0.1, max=200)))},
+                                                      vol.Optional("soil"): _opt(ENTITY), vol.Optional("flow"): _opt(vol.All(vol.Coerce(float), vol.Range(min=0.1, max=200))),
+                                                      vol.Optional("kind"): _opt(vol.In(["rasen", "beet", "hochbeet", "tropf", "kuebel"])),
+                                                      vol.Optional("cycles"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
+                                                      vol.Optional("soak"): vol.All(vol.Coerce(int), vol.Range(min=5, max=60)),
+                                                      vol.Optional("tank"): bool, vol.Optional("manual"): bool,
+                                                      vol.Optional("name"): _opt(vol.All(str, vol.Length(max=40))),
+                                                      vol.Optional("every"): vol.All(vol.Coerce(int), vol.Range(min=1, max=14)),
+                                                      vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=120))},
                                                       extra=vol.REMOVE_EXTRA)], vol.Length(max=16)),
         vol.Optional("bw_water_auto"): bool,
         vol.Optional("bw_water_time"): _hm,
         vol.Optional("bw_water_skip"): bool,
+        vol.Optional("bw_water_heat"): bool,
+        vol.Optional("bw_water_heat_temp"): vol.All(vol.Coerce(float), vol.Range(min=20, max=40)),
+        vol.Optional("bw_water_heat_time"): _hm,
+        vol.Optional("bw_water_heat_min"): vol.All(vol.Coerce(int), vol.Range(min=1, max=30)),
+        vol.Optional("bw_water_frost"): vol.All(vol.Coerce(float), vol.Range(min=-5, max=10)),
+        vol.Optional("bw_water_wind"): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+        vol.Optional("bw_water_winter"): bool,
+        vol.Optional("bw_valve_guard"): bool,
+        vol.Optional("bw_valve_max"): vol.All(vol.Coerce(int), vol.Range(min=5, max=240)),
+        vol.Optional("bw_flow"): _opt(ENTITY),
+        vol.Optional("bw_leak_lpm"): vol.All(vol.Coerce(float), vol.Range(min=0.1, max=50)),
+        vol.Optional("bw_tank"): _opt(ENTITY),
+        vol.Optional("bw_tank_min"): vol.All(vol.Coerce(float), vol.Range(min=0, max=10000)),
         vol.Optional("bw_water_price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=20)),
         vol.Optional("bw_water_check"): bool,
         vol.Optional("bw_gts"): bool,
@@ -509,6 +531,17 @@ async def ws_bw_water(hass: HomeAssistant, connection, msg) -> None:
         return _not_ready(connection, msg)
     res = await bw.async_water(msg.get("zone"), (msg["minutes"] * 60) if msg.get("minutes") else None, by=_who(connection))
     connection.send_result(msg["id"], {"result": res, "status": bw.status()})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/beetwerk/skip", vol.Required("days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=14))})
+@websocket_api.async_response
+async def ws_bw_skip(hass: HomeAssistant, connection, msg) -> None:
+    """Beetwerk: Gießplan aussetzen – heute (1), mehrere Tage, 0 = wieder gießen."""
+    bw = _bw(hass)
+    if bw is None:
+        return _not_ready(connection, msg)
+    await bw.async_skip(msg["days"], by=_who(connection))
+    connection.send_result(msg["id"], {"status": bw.status()})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/beetwerk/stop"})
@@ -1438,6 +1471,7 @@ COMMANDS = (
     ws_bw_water,
     ws_bw_stop,
     ws_bw_busy,
+    ws_bw_skip,
     ws_bw_timer,
     ws_house_mode,
     ws_boiler_history,

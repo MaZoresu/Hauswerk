@@ -2,6 +2,30 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.138.0 – 2026-12-01
+
+### Neu – Beetwerk › Bewässerung ausgebaut
+**Anzeige**
+- **Zonen-Kacheln:** Bodenfeuchte als Ring, Wasserbilanz als Balken (Minus orange, Plus grün), „zuletzt gestern 05:00 · 12 Min. · 85 l“, Zisterne-Symbol; beim Gießen die Restzeit, „Etappe 1/2“ bzw. „sickert ein“.
+- **Diese Woche:** Gießplan der nächsten 7 Tage aus der Tagesvorhersage – gießen, gegossen, Regen reicht (mit mm), zu kalt, ausgesetzt, Winterpause; ein orangener Punkt zeigt die Hitze-Runde.
+- **Fenster je Zone** (Kachel antippen): Stand, **Gießen 5 · 10 · 20 Min.** bzw. die berechnete Dauer, Boden jetzt, Wasserbilanz, Liter der Woche, **Bodenfeuchte der letzten 7 Tage** mit Markierung jedes Gießens, Multiplikator, Berechnen, Bilanz 0, zuletzt gegossen.
+
+**Gießen klüger**
+- **Regenmenge statt Ja/Nein:** Ausgelassen wird eine Zone, wenn der erwartete Regen der nächsten 24 Std. (Menge × Wahrscheinlichkeit) ihren Bedarf deckt – ab 80 % des Defizits der Wasserbilanz, bei Zonen ohne Bilanz ab 3 mm. Regnet es gerade, wird nicht gegossen.
+- **Wetter:** unter 3 °C nicht gießen; ab 30 km/h Wind um je 1 Std. verschieben (höchstens 3×); **Hitze-Runde** abends (ab 30 °C, 19:00 Uhr, je Zone 5 Min. – alles einstellbar, Standard aus).
+- **In Etappen gießen:** je Zone 2 oder 3 Etappen mit 10–45 Min. Pause zum Einsickern – gegen abfließendes Wasser.
+- **Art je Zone** (Rasen, Beet, Hochbeet, Tropfschlauch, Kübel) und **Zonen ohne Smart Irrigation** mit festem Rhythmus („alle 2 Tage, 15 Min.“) – Einstellungen › Beetwerk › Bewässerung › Zonen.
+
+**Schutz & Wasser**
+- **Ventil-Wächter:** Bleibt ein Ventil 5 Min. länger offen als geplant – oder von Hand bzw. von einer Automation länger als 60 Min. –, schließt Beetwerk es und meldet es.
+- **Leck-Erkennung** mit Durchflusszähler: fließt 5 Min. lang Wasser, obwohl kein Ventil offen ist, kommt „Wasser fließt – kein Ventil offen“.
+- **Zisterne / Regentonne:** Füllstand im Garten; ist sie leer, werden Zonen aus der Zisterne ausgelassen und es kommt eine Meldung. Ihr Wasser kostet nichts – die Saison-Summe zeigt den Anteil aus der Zisterne getrennt.
+- **Winterpause:** von November bis Februar bzw. ab dem ersten Frost im Oktober ruht der Gießplan. Dazu die Meldung „Gartenleitung entleeren und Außenhahn abstellen“ und eine Aufgabe in der Wartung. Mit dem Vegetationsbeginn (spätestens im April) läuft er wieder.
+
+**Bedienung & Meldungen**
+- **Aussetzen:** „Heute aussetzen“ und „3 Tage“ (z. B. nach frischer Saat), „fortsetzen“ hebt es auf.
+- **Meldung nach dem Gießen:** „Gegossen: Rasen 12 Min. (85 l) · Ausgelassen: Beet – 6 mm Regen erwartet“ – neuer Anlass „Bewässerung“ unter Benachrichtigungen › Beetwerk (abschaltbar), dazu „Bewässerung: Ventil & Leck“ (Standard: wichtig).
+
 ## 0.137.0 – 2026-12-01
 
 ### Minimal Control (Test) – Beetwerk

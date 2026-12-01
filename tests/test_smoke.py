@@ -3711,3 +3711,136 @@ def test_heimweg_heizt_schon(hw):
         await ctl.async_evaluate()
         assert mode("wz") == "abwesend"
     asyncio.run(run())
+
+
+def test_bewaesserung_ausbau(hw):
+    """Gießplan: Regenmenge statt Ja/Nein, Wind verschiebt, Frost lässt aus, Etappen mit Pause, Zone ohne Smart Irrigation,
+    Hitze-Runde, Aussetzen, Meldung nach dem Gießen, Ventil-Wächter, Leck, Zisterne, Winterpause, Wochenplan."""
+    import importlib
+    L = importlib.import_module("hw.logic")
+
+    # reine Logik
+    hourly = [{"ts": 1000 + i * 3600, "mm": 2.0, "prob": 50, "rain": True} for i in range(5)]
+    assert L.rain_expected(hourly, 1000, 24) == 5.0 and L.rain_expected(hourly, 1000, 2) == 2.0
+    assert L.rain_covers(4.2, 5.0) and not L.rain_covers(10, 5.0) and L.rain_covers(None, 3) and not L.rain_covers(None, 2)
+    assert L.manual_due(3, "2026-06-07", "2026-06-10") and not L.manual_due(3, "2026-06-08", "2026-06-10") and L.manual_due(2, None, "2026-06-10")
+    wk = L.water_week([{"date": "2026-06-11", "mm": 8, "prob": 80, "hi": 22, "lo": 12}, {"date": "2026-06-12", "lo": 1, "hi": 9},
+                       {"date": "2026-06-13", "hi": 33, "lo": 18}], "2026-06-10", auto=True, winter=False, skip_until=None, frost=3, heat=30, today_status="done")
+    assert [d["status"] for d in wk[:4]] == ["done", "rain", "frost", "plan"] and wk[3]["heat"] and len(wk) == 7
+    assert L.water_week([], "2026-06-10", auto=True, winter=False, skip_until="2026-06-11", frost=3, heat=None)[1]["status"] == "skip"
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 6, 10, 4, 1, tzinfo=timezone.utc)  # 05:01 lokal
+        hass = Hass()
+        hass.set("sensor.smart_irrigation_rasen_1", "1200", {"bucket": -6.0, "throughput": 10, "unit_of_measurement": "s"}, "Rasen 1 Dauer")
+        hass.set("valve.rasen", "closed", {}, "Rasen 1")
+        hass.set("switch.hochbeet", "off", {}, "Hochbeet Ventil")
+        hass.set("weather.home", "sunny", {"temperature": 18, "humidity": 60, "wind_speed": 40})
+        hass.set("sensor.zisterne", "60", {"unit_of_measurement": "%"}, "Zisterne")
+        hass.set("sensor.gartenwasser_durchfluss", "0", {"unit_of_measurement": "L/min"}, "Durchfluss")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"weather_entity": "weather.home", "notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        bw = hw.Beetwerk(hass, log, haus)
+        await bw.async_load()
+        await bw.async_start()
+        await bw.async_save_settings({"bw_water_auto": True, "bw_water_time": "05:00", "bw_tank": "sensor.zisterne", "bw_flow": "sensor.gartenwasser_durchfluss",
+                                      "bw_zones": [{"zone": "sensor.smart_irrigation_rasen_1", "valves": ["valve.rasen"], "auto": True, "cycles": 2, "soak": 20, "kind": "rasen"},
+                                                   {"zone": "beetwerk.hochbeet", "manual": True, "name": "Hochbeet", "valves": ["switch.hochbeet"], "kind": "hochbeet",
+                                                    "every": 1, "minutes": 10, "auto": True, "tank": True}]})
+        zs = {z["zone"]: z for z in bw.zones()}
+        assert zs["beetwerk.hochbeet"]["manual"] and bw._zone_secs(zs["beetwerk.hochbeet"]) == 600
+        # Wind 40 km/h ≥ 30: verschoben
+        await bw.async_evaluate()
+        assert ("valve", "open_valve", {"entity_id": "valve.rasen"}) not in hass.calls
+        assert any(e["title"] == "Bewässerung verschoben" for e in log.entries)
+        # eine Stunde später ruhig, 4 mm Regen erwartet: Rasen (Defizit 6 mm) gießen, Hochbeet (ohne Bilanz, ab 3 mm) auslassen
+        NOW[0] += timedelta(hours=1, minutes=1)
+        hass.set("weather.home", "sunny", {"temperature": 18, "humidity": 60, "wind_speed": 5})
+        t0 = NOW[0].timestamp()
+        haus.hourly = [{"ts": t0 + 3600 * 3, "mm": 4.0, "prob": 100, "rain": True}]
+        await bw.async_evaluate()
+        assert ("valve", "open_valve", {"entity_id": "valve.rasen"}) in hass.calls
+        assert ("homeassistant", "turn_on", {"entity_id": "switch.hochbeet"}) not in hass.calls
+        z = {x["zone"]: x for x in bw.status()["zones"]}["sensor.smart_irrigation_rasen_1"]
+        assert z["cycle"] == 1 and z["running_until"]
+        # Etappe 1 (10 Min.) → Pause 20 Min. (Ventil zu) → Etappe 2
+        NOW[0] += timedelta(minutes=10, seconds=2)
+        await bw.async_evaluate()
+        assert ("valve", "close_valve", {"entity_id": "valve.rasen"}) in hass.calls
+        z = {x["zone"]: x for x in bw.status()["zones"]}["sensor.smart_irrigation_rasen_1"]
+        assert z["soaking"] and ("smart_irrigation", "set_bucket", {"entity_id": "sensor.smart_irrigation_rasen_1"}) not in hass.calls
+        NOW[0] += timedelta(minutes=20, seconds=2)
+        await bw.async_evaluate()
+        assert hass.calls.count(("valve", "open_valve", {"entity_id": "valve.rasen"})) == 2
+        NOW[0] += timedelta(minutes=10, seconds=2)
+        await bw.async_evaluate()
+        assert ("smart_irrigation", "set_bucket", {"entity_id": "sensor.smart_irrigation_rasen_1"}) in hass.calls
+        # Meldung nach dem Gießen
+        await asyncio.sleep(0)
+        assert "Bewässerung" in hass.sent()
+        msg = [c[2]["message"] for c in hass.calls if c[0] == "notify" and "Bewässerung" in c[2].get("title", "")][-1]
+        assert "Rasen 1 20 Min. (201 l)" in msg and "Hochbeet – 4 mm Regen erwartet" in msg
+        st = bw.status()
+        assert st["water_today"]["status"] == "done" and st["water_plan"][0]["status"] == "done"
+        assert {x["zone"]: x for x in st["zones"]}["sensor.smart_irrigation_rasen_1"]["last"]["min"] == 20
+        # Ventil-Wächter: von Hand offen, länger als 60 Min. -> zu und Meldung
+        hass.set("switch.hochbeet", "on", {}, "Hochbeet Ventil")
+        await bw.async_evaluate()
+        NOW[0] += timedelta(minutes=61)
+        await bw.async_evaluate()
+        assert ("homeassistant", "turn_off", {"entity_id": "switch.hochbeet"}) in hass.calls and (await asyncio.sleep(0) or "Ventil zu lange offen" in hass.sent())
+        hass.set("switch.hochbeet", "off", {}, "Hochbeet Ventil")
+        # Leck: Durchfluss ohne offenes Ventil, 5 Min.
+        hass.set("sensor.gartenwasser_durchfluss", "2.5", {"unit_of_measurement": "L/min"}, "Durchfluss")
+        await bw.async_evaluate()
+        NOW[0] += timedelta(minutes=6)
+        await bw.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Wasser fließt – kein Ventil offen" in hass.sent() and bw.status()["leak"]["lpm"] == 2.5
+        hass.set("sensor.gartenwasser_durchfluss", "0", {"unit_of_measurement": "L/min"}, "Durchfluss")
+        await bw.async_evaluate()
+        assert bw.status()["leak"] is None
+        # Zisterne leer: Meldung, Zonen aus der Zisterne ausgelassen
+        hass.set("sensor.zisterne", "5", {"unit_of_measurement": "%"}, "Zisterne")
+        await bw.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Zisterne fast leer" in hass.sent() and bw.status()["tank"]["low"]
+        # Hitze-Runde abends: 33 °C heute
+        await bw.async_save_settings({"bw_water_heat": True, "bw_water_heat_time": "19:00"})
+        NOW[0] = datetime(2026, 6, 10, 18, 5, tzinfo=timezone.utc)  # 19:05 lokal
+        haus.hourly = [{"ts": NOW[0].timestamp() - 3 * 3600, "temp": 33.0}]
+        n = hass.calls.count(("valve", "open_valve", {"entity_id": "valve.rasen"}))
+        await bw.async_evaluate()
+        assert hass.calls.count(("valve", "open_valve", {"entity_id": "valve.rasen"})) == n + 1
+        assert ("homeassistant", "turn_on", {"entity_id": "switch.hochbeet"}) not in hass.calls  # Zisterne leer
+        await bw.async_water_stop()
+        # Aussetzen: nächster Tag kein Gießen
+        await bw.async_skip(2)
+        NOW[0] = datetime(2026, 6, 11, 4, 1, tzinfo=timezone.utc)
+        haus.hourly = []
+        n = hass.calls.count(("valve", "open_valve", {"entity_id": "valve.rasen"}))
+        await bw.async_evaluate()
+        assert hass.calls.count(("valve", "open_valve", {"entity_id": "valve.rasen"})) == n and bw.status()["skip_until"] == "2026-06-11"
+        await bw.async_skip(0)
+        assert bw.status()["skip_until"] is None
+        # Frost: nicht gießen
+        hass.set("sensor.aussen", "1.5", {"unit_of_measurement": "°C"}, "Außen")
+        await haus.async_save_settings({"outside_sensor": "sensor.aussen"})
+        NOW[0] = datetime(2026, 6, 12, 4, 1, tzinfo=timezone.utc)
+        await bw.async_evaluate()
+        assert bw.status()["water_today"]["status"] == "frost"
+        # Winterpause im November: Meldung „Leitung entleeren“, Gießplan ruht; Wartungsaufgabe
+        NOW[0] = datetime(2026, 11, 2, 4, 1, tzinfo=timezone.utc)
+        await bw.async_evaluate()
+        await asyncio.sleep(0)
+        assert bw.status()["water_winter"] and "Bewässerung in Winterpause" in hass.sent() and bw.status()["next_water"] is None
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hd._mod = lambda m: bw if m == "beetwerk" else None
+        hd._derive()
+        assert "water_drain" in hd._persist.get("derived", {})
+        await bw.async_stop()
+
+    asyncio.run(run())

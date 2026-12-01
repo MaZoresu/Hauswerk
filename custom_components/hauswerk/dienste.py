@@ -771,6 +771,9 @@ class Dienste:
             wf = (bw.water_stats() or {}).get("findings") or [] if bw is not None and hasattr(bw, "water_stats") else []
         except Exception:  # noqa: BLE001
             wf = []
+        if bw is not None and getattr(bw, "_persist", {}).get("water_drain") and bw.winter():
+            active["water_drain"] = {"name": "Gartenleitung entleeren, Außenhahn abstellen", "icon": "mdi:pipe-valve", "room": "Garten",
+                                     "note": "Bewässerung in Winterpause – vor dem ersten Frost Wasser ablassen, damit nichts aufplatzt"}
         for f in wf:
             active[f"water:{f['zone']}"] = {"name": f"Bewässerung prüfen: {f['name']}", "icon": "mdi:sprinkler-variant", "room": "Garten",
                                             "note": f.get("text")}

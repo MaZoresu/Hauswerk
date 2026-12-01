@@ -3001,7 +3001,7 @@ def test_beetwerk_einstellungen_neu(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText")
     for w in ("JETZT WICHTIG", "Boden wurde nicht feuchter", "ohne Ventil", "MÄHROBOTER", "BEWÄSSERUNG", "SCHUTZ & SAISON", "WARTUNG", "Gießplan", "Hitzepause", "ab 30 °C", "noch 6 Tage", "4,50 €/m³"):
         assert w.lower() in txt.lower(), w
-    assert p.has('#set-list .bw-sc[data-pop="bwmower"]') and p.js(f"{EL}.shadowRoot.querySelectorAll('#set-list .bw-zc').length") == 2
+    assert p.has('#set-list .bw-sc[data-pop="bwmower"]') and p.js(f"{EL}.shadowRoot.querySelectorAll('#set-list .bw-zc').length") == 3
     p.js(f"() => {EL}._openPop('bwplan')")
     p.wait()
     p.click('#pop [data-action="bw-tab"][data-v="dev"]')
@@ -3174,9 +3174,47 @@ def test_minimal_control_beetwerk(panel):
     p.wait()
     assert "Mäht" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText") and p.has(".mc-hh .mc-bgicon svg")
     assert p.has('.mc-bw-m [data-action="bw-svc"][data-s="pause"]') and p.has(".mc-bw-m .bw-art")
-    assert p.has('.mc-ww-t [data-action="bw-water"]') and p.has(".mc-card.gts")
+    assert p.has('.mc-bw-z [data-action="bw-water"]') and p.has(".mc-card.gts")
     p.click(".mc-bw-hero")
     p.wait()
     assert p.js(f"{EL}._pop?.id") == "bwmow"
     p.js(f"{EL}._closePop()")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_beetwerk_bewaesserung_ausbau(panel):
+    """Bewässerung: Woche, Aussetzen (Schema geprüft), Zonen-Kacheln mit Bodenfeuchte und „zuletzt“, Zonen-Fenster mit 5/10/20 Min.,
+    Einstellungen mit Art, Etappen, Zisterne, neue Zone ohne Smart Irrigation (Schema geprüft)."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.js(f"() => Object.assign({EL}._data.settings, {{ bw_water_auto: true, bw_tank: 'sensor.zisterne' }})")
+    p.view("garden")
+    p.wait()
+    assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.bw-week > span')].map((e) => e.textContent)")) == 7
+    assert p.has(".mc-bw-z .bw-ring") and "zuletzt gestern" in p.js(f"{EL}.shadowRoot.querySelector('.mc-bw-z').innerText")
+    p.click('[data-action="bw-skip"][data-d="3"]')
+    p.wait(300)
+    assert any(m["type"] == "hauswerk/beetwerk/skip" and m["days"] == 3 for m in p.sent())
+    p.click('.mc-bw-z .mc-ww-tx')
+    p.wait()
+    assert p.js(f"{EL}._pop?.id") == "bwz:sensor.smart_irrigation_rasen_1"
+    assert p.has('#pop [data-action="bw-water"][data-min="20"]') and "Bodenfeuchte · 7 Tage" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop [data-action="bw-water"][data-min="5"]')
+    p.wait(300)
+    assert any(m["type"] == "hauswerk/beetwerk/water" and m.get("minutes") == 5 for m in p.sent())
+    p.js(f"{EL}._closePop()")
+    p.js("localStorage.removeItem('hauswerk.mc')")
+    # Einstellungen: Zonen
+    p.view("gardenset")
+    p.wait()
+    p.js(f"() => {{ {EL}._openPop('bwwater'); {EL}._pop.draft = {{ t: 'zones' }}; {EL}._renderPop(); }}")
+    p.wait()
+    p.js(f"""() => {{ const s = {EL}.shadowRoot.querySelector('#pop [data-bwz="cycles"][data-zone="sensor.smart_irrigation_rasen_1"]'); s.value = '3'; s.dispatchEvent(new Event('change', {{ bubbles: true }})); }}""")
+    p.wait(300)
+    p.click('#pop [data-action="bw-zone-new"]')
+    p.wait(300)
+    saved = [m["settings"]["bw_zones"] for m in p.sent() if m["type"].endswith("settings/save") and "bw_zones" in (m.get("settings") or {})]
+    assert saved and any(z.get("cycles") == 3 for z in saved[0]) and any(z.get("manual") for z in saved[-1])
+    p.js(f"() => {{ {EL}._pop.draft = {{ t: 'safe' }}; {EL}._renderPop(); }}")
+    p.wait()
+    assert "Ventil-Wächter" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")

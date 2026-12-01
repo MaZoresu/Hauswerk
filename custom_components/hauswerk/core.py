@@ -90,7 +90,7 @@ async def async_calendar_events(hass: HomeAssistant, entity_id: str, start, end)
 KIND_MODULE = {
     "window": "heizwerk", "offline": "heizwerk", "frost": "heizwerk", "battery": "heizwerk", "cold": "heizwerk", "curve": "heizwerk", "vent": "heizwerk",
     "vent_done": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
-    "mower": "beetwerk", "mower_guard": "beetwerk", "mower_care": "beetwerk", "smoke": "wachwerk", "water": "wachwerk",
+    "mower": "beetwerk", "mower_guard": "beetwerk", "mower_care": "beetwerk", "irrigation": "beetwerk", "irrigation_alarm": "beetwerk", "smoke": "wachwerk", "water": "wachwerk",
     "warn": "wachwerk", "door": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "appliance": "kraftwerk", "power": "kraftwerk",
     "maint": "hauswerk", "weekly": "hauswerk", "waste": "hauswerk",
 }
@@ -149,6 +149,7 @@ class Haus:
         # Wettervorhersage (Frost)
         self._fc_at = 0.0
         self.hourly: list[dict[str, Any]] = []  # Stunden-Vorhersage fürs Lüften (beste Lüftzeit)
+        self.daily: list[dict[str, Any]] = []   # Tagesvorhersage (Gießplan der Woche)
         self.frost_low: float | None = None
         self.frost_day: str | None = None
         # Funk-Auslastung (Duty Cycle): gefundene Sensoren und aktueller Zustand
@@ -1150,7 +1151,16 @@ class Haus:
             _LOGGER.debug("Keine Tagesvorhersage von %s: %s", entity_id, err)
             return
         await self._async_refresh_hourly(entity_id)
-        days = list(((response or {}).get(entity_id) or {}).get("forecast") or [])[:3]
+        all_days = list(((response or {}).get(entity_id) or {}).get("forecast") or [])
+        self.daily = []  # Tagesvorhersage (z. B. Gießplan der Woche in Beetwerk)
+        for day in all_days[:8]:
+            moment, _ = parse_when(day.get("datetime")) if day.get("datetime") else (None, False)
+            if moment is None:
+                continue
+            self.daily.append({"date": dt_util.as_local(moment).date().isoformat(), "hi": _float(day.get("temperature")), "lo": _float(day.get("templow")),
+                               "mm": _float(day.get("precipitation")), "prob": _float(day.get("precipitation_probability")),
+                               "wind": _float(day.get("wind_speed")), "cond": day.get("condition")})
+        days = all_days[:3]
         lows = []
         for day in days:
             low = _float(day.get("templow"))
@@ -1220,7 +1230,8 @@ class Haus:
             out.append({"ts": moment.timestamp(), "hour": local.hour, "temp": _float(h.get("temperature")), "rh": _float(h.get("humidity")),
                         "rain": h.get("condition") in rainy or (prob is not None and prob >= 60) or (amount is not None and amount >= 0.3),
                         "thunder": h.get("condition") in ("lightning", "lightning-rainy", "hail"),
-                        "gust": _float(h.get("wind_gust_speed")), "cond": h.get("condition"), "cloud": _float(h.get("cloud_coverage"))})
+                        "gust": _float(h.get("wind_gust_speed")), "cond": h.get("condition"), "cloud": _float(h.get("cloud_coverage")),
+                        "mm": amount, "prob": prob, "wind": _float(h.get("wind_speed"))})
         self.hourly = out
 
     # ------------------------------------------------------------ Für das Panel

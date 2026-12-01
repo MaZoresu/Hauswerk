@@ -1623,7 +1623,7 @@ EMOJI_WORDS: tuple[tuple[tuple[str, ...], str], ...] = (
 )
 EMOJI_KINDS = {"window": "🪟", "offline": "📡", "frost": "❄️", "battery": "🪫", "cold": "🌡️", "curve": "📈", "vent": "🌬️",
                "vent_done": "🪟", "storm": "💨", "cover": "📡", "light_away": "💡", "light_offline": "📡",
-               "mower": "🤖", "mower_care": "🔧", "mower_guard": "🧒", "waste": "🗑️", "appliance": "✅",
+               "mower": "🤖", "mower_care": "🔧", "mower_guard": "🧒", "irrigation": "💦", "irrigation_alarm": "🚰", "waste": "🗑️", "appliance": "✅",
                "smoke": "🔥", "water": "💧", "warn": "⚠️", "door": "🚪", "leave": "🏠", "bell": "🔔", "maint": "🔧", "weekly": "📰"}
 
 
@@ -2083,3 +2083,80 @@ def gts_forecast(series: list[tuple[str, float]], limit: float, today: str, ahea
     if days > 150:
         return None
     return (d + timedelta(days=days)).isoformat()
+
+
+# ---------------------------------------------------------------- Beetwerk: Bewässerung
+# Art der Zone → Standard für Zonen ohne Smart Irrigation: alle … Tage, … Minuten
+ZONE_KINDS: dict[str, dict[str, Any]] = {
+    "rasen": {"label": "Rasen", "every": 3, "minutes": 20},
+    "beet": {"label": "Beet", "every": 2, "minutes": 15},
+    "hochbeet": {"label": "Hochbeet", "every": 1, "minutes": 10},
+    "tropf": {"label": "Tropfschlauch", "every": 1, "minutes": 30},
+    "kuebel": {"label": "Kübel & Töpfe", "every": 1, "minutes": 5},
+}
+
+
+def rain_expected(hourly: list[dict[str, Any]], now_ts: float, hours: float = 24) -> float:
+    """Erwartete Regenmenge (mm) in den nächsten Stunden – Menge × Wahrscheinlichkeit, ohne Menge: 1 mm je sicherer Regenstunde."""
+    total = 0.0
+    for h in hourly or []:
+        ts = h.get("ts") or 0
+        if not now_ts <= ts < now_ts + hours * 3600:
+            continue
+        mm = h.get("mm")
+        prob = h.get("prob")
+        if mm is None:
+            mm = 1.0 if h.get("rain") else 0.0
+        total += float(mm) * (float(prob) / 100 if prob is not None else 1.0)
+    return round(total, 1)
+
+
+def rain_covers(deficit_mm: float | None, rain_mm: float) -> bool:
+    """Deckt der erwartete Regen den Bedarf? Mit bekannter Wasserbilanz: ab 80 % des Defizits (mind. 1 mm), sonst ab 3 mm."""
+    if deficit_mm is None:
+        return rain_mm >= 3
+    return rain_mm >= max(1.0, 0.8 * deficit_mm)
+
+
+def manual_due(every_days: int, last_iso: str | None, today_iso: str) -> bool:
+    """Zone ohne Smart Irrigation: fällig, wenn seit dem letzten Gießen mindestens „alle … Tage“ vergangen sind."""
+    if not last_iso:
+        return True
+    from datetime import date as _date
+    try:
+        last = _date.fromisoformat(last_iso[:10])
+        today = _date.fromisoformat(today_iso[:10])
+    except ValueError:
+        return True
+    return (today - last).days >= max(1, int(every_days or 1))
+
+
+def water_week(daily: list[dict[str, Any]], today_iso: str, *, auto: bool, winter: bool, skip_until: str | None,
+               frost: float, heat: float | None, today_status: str | None = None, rain_skip: bool = True) -> list[dict[str, Any]]:
+    """Gießplan der nächsten 7 Tage aus der Tagesvorhersage: gießen · Regen reicht · Frost · Hitze-Extrarunde · ausgesetzt · Winterpause."""
+    from datetime import date as _date, timedelta as _td
+    by = {d.get("date"): d for d in daily or []}
+    t0 = _date.fromisoformat(today_iso)
+    out = []
+    for i in range(7):
+        day = (t0 + _td(days=i)).isoformat()
+        d = by.get(day) or {}
+        mm = d.get("mm")
+        if mm is not None and d.get("prob") is not None:
+            mm = round(float(mm) * float(d["prob"]) / 100, 1)
+        st, why = "plan", ""
+        if i == 0 and today_status:
+            st = today_status
+        elif not auto:
+            st = "off"
+        elif winter:
+            st, why = "winter", "Winterpause"
+        elif skip_until and day <= skip_until:
+            st, why = "skip", "ausgesetzt"
+        elif d.get("lo") is not None and float(d["lo"]) < frost:
+            st, why = "frost", f"Frost ({str(round(float(d['lo']))).replace('.', ',')} °C)"
+        elif rain_skip and mm is not None and mm >= 3:
+            st, why = "rain", f"{str(mm).replace('.', ',')} mm Regen"
+        out.append({"date": day, "status": st, "why": why, "mm": mm, "hi": d.get("hi"), "lo": d.get("lo"), "cond": d.get("cond"),
+                    "heat": bool(auto and heat is not None and d.get("hi") is not None and float(d["hi"]) >= heat and st in ("plan", "done", "rain"))})
+    return out

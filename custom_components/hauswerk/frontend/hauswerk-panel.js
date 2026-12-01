@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.137.0";
+const VERSION = "0.138.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -111,7 +111,7 @@ const LEGEND = [
 const NK_EMOJI_WORDS = [[["regen"], "🌧️"], [["sturm"], "💨"], [["winterpause", "frost"], "❄️"], [["saison starten"], "🌱"], [["bleibt kalt"], "🌡️"], [["batterie", "akku"], "🪫"],
   [["nicht erreichbar"], "📡"], [["fenster"], "🪟"], [["lüften"], "🌬️"], [["braucht hilfe"], "🆘"], [["fährt heim"], "🧒"], [["nachts"], "🌙"], [["messer", "wartung"], "🔧"],
   [["mähroboter", "mäher"], "🤖"], [["licht", "leuchte"], "💡"], [["müll"], "🗑️"], [["waschmaschine"], "🧺"], [["trockner"], "👕"], [["spül", "geschirr"], "🍽️"], [["meldungen"], "📬"], [[" fertig"], "✅"], [["testnachricht", "hauswerk"], "👋"]];
-const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
+const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
 const nkEmoji = (title, kind) => {
   const low = ` ${String(title).toLowerCase()}`;
   const hit = NK_EMOJI_WORDS.find(([w]) => w.some((x) => low.includes(x)));
@@ -135,6 +135,8 @@ const NK_KINDS = [
   { k: "mower", g: "Beetwerk", icon: "mdi:robot-mower-outline", c: C.alert, title: "Mähroboter braucht Hilfe", def: "important", ex: ["Mähroboter braucht Hilfe", "Automower: Mäher steckt fest"], text: "Meldet der Mähroboter einen Fehler (steckt fest, außerhalb des Drahts, Messer blockiert …)." },
   { k: "mower_guard", g: "Beetwerk", icon: "mdi:human-child", c: "#16a34a", title: "Mäher fährt heim", def: "log", ex: ["Mäher fährt heim", "Jemand im Garten – Automower wartet in der Station"], text: "Die Kamera meldet Kinder oder Tiere im Garten und Beetwerk schickt den Mäher in die Station – mit Kamerabild in der App." },
   { k: "mower_care", g: "Beetwerk", icon: "mdi:saw-blade", c: "#16a34a", title: "Mähroboter: Wartung", def: "log", ex: ["Mähroboter: Messer wechseln", "seit 62 Tagen im Einsatz (Hinweis ab 60)"], text: "Messer lange im Einsatz – Hinweis unter der Glocke, auf Wunsch als Nachricht." },
+  { k: "irrigation", g: "Beetwerk", icon: "mdi:sprinkler-variant", c: "#0ea5e9", title: "Bewässerung", def: "normal", ex: ["Bewässerung", "Gegossen: Rasen 12 Min. (85 l) · Ausgelassen: Beet – 6 mm Regen erwartet"], text: "Nach dem Gießplan: was gegossen wurde und was ausgelassen (Regen, Frost, Wind, Zisterne leer). Dazu Winterpause („Leitung entleeren“), Saisonstart und Zisterne fast leer." },
+  { k: "irrigation_alarm", g: "Beetwerk", icon: "mdi:pipe-leak", c: C.alert, title: "Bewässerung: Ventil & Leck", def: "important", ex: ["Wasser fließt – kein Ventil offen", "2,5 l/min seit 6 Min. – Leck, Schlauch oder Hahn offen?"], text: "Ein Ventil war zu lange offen (Beetwerk hat es geschlossen) oder der Durchflusszähler meldet Wasser, obwohl kein Ventil offen ist." },
   { k: "power", g: "Kraftwerk", icon: "mdi:meter-electric-outline", c: "#eab308", title: "Auffälliger Stromverbrauch & Störungen", def: "normal", ex: ["Kühlschrank braucht mehr Strom", "Seit 5 Tagen im Schnitt 1,3 kWh am Tag statt 0,8 kWh (+62 %)"], text: "Stromfresser (Gerät aus dem Energie-Dashboard braucht deutlich mehr), Grundlast gestiegen, Solar liefert nichts trotz Sonne, Akku wird nicht mehr voll, Stromzähler sendet nicht." },
   { k: "smoke", g: "Wachwerk", icon: "mdi:fire-alert", c: C.alert, title: "Rauch- oder CO-Alarm", def: "important", ex: ["Rauchalarm!", "Rauchmelder Wohnzimmer – Rollläden fahren hoch, Licht geht an"], text: "Ein Rauch-, CO- oder Gasmelder schlägt an. Wichtig: kommt auch in der Ruhezeit." },
   { k: "water", g: "Wachwerk", icon: "mdi:water-alert", c: C.alert, title: "Wasser erkannt", def: "important", ex: ["Wasser erkannt!", "Wassermelder HWR"], text: "Ein Wassermelder meldet Feuchte – Leck, Waschmaschine, Keller." },
@@ -257,6 +259,8 @@ const PICKERS = {
   bw_watering: { scope: "settings", multi: false, domains: ["binary_sensor"] },
   bw_need: { scope: "settings", multi: false, domains: ["binary_sensor"] },
   bw_valve: { scope: "settings", multi: false, domains: ["valve", "switch"] },
+  bw_flow: { scope: "settings", multi: false, domains: ["sensor"] },
+  bw_tank: { scope: "settings", multi: false, domains: ["sensor"] },
   bw_guard_sensors: { scope: "settings", multi: true, domains: ["binary_sensor"] },
   bw_camera: { scope: "settings", multi: false, domains: ["camera"] },
   climates: { scope: "room", multi: true, domains: ["climate"] },
@@ -504,6 +508,9 @@ const SHUT_VIEWS = [
   { id: "shutters", slug: "rolllaeden", name: "Rollläden", icon: "mdi:window-shutter" },
   { id: "shutset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
+const BW_KINDS = { rasen: { label: "Rasen", icon: "mdi:grass", every: 3, minutes: 20 }, beet: { label: "Beet", icon: "mdi:flower-tulip-outline", every: 2, minutes: 15 },
+  hochbeet: { label: "Hochbeet", icon: "mdi:sprout-outline", every: 1, minutes: 10 }, tropf: { label: "Tropfschlauch", icon: "mdi:water-outline", every: 1, minutes: 30 },
+  kuebel: { label: "Kübel & Töpfe", icon: "mdi:pot-mix-outline", every: 1, minutes: 5 } };
 const BW_VIEWS = [
   { id: "garden", slug: "garten", name: "Garten", icon: "mdi:flower-outline" },
   { id: "gardenset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
@@ -7199,29 +7206,151 @@ class HauswerkPanel extends HTMLElement {
       </section>`;
     }
     // Bewässerung
-    const zt = zones.map((z) => {
-      const min = z.duration ? Math.max(1, Math.round(z.duration / 60)) : 0;
-      const vl = z.valves || [];
-      const run = !!z.running_until;
-      const c = run || z.waiting ? "#0ea5e9" : min ? "#0ea5e9" : "var(--muted)";
-      const val = run ? `<span data-lw-until="${esc(z.zone_until || z.running_until)}">${this._lwLeft(z.zone_until || z.running_until)}</span>` : min ? `${min} Min.` : "–";
-      const sub = run ? `gießt${z.parts > 1 ? ` · Ventil ${z.part}/${z.parts}` : ""}` : z.waiting ? "kommt gleich dran" : !vl.length ? "kein Ventil" : min ? "braucht Wasser" : "kein Bedarf";
-      const act = run || z.waiting ? `<button class="mc-lamp on" data-action="bw-stop" aria-label="Stopp" style="--lc:#0ea5e9"><ha-icon icon="mdi:stop"></ha-icon></button>`
-        : vl.length ? `<button class="mc-lamp" data-action="bw-water" data-zone="${esc(z.zone)}" data-min="${min || 10}" aria-label="${min || 10} Min. gießen"><ha-icon icon="mdi:water-outline"></ha-icon></button>` : "";
-      return `<div class="mc-tile mc-ww-t ${run ? "on" : ""} ${min || run ? "" : "dim"}" style="--c:${c}" role="button" data-action="pop-open" data-pop="bwwat"><span class="mc-ww-ic"><ha-icon icon="${run ? "mdi:sprinkler-variant" : "mdi:sprinkler"}"></ha-icon></span>
-        <span class="mc-ww-tx"><span class="mc-n">${esc(z.name)}</span><small>${esc(sub)}${z.bucket != null ? ` · ${Number(z.bucket) > 0 ? "+" : ""}${fmt(Number(z.bucket), 1)} mm` : ""}</small></span><b class="mc-ww-v">${val}</b>${act}</div>`;
-    }).join("");
-    const ws = bs.water_stats || {};
-    const wFind = (ws.findings || []).map((f) => `<p class="mc-note warn"><ha-icon icon="mdi:water-alert-outline"></ha-icon>${esc(f.name)}: Boden wurde nicht feuchter</p>`).join("");
-    const wSum = ws.l_season ? `<p class="mc-note"><ha-icon icon="mdi:water-outline"></ha-icon>Diese Saison ${ws.l_season >= 1000 ? `${fmt(ws.l_season / 1000, 1)} m³` : `${fmt(ws.l_season, 0)} l`}${ws.eur_season != null ? ` · ca. ${fmt(ws.eur_season, 2)} €` : ""}</p>` : "";
-    const needAny = zones.some((z) => (z.duration || 0) > 0 && (z.valves || []).length) && !running && !bs.queue;
-    const water = zones.length ? `<div class="mc-sec mc-lw-sec"><span>Bewässerung</span><small>${set.bw_water_auto ? `Gießplan täglich ${esc(set.bw_water_time || "05:00")} Uhr` : "Gießplan aus"}</small>
-        <em>${needAny ? `<button class="link small" data-action="bw-water"><ha-icon icon="mdi:sprinkler-variant"></ha-icon>alle mit Bedarf</button>` : ""}</em></div>
-        <div class="mc-grid mc-ww-g">${zt}</div>${wFind}${wSum}`
-      : E.valve || E.need || E.soil ? `<div class="mc-sec">Bewässerung</div>${this._bwWaterCard(bs).replace('class="card bw-c"', 'class="card mc-card bw-c"')}` : "";
+    const water = zones.length || E.valve || E.need || E.soil ? this._mcWater(bs) : "";
     const gts = this._bwGtsCard(bs).replace('class="card bw-c gts"', 'class="card mc-card bw-c gts"');
     if (T) return `<div class="mc-page mc-bw-wall">${head}<div class="mc-kw2 mc-ww2"><div>${mower}</div><div>${water}${gts}</div></div></div>`;
     return `<div class="mc-page">${head}${mower}${water}${gts}</div>`;
+  }
+
+  /** Gießplan der Woche als Leiste: je Tag Symbol (gießen, Regen reicht, Frost, ausgesetzt, Winterpause) und Hitze-Runde. */
+  _bwWeek(bs) {
+    const wk = bs.water_plan || [];
+    if (!wk.length) return "";
+    const IC = { plan: ["mdi:water-outline", "#0ea5e9", "gießen bei Bedarf"], done: ["mdi:water-check", "#0ea5e9", "gegossen"], rain: ["mdi:weather-rainy", "#64748b", "Regen reicht"],
+      frost: ["mdi:snowflake", "#38bdf8", "zu kalt"], skip: ["mdi:pause-circle-outline", "var(--mc-warn)", "ausgesetzt"], winter: ["mdi:snowflake-variant", "#94a3b8", "Winterpause"],
+      wind: ["mdi:weather-windy", "#64748b", "zu windig"], none: ["mdi:check", "var(--mc-on)", "kein Bedarf"], off: ["mdi:minus", "var(--muted)", "Gießplan aus"] };
+    const DN = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+    return `<div class="bw-week">${wk.map((d, i) => {
+      const [ic, c, t] = IC[d.status] || IC.plan;
+      const dt = new Date(`${d.date}T12:00`);
+      return `<span class="${i === 0 ? "today" : ""}" title="${esc(`${t}${d.why ? ` – ${d.why}` : ""}${d.heat ? " · Hitze-Runde" : ""}`)}"><small>${i === 0 ? "Heute" : DN[dt.getDay()]}</small>
+        <ha-icon icon="${ic}" style="color:${c}"></ha-icon>${d.heat ? `<i class="heat" title="Hitze-Runde"></i>` : ""}<em>${d.mm != null && d.mm >= 0.5 ? `${fmt(d.mm, d.mm < 10 ? 1 : 0)} mm` : d.hi != null ? `${fmt(d.hi, 0)}°` : ""}</em></span>`;
+    }).join("")}</div>`;
+  }
+
+  /** Bodenfeuchte als Ring (0–100 %). */
+  _bwRing(v, c = "#0ea5e9") {
+    const C = 2 * Math.PI * 15;
+    const pc = Math.max(0, Math.min(100, v || 0)) / 100;
+    return `<span class="bw-ring" style="--c:${c}"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" class="bg"/><circle cx="18" cy="18" r="15" class="fg" stroke-dasharray="${(C * pc).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 18 18)"/></svg><b>${fmt(v, 0)}</b></span>`;
+  }
+
+  _bwLastTxt(last) {
+    if (!last?.t) return "";
+    const d = new Date(last.t * 1000);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - today.getTime()) / 86400000);
+    const day = days === 0 ? "heute" : days === -1 ? "gestern" : d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+    return `zuletzt ${day} ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} · ${last.min} Min.${last.l ? ` · ${fmt(last.l, 0)} l` : ""}`;
+  }
+
+  /** Minimal Control: Bewässerung – Woche, Aussetzen, Zonen-Kacheln (Bodenfeuchte, Bilanz, zuletzt), Zisterne, Leck, Winterpause. */
+  _mcWater(bs) {
+    const set = this._data.settings;
+    const zones = bs.zones || [];
+    const running = zones.find((z) => z.running_until || z.soaking);
+    const today = new Date().toISOString().slice(0, 10);
+    const skip = bs.skip_until;
+    const ws = bs.water_stats || {};
+    const zt = zones.map((z) => {
+      const min = z.duration ? Math.max(1, Math.round(z.duration / 60)) : 0;
+      const vl = z.valves || [];
+      const run = !!z.running_until && !z.soaking;
+      const soilId = z.soil || z.soil_auto;
+      const soil = soilId ? this._bwNum(soilId) : null;
+      const bucket = z.bucket != null ? Number(z.bucket) : null;
+      const kind = BW_KINDS[z.kind];
+      const val = run ? `<span data-lw-until="${esc(z.zone_until || z.running_until)}">${this._lwLeft(z.zone_until || z.running_until)}</span>` : z.soaking ? "Pause" : min ? `${min} Min.` : "–";
+      const sub = run ? `gießt${z.cycles > 1 ? ` · Etappe ${z.cycle}/${z.cycles}` : ""}${z.parts > 1 ? ` · Ventil ${z.part}/${z.parts}` : ""}` : z.soaking ? `sickert ein · Etappe ${z.cycle}/${z.cycles}` : z.waiting ? "kommt gleich dran" : !vl.length ? "kein Ventil" : min ? "braucht Wasser" : "kein Bedarf";
+      const bar = bucket != null && z.max_bucket ? `<span class="bw-bkt ${bucket < 0 ? "neg" : ""}" title="Wasserbilanz ${bucket > 0 ? "+" : ""}${fmt(bucket, 1)} mm"><i style="width:${Math.min(50, (Math.abs(bucket) / Math.max(1, Number(z.max_bucket))) * 50)}%"></i></span>` : "";
+      const act = run || z.waiting || z.soaking ? `<button class="mc-lamp on" data-action="bw-stop" aria-label="Stopp" style="--lc:#0ea5e9"><ha-icon icon="mdi:stop"></ha-icon></button>`
+        : vl.length ? `<button class="mc-lamp" data-action="bw-water" data-zone="${esc(z.zone)}" data-min="${min || 10}" aria-label="${min || 10} Min. gießen"><ha-icon icon="mdi:water-outline"></ha-icon></button>` : "";
+      return `<div class="mc-tile mc-bw-z ${run || z.soaking ? "on" : ""} ${min || run ? "" : "dim"}" style="--c:#0ea5e9" role="button" data-action="pop-open" data-pop="bwz:${esc(z.zone)}">
+        ${soil != null ? this._bwRing(soil, soil >= (set.bw_soil_wet ?? 85) ? "#0ea5e9" : soil < 25 ? "var(--mc-warn)" : "var(--mc-garden)") : `<span class="mc-ww-ic"><ha-icon icon="${run ? "mdi:sprinkler-variant" : kind?.icon || "mdi:sprinkler"}"></ha-icon></span>`}
+        <span class="mc-ww-tx"><span class="mc-n">${esc(z.name)}${z.tank ? ` <ha-icon class="mc-tk" icon="mdi:storage-tank-outline" title="aus der Zisterne"></ha-icon>` : ""}</span><small>${esc(sub)}${bucket != null ? ` · ${bucket > 0 ? "+" : ""}${fmt(bucket, 1)} mm` : ""}</small>
+          ${z.last ? `<small class="mc-bw-last">${esc(this._bwLastTxt(z.last))}</small>` : ""}${bar}</span>
+        <b class="mc-ww-v">${val}</b>${act}</div>`;
+    }).join("");
+    const notes = [];
+    if (bs.leak) notes.push(`<p class="mc-note err"><ha-icon icon="mdi:pipe-leak"></ha-icon>Wasser fließt (${fmt(bs.leak.lpm, 1)} l/min), obwohl kein Ventil offen ist – Leck, Schlauch oder Hahn?</p>`);
+    if (bs.water_winter) notes.push(`<p class="mc-note"><ha-icon icon="mdi:snowflake-variant"></ha-icon>Winterpause bis zum Vegetationsbeginn – Gartenleitung entleeren, Außenhahn abstellen.</p>`);
+    if (bs.tank?.low) notes.push(`<p class="mc-note warn"><ha-icon icon="mdi:storage-tank-outline"></ha-icon>Zisterne fast leer (${fmt(bs.tank.value, 0)} ${esc(bs.tank.unit)}) – Zonen aus der Zisterne werden ausgelassen.</p>`);
+    for (const f of ws.findings || []) notes.push(`<p class="mc-note warn"><ha-icon icon="mdi:water-alert-outline"></ha-icon>${esc(f.name)}: Boden wurde nach dem Gießen nicht feuchter</p>`);
+    const td = bs.water_today;
+    const auto = !!set.bw_water_auto;
+    const head = auto ? `Gießplan ${esc(set.bw_water_time || "05:00")} Uhr${set.bw_water_heat ? ` · Hitze-Runde ${esc(set.bw_water_heat_time || "19:00")}` : ""}` : "Gießplan aus";
+    const needAny = zones.some((z) => (z.duration || 0) > 0 && (z.valves || []).length) && !running && !bs.queue;
+    const chips = [
+      running ? `<button class="mc-chip" data-action="bw-stop"><ha-icon icon="mdi:stop"></ha-icon><span>Stopp</span></button>` : needAny ? `<button class="mc-chip on" data-action="bw-water"><ha-icon icon="mdi:sprinkler-variant"></ha-icon><span>Alle mit Bedarf</span></button>` : "",
+      auto && !bs.water_winter ? (skip ? `<button class="mc-chip warn" data-action="bw-skip" data-d="0"><ha-icon icon="mdi:play-circle-outline"></ha-icon><span>ausgesetzt bis ${skip === today ? "heute" : new Date(`${skip}T12:00`).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} · fortsetzen</span></button>`
+        : `<button class="mc-chip" data-action="bw-skip" data-d="1"><ha-icon icon="mdi:pause-circle-outline"></ha-icon><span>Heute aussetzen</span></button><button class="mc-chip" data-action="bw-skip" data-d="3"><ha-icon icon="mdi:calendar-remove-outline"></ha-icon><span>3 Tage</span></button>`) : "",
+      bs.tank && !bs.tank.low && bs.tank.value != null ? `<span class="mc-chip"><ha-icon icon="mdi:storage-tank-outline"></ha-icon><span>Zisterne ${fmt(bs.tank.value, 0)} ${esc(bs.tank.unit)}</span></span>` : "",
+    ].join("");
+    const sum = ws.l_season ? `<p class="mc-note"><ha-icon icon="mdi:water-outline"></ha-icon>Diese Saison ${ws.l_season >= 1000 ? `${fmt(ws.l_season / 1000, 1)} m³` : `${fmt(ws.l_season, 0)} l`}${ws.l_tank ? ` (davon ${ws.l_tank >= 1000 ? `${fmt(ws.l_tank / 1000, 1)} m³` : `${fmt(ws.l_tank, 0)} l`} aus der Zisterne)` : ""}${ws.eur_season != null ? ` · ca. ${fmt(ws.eur_season, 2)} €` : ""}</p>` : "";
+    const plan = auto ? `<section class="card mc-card mc-bw-plan2"><div class="mc-ch"><span>Diese Woche</span><small>${td?.why ? `heute: ${esc(td.why)}` : bs.rain24 >= 0.5 ? `${fmt(bs.rain24, 1)} mm Regen in 24 Std.` : ""}</small></div>${this._bwWeek(bs)}</section>` : "";
+    const legacy = !zones.length ? this._bwWaterCard(bs).replace('class="card bw-c"', 'class="card mc-card bw-c"') : "";
+    return `<div class="mc-sec mc-lw-sec"><span>Bewässerung</span><small>${head}</small><em></em></div>
+      ${chips ? `<div class="mc-chips mc-bw-chips">${chips}</div>` : ""}${notes.join("")}${plan}
+      ${zones.length ? `<div class="mc-grid mc-ww-g">${zt}</div>` : legacy}${sum}`;
+  }
+
+  /** Fenster einer Zone: Stand, Gießen 5/10/20 Min., Bodenfeuchte der letzten 7 Tage mit Gieß-Markern, Bilanz, zuletzt. */
+  _bwZonePop(zid) {
+    const bs = this._status?.beetwerk || {};
+    const z = (bs.zones || []).find((x) => x.zone === zid);
+    if (!z) return { title: "Zone nicht gefunden", body: "", foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+    const min = z.duration ? Math.max(1, Math.round(z.duration / 60)) : 0;
+    const vl = z.valves || [];
+    const run = !!(z.running_until || z.soaking || z.waiting);
+    const soilId = z.soil || z.soil_auto;
+    const soil = soilId ? this._bwNum(soilId) : null;
+    const bucket = z.bucket != null ? Number(z.bucket) : null;
+    const wz = (bs.water_stats?.zones || {})[z.zone];
+    const btn = (m, hot = false) => `<button class="mc-chip ${hot ? "on" : ""}" data-action="bw-water" data-zone="${esc(z.zone)}" data-min="${m}"><ha-icon icon="mdi:water-outline"></ha-icon><span>${m} Min.</span></button>`;
+    // Bodenfeuchte 7 Tage aus der Statistik (stündlich), nachgeladen
+    const key = `${soilId}`;
+    if (soilId && this._bwSoilHist?.key !== key && !this._bwSoilLoading) {
+      this._bwSoilLoading = true;
+      const start = new Date(Date.now() - 7 * 86400000);
+      this._hass.callWS({ type: "recorder/statistics_during_period", start_time: start.toISOString(), statistic_ids: [soilId], period: "hour", types: ["mean"] })
+        .then((r) => { this._bwSoilHist = { key, pts: (r?.[soilId] || []).map((p) => [new Date(p.start).getTime(), p.mean]).filter((p) => p[1] != null) }; })
+        .catch(() => { this._bwSoilHist = { key, pts: [] }; })
+        .finally(() => { this._bwSoilLoading = false; if (this._pop?.id === `bwz:${zid}`) this._renderPop(); });
+    }
+    const hist = this._bwSoilHist?.key === key ? this._bwSoilHist.pts : null;
+    const W = 320, H = 90, t0 = Date.now() - 7 * 86400000;
+    const x = (t) => (((t - t0) / (7 * 86400000)) * W).toFixed(1);
+    const chart = !soilId ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Mit einem Bodenfeuchte-Sensor für diese Zone (Einstellungen › Zonen) steht hier der Verlauf der Woche.</p>`
+      : hist == null ? `<p class="muted small">Verlauf wird geladen …</p>` : !hist.length ? `<p class="muted small">Noch kein Verlauf der Bodenfeuchte.</p>`
+      : (() => {
+        const lo = Math.max(0, Math.min(...hist.map((p) => p[1])) - 5), hi = Math.min(100, Math.max(...hist.map((p) => p[1])) + 5);
+        const y = (v) => (H - ((v - lo) / Math.max(1, hi - lo)) * H).toFixed(1);
+        const line = hist.map((p, i) => `${i ? "L" : "M"}${x(p[0])},${y(p[1])}`).join("");
+        const runs = (z.runs || []).filter((r) => r[0] * 1000 >= t0).map((r) => `<line x1="${x(r[0] * 1000)}" x2="${x(r[0] * 1000)}" y1="0" y2="${H}" class="bw-hm"><title>${new Date(r[0] * 1000).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" })} · ${r[1]} Min.</title></line>`).join("");
+        return `<div class="bw-soil"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${runs}<path d="${line}" class="bw-sl"/></svg>
+          <div class="ap-ax"><span>vor 7 Tagen</span><span>${fmt(lo, 0)}–${fmt(hi, 0)} %</span><span>jetzt</span></div>
+          <div class="klegend"><span><i style="background:var(--mc-garden)"></i>Bodenfeuchte</span><span><i style="background:#0ea5e9"></i>gegossen</span></div></div>`;
+      })();
+    const facts = [
+      soil != null ? ["mdi:water-percent", `${fmt(soil, 0)} %`, "Boden jetzt"] : null,
+      bucket != null ? ["mdi:scale-balance", `${bucket > 0 ? "+" : ""}${fmt(bucket, 1)} mm`, "Wasserbilanz"] : null,
+      wz ? ["mdi:water-outline", `${fmt(wz.l_week, 0)} l`, "7 Tage"] : null,
+      z.manual ? ["mdi:calendar-sync-outline", `alle ${z.every} T.`, `${z.minutes} Min.`] : null,
+    ].filter(Boolean);
+    return { icon: BW_KINDS[z.kind]?.icon || "mdi:sprinkler-variant", c: "#0ea5e9", title: esc(z.name), sub: `Beetwerk · ${BW_KINDS[z.kind]?.label || "Zone"}${z.cycles > 1 ? ` · ${z.cycles} Etappen` : ""}`,
+      gear: this._admin ? `data-action="settings-go" data-sub="bwwater"` : "",
+      body: `<div class="ap-pop">
+        <div class="mc-ww-big" style="--c:#0ea5e9"><ha-icon icon="${run ? "mdi:sprinkler-variant" : "mdi:sprinkler"}"></ha-icon><span><b>${z.running_until && !z.soaking ? `gießt noch <span data-lw-until="${esc(z.zone_until || z.running_until)}">${this._lwLeft(z.zone_until || z.running_until)}</span>` : z.soaking ? "sickert ein" : z.waiting ? "kommt gleich dran" : min ? `braucht ${min} Min.` : "kein Bedarf"}</b><small>${esc(this._bwLastTxt(z.last) || "noch nicht gegossen")}</small></span></div>
+        <div class="mc-ww-btns">${run ? `<button class="mc-chip" data-action="bw-stop"><ha-icon icon="mdi:stop"></ha-icon><span>Stopp</span></button>` : vl.length ? `${min ? btn(min, true) : ""}${[5, 10, 20].filter((m) => m !== min).map((m) => btn(m)).join("")}` : `<p class="muted small">Kein Ventil zugeordnet.</p>`}</div>
+        ${facts.length ? `<div class="mc-bw-f">${facts.map(([i, v, l]) => `<span><ha-icon icon="${i}"></ha-icon><b>${esc(v)}</b><small>${esc(l)}</small></span>`).join("")}</div>` : ""}
+        <div class="lbl">Bodenfeuchte · 7 Tage</div>${chart}
+        ${!z.manual ? `<div class="mc-ww-btns">
+          ${z.multiplier != null && z.multiplier_entity ? `<span class="bwz-m" title="Multiplikator: mehr oder weniger Wasser als berechnet"><button class="sbtn" data-action="bw-mult" data-e="${esc(z.multiplier_entity)}" data-v="${Math.max(0.1, Math.round((Number(z.multiplier) - 0.05) * 100) / 100)}">−</button><b>×${fmt(Number(z.multiplier), 2)}</b><button class="sbtn" data-action="bw-mult" data-e="${esc(z.multiplier_entity)}" data-v="${Math.round((Number(z.multiplier) + 0.05) * 100) / 100}">+</button></span>` : ""}
+          <button class="mc-chip" data-action="bw-si" data-s="calculate" data-e="${esc(z.zone)}"><ha-icon icon="mdi:calculator-variant-outline"></ha-icon><span>Berechnen</span></button>
+          <button class="mc-chip" data-action="bw-si" data-s="set_bucket" data-e="${esc(z.zone)}"><ha-icon icon="mdi:restore"></ha-icon><span>Bilanz 0</span></button></div>` : ""}
+        ${(z.runs || []).length ? `<div class="lbl">Zuletzt gegossen</div><div class="ap-hist2">${(z.runs || []).slice(-6).reverse().map((r) => `<div><b>${new Date(r[0] * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</b><span>${r[1]} Min.</span></div>`).join("")}</div>` : ""}
+      </div>`,
+      foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
   }
 
   _viewGarden() {
@@ -7324,6 +7453,8 @@ class HauswerkPanel extends HTMLElement {
       ${bs.water_until ? `<div class="bw-timer"><ha-icon icon="mdi:timer-sand"></ha-icon><span>Fertig in <b data-lw-until="${esc(bs.water_until)}">${this._lwLeft(bs.water_until)}</b></span><small>alle Ventile nacheinander</small></div>` : ""}
       <div class="bw-act">${zones.some((z) => z.running_until) || bs.queue ? `<button class="qbtn" data-action="bw-stop"><ha-icon icon="mdi:stop"></ha-icon>Gießen stoppen</button>`
         : zones.some((z) => (z.duration || 0) > 0 && (z.valves || []).length) ? `<button class="qbtn hot" data-action="bw-water"><ha-icon icon="mdi:sprinkler-variant"></ha-icon>Alle mit Bedarf gießen</button>` : ""}</div>
+      ${this._data.settings.bw_water_auto ? `${this._bwWeek(bs)}<div class="bw-act">${bs.skip_until ? `<button class="qbtn" data-action="bw-skip" data-d="0"><ha-icon icon="mdi:play-circle-outline"></ha-icon>Aussetzen beenden</button>` : `<button class="qbtn" data-action="bw-skip" data-d="1"><ha-icon icon="mdi:pause-circle-outline"></ha-icon>Heute aussetzen</button><button class="qbtn" data-action="bw-skip" data-d="3"><ha-icon icon="mdi:calendar-remove-outline"></ha-icon>3 Tage aussetzen</button>`}</div>` : ""}
+      ${bs.leak ? `<div class="bw-warn"><ha-icon icon="mdi:pipe-leak"></ha-icon><span><b>Wasser fließt – kein Ventil offen</b><small>${fmt(bs.leak.lpm, 1)} l/min</small></span></div>` : ""}
       ${(() => {
         const ws = bs.water_stats || {};
         const fs = ws.findings || [];
@@ -7635,11 +7766,14 @@ class HauswerkPanel extends HTMLElement {
     const old = (this._settings.bw_zones || []).find((x) => x.zone === zid);
     const st = (this._status?.beetwerk?.zones || []).find((x) => x.zone === zid) || {};
     return { zone: zid, valves: [...(old?.valves || (old?.valve ? [old.valve] : st.valves || []))], auto: old ? old.auto !== false : st.auto !== false,
-      soil: old?.soil || null, flow: old?.flow ?? null };
+      soil: old?.soil || null, flow: old?.flow ?? null, kind: old?.kind ?? null, cycles: old?.cycles ?? 1, soak: old?.soak ?? 20, tank: !!old?.tank,
+      manual: !!old?.manual, name: old?.name ?? null, every: old?.every ?? null, minutes: old?.minutes ?? null };
   }
 
   _bwZoneSave(cur) {
-    this._settings.bw_zones = [...(this._settings.bw_zones || []).filter((x) => x.zone !== cur.zone), { zone: cur.zone, valves: cur.valves, auto: cur.auto, ...(cur.soil ? { soil: cur.soil } : {}), ...(cur.flow ? { flow: cur.flow } : {}) }];
+    this._settings.bw_zones = [...(this._settings.bw_zones || []).filter((x) => x.zone !== cur.zone), { zone: cur.zone, valves: cur.valves, auto: cur.auto, ...(cur.soil ? { soil: cur.soil } : {}), ...(cur.flow ? { flow: cur.flow } : {}),
+      ...(cur.kind ? { kind: cur.kind } : {}), ...(cur.cycles > 1 ? { cycles: cur.cycles, soak: cur.soak || 20 } : {}), ...(cur.tank ? { tank: true } : {}),
+      ...(cur.manual ? { manual: true, name: cur.name || "Zone", every: cur.every || BW_KINDS[cur.kind || "beet"].every, minutes: cur.minutes || BW_KINDS[cur.kind || "beet"].minutes } : {}) }];
     this._instantSave("bw_zones");
     this._refreshSettings();
   }
@@ -7662,7 +7796,7 @@ class HauswerkPanel extends HTMLElement {
       { g: "Mähroboter", id: "bwplan", icon: "mdi:calendar-clock", c: "#16a34a", title: "Mähplan", sum: p.bw_plan ? `${(p.bw_plan_days || ["mo", "tu", "we", "th", "fr", "sa"]).length} Tage · ${p.bw_plan_from || "09:00"}–${p.bw_plan_to || "19:00"} Uhr · Feiertage ${{ sunday: "wie Sonntag", off: "frei", normal: "normal" }[p.bw_plan_holiday || "sunday"]}` : "aus – der Mäher fährt nach seinen eigenen Zeitplänen", val: p.bw_plan ? `${fmt(p.bw_plan_hours ?? 12, 0)} Std./Woche` : "aus", words: "mähplan zeitplan mähzeiten wochenziel wetter regen nachholen robonect timer" },
       { g: "Mähroboter", id: "bwpause", icon: "mdi:pause-octagon-outline", c: "#0ea5e9", title: "Mähpause", sum: pause.length ? `bei ${pause.map((k) => PT[k]).join(", ")}${p.bw_resume !== false ? " · danach weiter" : ""}` : "aus", val: pauseVal, words: "regen nass boden frost bewässerung pause weiter" },
       { g: "Mähroboter", id: "bwguard", icon: "mdi:human-child", c: "#16a34a", title: "Garten frei & Igelschutz", sum: [p.bw_guard !== false ? `Kamera schickt den Mäher heim (${(bs.guard?.sensors || []).length ? (bs.guard.sensors || []).map((x) => this._entityName(x)).join(", ") : "kein Melder"})` : "Kamera aus", p.bw_night !== false ? "nachts nie mähen" : ""].filter(Boolean).join(" · "), val: p.bw_guard !== false ? `${p.bw_guard_wait ?? 30} Min.` : "aus", warn: p.bw_guard !== false && E.mower && !(bs.guard?.sensors || []).length, words: "kamera kinder person haustier hund katze igel nacht garten frei belegt" },
-      { g: "Bewässerung", id: "bwwater", icon: "mdi:calendar-clock", c: "#0ea5e9", title: "Gießplan", sum: p.bw_water_auto ? `täglich alle Zonen mit Bedarf${p.bw_water_skip !== false ? " · nicht bei Regen" : ""}` : zs.length ? "aus – Beetwerk gießt nicht selbst" : "braucht Zonen aus Smart Irrigation", val: p.bw_water_auto ? `${p.bw_water_time || "05:00"} · ${zs.filter((z) => z.auto !== false).length} Zonen` : "aus", words: "gießplan gießen startzeit regen bewässerung smart irrigation" },
+      { g: "Bewässerung", id: "bwwater", icon: "mdi:calendar-clock", c: "#0ea5e9", title: "Gießplan", sum: p.bw_water_auto ? [`täglich alle Zonen mit Bedarf`, p.bw_water_skip !== false ? "nach Regenmenge" : "", p.bw_water_heat ? `Hitze-Runde ab ${p.bw_water_heat_temp ?? 30} °C` : "", p.bw_water_winter !== false ? "Winterpause" : "", p.bw_valve_guard !== false ? "Ventil-Wächter" : "", p.bw_flow ? "Leck-Erkennung" : "", p.bw_tank ? "Zisterne" : ""].filter(Boolean).join(" · ") : zs.length ? "aus – Beetwerk gießt nicht selbst" : "braucht Zonen (Smart Irrigation oder eigene)", val: p.bw_water_auto ? `${p.bw_water_time || "05:00"} · ${zs.filter((z) => z.auto !== false).length} Zonen` : "aus", words: "gießplan gießen startzeit regen bewässerung smart irrigation hitze frost wind winterpause leitung ventil wächter leck durchfluss zisterne regentonne etappen aussetzen" },
       { g: "Bewässerung", id: "bwzones", hidden: zs.length > 0, icon: "mdi:sprinkler-variant", c: "#0ea5e9", title: "Zonen & Ventile", sum: [E.valve ? `Ventil ${this._entityName(E.valve)}` : "", E.soil ? `Bodenfeuchte ${this._entityName(E.soil)}` : ""].filter(Boolean).join(" · ") || "keine Zonen und kein Ventil gefunden", val: zs.length ? `${zs.length} Zonen` : E.valve ? "1 Ventil" : "keine", warn: noValve.length > 0, words: "zonen ventil ventile bodenfeuchte durchfluss smart irrigation" },
       { g: "Bewässerung", id: "bwprice", icon: "mdi:water-check-outline", c: "#0ea5e9", title: "Wasser & Rückmeldung", sum: `${p.bw_water_check !== false ? "prüft nach dem Gießen die Bodenfeuchte" : "keine Prüfung"} · Verbrauch in Litern und Euro`, val: price ? `${fmt(price, 2)} €/m³` : "ohne Preis", words: "wasserpreis kosten verbrauch liter prüfen leck düse" },
       { g: "Schutz & Saison", id: "bwheat", icon: "mdi:thermometer-high", c: "#f59e0b", title: "Hitzepause", sum: "Rasen verbrennt sonst – Mäher fährt in die Station", val: p.bw_heat !== false ? `ab ${fmt(p.bw_heat_temp ?? 30, 0)} °C` : "aus", words: "hitze sommer heiß" },
@@ -12879,6 +13013,7 @@ class HauswerkPanel extends HTMLElement {
     if (String(id).startsWith("rwpos:")) return this._rwPosPop(id.slice(6));
     if (String(id).startsWith("kwapp:")) return this._kwAppPop(id.slice(6));
     if (String(id).startsWith("kwrun:")) return this._kwRunPop(id.slice(6));
+    if (String(id).startsWith("bwz:")) return this._bwZonePop(id.slice(4));
     if (String(id).startsWith("bwtimer:")) return this._bwTimerPop(Number(id.slice(8)));
     if (id === "bwmow" || id === "bwwat") {
       const bs = this._status?.beetwerk || {};
@@ -13629,19 +13764,47 @@ class HauswerkPanel extends HTMLElement {
         const pk = (key, label, icon, found) => `<div class="field"><span><ha-icon icon="${icon}"></ha-icon> ${label} (leer = ${found && !p[key] ? `automatisch: ${esc(this._entityName(found))}` : "automatisch"})</span>${this._picker(key, p[key] ? [p[key]] : [])}</div>`;
         return {
           icon: "mdi:sprinkler-variant", c: "#0ea5e9", title: "Bewässerung", sub: "Beetwerk",
-          body: `${bwTabs([["plan", "Gießplan", "mdi:calendar-clock"], ["zones", "Zonen", "mdi:sprinkler-variant"], ["take", "Übernahme", "mdi:robot-outline"]])}${(() => {
+          body: `${bwTabs([["plan", "Gießplan", "mdi:calendar-clock"], ["zones", "Zonen", "mdi:sprinkler-variant"], ["safe", "Schutz & Wasser", "mdi:shield-check-outline"], ["take", "Übernahme", "mdi:robot-outline"]])}${(() => {
               const bs = this._status?.beetwerk || {};
               const zs = bs.zones || [];
-              if (!zs.length) return `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Keine Zonen von Smart Irrigation gefunden – Beetwerk nutzt dann das Ventil unten.</p>`;
+              if (t === "safe") return `${head("mdi:valve", "Ventil-Wächter")}
+              <div class="wxrows">${this._setRow("bwvg", "Ventil-Wächter", "schließt zu lange offene Ventile und meldet es", sw("bw_valve_guard"), "Nach dem Gießplan spätestens 5 Min. nach der geplanten Zeit; ein von Hand oder von einer anderen Automation geöffnetes Ventil nach der Zeit unten. Meldung unter Benachrichtigungen › Beetwerk › Bewässerung: Ventil & Leck.")}</div>
+              ${p.bw_valve_guard === false ? "" : `<label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Ohne Gießplan höchstens offen</span>${minutes("bw_valve_max", 60, 5, 240, 5)}</label>`}
+              ${head("mdi:pipe-leak", "Leck-Erkennung")}
+              <div class="field"><span><ha-icon icon="mdi:water-pump"></ha-icon> Durchflusszähler (l/min, l/h oder m³/h)</span>${this._picker("bw_flow", p.bw_flow ? [p.bw_flow] : [])}</div>
+              ${p.bw_flow ? `<label class="field narrow"><span>Leck ab</span><div class="unit"><input type="number" min="0.1" max="50" step="0.1" data-set="bw_leak_lpm" value="${p.bw_leak_lpm ?? 0.5}" ${dis}><i>l/min</i></div></label>
+                <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Fließt 5 Min. lang Wasser, obwohl kein Ventil offen ist, kommt „Wasser fließt – kein Ventil offen“ (Leck, Schlauch, Hahn).</p>` : ""}
+              ${head("mdi:storage-tank-outline", "Zisterne / Regentonne")}
+              <div class="field"><span><ha-icon icon="mdi:storage-tank-outline"></ha-icon> Füllstand</span>${this._picker("bw_tank", p.bw_tank ? [p.bw_tank] : [])}</div>
+              ${p.bw_tank ? `<label class="field narrow"><span>Gilt als leer unter</span><div class="unit"><input type="number" min="0" step="1" data-set="bw_tank_min" value="${p.bw_tank_min ?? 10}" ${dis}><i>${esc(this._hass.states[p.bw_tank]?.attributes?.unit_of_measurement || "")}</i></div></label>
+                <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Welche Zonen aus der Zisterne gießen, stellst du unter Zonen ein. Ist sie leer, lässt Beetwerk diese Zonen aus und meldet es; ihr Wasser kostet nichts.</p>` : ""}`;
+              const addZone = this._admin ? `<button class="link" data-action="bw-zone-new"><ha-icon icon="mdi:plus"></ha-icon>Zone ohne Smart Irrigation (Beet, Hochbeet, Kübel …)</button>` : "";
+              if (!zs.length && t === "zones") return `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Keine Zonen von Smart Irrigation gefunden. Lege eine Zone mit festem Rhythmus an – oder Beetwerk nutzt das Ventil unten.</p>${addZone}${head("mdi:tune-variant", "Weitere Sensoren")}`;
               const valves = Object.keys(this._hass.states).filter((e) => (e.startsWith("valve.") && !e.startsWith("valve.smart_irrigation_")) || (e.startsWith("switch.") && /bew(ä|ae|a)sser|irrig|ventil|sprinkler|beregn/.test(`${e} ${this._hass.states[e].attributes?.friendly_name || ""}`.toLowerCase())));
               const cfg = (zid) => (p.bw_zones || []).find((x) => x.zone === zid) || {};
               const A = `${head("mdi:calendar-clock", "Gießplan")}
               <div class="wxrows">${this._setRow("bwauto", "Beetwerk gießt", "täglich zur Startzeit alle Zonen mit Bedarf", sw("bw_water_auto"), "Smart Irrigation berechnet je Zone die Dauer (Wasserbilanz aus Wetter und Verdunstung). Beetwerk öffnet zur Startzeit nacheinander die Ventile für die berechnete Dauer und setzt danach die Wasserbilanz zurück. Der Mäher fährt solange in die Station. Deine bisherigen Bewässerungs-Automationen dann unten abschalten.")}
-                ${this._setRow("bwskip", "Bei Regen nicht gießen", "Regen jetzt oder in den nächsten 6 Std.", sw("bw_water_skip"))}</div>
+                ${this._setRow("bwskip", "Bei Regen nicht gießen", "wenn es regnet oder der Regen der nächsten 24 Std. den Bedarf deckt", sw("bw_water_skip"), "Erwartete Menge = Regen je Stunde × Wahrscheinlichkeit. Mit Smart Irrigation reicht er ab 80 % des Defizits der Zone (Wasserbilanz), sonst ab 3 mm.")}</div>
               <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Startzeit</span><input type="time" data-set="bw_water_time" value="${esc(p.bw_water_time || "05:00")}" ${dis}></label>
+              ${head("mdi:weather-partly-snowy-rainy", "Wetter")}
+              <div class="row2"><label class="field"><span><ha-icon icon="mdi:snowflake"></ha-icon> Nicht gießen unter</span><div class="unit"><input type="number" min="-5" max="10" step="0.5" data-set="bw_water_frost" value="${p.bw_water_frost ?? 3}" ${dis}><i>°C</i></div></label>
+                <label class="field"><span><ha-icon icon="mdi:weather-windy"></ha-icon> Verschieben ab Wind <span class="muted small">· 0 = nie</span></span><div class="unit"><input type="number" min="0" max="100" step="5" data-set="bw_water_wind" value="${p.bw_water_wind ?? 30}" ${dis}><i>km/h</i></div></label></div>
+              <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Bei Wind verschiebt Beetwerk um je 1 Std. (höchstens 3×) – die Sprinkler treffen sonst daneben.</p>
+              <div class="wxrows">${this._setRow("bwheat", "Hitze-Runde", "abends eine kurze zweite Runde an heißen Tagen", sw("bw_water_heat"), "Wird es heute (Stunden-Vorhersage bzw. Außenfühler) mindestens so heiß wie unten und ist kein Regen in Sicht, gießt Beetwerk abends jede Zone im Gießplan kurz nach.")}</div>
+              ${p.bw_water_heat ? `<div class="row2"><label class="field"><span>ab</span><div class="unit"><input type="number" min="20" max="40" step="1" data-set="bw_water_heat_temp" value="${p.bw_water_heat_temp ?? 30}" ${dis}><i>°C</i></div></label>
+                <label class="field"><span>um</span><input type="time" data-set="bw_water_heat_time" value="${esc(p.bw_water_heat_time || "19:00")}" ${dis}></label>
+                <label class="field"><span>je Zone</span>${minutes("bw_water_heat_min", 5, 1, 30, 1)}</label></div>` : ""}
+              ${head("mdi:snowflake-alert", "Saison")}
+              <div class="wxrows">${this._setRow("bwwint", "Winterpause", "Nov.–Feb. bzw. ab dem ersten Frost im Oktober bis zum Vegetationsbeginn", sw("bw_water_winter"), "Beim Start der Winterpause kommt „Gartenleitung entleeren und Außenhahn abstellen“ – auch als Aufgabe in der Wartung. Mit dem Vegetationsbeginn (Grünlandtemperatursumme 200 °C, spätestens im April) läuft der Gießplan wieder.")}</div>
 `;
-              const Z = `${head("mdi:sprinkler-variant", "Zonen aus Smart Irrigation")}
-              ${zs.map((z) => `<div class="bwz-cfg"><b>${esc(z.name)}</b><small>${z.duration ? `braucht ${Math.round(z.duration / 60)} Min.` : "kein Bedarf"}${z.throughput ? ` · ${fmt(z.throughput, 0)} l/min` : ""}${z.size ? ` · ${fmt(z.size, 0)} m²` : ""}</small>
+              const Z = `${head("mdi:sprinkler-variant", "Zonen")}
+              ${zs.map((z) => `<div class="bwz-cfg"><b>${esc(z.name)}</b><small>${z.manual ? "ohne Smart Irrigation · fester Rhythmus" : z.duration ? `braucht ${Math.round(z.duration / 60)} Min.` : "kein Bedarf"}${z.throughput ? ` · ${fmt(z.throughput, 0)} l/min` : ""}${z.size ? ` · ${fmt(z.size, 0)} m²` : ""}</small>
+                ${z.manual ? `<div class="row2"><label class="field"><span>Name</span><input type="text" maxlength="40" data-bwz="name" data-zone="${esc(z.zone)}" value="${esc(z.cname || "")}" ${dis}></label>
+                  <label class="field narrow"><span>alle</span><div class="unit"><input type="number" min="1" max="14" step="1" data-bwz="every" data-zone="${esc(z.zone)}" value="${z.every}" ${dis}><i>Tage</i></div></label>
+                  <label class="field narrow"><span>je</span><div class="unit"><input type="number" min="1" max="120" step="1" data-bwz="minutes" data-zone="${esc(z.zone)}" value="${z.minutes}" ${dis}><i>Min.</i></div></label></div>` : ""}
+                <div class="row2"><label class="field"><span>Art</span><select data-bwz="kind" data-zone="${esc(z.zone)}" ${dis}><option value="">–</option>${Object.entries(BW_KINDS).map(([k, v]) => `<option value="${k}" ${z.kind === k ? "selected" : ""}>${v.label}${z.manual ? ` (alle ${v.every} T., ${v.minutes} Min.)` : ""}</option>`).join("")}</select></label>
+                  <label class="field"><span>In Etappen <span class="muted small">· gegen Abfließen</span></span><select data-bwz="cycles" data-zone="${esc(z.zone)}" ${dis}>${[1, 2, 3].map((n) => `<option value="${n}" ${(z.cycles || 1) === n ? "selected" : ""}>${n === 1 ? "am Stück" : `${n} Etappen`}</option>`).join("")}</select></label>
+                  ${(z.cycles || 1) > 1 ? `<label class="field narrow"><span>Pause</span><select data-bwz="soak" data-zone="${esc(z.zone)}" ${dis}>${[10, 15, 20, 30, 45].map((n) => `<option value="${n}" ${(z.soak || 20) === n ? "selected" : ""}>${n} Min.</option>`).join("")}</select></label>` : ""}</div>
                 ${(() => {
                   const cur = (cfg(z.zone).valves || (cfg(z.zone).valve ? [cfg(z.zone).valve] : null)) || z.valves || [];
                   const list = cur.length ? cur : [""];
@@ -13651,7 +13814,10 @@ class HauswerkPanel extends HTMLElement {
                 })()}
                 <div class="row2"><label class="field"><span>Bodenfeuchte in dieser Zone <span class="muted small">· prüft, ob Gießen wirkt</span></span><select data-bwz="soil" data-zone="${esc(z.zone)}" ${dis}><option value="">${z.soil_auto ? `automatisch (${esc(this._entityName(z.soil_auto))})` : "– keiner –"}</option>${Object.keys(this._hass.states).filter((e) => e.startsWith("sensor.") && (this._hass.states[e].attributes.device_class === "moisture" || /boden|soil|moisture/i.test(e))).sort().map((e) => `<option value="${esc(e)}" ${cfg(z.zone).soil === e ? "selected" : ""}>${esc(this._entityName(e))}</option>`).join("")}</select></label>
                   <label class="field narrow"><span>Durchfluss</span><div class="unit"><input type="number" min="0.1" step="0.1" data-bwz="flow" data-zone="${esc(z.zone)}" value="${cfg(z.zone).flow ?? ""}" placeholder="${z.throughput ? fmt(z.throughput, 1) : "?"}" ${dis}><i>l/min</i></div></label></div>
-                <label class="check small"><span>Im Gießplan</span><span class="switch"><input type="checkbox" data-bwz="auto" data-zone="${esc(z.zone)}" ${z.auto ? "checked" : ""} ${dis}><span></span></span></label></div>`).join("")}
+                <label class="check small"><span>Im Gießplan</span><span class="switch"><input type="checkbox" data-bwz="auto" data-zone="${esc(z.zone)}" ${z.auto ? "checked" : ""} ${dis}><span></span></span></label>
+                ${p.bw_tank ? `<label class="check small"><span>Gießt aus der Zisterne</span><span class="switch"><input type="checkbox" data-bwz="tank" data-zone="${esc(z.zone)}" ${z.tank ? "checked" : ""} ${dis}><span></span></span></label>` : ""}
+                ${z.manual && this._admin ? `<button class="link danger" data-action="bw-zone-del" data-zone="${esc(z.zone)}"><ha-icon icon="mdi:delete-outline"></ha-icon>Zone entfernen</button>` : ""}</div>`).join("")}
+              ${addZone}
 `;
               const V = `${head("mdi:water-check-outline", "Verbrauch und Rückmeldung")}
               <div class="wxrows">${this._setRow("bwcheck", "Gießen prüfen", "2 Std. nach dem Gießen: ist der Boden feuchter?", sw("bw_water_check"), "Ist der Zone ein Bodenfeuchte-Sensor zugeordnet (oder gibt es nur eine Zone und einen Sensor), vergleicht Beetwerk die Feuchte vor dem Gießen mit der 2 Std. danach. Steigt sie kaum, kommt ein Hinweis – unter der Glocke und als Aufgabe in der Wartung: Leck, verstopfte Düse, Ventil – oder der Sensor steckt nicht im Gießbereich.")}</div>
@@ -14898,6 +15064,13 @@ class HauswerkPanel extends HTMLElement {
         cur.valves = cur.valves.filter((v, i, a) => v && a.indexOf(v) === i);
       } else if (t.dataset.bwz === "soil") cur.soil = t.value || null;
       else if (t.dataset.bwz === "flow") cur.flow = t.value === "" ? null : Number(String(t.value).replace(",", "."));
+      else if (t.dataset.bwz === "kind") cur.kind = t.value || null;
+      else if (t.dataset.bwz === "cycles") cur.cycles = Number(t.value) || 1;
+      else if (t.dataset.bwz === "soak") cur.soak = Number(t.value) || 20;
+      else if (t.dataset.bwz === "tank") cur.tank = t.checked;
+      else if (t.dataset.bwz === "name") cur.name = t.value.trim() || "Zone";
+      else if (t.dataset.bwz === "every") cur.every = Math.max(1, Math.min(14, Number(t.value) || 1));
+      else if (t.dataset.bwz === "minutes") cur.minutes = Math.max(1, Math.min(120, Number(t.value) || 10));
       else cur.auto = t.checked;
       this._bwZoneSave(cur);
       return;
@@ -15612,6 +15785,28 @@ class HauswerkPanel extends HTMLElement {
         this._toast(el.dataset.on === "1" ? "Automation eingeschaltet" : "Automation abgeschaltet");
         setTimeout(() => this._renderPop(), 800);
         break;
+      case "bw-skip": {
+        const days = Number(el.dataset.d || 0);
+        const res = await this._ws({ type: "hauswerk/beetwerk/skip", days });
+        if (this._status) this._status.beetwerk = res.status;
+        this._renderMain();
+        if (this._pop) this._renderPop();
+        this._toast(days ? (days === 1 ? "Heute wird nicht gegossen" : `Gießplan ${days} Tage ausgesetzt`) : "Gießplan läuft wieder");
+        break;
+      }
+      case "bw-zone-new": {
+        const id = `beetwerk.zone_${Date.now().toString(36)}`;
+        this._settings.bw_zones = [...(this._settings.bw_zones || []), { zone: id, manual: true, name: "Neue Zone", kind: "beet", every: 2, minutes: 15, valves: [], auto: true }];
+        this._instantSave("bw_zones");
+        this._refreshSettings();
+        break;
+      }
+      case "bw-zone-del": {
+        this._settings.bw_zones = (this._settings.bw_zones || []).filter((x) => x.zone !== el.dataset.zone);
+        this._instantSave("bw_zones");
+        this._refreshSettings();
+        break;
+      }
       case "bw-busy": {
         const v = el.dataset.v;
         const res = await this._ws({ type: "hauswerk/beetwerk/busy", ...(v === "evening" ? { until: "evening" } : v === "clear" ? {} : { hours: Number(v) }) });
@@ -17465,6 +17660,22 @@ span.mc-chip { cursor:default; }
 .mc-lbar { display:block; height:4px; border-radius:2px; background:var(--card2); margin-top:8px; overflow:hidden; } .mc-lbar i { display:block; height:100%; background:var(--lc); }
 :host([tablet]) .mc-lw-g { grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
 .mc-lw-wall .mc-lw-t { padding:10px 14px; border-radius:16px; gap:1px; }
+.bw-week { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; margin-top:6px; }
+.bw-week span { display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; border-radius:10px; position:relative; }
+.bw-week span.today { background:color-mix(in srgb, #0ea5e9 10%, transparent); }
+.bw-week small { font-size:11.5px; color:var(--muted); } .bw-week ha-icon { --mdc-icon-size:20px; } .bw-week em { font-style:normal; font-size:11px; color:var(--muted); min-height:13px; }
+.bw-week i.heat { position:absolute; top:5px; right:8px; width:6px; height:6px; border-radius:50%; background:#f97316; }
+.bw-ring { position:relative; width:38px; height:38px; flex:none; display:grid; place-items:center; }
+.bw-ring svg { position:absolute; inset:0; width:100%; height:100%; } .bw-ring circle { fill:none; stroke-width:4; } .bw-ring .bg { stroke:color-mix(in srgb, var(--c) 16%, transparent); } .bw-ring .fg { stroke:var(--c); stroke-linecap:round; }
+.bw-ring b { font-size:11.5px; font-weight:600; }
+.mc-bw-z { display:flex; flex-direction:row; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; min-height:0; }
+.mc-bw-z.on { border-color:color-mix(in srgb, #0ea5e9 50%, var(--line)); background:color-mix(in srgb, #0ea5e9 7%, var(--card)); }
+.mc-bw-z.dim { opacity:.8; } .mc-bw-z .mc-lamp { width:36px; height:36px; flex:none; }
+.mc-bw-last { font-size:11.5px !important; } .mc-tk { --mdc-icon-size:14px; color:var(--muted); vertical-align:-2px; }
+.bw-bkt { display:block; position:relative; height:4px; border-radius:2px; background:color-mix(in srgb, var(--muted) 14%, transparent); margin-top:4px; }
+.bw-bkt i { position:absolute; left:50%; top:0; bottom:0; background:var(--mc-garden); border-radius:2px; } .bw-bkt.neg i { left:auto; right:50%; background:var(--mc-warn); }
+.mc-bw-chips { margin:0 0 4px; } .mc-bw-plan2 .mc-ch small { color:var(--muted); font-size:12px; font-weight:400; }
+.bw-soil svg { width:100%; height:90px; display:block; } .bw-sl { fill:none; stroke:var(--mc-garden, #16a34a); stroke-width:2; vector-effect:non-scaling-stroke; } .bw-hm { stroke:#0ea5e9; stroke-width:2; opacity:.55; vector-effect:non-scaling-stroke; }
 .mc-bw-hero { display:flex; align-items:center; gap:14px; cursor:pointer; }
 .mc-bw-hero .bw-art { flex:none; width:130px; }
 .mc-bw-tx { display:flex; flex-direction:column; gap:3px; min-width:0; flex:1; }
