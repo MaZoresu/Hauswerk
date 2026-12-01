@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.129.1";
+const VERSION = "0.129.2";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4602,7 +4602,7 @@ class HauswerkPanel extends HTMLElement {
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
     const T = this._tablet;
     const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:var(--mc-heat)">
-      <span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS.heizen}</span>
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.heizen}</span>
       <b class="mc-v">${avg != null ? `${fmt(avg)}°` : "–"}</b>
       <small>${heating.length ? `${heating.length} ${heating.length === 1 ? "Raum heizt" : "Räume heizen"}` : "kein Raum heizt"}${at ? ` · ${next.comfort ? "Eco" : "Komfort"} um ${at.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}${next.names.length <= 2 ? ` (${esc(next.names.join(", "))})` : ` (${next.names.length} Räume)`}` : ""}</small>
       <div class="mc-chips">
@@ -16812,7 +16812,14 @@ span.mc-chip { cursor:default; }
 .mc-hh.row { flex-direction:row; align-items:center; gap:16px; padding:10px 16px !important; }
 .mc-hh.row .mc-v { font-size:30px; } .mc-hh.row > small { flex:1 1 auto; min-width:180px; padding-right:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mc-hh.row .mc-chips { flex:0 1 auto; min-width:0; overflow:hidden; } .mc-hh.row .mc-chip { flex:0 1 auto; min-width:0; }
-.mc-hh.row .mc-chips { margin:0 64px 0 0; flex-wrap:nowrap; } .mc-hh.row .mc-corner.logo { width:60px; height:60px; top:-8px; right:-8px; } .mc-hh.row .mc-corner.logo svg { width:60px; height:60px; }
+.mc-hh.row .mc-chips { margin:0 70px 0 0; flex-wrap:nowrap; }
+/* Clipped Background Icon: groß, blass, hinter dem Inhalt und vom Kartenrand angeschnitten */
+.mc-bgicon { position:absolute; right:-34px; top:50%; width:170px; height:170px; transform:translateY(-50%) rotate(-12deg); opacity:.16; pointer-events:none; z-index:0; }
+.mc-bgicon svg { width:100%; height:100%; display:block; }
+:host([dark]) .mc-bgicon { opacity:.22; }
+.mc-hh > *:not(.mc-bgicon) { position:relative; z-index:1; }
+.mc-hh > small { padding-right:0; }
+.mc-hh.row .mc-bgicon { width:120px; height:120px; right:-22px; }
 .mc-heat-wall .mc-heat-t { padding:10px 14px; gap:1px; border-radius:16px; }
 .mc-heat-wall .mc-rh { margin-bottom:2px; } .mc-heat-wall .mc-ri { --mdc-icon-size:20px; }
 .mc-heat-wall .mc-heat-t .mc-v { font-size:28px; } .mc-heat-wall .mc-tl { margin-top:6px; }

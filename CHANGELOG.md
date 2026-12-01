@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.129.2 – 2026-12-01
+
+### Minimal Control (Test) – Heizwerk › Räume
+- **Logo im Kopf als „Clipped Background Icon“:** groß, blass und leicht gedreht hinter dem Inhalt, vom rechten Kartenrand angeschnitten – statt als Kachel in der Ecke. Am Handy und im Tabletmodus.
+
 ## 0.129.1 – 2026-12-01
 
 ### Minimal Control (Test) – Heizwerk › Räume im Tabletmodus
