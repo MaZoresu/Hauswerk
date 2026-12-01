@@ -2,6 +2,12 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.129.1 – 2026-12-01
+
+### Minimal Control (Test) – Heizwerk › Räume im Tabletmodus
+- **Passt auf eine Seite – aufgeteilt wie Lüften:** Kopf in einer Zeile (Ø-Temperatur, nächster Wechsel, Anwesenheit, Fenster, Kamin, „+ Raum“), darunter flache Raumkacheln zu dritt bzw. ab 7 Räumen zu viert. Bei sehr vielen Räumen scrollt die Seite statt abzuschneiden.
+- „Raum anlegen“ steht am Tablet als kleiner Knopf im Kopf statt als eigene Kachel; beim Kamin steht ab drei Räumen nur die Anzahl.
+
 ## 0.129.0 – 2026-12-01
 
 ### Minimal Control (Test) – Heizwerk › Räume

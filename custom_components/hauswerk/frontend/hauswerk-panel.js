@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.129.0";
+const VERSION = "0.129.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2031,7 +2031,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall"));
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall"));
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -4600,7 +4600,8 @@ class HauswerkPanel extends HTMLElement {
     const at = next ? new Date(now.getTime() + next.mins * 60000) : null;
     const pres = S.summer ? ["mdi:white-balance-sunny", "Sommerpause", ""] : S.vacation ? ["mdi:palm-tree", "Urlaub – abgesenkt", "warn"] : S.away ? (S.homeward?.active ? ["mdi:home-import-outline", "Auf dem Heimweg – heizt vor", "on"] : ["mdi:home-export-outline", "Niemand zu Hause – abgesenkt", "warn"]) : ["mdi:home-heart", "Zu Hause", "on"];
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
-    const head = `<section class="card mc-hh" style="--mc:var(--mc-heat)">
+    const T = this._tablet;
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:var(--mc-heat)">
       <span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS.heizen}</span>
       <b class="mc-v">${avg != null ? `${fmt(avg)}°` : "–"}</b>
       <small>${heating.length ? `${heating.length} ${heating.length === 1 ? "Raum heizt" : "Räume heizen"}` : "kein Raum heizt"}${at ? ` · ${next.comfort ? "Eco" : "Komfort"} um ${at.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}${next.names.length <= 2 ? ` (${esc(next.names.join(", "))})` : ` (${next.names.length} Räume)`}` : ""}</small>
@@ -4608,7 +4609,8 @@ class HauswerkPanel extends HTMLElement {
         ${chip(pres[0], pres[1], pres[2], `data-action="pop-open" data-pop="presq"`)}
         ${open.length ? chip("mdi:window-open-variant", `${open.length} Fenster offen`, "warn", `data-action="tab" data-tab="vent"`) : ""}
         ${manual.length ? chip("mdi:hand-back-right-outline", `${manual.length} von Hand`, "", `data-action="room-quick" data-id="${manual[0].id}"`) : ""}
-        ${fire.length ? chip("mdi:fireplace", `Kamin · ${fire.map((r) => r.name).join(", ")}`, "", "") : ""}
+        ${fire.length ? chip("mdi:fireplace", `Kamin · ${fire.length > 2 ? `${fire.length} Räume` : fire.map((r) => r.name).join(", ")}`, "", "") : ""}
+        ${T && this._admin ? `<button class="mc-chip" data-action="room-new" aria-label="Raum anlegen"><ha-icon icon="mdi:plus"></ha-icon><span>Raum</span></button>` : ""}
       </div></section>`;
     const day = this._planDay(0);
     const tile = (room) => {
@@ -4635,9 +4637,9 @@ class HauswerkPanel extends HTMLElement {
         ${info?.blocks ? `<span class="mc-tl">${this._dayBar(info.blocks, room, day, true, this._preLead(room, s), this._awayInfo(room), this._todaySegs(s))}</span>` : ""}
       </button>`;
     };
-    const add = this._admin ? `<button class="mc-tile mc-add" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon><span>Raum anlegen</span></button>` : "";
-    return `<div class="mc-page">${head}
-      ${rooms.length ? `<div class="mc-grid mc-heat-g">${rooms.map(tile).join("")}${add}</div>` : `<section class="card empty"><ha-icon icon="mdi:home-plus-outline"></ha-icon><h2>Noch keine Räume</h2>${add}</section>`}</div>`;
+    const add = this._admin && !T ? `<button class="mc-tile mc-add" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon><span>Raum anlegen</span></button>` : "";
+    return `<div class="mc-page ${T ? "mc-heat-wall" : ""}">${head}
+      ${rooms.length ? `<div class="mc-grid mc-heat-g" style="${T ? `--cols:${rooms.length >= 7 ? 4 : 3}` : ""}">${rooms.map(tile).join("")}${add}</div>` : `<section class="card empty"><ha-icon icon="mdi:home-plus-outline"></ha-icon><h2>Noch keine Räume</h2>${add}</section>`}</div>`;
   }
 
   // ------------------------------------------------------------ Lage-Kachel (Kopf jedes Moduls)
@@ -16805,7 +16807,15 @@ span.mc-chip { cursor:default; }
 :host([mc]) .dbar { border-radius:4px; }
 .mc-heat-t.off { opacity:.6; }
 .mc-add { align-items:center; justify-content:center; gap:6px; color:var(--muted); border-style:dashed; min-height:120px; } .mc-add ha-icon { --mdc-icon-size:28px; }
-:host([tablet]) .mc-heat-g { grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); }
+:host([tablet]) .mc-heat-g { grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
+/* Tablet: wie Lüften – Kopf in einer Zeile, flache Kacheln zu dritt bzw. viert */
+.mc-hh.row { flex-direction:row; align-items:center; gap:16px; padding:10px 16px !important; }
+.mc-hh.row .mc-v { font-size:30px; } .mc-hh.row > small { flex:1 1 auto; min-width:180px; padding-right:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mc-hh.row .mc-chips { flex:0 1 auto; min-width:0; overflow:hidden; } .mc-hh.row .mc-chip { flex:0 1 auto; min-width:0; }
+.mc-hh.row .mc-chips { margin:0 64px 0 0; flex-wrap:nowrap; } .mc-hh.row .mc-corner.logo { width:60px; height:60px; top:-8px; right:-8px; } .mc-hh.row .mc-corner.logo svg { width:60px; height:60px; }
+.mc-heat-wall .mc-heat-t { padding:10px 14px; gap:1px; border-radius:16px; }
+.mc-heat-wall .mc-rh { margin-bottom:2px; } .mc-heat-wall .mc-ri { --mdc-icon-size:20px; }
+.mc-heat-wall .mc-heat-t .mc-v { font-size:28px; } .mc-heat-wall .mc-tl { margin-top:6px; }
 /* ---------- Minimal Control: Raum-Fenster ---------- */
 .mc-ps { padding:4px 0 12px; } .mc-ps + .mc-ps { border-top:1px solid var(--line); padding-top:12px; }
 .mc-ph { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; } .mc-ph small { font-weight:400; color:var(--muted); }
