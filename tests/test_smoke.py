@@ -2731,6 +2731,14 @@ def test_wachwerk_und_hausdienste(hw):
         ww._on_state(types.SimpleNamespace(data={"old_state": old, "new_state": hass.st["event.klingeltaster"]}))
         await asyncio.sleep(0)
         assert "Es hat geklingelt" in hass.sent() and ww.status()["bell"]["week"] == 1
+        # Schalter als Klingel: nur Einschalten zählt, Ausschalten nicht, Prellen (< 5 s) einmal
+        ok = hw.Wachwerk._is_ring
+        S = lambda e, st: types.SimpleNamespace(entity_id=e, state=st)
+        assert ok(S("switch.klingel", "off"), S("switch.klingel", "on")) and not ok(S("switch.klingel", "on"), S("switch.klingel", "off"))
+        assert ok(S("button.klingel", "2026-11-22T20:31:00"), S("button.klingel", "2026-11-22T20:32:00"))
+        assert not ok(S("switch.klingel", "unavailable"), S("switch.klingel", "on"))
+        ww._ring(S("switch.klingel", "on"))
+        assert ww.status()["bell"]["week"] == 1
         # Verlassen: Haustür offen, Licht an
         names = [o["name"] for o in ww.leave_check()]
         assert "Haustür" in names and "Licht Wohnzimmer" in names

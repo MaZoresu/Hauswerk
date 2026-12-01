@@ -2,6 +2,12 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.136.1 – 2026-12-01
+
+### Neu – Wachwerk › Klingel
+- **Schalter als Klingel:** Unter Wachwerk › Einstellungen › Alarmanlage, Klingel & Kamera lassen sich jetzt auch Schalter, Binärsensoren, Helfer (Ein/Aus) und Knöpfe als Klingel wählen – nicht nur Ereignisse. Schalter, Binärsensor und Helfer klingeln beim Einschalten (Ausschalten zählt nicht), Knöpfe und Ereignisse bei jedem Drücken.
+- Schaltet die Klingel innerhalb von 5 s mehrmals, zählt das als ein Klingeln – eine Nachricht, ein Eintrag.
+
 ## 0.136.0 – 2026-12-01
 
 ### Minimal Control (Test) – Wachwerk

@@ -39,7 +39,7 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_warn": [],          # amtliche Warnungen (z. B. NINA, DWD)
     "ww_doors": [],         # Haustür, Terrassentür, Garagentor …
     "ww_alarm": None,       # Alarmanlage (alarm_control_panel, z. B. Alarmo)
-    "ww_bell": None,        # Klingel (event mit Geräteklasse doorbell)
+    "ww_bell": None,        # Klingel: event (Geräteklasse doorbell), Schalter, Binärsensor, Helfer oder Knopf
     "ww_camera": None,      # Kamera für das Bild bei Klingel und Alarm
     "ww_fire_covers": True,  # bei Rauch/CO: Rollläden hoch (Fluchtweg)
     "ww_fire_lights": True,  # bei Rauch/CO: Licht an
@@ -181,8 +181,7 @@ class Wachwerk:
         new = event.data.get("new_state")
         old = event.data.get("old_state")
         e = self.entities()
-        if new is not None and new.entity_id == e.get("bell") and old is not None and old.state not in BAD and new.state not in BAD \
-                and new.state != old.state:
+        if new is not None and new.entity_id == e.get("bell") and self._is_ring(old, new):
             self._ring(new)
         self.hass.async_create_task(self.async_evaluate())
 
@@ -198,8 +197,20 @@ class Wachwerk:
         await self.async_evaluate()
 
     # ------------------------------------------------------------ Klingel
+    @staticmethod
+    def _is_ring(old, new) -> bool:
+        """Klingeln erkennen: Ereignis bzw. Knopf = jeder neue Zeitstempel; Schalter, Binärsensor, Helfer = Wechsel auf „an“."""
+        if old is None or new is None or old.state in BAD or new.state in BAD or new.state == old.state:
+            return False
+        if new.entity_id.split(".")[0] in ("binary_sensor", "switch", "input_boolean", "light"):
+            return new.state == "on"
+        return True
+
     def _ring(self, st) -> None:
         now = dt_util.utcnow()
+        last = self._persist.get("bell_last")
+        if last and now.timestamp() - dt_util.parse_datetime(last).timestamp() < 5:
+            return  # Prellen (z. B. Schalter schaltet kurz zweimal) zählt einmal
         self._persist["bell_last"] = now.isoformat()
         rings = [r for r in self._persist.get("bell_log") or [] if now.timestamp() - dt_util.parse_datetime(r).timestamp() < 7 * 86400]
         self._persist["bell_log"] = rings[-199:] + [now.isoformat()]

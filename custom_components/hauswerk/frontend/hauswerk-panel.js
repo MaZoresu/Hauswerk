@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.136.0";
+const VERSION = "0.136.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -248,7 +248,7 @@ const PICKERS = {
   ww_warn: { scope: "settings", multi: true, domains: ["binary_sensor"] },
   ww_doors: { scope: "settings", multi: true, domains: ["binary_sensor", "cover"] },
   ww_alarm: { scope: "settings", multi: false, domains: ["alarm_control_panel"] },
-  ww_bell: { scope: "settings", multi: false, domains: ["event", "binary_sensor"] },
+  ww_bell: { scope: "settings", multi: false, domains: ["event", "binary_sensor", "switch", "input_boolean", "input_button", "button"] },
   ww_camera: { scope: "settings", multi: false, domains: ["camera"] },
   ww_awnings: { scope: "settings", multi: true, domains: ["cover"] },
   hd_ai_entity: { scope: "settings", multi: false, domains: ["ai_task"] },
@@ -7053,6 +7053,7 @@ class HauswerkPanel extends HTMLElement {
         return { icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage, Klingel & Kamera", sub: "Wachwerk",
           body: `<div class="field"><span><ha-icon icon="mdi:shield-home-outline"></ha-icon> Alarmanlage${!p.ww_alarm && E.alarm ? ` (leer = automatisch: ${esc(this._entityName(E.alarm))})` : ""}</span>${this._picker("ww_alarm", p.ww_alarm ? [p.ww_alarm] : [])}</div>
             <div class="field"><span><ha-icon icon="mdi:doorbell"></ha-icon> Klingel${!p.ww_bell && E.bell ? ` (leer = automatisch: ${esc(this._entityName(E.bell))})` : ""}</span>${this._picker("ww_bell", p.ww_bell ? [p.ww_bell] : [])}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Als Klingel geht ein Ereignis (z. B. Türklingel-Taster), ein Schalter, Binärsensor oder Helfer (klingelt beim Einschalten) oder ein Knopf (klingelt beim Drücken).</p>
             <div class="field"><span><ha-icon icon="mdi:cctv"></ha-icon> Kamera fürs Bild${!p.ww_camera && E.camera ? ` (leer = automatisch: ${esc(this._entityName(E.camera))})` : ""}</span>${this._picker("ww_camera", p.ww_camera ? [p.ww_camera] : [])}</div>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Scharf und unscharf schaltet Wachwerk nur Alarmanlagen ohne Code (z. B. Alarmo). Die Hausmodi „Wir gehen“ und „Wir sind da“ können das mit erledigen.</p>` };
       default:
