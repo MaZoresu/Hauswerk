@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.135.1";
+const VERSION = "0.135.2";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6558,13 +6558,14 @@ class HauswerkPanel extends HTMLElement {
         hl.battery_low ? ["mdi:battery-alert-variant-outline", "var(--mc-err)", "Batterie schwach"] : null,
       ].filter(Boolean);
       const nx = l.cfg.auto !== false ? l.ls.next : null;
-      const sub = b ? "nicht erreichbar" : isOn && l.ls.off ? this._lwOffTxt(l.ls.off) : l.cfg.auto === false ? "kein Profil" : l.ls.reason || this._lwProfName(l.cfg.profile);
+      // subHtml ist schon HTML (Ablauftimer mit live laufender Restzeit), alles andere wird maskiert
+      const subHtml = b ? "nicht erreichbar" : isOn && l.ls.off ? this._lwOffTxt(l.ls.off) : esc(l.cfg.auto === false ? "kein Profil" : l.ls.reason || this._lwProfName(l.cfg.profile));
       const lamp = `<button class="mc-lamp ${isOn ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>`;
       const fl = flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${esc(t)}"></ha-icon>`).join("");
       if (T)
         return `<div class="mc-tile mc-lw-r ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
         ${lamp}<span class="mc-lw-tx"><span class="mc-n"><span class="mc-nt">${esc(this._lwNameRoom(l))}</span>${fl ? `<span class="mc-fl">${fl}</span>` : ""}</span>
-          <small><span>${esc(sub)}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small></span>
+          <small><span>${subHtml}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small></span>
         <b class="mc-lw-v">${b ? `<ha-icon icon="mdi:alert-outline"></ha-icon>` : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
         ${dim && isOn ? `<span class="mc-lbar"><i style="width:${pct ?? 0}%"></i></span>` : ""}</div>`;
       return `<div class="mc-tile mc-lw-t ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
@@ -6572,7 +6573,7 @@ class HauswerkPanel extends HTMLElement {
           <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(this._lwNameRoom(l))}</span>
         <b class="mc-v">${b ? "–" : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
-        <small class="mc-auto"><span>${esc(sub)}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small>
+        <small class="mc-auto"><span>${subHtml}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small>
         ${dim && !b ? `<span class="mc-lbar"><i style="width:${isOn ? pct ?? 0 : 0}%"></i></span>` : ""}
       </div>`;
     };

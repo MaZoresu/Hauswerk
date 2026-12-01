@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.135.2 – 2026-12-01
+
+### Behoben – Lichtwerk (Minimal Control)
+- **Ablauftimer als Code:** Bei Licht über Bewegungsmelder stand in der Kachel „aus in <span data-lw-until=…“ statt „aus in 1:40“. Jetzt steht die Restzeit da und läuft sekundengenau herunter – am Handy und im Tabletmodus.
+
 ## 0.135.1 – 2026-12-01
 
 ### Behoben – Stockwerke aus Home Assistant

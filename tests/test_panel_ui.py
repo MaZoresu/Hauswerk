@@ -3124,6 +3124,11 @@ def test_minimal_control_lichtwerk(panel):
     # nach Stockwerk gruppiert
     secs = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-lw-sec span')].map((e) => e.textContent)")
     assert secs[0] == "Erdgeschoss" and secs[-1] == "Außen"
+    # Ablauftimer als Text mit Restzeit, nicht als HTML-Code
+    p.js(f"""() => {{ const ls = {EL}._lwStatus.lights; const id = Object.keys(ls).find((k) => {EL}._hass.states[k]?.state === 'on'); ls[id].off = {{ at: new Date(Date.now() + 90000).toISOString(), src: 'Bewegung' }}; {EL}._renderMain(); }}""")
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    assert "aus in" in txt and "data-lw-until" not in txt and p.has(".mc-lw-t [data-lw-until]")
     # Stockwerke aus Home Assistant (ohne Ebene) haben Vorrang vor alter eigener Einstellung; Name aus HA
     p.js(f"""() => {{ const h = {EL}._hass; h.areas = {{ ...(h.areas || {{}}), kueche: {{ area_id: 'kueche', name: 'Küche', floor_id: 'og' }}, wz: {{ area_id: 'wz', name: 'Wohnzimmer', floor_id: 'ug' }} }};
       h.floors = {{ og: {{ floor_id: 'og', name: 'Obergeschoss', level: null }}, ug: {{ floor_id: 'ug', name: 'Untergeschoss', level: null }} }};
