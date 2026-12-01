@@ -3142,3 +3142,24 @@ def test_minimal_control_lichtwerk(panel):
     assert p.js(f"{EL}._pop?.id") == lid
     p.js(f"{EL}._closePop()")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_minimal_control_wachwerk(panel):
+    """Minimal Control: Wachwerk mit Kopf, Melder und Türen als Kacheln, Warnung, Alarmanlage mit Knöpfen; Rauch färbt rot."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("security")
+    p.wait()
+    head = p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText")
+    assert "1 Warnung" in head and "Sturmböen" in head and p.has(".mc-hh .mc-bgicon svg")
+    assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-ww-t')].map((e) => e.innerText)")) == 6
+    assert p.has(".mc-ww-t.on") and p.has('.mc-ww-btns [data-action="ww-alarm"][data-v="away"]')
+    p.click('.mc-hh [data-pop="mcwarn"]')
+    p.wait()
+    assert p.js(f"{EL}._pop?.id") == "mcwarn"
+    p.js(f"{EL}._closePop()")
+    p.js(f"() => {{ const w = {EL}._status.wachwerk; w.smoke[0].on = true; w.smoke[0].state = 'on'; w.fire = true; {EL}._renderMain(); }}")
+    p.wait()
+    assert "Rauchalarm!" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText") and p.has(".mc-ww-t.alarm")
+    p.js(f"() => {{ const w = {EL}._status.wachwerk; w.smoke[0].on = false; w.smoke[0].state = 'off'; w.fire = false; }}")
+    p.js("localStorage.removeItem('hauswerk.mc')")

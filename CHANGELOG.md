@@ -2,6 +2,15 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.136.0 – 2026-12-01
+
+### Minimal Control (Test) – Wachwerk
+- **Kopf** mit dem Wachwerk-Logo als blasses Hintergrund-Symbol: groß und kurz „Alles ruhig“ (grün), „1 Warnung“ bzw. „1 Tür offen“ (orange) oder „Rauchalarm!“ (rot). Darunter in einer Zeile die Warnung, „4 Melder ruhig · 1 von 2 offen · Alarmanlage unscharf“. Felder „Warnung lesen“ (voller Text), „geklingelt vor 3 Std.“, Unwetterschutz aktiv und „Einstellen“.
+- **Melder und Türen als flache Kacheln:** Symbol in der Farbe des Zustands, Name und rechts „ruhig“, „trocken“, „zu“ bzw. „offen · seit 12 Min.“. Ein auslösender Melder wird rot und pulsiert; nicht erreichbare grau. Darunter, was bei Rauch oder CO passiert (Rollläden hoch, Lichter an).
+- **Wetter & Warnungen** mit Überschrift und Text jeder Warnung, Unwetterschutz und Vorhersage – oder „Keine Warnung aktiv“ mit Anzahl der Warnquellen.
+- **Alarmanlage** mit Zustand groß und Knöpfen Abwesend · Zu Hause · Nacht bzw. Unscharf; **Klingel** mit „Zuletzt vor 3 Std.“ und einem Punkt je Klingeln der letzten Woche; **Beim Gehen noch offen**.
+- **Tablet:** Kopf in einer Zeile, links Melder und Türen, rechts Warnungen, Alarmanlage, Klingel; die Seite scrollt bei Bedarf.
+
 ## 0.135.3 – 2026-12-01
 
 ### Behoben – iPhone

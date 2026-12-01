@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.135.3";
+const VERSION = "0.136.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2037,7 +2037,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall"));
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall"));
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -6844,8 +6844,74 @@ class HauswerkPanel extends HTMLElement {
 
   _wwAlarmBtns(a, cls = "qbtn") {
     if (!a || a.code) return "";
-    const b = (v, i, t) => `<button class="${cls}" data-action="ww-alarm" data-v="${v}" title="${t}"><ha-icon icon="${i}"></ha-icon>${cls === "qbtn" ? t : ""}</button>`;
+    const b = (v, i, t) => `<button class="${cls}" data-action="ww-alarm" data-v="${v}" title="${t}"><ha-icon icon="${i}"></ha-icon>${cls === "wbtn" ? "" : cls === "mc-chip" ? `<span>${t}</span>` : t}</button>`;
     return a.state === "disarmed" ? b("away", "mdi:shield-lock", "Abwesend") + b("home", "mdi:shield-home", "Zu Hause") + b("night", "mdi:shield-moon", "Nacht") : b("off", "mdi:shield-off-outline", "Unscharf");
+  }
+
+  /** Minimal Control: Wachwerk – Kopf mit Lage, Melder und Türen als flache Kacheln, Warnungen, Alarmanlage, Klingel. */
+  _mcSecurity(ws) {
+    const T = this._tablet;
+    const lv = this._wwLevel(ws);
+    const bad = (x) => ["unavailable", "unknown", null].includes(x.state);
+    const det = [...(ws.smoke || []).map((x) => ["smoke", x]), ...(ws.co || []).map((x) => ["co", x]), ...(ws.water || []).map((x) => ["water", x])];
+    const doors = ws.doors || [], open = doors.filter((d) => d.on), off = det.filter(([, x]) => bad(x));
+    const col = lv.tone === "ok" ? "var(--mc-on)" : lv.tone === "warn" ? "var(--mc-err)" : "var(--mc-warn)";
+    const alarm = ws.alarm ? this._wwAlarmInfo(ws.alarm) : null;
+    const nW = (ws.warnings || []).length;
+    const big = ws.fire ? "Rauchalarm!" : ws.water_alarm ? "Wasser erkannt!" : nW ? `${nW} Warnung${nW > 1 ? "en" : ""}` : open.length ? `${open.length} ${open.length > 1 ? "Türen" : "Tür"} offen` : off.length ? `${off.length} nicht erreichbar` : "Alles ruhig";
+    const line = [
+      ws.fire || ws.water_alarm ? lv.title : nW ? ws.warnings[0].title : "",
+      det.length ? (off.length ? `${det.length - off.length} von ${det.length} Meldern erreichbar` : `${det.length} Melder ruhig`) : "",
+      doors.length ? (open.length ? `${open.length} von ${doors.length} offen` : "Türen zu") : "",
+      alarm ? `Alarmanlage ${alarm[0].toLowerCase()}` : "",
+    ].filter(Boolean).join(" · ");
+    const chip = (icon, text, tone, act = "") => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${col}">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.wachwerk}</span>
+      <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
+      <div class="mc-chips">
+        ${nW ? chip("mdi:alert-outline", "Warnung lesen", "warn", `data-action="pop-open" data-pop="mcwarn"`) : ""}
+        ${ws.wx?.active ? chip("mdi:weather-lightning-rainy", "Unwetterschutz aktiv", "warn") : ""}
+        ${ws.bell ? chip("mdi:doorbell", ws.bell.last ? `geklingelt ${this._wwAgo(ws.bell.last)}` : "Klingel", "") : ""}
+        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="tab" data-tab="secset"`) : ""}
+      </div></section>`;
+    const tile = (icon, c, name, val, sub, cls = "") => `<div class="mc-tile mc-ww-t ${cls}" style="--c:${c}"><span class="mc-ww-ic"><ha-icon icon="${icon}"></ha-icon></span>
+      <span class="mc-ww-tx"><span class="mc-n">${esc(name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</span><b class="mc-ww-v">${esc(val)}</b></div>`;
+    const DI = { smoke: ["mdi:smoke-detector-variant", "mdi:fire-alert", "Rauch!"], co: ["mdi:molecule-co", "mdi:molecule-co", "CO/Gas!"], water: ["mdi:water-outline", "mdi:water-alert", "Wasser!"] };
+    const detT = det.map(([k, x]) => bad(x) ? tile(DI[k][0], "var(--muted)", x.name, "–", "nicht erreichbar", "dim")
+      : x.on ? tile(DI[k][1], "var(--mc-err)", x.name, DI[k][2], this._wwAgo(x.since), "alarm") : tile(DI[k][0], "var(--mc-on)", x.name, k === "water" ? "trocken" : "ruhig", "")).join("");
+    const doorT = doors.map((d) => bad(d) ? tile("mdi:door", "var(--muted)", d.name, "–", "nicht erreichbar", "dim")
+      : d.on ? tile("mdi:door-open", "var(--mc-warn)", d.name, "offen", `seit ${this._wwAgo(d.since).replace(/^vor /, "")}`, "on") : tile("mdi:door-closed", "var(--mc-on)", d.name, "zu", "")).join("");
+    const S = this._data.settings;
+    const fireNote = det.length && (S.ww_fire_covers !== false || S.ww_fire_lights !== false)
+      ? `<p class="mc-note"><ha-icon icon="mdi:exit-run"></ha-icon>Bei Rauch oder CO: ${[S.ww_fire_covers !== false ? "alle Rollläden hoch" : "", S.ww_fire_lights !== false ? "alle Lichter an" : ""].filter(Boolean).join(" und ")}.</p>` : "";
+    const cols = T ? 2 : 1;
+    const secDet = det.length ? `<div class="mc-sec">Melder</div><div class="mc-grid mc-ww-g" style="--cols:${cols}">${detT}</div>${fireNote}` : "";
+    const secDoor = doors.length ? `<div class="mc-sec">Türen & Tore</div><div class="mc-grid mc-ww-g" style="--cols:${cols}">${doorT}</div>` : "";
+    const hm = (ts) => new Date(ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const warn = (ws.warnings || []).length || (ws.entities?.warn || []).length || ws.wx?.threat || ws.wx?.active
+      ? `<section class="card mc-card mc-ww-w" id="mc-ww-warn"><div class="mc-ch"><span>Wetter & Warnungen</span></div>
+        ${ws.wx?.active ? `<div class="mc-ww-li warn"><ha-icon icon="mdi:weather-lightning-rainy"></ha-icon><span><b>Unwetterschutz aktiv</b><small>${esc((ws.wx.active.done || []).join(" · ") || "nur Meldung")}</small></span></div>` : ""}
+        ${(ws.warnings || []).map((w) => `<div class="mc-ww-li warn"><ha-icon icon="mdi:alert"></ha-icon><span><b>${esc(w.title)}</b>${w.text ? `<small>${esc(w.text)}</small>` : ""}</span></div>`).join("")}
+        ${ws.wx?.threat && !ws.wx?.active ? `<div class="mc-ww-li"><ha-icon icon="mdi:weather-lightning"></ha-icon><span><b>${esc(ws.wx.threat.what)} ab ${hm(ws.wx.threat.ts)} Uhr</b><small>laut Vorhersage</small></span></div>` : ""}
+        ${!(ws.warnings || []).length && !ws.wx?.active ? `<div class="mc-ww-li ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span><b>Keine Warnung aktiv</b><small>${(ws.entities?.warn || []).length} Warnquelle${(ws.entities?.warn || []).length === 1 ? "" : "n"} (NINA, DWD)</small></span></div>` : ""}</section>` : "";
+    const alarmC = ws.alarm ? `<section class="card mc-card"><div class="mc-ch"><span>Alarmanlage</span></div>
+        <div class="mc-ww-big" style="--c:${alarm[2]}"><ha-icon icon="${alarm[1]}"></ha-icon><span><b>${esc(alarm[0])}</b><small>${esc(this._entityName(ws.alarm.entity))}</small></span></div>
+        <div class="mc-ww-btns">${ws.alarm.code ? `<p class="muted small">Braucht einen Code – bitte in der Alarmanlage selbst schalten.</p>` : this._wwAlarmBtns(ws.alarm, "mc-chip")}</div></section>` : "";
+    const bell = ws.bell ? `<section class="card mc-card"><div class="mc-ch"><span>Klingel</span></div>
+        <div class="mc-ww-big" style="--c:#0ea5e9"><ha-icon icon="mdi:doorbell"></ha-icon><span><b>${ws.bell.last ? `Zuletzt ${this._wwAgo(ws.bell.last)}` : "Noch nicht geklingelt"}</b>
+        <small>${ws.bell.week || 0}× in den letzten 7 Tagen${S.ww_camera || ws.entities?.camera ? " · mit Kamerabild" : ""}</small></span></div>
+        <div class="mc-ww-week">${this._wwBellDots(ws.bell)}</div></section>` : "";
+    const leave = (ws.leave || []).length ? `<section class="card mc-card"><div class="mc-ch"><span>Beim Gehen noch offen</span></div>
+        ${ws.leave.map((o) => `<div class="mc-ww-li warn"><ha-icon icon="${o.what === "an" ? "mdi:lightbulb-on-outline" : "mdi:window-open-variant"}"></ha-icon><span><b>${esc(o.name)}</b><small>${esc(o.what)}</small></span></div>`).join("")}</section>` : "";
+    if (T) return `<div class="mc-page mc-ww-wall">${head}<div class="mc-kw2 mc-ww2"><div>${secDet}${secDoor}</div><div>${warn}${alarmC}${bell}${leave}</div></div></div>`;
+    return `<div class="mc-page">${head}${warn}${secDet}${secDoor}${alarmC}${bell}${leave}</div>`;
+  }
+
+  /** Klingeln je Tag der letzten Woche als Punktreihe (nur „wie oft“ – Zeiten kennt das Panel nicht einzeln). */
+  _wwBellDots(bell) {
+    const n = Math.min(14, bell.week || 0);
+    return n ? `<span class="mc-ww-dots">${Array.from({ length: n }, () => "<i></i>").join("")}</span>` : "";
   }
 
   _viewSecurity() {
@@ -6854,6 +6920,7 @@ class HauswerkPanel extends HTMLElement {
     if (!ws.configured)
       return `<section class="card empty"><span class="empty-logo">${modIcon("logo:wachwerk")}</span><h2>Noch keine Melder</h2>
         <p class="muted">Wachwerk findet Rauch-, CO- und Wassermelder, amtliche Warnungen (NINA, DWD), Türen, Alarmanlage und Klingel automatisch. Fehlt etwas, unter Einstellungen wählen.</p>${setBtn}</section>`;
+    if (this._mc && this._data) return this._mcSecurity(ws);
     const lv = this._wwLevel(ws);
     const det = [...(ws.smoke || []), ...(ws.co || []), ...(ws.water || [])];
     const head = this._brief({
@@ -17316,6 +17383,28 @@ span.mc-chip { cursor:default; }
 .mc-lbar { display:block; height:4px; border-radius:2px; background:var(--card2); margin-top:8px; overflow:hidden; } .mc-lbar i { display:block; height:100%; background:var(--lc); }
 :host([tablet]) .mc-lw-g { grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
 .mc-lw-wall .mc-lw-t { padding:10px 14px; border-radius:16px; gap:1px; }
+.mc-ww-g { gap:8px !important; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)) !important; }
+.mc-ww-t { display:flex; flex-direction:row; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; min-height:0; }
+.mc-ww-t.alarm { border-color:var(--mc-err); background:color-mix(in srgb, var(--mc-err) 12%, var(--card)); animation:mcwwpulse 1.2s ease-in-out infinite; }
+.mc-ww-t.on { border-color:color-mix(in srgb, var(--mc-warn) 50%, var(--line)); }
+.mc-ww-t.dim { opacity:.7; }
+@keyframes mcwwpulse { 50% { box-shadow:0 0 0 4px color-mix(in srgb, var(--mc-err) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .mc-ww-t.alarm { animation:none; } }
+.mc-ww-ic { width:34px; height:34px; border-radius:11px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--c) 14%, transparent); }
+.mc-ww-ic ha-icon { --mdc-icon-size:20px; color:var(--c); }
+.mc-ww-tx { display:flex; flex-direction:column; min-width:0; flex:1 1 auto; }
+.mc-ww-tx .mc-n { font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mc-ww-tx small { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mc-ww-v { flex:none; font-size:13px; font-weight:600; color:var(--c); }
+.mc-ww-li { display:flex; gap:10px; align-items:flex-start; padding:8px 0; } .mc-ww-li + .mc-ww-li { border-top:1px solid var(--line); }
+.mc-ww-li > ha-icon { --mdc-icon-size:20px; color:var(--muted); flex:none; margin-top:1px; } .mc-ww-li.warn > ha-icon { color:var(--mc-warn); } .mc-ww-li.ok > ha-icon { color:var(--mc-on); }
+.mc-ww-li span { display:flex; flex-direction:column; min-width:0; } .mc-ww-li b { font-size:14px; } .mc-ww-li small { font-size:12.5px; color:var(--muted); }
+.mc-ww-big { display:flex; align-items:center; gap:12px; } .mc-ww-big > ha-icon { --mdc-icon-size:30px; color:var(--c); flex:none; }
+.mc-ww-big span { display:flex; flex-direction:column; } .mc-ww-big b { font-size:20px; font-weight:600; color:var(--c); } .mc-ww-big small { font-size:12.5px; color:var(--muted); }
+.mc-ww-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; } .mc-ww-btns:empty { display:none; }
+.mc-ww-dots { display:flex; gap:4px; margin-top:10px; } .mc-ww-dots i { width:8px; height:8px; border-radius:50%; background:#0ea5e9; opacity:.7; }
+.mc-note { display:flex; gap:6px; align-items:center; font-size:12.5px; color:var(--muted); margin:4px 4px 0; } .mc-note ha-icon { --mdc-icon-size:15px; }
+.mc-ww-wall .mc-ww2 > div { display:flex; flex-direction:column; gap:12px; }
 .mc-lw-sec { display:flex; align-items:baseline; gap:10px; margin:6px 2px 2px; } .mc-lw-sec small { color:var(--muted); font-weight:400; font-size:12.5px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mc-lw-sec em { font-style:normal; color:var(--mc-light); font-size:13px; }
 :host([tablet]) .mc-lw-g.flat { gap:8px; }
 .mc-lw-r { position:relative; display:flex; flex-direction:row; align-items:center; gap:10px; padding:8px 12px; border-radius:14px; min-height:0; overflow:hidden; }
