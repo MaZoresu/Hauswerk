@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.134.1";
+const VERSION = "0.135.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6531,6 +6531,14 @@ class HauswerkPanel extends HTMLElement {
       ].filter(Boolean);
       const nx = l.cfg.auto !== false ? l.ls.next : null;
       const sub = b ? "nicht erreichbar" : isOn && l.ls.off ? this._lwOffTxt(l.ls.off) : l.cfg.auto === false ? "kein Profil" : l.ls.reason || this._lwProfName(l.cfg.profile);
+      const lamp = `<button class="mc-lamp ${isOn ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>`;
+      const fl = flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${esc(t)}"></ha-icon>`).join("");
+      if (T)
+        return `<div class="mc-tile mc-lw-r ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
+        ${lamp}<span class="mc-lw-tx"><span class="mc-n"><span class="mc-nt">${esc(this._lwNameRoom(l))}</span>${fl ? `<span class="mc-fl">${fl}</span>` : ""}</span>
+          <small><span>${esc(sub)}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small></span>
+        <b class="mc-lw-v">${b ? `<ha-icon icon="mdi:alert-outline"></ha-icon>` : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
+        ${dim && isOn ? `<span class="mc-lbar"><i style="width:${pct ?? 0}%"></i></span>` : ""}</div>`;
       return `<div class="mc-tile mc-lw-t ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
         <span class="mc-rh"><button class="mc-lamp ${isOn ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>
           <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
@@ -6540,7 +6548,22 @@ class HauswerkPanel extends HTMLElement {
         ${dim && !b ? `<span class="mc-lbar"><i style="width:${isOn ? pct ?? 0 : 0}%"></i></span>` : ""}
       </div>`;
     };
-    return `<div class="mc-page ${T ? "mc-lw-wall" : ""}">${head}<div class="mc-grid mc-lw-g" style="${T ? `--cols:${lights.length >= 7 ? 4 : 3}` : ""}">${lights.map(tile).join("")}</div></div>`;
+    // nach Stockwerk (Reihenfolge aus „Räume im Haus anordnen“), darin nach Raum; im Tablet steht der Raum in der Zwischenzeile
+    const FLOOR = { "-1": "Keller", 0: "Erdgeschoss", 1: "Obergeschoss", 2: "Dachgeschoss", 3: "Dachgeschoss", 9: "Außen" };
+    const byArea = new Map();
+    for (const l of lights) { const a = l.ls.area || ""; if (!byArea.has(a)) byArea.set(a, []); byArea.get(a).push(l); }
+    const floors = this._lwFloors([...byArea.entries()].sort((a, b) => a[0].localeCompare(b[0], "de")));
+    const order = [...floors.keys()].sort((a, b) => (a === 9) - (b === 9) || a - b);
+    const cols = T ? (lights.length >= 7 ? 4 : 3) : 2;
+    const secs = order.map((f) => {
+      const rooms = floors.get(f).filter((r) => r.area);
+      const loose = floors.get(f).filter((r) => !r.area).flatMap((r) => r.list);
+      const all = [...rooms.flatMap((r) => r.list), ...loose];
+      const nOn = all.filter((l) => l.st?.state === "on").length;
+      const title = order.length > 1 || T ? `<div class="mc-sec mc-lw-sec"><span>${FLOOR[f] ?? "Weitere"}</span><small></small><em>${nOn ? `${nOn} an` : ""}</em></div>` : "";
+      return `${title}<div class="mc-grid mc-lw-g ${T ? "flat" : ""}" style="--cols:${cols}">${all.map(tile).join("")}</div>`;
+    }).join("");
+    return `<div class="mc-page ${T ? "mc-lw-wall" : ""}">${head}${secs}</div>`;
   }
 
   _lwBrief(lights) {
@@ -17264,6 +17287,18 @@ span.mc-chip { cursor:default; }
 .mc-lbar { display:block; height:4px; border-radius:2px; background:var(--card2); margin-top:8px; overflow:hidden; } .mc-lbar i { display:block; height:100%; background:var(--lc); }
 :host([tablet]) .mc-lw-g { grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
 .mc-lw-wall .mc-lw-t { padding:10px 14px; border-radius:16px; gap:1px; }
+.mc-lw-sec { display:flex; align-items:baseline; gap:10px; margin:6px 2px 2px; } .mc-lw-sec small { color:var(--muted); font-weight:400; font-size:12.5px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mc-lw-sec em { font-style:normal; color:var(--mc-light); font-size:13px; }
+:host([tablet]) .mc-lw-g.flat { gap:8px; }
+.mc-lw-r { position:relative; display:flex; flex-direction:row; align-items:center; gap:10px; padding:8px 12px; border-radius:14px; min-height:0; overflow:hidden; }
+.mc-lw-r.on { border-color:color-mix(in srgb, var(--lc) 45%, var(--line)); background:linear-gradient(160deg, color-mix(in srgb, var(--lc) 10%, var(--card)), var(--card) 70%); }
+.mc-lw-r.bad { opacity:.75; }
+.mc-lw-r .mc-lamp { width:38px; height:38px; flex:none; }
+.mc-lw-tx { display:flex; flex-direction:column; min-width:0; flex:1 1 auto; gap:1px; }
+.mc-lw-tx .mc-n { font-size:14px; font-weight:600; display:flex; align-items:center; gap:6px; min-width:0; } .mc-lw-tx .mc-nt { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.mc-lw-tx .mc-fl { display:inline-flex; gap:2px; --mdc-icon-size:14px; flex:none; }
+.mc-lw-tx small { display:flex; gap:8px; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; } .mc-lw-tx small span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; } .mc-lw-tx .mc-nx { flex:none; margin-left:auto; }
+.mc-lw-v { flex:none; font-size:15px; font-weight:600; color:var(--muted); --mdc-icon-size:18px; } .mc-lw-r.on .mc-lw-v { color:var(--lc); font-size:18px; } .mc-lw-r.bad .mc-lw-v { color:var(--mc-warn); }
+.mc-lw-r .mc-lbar { position:absolute; left:0; right:0; bottom:0; height:3px; margin:0; border-radius:0; }
 /* ---------- Minimal Control: Raum-Fenster ---------- */
 .mc-ps { padding:4px 0 12px; } .mc-ps + .mc-ps { border-top:1px solid var(--line); padding-top:12px; }
 .mc-ph { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; } .mc-ph small { font-weight:400; color:var(--muted); }

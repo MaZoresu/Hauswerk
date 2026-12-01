@@ -2,6 +2,12 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.135.0 – 2026-12-01
+
+### Minimal Control (Test) – Lichtwerk neu aufgeteilt
+- **Nach Stockwerk gruppiert:** Erdgeschoss, Obergeschoss, Dachgeschoss, Keller, Außen – in der Reihenfolge aus Lichtwerk › „Räume im Haus anordnen“, rechts je Stockwerk „2 an“. Am Handy und im Tabletmodus.
+- **Tablet: flache Zeilen statt hoher Kacheln:** links die Lampe zum Schalten, daneben „Fenster · Küche“ mit Symbolen (HmIP, Bewegung, von Hand …), darunter Profil bzw. Grund und die nächste Schaltung; rechts „80 %“ bzw. „an“ in der Lichtfarbe oder dezent „aus“. Helligkeit als schmale Linie am unteren Rand. Vier Spalten ab 7 Lichtern – auch 14 Lichter passen auf eine Seite.
+
 ## 0.134.1 – 2026-12-01
 
 ### Geändert – Wartung

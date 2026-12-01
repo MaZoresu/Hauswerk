@@ -3121,6 +3121,9 @@ def test_minimal_control_lichtwerk(panel):
     p.view("lights")
     p.wait()
     assert p.has(".mc-hh .mc-bgicon svg") and p.has(".mc-lw-t")
+    # nach Stockwerk gruppiert
+    secs = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-lw-sec span')].map((e) => e.textContent)")
+    assert secs[0] == "Erdgeschoss" and secs[-1] == "Außen"
     lid = p.js(f"{EL}.shadowRoot.querySelector('.mc-lw-t').dataset.pop")
     p.click(f".mc-lw-t[data-pop='{lid}'] .mc-n")
     p.wait()
