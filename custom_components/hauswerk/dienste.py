@@ -275,12 +275,47 @@ class Dienste:
                 _LOGGER.debug("Wartung: Listener fehlgeschlagen", exc_info=True)
 
     @staticmethod
-    def _season(t: dict, today: date) -> tuple[date, date] | None:
-        """Saison-Fenster (Beginn, Ende) – das aktuelle bzw. das nächste. None = keine Saison."""
+    def _win(t: dict) -> tuple[tuple[int, int], tuple[int, int]] | None:
+        """Fester Zeitraum je Jahr (win_from/win_to als „MM-TT“), z. B. 15.03.–30.04. – None, wenn keiner gesetzt ist."""
+        try:
+            a = [int(x) for x in str(t.get("win_from") or "").split("-")]
+            b = [int(x) for x in str(t.get("win_to") or "").split("-")]
+            if len(a) != 2 or len(b) != 2:
+                return None
+            date(2024, a[0], a[1]), date(2024, b[0], b[1])  # gültig (2024: auch 29.02.)
+            return (a[0], a[1]), (b[0], b[1])
+        except (TypeError, ValueError):
+            return None
+
+    @classmethod
+    def _has_season(cls, t: dict) -> bool:
+        return bool(t.get("months")) or cls._win(t) is not None
+
+    @classmethod
+    def _season(cls, t: dict, today: date) -> tuple[date, date] | None:
+        """Saison-Fenster (Beginn, Ende) – das aktuelle bzw. das nächste. None = keine Saison.
+        Fester Zeitraum (von–bis) hat Vorrang vor den Monaten."""
+        last = date.fromisoformat(t["last"]) if t.get("last") else None
+        win = cls._win(t)
+        if win is not None:
+            def mk(y: int, md: tuple[int, int]) -> date:
+                try:
+                    return date(y, md[0], md[1])
+                except ValueError:  # 29.02. in einem Nicht-Schaltjahr
+                    return date(y, md[0], md[1] - 1)
+            cands = []
+            for year in (today.year - 1, today.year, today.year + 1):
+                start = mk(year, win[0])
+                end = mk(year + (1 if win[1] < win[0] else 0), win[1])
+                cands.append((start, end))
+            for start, end in cands:
+                if end < today or (last and start <= last <= end):
+                    continue
+                return start, end
+            return None
         months = sorted({int(m) for m in t.get("months") or [] if 1 <= int(m) <= 12})
         if not months:
             return None
-        last = date.fromisoformat(t["last"]) if t.get("last") else None
         # zusammenhängende Monate (auch über den Jahreswechsel) zu Fenstern zusammenfassen
         runs: list[list[int]] = []
         for m in months:
@@ -396,7 +431,7 @@ class Dienste:
             if when and (when[0] or when[1]):
                 due = date.fromisoformat(when[0] or when[1])
                 return due, (due - today).days
-        if t.get("months"):
+        if self._has_season(t):
             if season is None:
                 return None, None
             win = season
@@ -450,7 +485,7 @@ class Dienste:
                    "snoozed": bool(snooze and snooze > today.isoformat())}
             if t.get("use"):
                 rec["usage"] = self._use(t)
-            if t.get("months"):
+            if self._has_season(t):
                 win = self._season(t, today)
                 rec["season"] = [win[0].isoformat(), win[1].isoformat()] if win else None
             if t.get("gts"):
@@ -916,7 +951,7 @@ class Dienste:
                     out.append({"summary": f"Fällig: {t['name']}", "start": due.isoformat(), "timed": False,
                                 "description": " · ".join(x for x in (t.get("room"), t.get("person_name"), t.get("note")) if x), "uid": f"{t['id']}-{due}"})
                 n += 1
-                if t.get("months"):
+                if self._has_season(t):
                     nxt = self._season({**t, "last": due.isoformat()}, due + timedelta(days=1))
                     if days:
                         cand = due + timedelta(days=days)

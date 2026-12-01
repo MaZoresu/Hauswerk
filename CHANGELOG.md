@@ -2,6 +2,13 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.133.0 – 2026-12-01
+
+### Neu – Wartung: fester Zeitraum
+- **Aufgaben mit „von – bis“:** Unter Wartung › Aufgabe › Wann lässt sich ein Zeitraum je Jahr eintragen (z. B. 15.03.–30.04., auch über den Jahreswechsel wie 01.12.–15.01.). Die Aufgabe wird zu Beginn fällig und soll bis zum Ende erledigt sein – einmal im Jahr. Ein Zeitraum hat Vorrang vor den Saison-Monaten.
+- In der Liste steht dann „erledigen bis 30. April“ (in der letzten Woche mit „noch 3 Tage“) statt „x Tage überfällig“; rot wird sie erst nach dem Ende. Unter „wie oft“ steht „15.03.–30.04.“.
+- Ist der Zeitraum verstrichen, ohne dass die Aufgabe erledigt wurde, kommt sie im nächsten Jahr wieder.
+
 ## 0.132.0 – 2026-12-01
 
 ### Minimal Control (Test) – Lichtwerk › Licht

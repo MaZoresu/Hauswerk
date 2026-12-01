@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.132.0";
+const VERSION = "0.133.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3950,7 +3950,12 @@ class HauswerkPanel extends HTMLElement {
   _maintWhen(t) {
     if (t.dev && t.left > 0) return `${t.note || ""} · etwa in ${t.left} Tagen`.replace(/^ · /, "");
     if (t.auto) return t.note || "jetzt";
-    if (t.left == null) return t.months?.length ? "Saison" : "ohne Termin";
+    if (t.left == null) return t.months?.length || t.win_from ? "Saison" : "ohne Termin";
+    const bis = t.season && t.left <= 0 ? new Date(`${t.season[1]}T12:00`) : null;
+    if (bis && bis >= new Date(new Date().toDateString())) {
+      const rest = Math.round((bis - new Date(new Date().toDateString())) / 86400000);
+      return `erledigen bis ${bis.toLocaleDateString("de-DE", { day: "numeric", month: "long" })}${rest <= 7 ? ` · noch ${rest} ${rest === 1 ? "Tag" : "Tage"}` : ""}`;
+    }
     if (t.left < 0) return `${-t.left} ${-t.left === 1 ? "Tag" : "Tage"} überfällig`;
     if (t.left === 0) return t.usage?.used != null && t.usage.used >= t.usage.every ? "jetzt fällig" : "heute fällig";
     if (t.left === 1) return "morgen";
@@ -3962,7 +3967,8 @@ class HauswerkPanel extends HTMLElement {
     const out = [];
     const d = Number(t.days) || 0;
     if (d) out.push(d === 7 ? "wöchentlich" : d === 30 ? "monatlich" : d === 365 ? "jährlich" : d % 365 === 0 ? `alle ${d / 365} Jahre` : d % 30 === 0 && d < 365 ? `alle ${d / 30} Monate` : d % 7 === 0 && d < 60 ? `alle ${d / 7} Wochen` : `alle ${d} Tage`);
-    if (t.months?.length) {
+    if (t.win_from && t.win_to) out.push(`${this._mdTxt(t.win_from)}–${this._mdTxt(t.win_to)}`);
+    else if (t.months?.length) {
       const M = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
       const m = [...t.months].sort((a, b) => a - b);
       out.push(m.length > 1 && m[m.length - 1] - m[0] === m.length - 1 ? `${M[m[0] - 1]}–${M[m[m.length - 1] - 1]}` : m.map((x) => M[x - 1]).join(", "));
@@ -3975,7 +3981,8 @@ class HauswerkPanel extends HTMLElement {
   /** Eine Aufgabe: Symbol, Name, Raum, wann; Erledigt bzw. Quittieren und Später. */
   _maintRow(t, small = false) {
     const due = t.left != null && t.left <= 0;
-    const c = due ? (t.left < -14 ? "#ef4444" : "#f59e0b") : t.book ? "#f59e0b" : t.left != null && t.left <= 14 ? "#14b8a6" : "var(--muted)";
+    const inWin = t.season && new Date(`${t.season[1]}T23:59`) >= new Date();
+    const c = due ? (t.left < -14 && !inWin ? "#ef4444" : "#f59e0b") : t.book ? "#f59e0b" : t.left != null && t.left <= 14 ? "#14b8a6" : "var(--muted)";
     const u = t.usage;
     const frac = t.dev && t.frac != null ? Math.max(0, Math.min(1, 1 - t.frac)) : u?.used != null ? Math.max(0, Math.min(1, u.used / u.every)) : !t.auto && t.days && t.left != null && !t.months?.length ? Math.max(0, Math.min(1, 1 - t.left / t.days)) : null;
     const appt = t.appt_next ? new Date(t.appt_next.length > 10 ? t.appt_next : `${t.appt_next}T12:00`) : null;
@@ -4187,7 +4194,10 @@ class HauswerkPanel extends HTMLElement {
           ${inp("last", "Zuletzt erledigt", "date")}
           <div class="lbl">Nur in diesen Monaten (Saison)</div>
           <div class="mt-months">${M.map((m, i) => `<button class="pill ${months.has(i + 1) ? "on" : ""}" data-action="mt-month" data-m="${i + 1}">${m}</button>`).join("")}</div>
-          <small class="muted">Fällig zu Beginn der Saison, einmal je Saison. Mit Intervall: frühestens nach dem Intervall, aber nur in der Saison.</small>
+          <div class="lbl">Oder fester Zeitraum (jedes Jahr)</div>
+          <div class="mt-win"><label class="field narrow"><span>von</span><input type="text" inputmode="numeric" data-mt="win_from_t" placeholder="15.03." maxlength="6" value="${esc(d.win_from_t ?? this._mdTxt(d.win_from))}"></label>
+            <label class="field narrow"><span>bis</span><input type="text" inputmode="numeric" data-mt="win_to_t" placeholder="30.04." maxlength="6" value="${esc(d.win_to_t ?? this._mdTxt(d.win_to))}"></label></div>
+          <small class="muted">Fällig zu Beginn der Saison bzw. des Zeitraums, erledigt sein soll sie bis zu dessen Ende – einmal je Jahr. Ein Zeitraum hat Vorrang vor den Monaten (auch über den Jahreswechsel, z. B. 01.12.–15.01.). Mit Intervall: frühestens nach dem Intervall, aber nur in der Saison.</small>
           <label class="field narrow"><span>Nach Grünlandtemperatursumme (Beetwerk)</span><select data-mt="gts"><option value="">nein</option><option value="200" ${Number(d.gts) === 200 ? "selected" : ""}>ab 200 °C – Vegetationsbeginn</option>${d.gts && Number(d.gts) !== 200 ? `<option value="${d.gts}" selected>ab ${d.gts} °C</option>` : ""}</select></label>
           <div class="lbl">Nach Nutzung</div>
           <div class="rq-quick">${[["", "Aus"], ["runs", "Durchläufe"], ["on", "Betriebsstunden"], ["counter", "Zählerstand"]].map(([k, l]) => `<button class="pill ${(use?.kind || "") === k ? "on" : ""}" data-action="mt-use" data-k="${k}">${l}</button>`).join("")}</div>
@@ -4222,6 +4232,21 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Eingaben im Aufgaben-Fenster in den Entwurf übernehmen (vor dem Neuzeichnen und Speichern). */
+  /** „03-15“ → „15.03.“ */
+  _mdTxt(md) {
+    const m = /^(\d{2})-(\d{2})$/.exec(md || "");
+    return m ? `${m[2]}.${m[1]}.` : "";
+  }
+
+  /** „15.3.“ / „15.03“ → „03-15“ (gültiges Datum), sonst null. */
+  _mdParse(txt) {
+    const m = /^\s*(\d{1,2})\.(\d{1,2})\.?\s*$/.exec(txt || "");
+    if (!m) return null;
+    const d = Number(m[1]), mo = Number(m[2]);
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(2024, mo, 0).getDate()) return null;
+    return `${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+
   _mtCollect() {
     const d = this._mtDraft;
     if (!d || !this.shadowRoot) return d;
@@ -15925,12 +15950,15 @@ class HauswerkPanel extends HTMLElement {
         const id = el.dataset.id;
         const str = (v, n) => (v == null ? "" : String(v)).trim().slice(0, n) || null;
         const rec = { name, icon: d.icon || "mdi:wrench-outline", days: Number(d.days) || 0, last: str(d.last, 10), room: str(d.room, 60), note: str(d.note, 200),
-          months: d.months?.length ? d.months : null, person: str(d.person, 80), device: str(d.device, 80), bought: str(d.bought, 10), warranty: str(d.warranty, 10),
+          months: d.months?.length ? d.months : null,
+          win_from: d.win_from_t != null ? this._mdParse(d.win_from_t) : d.win_from || null, win_to: d.win_to_t != null ? this._mdParse(d.win_to_t) : d.win_to || null, person: str(d.person, 80), device: str(d.device, 80), bought: str(d.bought, 10), warranty: str(d.warranty, 10),
           part: str(d.part, 120), manual: /^(https?:\/\/|\/)/.test(d.manual || "") ? str(d.manual, 300) : null, unit: str(d.unit, 12), pro: !!d.pro,
           pro_name: d.pro ? str(d.pro_name, 80) : null, phone: d.pro ? str(d.phone, 40) : null, lead: d.pro ? Number(d.lead) || 42 : null,
           appt: str(d.appt, 16), once: d.once || undefined, due_on: d.due_on || undefined, wx: d.wx || null, gts: Number(d.gts) || null,
           use: d.use?.kind ? { kind: d.use.kind, src: str(d.use.src, 120), every: Math.max(0.1, Number(String(d.use.every).replace(",", ".")) || 1) } : null };
-        if (!rec.days && !rec.months && !rec.use && !rec.once) return this._toast("Bitte ein Intervall, eine Saison oder eine Nutzung wählen");
+        if (((d.win_from_t || "").trim() && !rec.win_from) || ((d.win_to_t || "").trim() && !rec.win_to)) return this._toast("Zeitraum bitte als Tag.Monat eingeben, z. B. 15.03.");
+        if (!rec.win_from !== !rec.win_to) return this._toast("Zeitraum: bitte „von“ und „bis“ angeben");
+        if (!rec.days && !rec.months && !rec.use && !rec.once && !rec.win_from) return this._toast("Bitte ein Intervall, eine Saison, einen Zeitraum oder eine Nutzung wählen");
         for (const k of Object.keys(rec)) if (rec[k] === undefined) delete rec[k];
         const list = JSON.parse(JSON.stringify(this._data.settings.hd_tasks || []));
         if (id === "new") list.push(rec);
@@ -19004,6 +19032,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .mt-sec > summary::-webkit-details-marker { display:none; } .mt-sec > summary > ha-icon:first-child { color:#14b8a6; }
 .mt-sec[open] > summary > ha-icon:last-child { transform:rotate(180deg); }
 .mt-body { padding:0 14px 12px; display:flex; flex-wrap:wrap; gap:0 12px; } .mt-body > * { flex:1 1 100%; } .mt-body > .field.narrow { flex:1 1 180px; }
+.mt-win { display:flex; gap:10px; } .mt-win .field { flex:1; }
 .mt-months { display:flex; flex-wrap:wrap; gap:6px; } .mt-months .pill { min-width:46px; justify-content:center; }
 .pill.on { background:color-mix(in srgb, #14b8a6 20%, var(--card)); border-color:#14b8a6; color:var(--text); font-weight:600; }
 .mphoto-row { display:flex; align-items:center; gap:12px; margin:6px 0; } .mphoto-row label.secondary { padding:10px 14px; border:1px solid var(--line); border-radius:12px; }

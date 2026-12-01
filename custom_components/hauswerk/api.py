@@ -332,6 +332,8 @@ SETTINGS_SCHEMA = vol.Schema(
                                             vol.Optional("room"): _opt(vol.All(str, vol.Length(max=60))),
                                             vol.Optional("note"): _opt(vol.All(str, vol.Length(max=200))),
                                             vol.Optional("months"): _opt(vol.All([vol.All(vol.Coerce(int), vol.Range(min=1, max=12))], vol.Length(max=12))),
+                                            vol.Optional("win_from"): _opt(vol.All(str, vol.Match(r"^\d{2}-\d{2}$"))),
+                                            vol.Optional("win_to"): _opt(vol.All(str, vol.Match(r"^\d{2}-\d{2}$"))),
                                             vol.Optional("once"): bool,
                                             vol.Optional("due_on"): _opt(vol.All(str, vol.Match(r"^\d{4}-\d{2}-\d{2}$"))),
                                             vol.Optional("use"): _opt({vol.Required("kind"): vol.In(["runs", "on", "counter"]),

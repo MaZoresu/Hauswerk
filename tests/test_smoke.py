@@ -2813,6 +2813,8 @@ def test_wartung_ausbau(hw):
         tasks = [
             {"name": "Gartenwasser abstellen", "days": 0, "months": [10, 11]},
             {"name": "Rasen düngen", "days": 0, "months": [4]},
+            {"name": "Weihnachtsbeleuchtung aufhängen", "days": 0, "win_from": "11-20", "win_to": "12-05"},
+            {"name": "Silvester-Check", "days": 0, "win_from": "12-28", "win_to": "01-02"},
             {"name": "Waschmaschine reinigen", "days": 0, "use": {"kind": "runs", "src": "wm", "every": 2}},
             {"name": "Lüftungsfilter", "days": 0, "use": {"kind": "on", "src": "fan.lueftung", "every": 0.05}},
             {"name": "Messer", "days": 0, "use": {"kind": "counter", "src": "sensor.maeher_stunden", "every": 50}},
@@ -2823,6 +2825,9 @@ def test_wartung_ausbau(hw):
         by = {t["name"]: t for t in hd.tasks()}
         assert by["Gartenwasser abstellen"]["left"] < 0 and by["Gartenwasser abstellen"]["season"][0] == "2026-10-01"
         assert by["Rasen düngen"]["due"] == "2027-04-01"
+        # fester Zeitraum je Jahr: 20.11.–05.12. läuft gerade (fällig seit 20.11., bis 05.12.); über den Jahreswechsel
+        assert by["Weihnachtsbeleuchtung aufhängen"]["due"] == "2026-11-20" and by["Weihnachtsbeleuchtung aufhängen"]["season"] == ["2026-11-20", "2026-12-05"]
+        assert by["Silvester-Check"]["due"] == "2026-12-28" and by["Silvester-Check"]["season"][1] == "2027-01-02"
         assert by["Waschmaschine reinigen"]["usage"]["used"] == 0  # alte Durchläufe zählen nicht
         # zwei neue Durchläufe → fällig
         det.runs += [{"id": "r2", "start": NOW[0].timestamp() + 60}, {"id": "r3", "start": NOW[0].timestamp() + 7200}]

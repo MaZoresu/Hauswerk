@@ -2625,7 +2625,7 @@ def test_wartung_bereich(panel):
     p.wait(200)
     p.js(f"""() => {{ const r = {EL}.shadowRoot; r.querySelector('#pop [data-mt="pro_name"]').value = 'Heizung Müller'; r.querySelector('#pop [data-mt="phone"]').value = '0341 1234';
         r.querySelector('#pop [data-mt="appt"]').value = '2026-12-10T09:00'; r.querySelector('#pop [data-mt="warranty"]').value = '2027-05-01';
-        r.querySelector('#pop [data-mt="unit"]').value = 'bar'; }}""")
+        r.querySelector('#pop [data-mt="unit"]').value = 'bar'; r.querySelector('#pop [data-mt="win_from_t"]').value = '15.3.'; r.querySelector('#pop [data-mt="win_to_t"]').value = '30.04.'; }}""")
     p.click('#pop [data-action="mt-save"]')
     p.wait(400)
     saved = [m["settings"]["hd_tasks"] for m in p.sent() if m["type"].endswith("settings/save") and "hd_tasks" in m.get("settings", {})]
@@ -2633,6 +2633,7 @@ def test_wartung_bereich(panel):
     assert t.get("name") == "Pelletlager prüfen" and t["days"] == 30 and t.get("room") and t["months"] == [10, 11], saved
     assert t["use"]["kind"] == "counter" and t["use"]["every"] == 250 and t["pro"] and t["pro_name"] == "Heizung Müller"
     assert t["appt"] == "2026-12-10T09:00" and t["warranty"] == "2027-05-01" and t["unit"] == "bar"
+    assert t["win_from"] == "03-15" and t["win_to"] == "04-30"
     # Vorlage nach Nutzung (Waschmaschine → Gerät der Fertigerkennung)
     p.js(f"{EL}._openPop('mtask:new')")
     p.wait(300)
