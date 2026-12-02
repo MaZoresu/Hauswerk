@@ -25,6 +25,8 @@ from . import devmaint
 from .core import Haus
 from .log import Protokoll, log_settings
 
+DERIVED_QUIET_DAYS = 14  # nach dem Quittieren einer abgeleiteten Aufgabe (entlüftet …) so lange nicht neu anlegen
+
 MODES = {
     "night": {"name": "Gute Nacht", "icon": "mdi:weather-night", "default": ["lights_off", "covers_close", "eco_on", "mower_home", "check"]},
     "morning": {"name": "Guten Morgen", "icon": "mdi:weather-sunset-up", "default": ["covers_open", "eco_off"]},
@@ -582,6 +584,13 @@ class Dienste:
         acks = self._persist.get("acks") or {}
         out = [t for t in out if not (t.get("auto") and acks.get(t["id"])
                                       and (t["id"].startswith("auto:warranty:") or acks[t["id"]] > (today - timedelta(days=3)).isoformat()))]
+        # „Später“ bei automatischen Aufgaben: bis dahin unter „Demnächst“ statt fällig
+        snoozes = self._persist.get("snooze") or {}
+        for t in out:
+            s = snoozes.get(t["id"]) if t.get("auto") else None
+            if s and s > today.isoformat() and (t.get("left") or 0) <= 0:
+                t["left"] = (date.fromisoformat(s) - today).days
+                t["snoozed"] = True
         return sorted(out, key=lambda t: (t["left"] is None, t["left"] if t["left"] is not None else 0, t["name"]))
 
     def _hist(self, name: str, icon: str | None, by: str | None, what: str = "erledigt", **extra) -> None:
@@ -594,7 +603,11 @@ class Dienste:
         """Aufgabe verschieben (später erinnern)."""
         until = (dt_util.now().date() + timedelta(days=int(days))).isoformat()
         self._persist.setdefault("snooze", {})[task_id] = until
+        if task_id.startswith("auto:bleed:") and hasattr(self.haus, "hold"):
+            self.haus.hold(f"cold:{task_id[11:]}", int(days) * 1440)  # solange auch keine Meldung „Heizkörper bleibt kalt“
         t = next((x for x in self.settings.get("hd_tasks") or [] if x.get("id") == task_id), None)
+        if t is None:
+            t = next((x for x in self.tasks() if x["id"] == task_id), None)
         self.log.add("settings", f"Wartung verschoben: {t.get('name') if t else task_id}", f"bis {until} · {by or ''}".strip(" ·"), module="haus")
         self.haus.clear(f"maint:{task_id}")
         self._save()
@@ -779,8 +792,14 @@ class Dienste:
                                             "note": f.get("text")}
         derived = self._persist.setdefault("derived", {})
         prev = self._derived_prev
+        quiet = self._persist.setdefault("derived_quiet", {})
+        today = dt_util.now().date().isoformat()
+        for k in [k for k, v in quiet.items() if v <= today]:
+            quiet.pop(k)
         changed = False
         for k, d in active.items():
+            if k in quiet:
+                continue  # gerade quittiert (z. B. entlüftet) – nicht gleich wieder anlegen
             if k not in prev and k not in derived:
                 derived[k] = {**d, "since": dt_util.utcnow().isoformat()}
                 self.log.add("settings", f"Wartung: {d['name']}", "aus einer Meldung abgeleitet", module="haus")
@@ -872,7 +891,15 @@ class Dienste:
         if task_id.startswith("auto:"):
             item = next((t for t in self.tasks() if t["id"] == task_id), None)
             self._persist.setdefault("acks", {})[task_id] = dt_util.now().date().isoformat()
-            (self._persist.get("derived") or {}).pop(task_id[5:], None)
+            key = task_id[5:]
+            if key in (self._persist.get("derived") or {}):
+                self._persist["derived"].pop(key, None)
+                # 14 Tage Ruhe: kein neues „entlüften“ und keine Meldung „Heizkörper bleibt kalt“, nur weil das Ventil wieder auf ist
+                self._persist.setdefault("derived_quiet", {})[key] = (dt_util.now().date() + timedelta(days=DERIVED_QUIET_DAYS)).isoformat()
+                if key.startswith("bleed:") and hasattr(self.haus, "hold"):
+                    self.haus.hold(f"cold:{key[6:]}", DERIVED_QUIET_DAYS * 1440)
+                    self.haus.clear(f"cold:{key[6:]}")
+            (self._persist.get("snooze") or {}).pop(task_id, None)
             if item:
                 self._hist(item["name"], item.get("icon"), by, "quittiert" + (f" – {note}" if note else ""), task=task_id,
                            cost=cost, photo=pid, room=item.get("room"))

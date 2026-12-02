@@ -2,6 +2,15 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.142.2 – 2026-12-02
+
+### Behoben – „Heizkörper entlüften“ kam immer wieder
+- **Quittiert heißt jetzt Ruhe für 14 Tage:** Nach „Quittieren“ bzw. „Erledigt“ bei „Heizkörper entlüften: …“ legt Hauswerk die Aufgabe für diesen Raum 14 Tage nicht neu an – auch nicht nach einem Neustart von Home Assistant oder wenn der Raum zwischendurch warm war und das Ventil danach wieder lange offen steht. Ebenso lange kommt keine Nachricht „Heizkörper bleibt kalt“ für den Raum. Gilt für alle aus Meldungen abgeleiteten Aufgaben (z. B. Kühlschrank abtauen).
+- **Knöpfe in der Nachricht „Heizkörper bleibt kalt“:** „Entlüftet“ (quittiert die Wartung, 14 Tage Ruhe) und „Später“ (morgen wieder).
+
+### Neu – Wartung › Später
+- **„Später“ neben „Erledigt“** bei jeder fälligen Aufgabe – auch bei automatischen (Batterie, Geräte, entlüften): Morgen, in 3 Tagen, in 1 Woche oder in 2 Wochen. Die Aufgabe steht dann unter „Demnächst“. Bei „Heizkörper entlüften“ ruht solange auch die Meldung „Heizkörper bleibt kalt“.
+
 ## 0.142.1 – 2026-12-02
 
 ### Behoben – Beetwerk › Bewässerung › Übernahme

@@ -2471,6 +2471,8 @@ class Heizen:
     def _cold_notice(self, room_id: str, room: dict, result: dict) -> None:
         cold = result.get("cold_radiator")
         key = f"cold:{room_id}"
+        if cold and getattr(self.haus, "held", lambda k: 0)(key):
+            cold = None  # „Entlüftet“ bzw. „Später“ – ruht bis dahin, auch wenn der Raum zwischendurch warm war
         if cold:
             name = room.get("name") or room_id
             text = (f"{name}: Ventil {cold['valve']:.0f} % offen seit {cold['minutes']} Min., Raum nur +{self._t(cold['rise'])} °C – "
@@ -2478,7 +2480,9 @@ class Heizen:
             if key not in self._flags:
                 self._flags[key] = True
                 self.log.add("health", "Heizkörper bleibt kalt", text, room_id, name)
-            self.haus.notify(key, "cold", "Heizkörper bleibt kalt", text, room_id, name)
+            self.haus.notify(key, "cold", "Heizkörper bleibt kalt", text, room_id, name,
+                             actions=[{"title": "Entlüftet", "do": "hd_done", "data": {"id": f"auto:bleed:{room_id}"}},
+                                      {"title": "Später", "do": "hold", "minutes": 1440}])
         else:
             self._flags.pop(key, None)
             self.haus.clear(key)

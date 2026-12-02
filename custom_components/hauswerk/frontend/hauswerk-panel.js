@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.142.1";
+const VERSION = "0.142.2";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4073,7 +4073,7 @@ class HauswerkPanel extends HTMLElement {
       <span class="mrow-act">${t.book && t.phone && !small ? `<a class="secondary sm btnlink" href="tel:${esc(t.phone.replace(/[^0-9+]/g, ""))}" title="${esc(t.pro_name || "Anrufen")}"><ha-icon icon="mdi:phone"></ha-icon></a>` : ""}
       ${due || !small ? `<button class="${due ? "primary" : "secondary"} sm" data-action="${detail ? "pop-open" : "maint-done"}" ${detail ? `data-pop="mdone:${esc(t.id)}"` : ""} data-id="${esc(t.id)}" title="${t.auto ? "Quittieren" : "Als erledigt markieren"}"><ha-icon icon="${t.dev && t.reset ? "mdi:restore" : "mdi:check"}"></ha-icon>${small ? "" : t.bat ? "Gewechselt" : t.dev && t.reset ? "Zurücksetzen" : t.dev ? "Erledigt" : t.auto ? "Quittieren" : "Erledigt"}</button>` : ""}
       ${!small && !detail ? `<button class="icon" data-action="pop-open" data-pop="mdone:${esc(t.id)}" title="${t.auto ? "Quittieren" : "Erledigt"} mit Notiz, Kosten oder Foto"><ha-icon icon="mdi:clipboard-text-outline"></ha-icon></button>` : ""}
-      ${!t.auto && due && !small ? `<button class="secondary sm" data-action="maint-snooze" data-id="${esc(t.id)}" data-days="7" title="In 1 Woche erinnern">1 Woche</button>` : ""}
+      ${due && !small ? `<button class="secondary sm" data-action="pop-open" data-pop="msnooze:${esc(t.id)}" title="Später erinnern">Später</button>` : ""}
       ${t.dev && !small && this._admin ? `<button class="icon" data-action="mt-ignore" data-id="${esc(t.id)}" title="Nicht mehr anzeigen"><ha-icon icon="mdi:eye-off-outline"></ha-icon></button>` : ""}
       ${!t.auto && !small && this._admin ? `<button class="icon" data-action="pop-open" data-pop="mtask:${esc(t.id)}" title="Bearbeiten"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</span>
     </div>`;
@@ -4105,7 +4105,7 @@ class HauswerkPanel extends HTMLElement {
         ${frac != null ? `<i class="mtile-bar"><i style="width:${Math.max(0, Math.min(100, frac * 100)).toFixed(0)}%"></i></i>` : ""}
         <div class="mtile-btns"><button class="${isDue ? "primary" : "secondary"}" data-action="${detail ? "pop-open" : "maint-done"}" ${detail ? `data-pop="mdone:${esc(t.id)}"` : ""} data-id="${esc(t.id)}"><ha-icon icon="${t.dev && t.reset ? "mdi:restore" : "mdi:check"}"></ha-icon>${label}</button>
           ${t.book && t.phone ? `<a class="secondary btnlink mtile-call" href="tel:${esc(t.phone.replace(/[^0-9+]/g, ""))}"><ha-icon icon="mdi:phone"></ha-icon>Anrufen</a>` : ""}
-          ${!t.auto && isDue ? `<button class="secondary" data-action="maint-snooze" data-id="${esc(t.id)}" data-days="7">1 Woche</button>` : ""}
+          ${isDue ? `<button class="secondary" data-action="pop-open" data-pop="msnooze:${esc(t.id)}"><ha-icon icon="mdi:clock-plus-outline"></ha-icon>Später</button>` : ""}
           <button class="icon" data-action="pop-open" data-pop="mdone:${esc(t.id)}" title="Mit Notiz, Kosten oder Foto"><ha-icon icon="mdi:clipboard-text-outline"></ha-icon></button></div></div>`;
     };
     const grid = (title, list, n) => list.length ? `<div class="mw-sec"><b>${title}</b><span class="vsec-n">${list.length}</span></div><div class="mgrid">${list.slice(0, n).map(tile).join("")}</div>` : "";
@@ -4191,7 +4191,7 @@ class HauswerkPanel extends HTMLElement {
       ${when ? `<span class="mc-mt-when">${esc(when)}</span>` : ""}
       <div class="mc-mt-btns">${isDue || t.dev || !t.auto ? `<button class="mc-chip ${isDue ? "pri" : ""}" data-action="${detail ? "pop-open" : "maint-done"}" ${detail ? `data-pop="mdone:${esc(t.id)}"` : ""} data-id="${esc(t.id)}"><ha-icon icon="${t.dev && t.reset ? "mdi:restore" : "mdi:check"}"></ha-icon><span>${label}</span></button>` : ""}
         ${t.book && t.phone ? `<a class="mc-chip warn" href="tel:${esc(t.phone.replace(/[^0-9+]/g, ""))}"><ha-icon icon="mdi:phone"></ha-icon><span>Anrufen</span></a>` : ""}
-        ${!t.auto && isDue ? `<button class="mc-chip" data-action="maint-snooze" data-id="${esc(t.id)}" data-days="7"><ha-icon icon="mdi:clock-plus-outline"></ha-icon><span>1 Woche</span></button>` : ""}
+        ${isDue ? `<button class="mc-chip" data-action="pop-open" data-pop="msnooze:${esc(t.id)}"><ha-icon icon="mdi:clock-plus-outline"></ha-icon><span>Später</span></button>` : ""}
         ${!detail ? `<button class="mc-chip" data-action="pop-open" data-pop="mdone:${esc(t.id)}" title="${label} mit Notiz, Kosten oder Foto"><ha-icon icon="mdi:clipboard-text-outline"></ha-icon></button>` : ""}
         ${t.dev && this._admin ? `<button class="mc-chip" data-action="mt-ignore" data-id="${esc(t.id)}" title="Nicht mehr anzeigen"><ha-icon icon="mdi:eye-off-outline"></ha-icon></button>` : ""}</div>
     </div>`;
@@ -13348,6 +13348,14 @@ class HauswerkPanel extends HTMLElement {
     if (id === "mcwarn") return this._mcWarnPop();
     if (id === "agenda") return this._agendaPop();
     if (id === "mchist") return this._mcMaintHistPop();
+    if (id.startsWith("msnooze:")) {
+      const tid = id.slice(8);
+      const t = (this._status?.dienste?.tasks || []).find((x) => x.id === tid);
+      return { icon: "mdi:clock-plus-outline", c: "#14b8a6", title: "Später erinnern", sub: t?.name || "",
+        body: `<div class="mc-mt-snz">${[[1, "Morgen"], [3, "In 3 Tagen"], [7, "In 1 Woche"], [14, "In 2 Wochen"]].map(([d, l]) => `<button class="secondary" data-action="maint-snooze" data-id="${esc(tid)}" data-days="${d}"><ha-icon icon="mdi:clock-outline"></ha-icon>${l}</button>`).join("")}</div>
+          ${tid.startsWith("auto:bleed:") ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Solange kommt auch keine Meldung „Heizkörper bleibt kalt“ für diesen Raum.</p>` : ""}`,
+        foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Abbrechen</button>` };
+    }
     if (id.startsWith("vent:")) return this._ventPop(id.slice(5)) || { title: "Raum nicht gefunden", body: "", foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     if (id === "ventinfo") {
       const outT = this._weather()?.temp ?? null;
@@ -16901,8 +16909,10 @@ class HauswerkPanel extends HTMLElement {
         break;
       }
       case "maint-snooze": {
-        const res = await this._ws({ type: "hauswerk/dienste/task_snooze", task: el.dataset.id, days: Number(el.dataset.days) || 7 });
-        this._toast("Verschoben");
+        const days = Number(el.dataset.days) || 7;
+        const res = await this._ws({ type: "hauswerk/dienste/task_snooze", task: el.dataset.id, days });
+        if (this._pop?.id?.startsWith("msnooze:")) this._closePop();
+        this._toast(days === 1 ? "Erinnert morgen wieder" : `Erinnert in ${days === 7 ? "1 Woche" : days === 14 ? "2 Wochen" : `${days} Tagen`} wieder`);
         await this._maintReload(res.status);
         break;
       }
@@ -18148,6 +18158,7 @@ span.mc-chip { cursor:default; }
 .mc-mt-bar { display:block; height:4px; border-radius:2px; background:var(--line); margin-top:4px; overflow:hidden; max-width:220px; } .mc-mt-bar > i { display:block; height:100%; background:var(--c); }
 .mc-mt-fold { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; font-size:14px; } .mc-mt-fold ha-icon { color:var(--muted); } .mc-mt-fold b { color:var(--muted); font-weight:600; }
 .mc-mt-more { margin-top:6px; }
+.mc-mt-snz { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .mc-mt-snz button { justify-content:center; min-height:48px; }
 .mc-mt-ok { display:flex; align-items:center; gap:12px; flex-wrap:wrap; } .mc-mt-ok > ha-icon { --mdc-icon-size:28px; color:var(--mc-on); } .mc-mt-ok span { display:flex; flex-direction:column; flex:1; min-width:180px; } .mc-mt-ok small { color:var(--muted); font-size:13px; }
 .mc-mt-cost { display:grid; grid-template-columns:44px 1fr auto; gap:10px; align-items:center; font-size:13px; padding:3px 0; } .mc-mt-cost > i { height:8px; border-radius:4px; background:var(--line); overflow:hidden; } .mc-mt-cost > i > i { display:block; height:100%; background:#14b8a6; }
 .mc-ag-w { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:8px; }

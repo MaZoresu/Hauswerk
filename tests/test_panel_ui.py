@@ -3355,3 +3355,21 @@ def test_beetwerk_automation_abschalten_zeigt_neuen_stand(panel):
     calls = [m for m in p.sent() if m.get("type") == "call_service" and m.get("domain") == "automation"]
     assert calls and calls[-1]["service"] == "turn_off"
     p.js(f"() => {{ const a = {EL}._status.beetwerk.automations[0]; a.on = true; {EL}._closePop(); }}")
+
+
+def test_wartung_spaeter(panel):
+    """Wartung: „Später“ auch bei automatischen Aufgaben (z. B. entlüften) – Fenster mit Morgen, 3 Tage, 1 Woche, 2 Wochen."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("maint")
+    p.wait()
+    assert p.has('[data-pop="msnooze:auto:bleed:r1"]')
+    p.click('[data-pop="msnooze:auto:bleed:r1"]')
+    p.wait(300)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Morgen" in txt and "In 1 Woche" in txt and "Heizkörper bleibt kalt" in txt, txt
+    p.click('#pop [data-action="maint-snooze"][data-days="3"]')
+    p.wait(300)
+    assert any(m["type"] == "hauswerk/dienste/task_snooze" and m["task"] == "auto:bleed:r1" and m["days"] == 3 for m in p.sent())
+    assert not p.js(f"{EL}._pop?.id")
+    p.js("localStorage.removeItem('hauswerk.mc')")

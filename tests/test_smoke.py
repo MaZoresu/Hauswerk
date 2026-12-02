@@ -2893,6 +2893,25 @@ def test_wartung_ausbau(hw):
         await hd.async_task_done("auto:bleed:r1", by="Test")
         hd._derive()
         assert "Heizkörper entlüften: Bad" not in [t["name"] for t in hd.tasks()]  # bleibt weg, solange die Meldung nur weiterbesteht
+        # auch nach Neustart (Erinnerung im Speicher fehlt) bzw. wenn die Meldung kurz weg war: 14 Tage Ruhe
+        hd._derived_prev = set()
+        ctl._flags.pop("cold:r1", None)
+        hd._derive()
+        ctl._flags["cold:r1"] = True
+        hd._derive()
+        assert "Heizkörper entlüften: Bad" not in [t["name"] for t in hd.tasks()]
+        assert haus.held("cold:r1") > NOW[0].timestamp() + 13 * 86400  # keine Meldung „Heizkörper bleibt kalt“
+        haus.notify("cold:r1", "cold", "Heizkörper bleibt kalt", "Bad")
+        await asyncio.sleep(0)
+        assert "Heizkörper bleibt kalt" not in hass.sent()
+        # „Später“ bei einer automatischen Aufgabe: unter Demnächst statt fällig
+        ctl._flags["cold:r2"] = True
+        ctl.rooms["r2"] = {"id": "r2", "name": "Kinderzimmer"}
+        hd._derive()
+        assert next(t for t in hd.tasks() if t["id"] == "auto:bleed:r2")["left"] == 0
+        await hd.async_task_snooze("auto:bleed:r2", 3, by="Test")
+        t2 = next(t for t in hd.tasks() if t["id"] == "auto:bleed:r2")
+        assert t2["left"] == 3 and t2["snoozed"] and haus.held("cold:r2")
         # erledigen mit Kosten, Zählerstand, Foto
         await hd.async_task_done(therme["id"], by="Test", cost=189.5, reading=1.6, photo="data:image/jpeg;base64,AAAA")
         h = hd.status()["history"][0]

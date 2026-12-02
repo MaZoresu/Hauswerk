@@ -696,7 +696,7 @@ async def ws_task_photo(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {"data": hd.photo(msg["photo"])})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/task_snooze", vol.Required("task"): vol.All(str, vol.Length(max=20)),
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/task_snooze", vol.Required("task"): vol.All(str, vol.Length(max=120)),
                                   vol.Required("days"): vol.All(vol.Coerce(int), vol.Range(min=1, max=365))})
 @websocket_api.async_response
 async def ws_task_snooze(hass: HomeAssistant, connection, msg) -> None:

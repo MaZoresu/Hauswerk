@@ -356,6 +356,7 @@ const hass = {
       panels: { "Tablet · Android · Fully": { at: Date.now() / 1000 - 40, device: "Tablet · Android · Fully", load: { script_ms: 2400, script_kb: 0, cached: true, start_ms: 5200 },
         long: { n: 30, ms: 4100, per_min: 2 }, heap_mb: 62, dom: 2400, sizes: { "meldung.heizwerk": 186000 }, pts: { "zeichnen.seite": { per_min: 6, avg: 120, p95: 260, max: 400, load: 1.2 } } } } };
     if (msg.type === "hauswerk/dienste/photo") return { data: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#14b8a6"/><text x="200" y="160" font-size="40" text-anchor="middle" fill="#fff">1,6 bar</text></svg>') };
+    if (msg.type === "hauswerk/dienste/task_snooze") return { status: status.dienste };
     if (msg.type === "hauswerk/dienste/task_done") { const t = status.dienste.tasks.find((x) => x.id === msg.task); if (t) t.left = t.days; return { status: status.dienste }; }
     if (msg.type === "hauswerk/dienste/weekly") return { title: "Wochenbericht", text: "", lines: ["🔥 Heizwerk: 84 Std. geheizt, Ø 20.6 °C, 23× Fenster geöffnet", "⚡ Kraftwerk: 41 kWh Solar, 96 kWh Netzbezug", "💡 Lichtwerk: 46 Std. Licht", "🛡️ Wachwerk: 4× geklingelt", "🔧 Wartung: Rauchmelder testen"],
       ...(msg.ai ? { ai_text: "Das Kinderzimmer war diese Woche 23× offen und hat dadurch gut 20 % mehr geheizt als in der Vorwoche 🪟. Sonst lief alles ruhig – 4× hat es geklingelt. Tipp: Im Kinderzimmer lieber 5 Min. stoßlüften statt kippen." } : {}) };

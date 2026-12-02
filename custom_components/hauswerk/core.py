@@ -140,6 +140,7 @@ class Haus:
         # Knöpfe in Nachrichten (Home-Assistant-App): Token → Aktion; Gesehen/Später je Anlass
         self._actions: dict[str, dict] = {}
         self._acked: dict[str, float] = {}         # Anlass gesehen – bis er erledigt ist (clear) nicht erneut
+        self._hold: dict[str, float] = {}          # Anlass ruht bis … – auch wenn er zwischendurch erledigt war (z. B. Heizkörper entlüftet)
         self._snooze: dict[str, float] = {}        # Anlass später erinnern – bis Zeitpunkt nicht senden
         self._frost_day: str | None = None         # Frostwarnung heute schon gesendet (bei fester Uhrzeit)
         self._frost_msg: str | None = None
@@ -205,12 +206,13 @@ class Haus:
         self._actions = {k: v for k, v in (stored.get("notify_actions") or {}).items() if v.get("exp", 0) > now}
         self._acked = dict(stored.get("notify_acked") or {})
         self._snooze = {k: v for k, v in (stored.get("notify_snooze") or {}).items() if v > now}
+        self._hold = {k: v for k, v in (stored.get("notify_hold") or {}).items() if v > now}
         self._frost_day = stored.get("frost_day")
         await self._store.async_save(self._data())
 
     def _data(self) -> dict:
         return {"settings": self.settings, "notify_health": self.notify_health, "notify_hist": self.notify_hist[-40:],
-                "notify_actions": self._actions, "notify_acked": self._acked, "notify_snooze": self._snooze, "frost_day": self._frost_day}
+                "notify_actions": self._actions, "notify_acked": self._acked, "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day}
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 2)
@@ -934,7 +936,7 @@ class Haus:
             mode = "log"  # nicht senden, nur Glocke und Protokoll (z. B. schon oft genug gesendet)
         self._active.add(key)
         now = dt_util.utcnow().timestamp()
-        if key in self._acked or self._snooze.get(key, 0) > now:
+        if key in self._acked or self._snooze.get(key, 0) > now or self._hold.get(key, 0) > now:
             return  # über den Knopf „Gesehen“ bzw. „Später“ in der Nachricht
         if key in self._queued or now - self._sent.get(key, 0) < NOTIFY_REPEAT:
             return
@@ -976,6 +978,17 @@ class Haus:
                 "log": sum(1 for h in day if h["state"] == "log"), "failed": failed,
                 "last": list(reversed(self.notify_hist[-10:])), "health": self.notify_health,
                 "queued": len(self._queued)}
+
+    def hold(self, key: str, minutes: float) -> None:
+        """Anlass ruhen lassen – übersteht clear() und Neustart (z. B. „Entlüftet“: 14 Tage keine Meldung „Heizkörper bleibt kalt“)."""
+        self._hold[key] = dt_util.utcnow().timestamp() + minutes * 60
+        self._sent.pop(key, None)
+        self._save()
+
+    def held(self, key: str) -> float:
+        """Ruht der Anlass? Gibt das Ende (Zeitstempel) zurück, sonst 0."""
+        until = self._hold.get(key, 0)
+        return until if until > dt_util.utcnow().timestamp() else 0
 
     @callback
     def clear(self, key: str) -> None:
@@ -1051,6 +1064,8 @@ class Haus:
         try:
             if a["do"] == "ack":
                 self._acked[a["key"]] = now
+            elif a["do"] == "hold":
+                self.hold(a["key"], float(a.get("minutes") or 1440))
             elif a["do"] == "snooze":
                 self._snooze[a["key"]] = now + float(a.get("minutes") or 30) * 60
                 self._sent.pop(a["key"], None)
