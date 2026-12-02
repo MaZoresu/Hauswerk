@@ -2,6 +2,13 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.139.1 – 2026-12-02
+
+### Geändert – Heizwerk › Therme im Tabletmodus (Minimal Control)
+- **Das Wichtigste auf einen Blick:** links Anlage jetzt (etwas kleiner) und darunter der Abgleich mit den zwei wichtigsten Punkten, rechts die Heizkurve über die ganze Höhe – passt auf den Bildschirm, ohne abgeschnittene Legende oder Tabelle.
+- **Heizkurve schlanker:** kurze Legende (Therme 1,4 · Beispiel · Bsp. FBH · gemessen · benötigt); die Tabelle bei −10/0/10 °C und die Erklärung stehen hinter „Werte & Erklärung“.
+- **Abgleich antippen** öffnet alle Punkte. Benötigter Vorlauf und Heizkurve begleiten stehen darunter (scrollen).
+
 ## 0.139.0 – 2026-12-02
 
 ### Minimal Control (Test) – Heizwerk komplett, Berichte

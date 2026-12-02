@@ -3233,6 +3233,11 @@ def test_minimal_control_heizwerk_lueften_therme_bericht(panel):
     p.view("boiler")
     head = p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText")
     assert "Heizt" in head and "bar" in head and "Warmwasser" in head and p.has(".mc-card .bg-svg, .mc-card svg")
+    for pid, txt in (("bcurve", "Außen"), ("badvice", "Abgleich")):
+        p.js(f"{EL}._openPop('{pid}')")
+        p.wait()
+        assert txt in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+        p.js(f"{EL}._closePop()")
     p.view("report")
     p.wait(500)
     assert p.has(".mc-hh.mc-rep") and p.has(".mc-rep-i")

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.139.0";
+const VERSION = "0.139.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -11207,7 +11207,8 @@ class HauswerkPanel extends HTMLElement {
         </div></section>`;
       const g = `<section class="card mc-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${this._bGraphic(E, { burning, dhwOn, trouble })}</section>`;
       const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
-      if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-kw2 mc-ww2"><div>${g}${this._bAdvice(E, c, out)}</div><div>${this._bCurveCard(E, c, out)}${this._bFlowCard()}${this._bCurveTrial()}</div></div></div>`;
+      if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-boil-g"><div class="mc-boil-l">${g}${this._bAdvice(E, c, out, true)}</div>${this._bCurveCard(E, c, out, true)}</div>
+        <div class="mc-kw2 mc-ww2"><div>${this._bFlowCard()}</div><div>${this._bCurveTrial()}</div></div></div>`;
       return `<div class="mc-page">${head}${g}${rest}</div>`;
     }
     const head = this._brief({
@@ -11387,7 +11388,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Heizkurve: Therme, Beispiel (Heizkörper und Fußbodenheizung) und gemessene Stundenwerte. */
-  _bCurveCard(E, c, out) {
+  _bCurveCard(E, c, out, compact = false) {
     const pts = this._bHist();
     const W = 640, H = 300, X0 = 44, X1 = 624, Y0 = 268, Y1 = 14;
     const tMin = -15, tMax = 20, vMin = 15, vMax = 75;
@@ -11420,7 +11421,14 @@ class HauswerkPanel extends HTMLElement {
     const meas = (ta, i) => { const v = pts.filter((p) => p[i] != null && p[1] != null && Math.abs(p[1] - ta) <= 1.5).map((p) => p[i]); return v.length >= 3 ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const cell = (v) => (v == null ? "–" : `${fmt(v, 0)} °C`);
     const rows = [-10, 0, 10].map((ta) => `<tr><td>${ta} °C</td><td>${cell(c.therme?.(ta))}</td><td>${cell(c.example(ta))}</td>${E.fbh_flow ? `<td>${cell(c.exFbh(ta))}</td>` : ""}<td>${cell(meas(ta, 2) ?? meas(ta, 3))}</td>${E.fbh_flow ? `<td>${cell(meas(ta, 4))}</td>` : ""}</tr>`).join("");
-    return `<section class="card">${this._sectionHead("mdi:chart-bell-curve-cumulative", "Heizkurve")}
+    const short = [
+      c.therme ? `<span><i style="background:#f97316"></i>Therme ${this._stp(c.S)}</span>` : "",
+      `<span><i class="dash" style="border-color:#22c55e"></i>Beispiel</span>`,
+      E.fbh_flow ? `<span><i class="dash" style="border-color:#14b8a6"></i>Bsp. FBH</span>` : "",
+      has(2) || has(3) ? `<span><i class="dot" style="background:#ef4444"></i>gemessen</span>` : "",
+      needPts.length ? `<span><i class="dot" style="background:#a855f7;border-radius:0"></i>benötigt</span>` : "",
+    ].filter(Boolean).join("");
+    return `<section class="card ${compact ? "mc-card mc-bcurve" : ""}">${compact ? `<div class="mc-ch"><span>Heizkurve</span><button class="link small" data-action="pop-open" data-pop="bcurve">Werte & Erklärung ›</button></div>` : this._sectionHead("mdi:chart-bell-curve-cumulative", "Heizkurve")}
       <div class="bcurve"><svg viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Heizkurve">
         ${grid}
         <text x="${X1}" y="${H + 6}" class="bs e">Außentemperatur</text><text x="${X0}" y="${Y1 - 2}" class="bs">Vorlauf °C</text>
@@ -11431,14 +11439,14 @@ class HauswerkPanel extends HTMLElement {
         ${out != null ? `<line x1="${x(out)}" y1="${Y1}" x2="${x(out)}" y2="${Y0}" stroke="var(--muted)" stroke-dasharray="2 4"/>` : ""}
         ${now}
       </svg></div>
-      <div class="blegend">${legend}</div>
-      <div class="table-wrap"><table class="btable"><thead><tr><th>Außen</th><th>Therme</th><th>Beispiel</th>${E.fbh_flow ? "<th>Bsp. FBH</th>" : ""}<th>gemessen</th>${E.fbh_flow ? "<th>FBH gem.</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="muted small">Therme: Raumsoll + Steilheit × (Raumsoll − außen), unten begrenzt auf ${fmt(c.minFlow, 0)} °C${c.limit != null ? `, kein Bedarf ab ${fmt(c.limit, 0)} °C außen` : ""} – eine Näherung der Vaillant-Kurve; die Punkte zeigen, was die Therme wirklich wollte (Stundenmittel, 14 Tage${this._boilerHist?.busy && !pts.length ? ", wird geladen" : pts.length ? "" : " – keine Statistik"}). Beispiel: Gerade durch ${fmt(c.R, 0)} °C Raum und die Auslegung, Heizgrenze ${fmt(c.L, 0)} °C.</p>
+      <div class="blegend">${compact ? short : legend}</div>
+      ${compact ? "" : `<div class="table-wrap"><table class="btable"><thead><tr><th>Außen</th><th>Therme</th><th>Beispiel</th>${E.fbh_flow ? "<th>Bsp. FBH</th>" : ""}<th>gemessen</th>${E.fbh_flow ? "<th>FBH gem.</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="muted small">Therme: Raumsoll + Steilheit × (Raumsoll − außen), unten begrenzt auf ${fmt(c.minFlow, 0)} °C${c.limit != null ? `, kein Bedarf ab ${fmt(c.limit, 0)} °C außen` : ""} – eine Näherung der Vaillant-Kurve; die Punkte zeigen, was die Therme wirklich wollte (Stundenmittel, 14 Tage${this._boilerHist?.busy && !pts.length ? ", wird geladen" : pts.length ? "" : " – keine Statistik"}). Beispiel: Gerade durch ${fmt(c.R, 0)} °C Raum und die Auslegung, Heizgrenze ${fmt(c.L, 0)} °C.</p>`}
     </section>`;
   }
 
   /** Abgleich in Worten: was auffällt und was zu tun ist. */
-  _bAdvice(E, c, out) {
+  _bAdvice(E, c, out, compact = false) {
     const items = [];
     const n = (k) => this._bNum(E[k]);
     const pts = this._boilerHist?.points || [];
@@ -11485,6 +11493,13 @@ class HauswerkPanel extends HTMLElement {
     else if (pr != null && pr > 2.5) items.push(["warn", `Anlagendruck ${fmt(pr, 1)} bar – hoch. Ausdehnungsgefäß prüfen lassen.`]);
     if (E.trouble && this._hass.states[E.trouble]?.state === "on") items.push(["warn", "Die Therme meldet eine Störung – Anzeige an der Therme bzw. in der myVaillant-App prüfen."]);
     if (!items.length) return "";
+    if (compact) {
+      const order = { warn: 0, info: 1, ok: 2 };
+      const top = [...items].sort((a, b) => order[a[0]] - order[b[0]]);
+      const IC = { warn: ["mdi:alert-outline", "var(--mc-warn)"], info: ["mdi:lightbulb-on-outline", "#0ea5e9"], ok: ["mdi:check-circle-outline", "var(--mc-on)"] };
+      return `<section class="card mc-card mc-badv" role="button" data-action="pop-open" data-pop="badvice"><div class="mc-ch"><span>Abgleich</span><small>${items.length > 2 ? `alle ${items.length}` : "mehr"} ›</small></div>
+        ${top.slice(0, 2).map(([l, t]) => `<div class="mc-badv-i"><ha-icon icon="${IC[l][0]}" style="color:${IC[l][1]}"></ha-icon><span>${t}</span></div>`).join("")}</section>`;
+    }
     return `<section class="card">${this._sectionHead("mdi:clipboard-check-outline", "Abgleich")}${items.map(([l, t]) => this._todo(l, t)).join("")}</section>`;
   }
 
@@ -13100,6 +13115,15 @@ class HauswerkPanel extends HTMLElement {
     if (String(id).startsWith("kwapp:")) return this._kwAppPop(id.slice(6));
     if (String(id).startsWith("kwrun:")) return this._kwRunPop(id.slice(6));
     if (String(id).startsWith("bwz:")) return this._bwZonePop(id.slice(4));
+    if (id === "bcurve" || id === "badvice") {
+      const b = this._status?.boiler || {};
+      const E = b.entities || {};
+      const c = this._bCurves();
+      const out = this._bNum(E.outside) ?? this._weather()?.temp ?? null;
+      const body = id === "bcurve" ? this._bCurveCard(E, c, out) : this._bAdvice(E, c, out);
+      return { icon: id === "bcurve" ? "mdi:chart-bell-curve-cumulative" : "mdi:clipboard-check-outline", c: "var(--mc-heat, #f97316)", title: id === "bcurve" ? "Heizkurve" : "Abgleich", sub: "Heizwerk · Therme",
+        wide: true, body: body.replace(/^<section class="card[^"]*">/, '<div class="ap-pop">').replace(/<\/section>\s*$/, "</div>"), foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
     if (String(id).startsWith("bwtimer:")) return this._bwTimerPop(Number(id.slice(8)));
     if (id === "bwmow" || id === "bwwat") {
       const bs = this._status?.beetwerk || {};
@@ -17746,6 +17770,15 @@ span.mc-chip { cursor:default; }
 .mc-lbar { display:block; height:4px; border-radius:2px; background:var(--card2); margin-top:8px; overflow:hidden; } .mc-lbar i { display:block; height:100%; background:var(--lc); }
 :host([tablet]) .mc-lw-g { grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
 .mc-lw-wall .mc-lw-t { padding:10px 14px; border-radius:16px; gap:1px; }
+.mc-boil-g { display:grid; grid-template-columns:minmax(0, 0.9fr) minmax(0, 1.1fr); gap:12px; align-items:stretch; }
+.mc-boil-l { display:flex; flex-direction:column; gap:12px; min-width:0; } .mc-boil-l > .card { margin:0; }
+.mc-boil-g > .mc-bcurve { margin:0; display:flex; flex-direction:column; } .mc-bcurve .bcurve { flex:1; min-height:0; display:flex; align-items:center; }
+.mc-bcurve .bcurve svg { max-height:calc(100vh - 360px); }
+.mc-boil-wall .bgraph svg { max-height:calc(100vh - 510px); min-height:200px; }
+.mc-bcurve .mc-ch { display:flex; justify-content:space-between; align-items:center; } .mc-bcurve .blegend { font-size:12px; }
+.mc-badv { cursor:pointer; } .mc-badv .mc-ch { display:flex; justify-content:space-between; } .mc-badv .mc-ch small { color:var(--muted); font-weight:400; }
+.mc-badv-i { display:flex; gap:8px; align-items:flex-start; font-size:13px; line-height:1.35; padding:4px 0; }
+.mc-badv-i ha-icon { --mdc-icon-size:18px; flex:none; margin-top:1px; } .mc-badv-i span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .mc-rep-l { display:flex; flex-direction:column; margin-top:10px; position:relative; z-index:1; }
 .mc-rep-i { all:unset; cursor:pointer; display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
 .mc-rep-i > ha-icon:first-child { --mdc-icon-size:20px; color:var(--mc-warn); } .mc-rep-i > ha-icon:last-child { --mdc-icon-size:18px; color:var(--muted); }
