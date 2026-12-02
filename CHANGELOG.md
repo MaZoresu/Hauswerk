@@ -2,6 +2,15 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.139.0 – 2026-12-02
+
+### Minimal Control (Test) – Heizwerk komplett, Berichte
+- **Lüften:** Kopf mit dem Heizwerk-Logo als blasses Hintergrund-Symbol – groß „1 Raum lüften“, „1 lüftet“, „2 bald“ oder „Alles gut“, darunter welche Räume und der Richtwert („draußen 4 °C – Stoßlüften 10 Min.“). Die besten Lüftzeiten als Felder, „So lüftet Hauswerk“ und „Einstellen“. Räume als flache Kacheln in den Gruppen Jetzt lüften · Lüftet gerade · Alles gut: Symbol in der Farbe des Zustands (beim Lüften mit Fortschrittsring), Aussage und Restzeit, rechts Luftfeuchte groß und Wasser in g/m³. Darunter die Lüftzeiten der nächsten 24 Std. Antippen öffnet den Raum wie bisher.
+- **Therme:** Kopf groß „Heizt · 50 °C“, „Warmwasser“, „Brenner aus“ bzw. „Störung“, darunter Außentemperatur, Heizkurve und Raumsoll der Therme; Felder Anlagendruck (orange bei zu niedrig bzw. hoch), Warmwasser Ist/Soll, „Einstellen“. Darunter Anlage jetzt, Heizkurve, Benötigter Vorlauf, Heizkurve begleiten, Abgleich. Tablet: links Anlage und Abgleich, rechts Heizkurve und Vorlauf.
+- **Berichte (Heizwerk, Kraftwerk, Lichtwerk):** „Das Wichtigste“ wird zum Kopf mit dem Modul-Logo – groß „2 Hinweise“ bzw. „Alles gut“, die Hinweise darunter zum Antippen. Kennzahlen als ruhige Karten.
+- **Kraftwerk › Bericht in den Energiefarben:** Solar, Haus, Netzbezug, Einspeisung und Akku haben in Balken, Monatsdiagramm, Jahr, Kosten und Kennzahlen dieselben Farben wie im Energiefluss.
+- Im Tabletmodus scrollen Lüften, Therme und die Berichte bei Bedarf statt abzuschneiden.
+
 ## 0.138.0 – 2026-12-01
 
 ### Neu – Beetwerk › Bewässerung ausgebaut

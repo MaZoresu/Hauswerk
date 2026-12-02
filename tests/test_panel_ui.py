@@ -3218,3 +3218,25 @@ def test_beetwerk_bewaesserung_ausbau(panel):
     p.js(f"() => {{ {EL}._pop.draft = {{ t: 'safe' }}; {EL}._renderPop(); }}")
     p.wait()
     assert "Ventil-Wächter" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+
+
+def test_minimal_control_heizwerk_lueften_therme_bericht(panel):
+    """Minimal Control: Lüften (Kopf, Gruppen, Fenster je Raum), Therme (Kopf mit Druck und Warmwasser), Berichte (Kopf mit Hinweisen, Energiefarben)."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("vent")
+    assert "lüften" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh .mc-v').innerText") and p.has(".mc-vt.act") and p.has(".mc-vt .mc-vr")
+    p.click(".mc-vt.act .mc-ww-tx")
+    p.wait()
+    assert str(p.js(f"{EL}._pop?.id")).startswith("vent:")
+    p.js(f"{EL}._closePop()")
+    p.view("boiler")
+    head = p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText")
+    assert "Heizt" in head and "bar" in head and "Warmwasser" in head and p.has(".mc-card .bg-svg, .mc-card svg")
+    p.view("report")
+    p.wait(500)
+    assert p.has(".mc-hh.mc-rep") and p.has(".mc-rep-i")
+    p.view("kwrep")
+    p.wait(500)
+    assert p.has(".mc-hh.mc-rep") and "var(--en-solar)" in p.js(f"{EL}.shadowRoot.querySelector('.kks').innerHTML")
+    p.js("localStorage.removeItem('hauswerk.mc')")

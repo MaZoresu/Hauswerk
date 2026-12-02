@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.138.0";
+const VERSION = "0.139.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2044,7 +2044,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall"));
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || (["report", "kwrep", "lwrep"].includes(tab) && this._mc);
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -2794,7 +2794,55 @@ class HauswerkPanel extends HTMLElement {
     return `<div class="vday">${cells}</div><div class="vday-leg"><span class="good"><i></i>gut</span><span class="rain"><i></i>Regen</span><span class="night"><i></i>Nacht</span><span><ha-icon icon="mdi:star-four-points"></ha-icon>beste Zeit</span></div>`;
   }
 
+  /** Minimal Control: Heizwerk › Lüften – Kopf mit dem, was zu tun ist, Tagesleiste, Räume als flache Kacheln (Jetzt lüften · Lüftet gerade · Alles gut). */
+  _mcVent() {
+    const T = this._tablet;
+    const rooms = this._rooms().filter((r) => r.enabled !== false);
+    const st = this._status?.rooms || {};
+    const outT = this._weather()?.temp ?? null;
+    const mins = outT == null ? 10 : outT < 0 ? 5 : outT < 10 ? 10 : outT < 15 ? 15 : 25;
+    const hh = (iso) => { const d = new Date(iso); return `${d.toDateString() === new Date().toDateString() ? "" : "morgen "}${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`; };
+    const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 60 ? `vor ${Math.max(1, m)} Min.` : m < 1440 ? `vor ${Math.floor(m / 60)} Std.` : `vor ${Math.floor(m / 1440)} Tg.`; };
+    const all = rooms.map((r) => ({ r, s: st[r.id] || {}, v: this._ventState(r) })).sort((a, b) => a.v.prio - b.v.prio || a.r.name.localeCompare(b.r.name, "de"));
+    const act = all.filter((x) => x.v.g === "act"), run = all.filter((x) => x.v.g === "run"), ok = all.filter((x) => x.v.g === "ok");
+    const soon = ok.filter((x) => x.v.c !== "var(--muted)");
+    const plan = this._status?.vent_plan;
+    const big = act.length ? `${act.length} ${act.length === 1 ? "Raum" : "Räume"} lüften` : run.length ? `${run.length} ${run.length === 1 ? "lüftet" : "lüften"}` : soon.length ? `${soon.length} bald` : "Alles gut";
+    const col = act.length || run.length ? C.air : soon.length ? "var(--mc-warn)" : "var(--mc-on)";
+    const line = [act.length && act.length <= 3 ? act.map((x) => x.r.name).join(", ") : run.length ? run.map((x) => x.r.name).join(", ") : soon.length ? soon.map((x) => x.r.name).join(", ") : "nirgends lüften nötig",
+      outT != null ? `draußen ${fmt(outT)} °C – Stoßlüften ${mins} Min.` : ""].filter(Boolean).join(" · ");
+    const chip = (icon, text, tone, act2 = "") => `<button class="mc-chip ${tone}" ${act2}><ha-icon icon="${icon}"></ha-icon><span>${text}</span></button>`;
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${col}">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.heizen}</span>
+      <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
+      <div class="mc-chips">
+        ${(plan?.times || []).map((t) => chip("mdi:clock-check-outline", `am besten ${hh(t.at)} · ${fmt(t.temp, 0)}°`, "", `data-action="pop-open" data-pop="ventinfo"`)).join("")}
+        ${plan && !plan.times?.length ? chip("mdi:weather-rainy", "heute kaum trockene Luft", "warn", `data-action="pop-open" data-pop="ventinfo"`) : ""}
+        ${chip("mdi:information-outline", "So lüftet Hauswerk", "", `data-action="pop-open" data-pop="ventinfo"`)}
+        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="settings-go" data-sub="vent"`) : ""}
+      </div></section>`;
+    const strip = `<section class="card mc-card"><div class="mc-ch"><span>Lüftzeiten · 24 Std.</span></div>${this._ventDayStrip(false)}</section>`;
+    const tile = ({ r, s, v }) => {
+      const o = s.air?.open;
+      const running = o && !o.night && !o.done;
+      const end = running && !o.cool ? new Date(new Date(o.since).getTime() + (o.target || 10) * 60000).toISOString() : null;
+      const c = v.c === "var(--muted)" ? "var(--mc-on)" : v.c;
+      const sub = running ? (end ? `noch <span data-lw-until="${esc(end)}">${this._lwLeft(end)}</span>` : `${Math.floor(o.minutes)} Min. offen`)
+        : esc(v.sub || (s.air?.last ? `zuletzt ${ago(s.air.last.at)}` : ""));
+      const ring = running ? `<svg class="mc-vr" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16"/><circle class="f" cx="18" cy="18" r="16" pathLength="1" style="stroke-dasharray:${Math.min(1, o.minutes / (o.target || 10)).toFixed(3)} 1"/></svg>` : "";
+      return `<div class="mc-tile mc-ww-t mc-vt ${v.g} ${v.g === "ok" && v.c === "var(--muted)" ? "dim" : ""}" style="--c:${c}" role="button" tabindex="0" data-action="pop-open" data-pop="vent:${esc(r.id)}">
+        <span class="mc-ww-ic">${ring}<ha-icon icon="${v.icon}"></ha-icon></span>
+        <span class="mc-ww-tx"><span class="mc-n">${esc(r.name)}</span><small><b style="color:${c}">${esc(v.text)}</b>${sub ? ` · ${sub}` : ""}</small></span>
+        <span class="mc-vt-v">${s.humidity != null ? `<b>${fmt(s.humidity, 0)} %</b>` : "<b>–</b>"}${s.air?.abs?.in != null ? `<small>${fmt(s.air.abs.in)} g/m³</small>` : ""}</span></div>`;
+    };
+    const grp = (t, list) => list.length ? `<div class="mc-sec mc-lw-sec"><span>${t}</span><small></small><em>${list.length}</em></div><div class="mc-grid mc-ww-g">${list.map(tile).join("")}</div>` : "";
+    const body = grp("Jetzt lüften", act) + grp("Lüftet gerade", run) + grp("Alles gut", ok);
+    if (T) return `<div class="mc-page mc-vent-wall">${head}${strip}${body}</div>`;
+    return `<div class="mc-page">${head}${body}${strip}</div>`;
+  }
+
   _viewVent() {
+    if (this._mc && this._data) return this._mcVent();
     const rooms = this._rooms().filter((r) => r.enabled !== false);
     const st = this._status?.rooms || {};
     const w = this._weather();
@@ -8723,6 +8771,15 @@ class HauswerkPanel extends HTMLElement {
   _kwKpis(t, P) {
     const k = (icon, c, val, cap, sub = "") => `<div class="kk" style="--c:${c}"><ha-icon icon="${icon}"></ha-icon><b>${val}</b><small>${cap}</small>${sub ? `<em>${sub}</em>` : ""}</div>`;
     const net = t.costV != null || t.compV != null ? (t.costV ?? 0) - (t.compV ?? 0) : null;
+    if (this._mc) {
+      const map = { "#f59e0b": "var(--en-solar)", "#0ea5e9": "var(--en-home)", "#8b5cf6": "var(--en-grid)", "#10b981": "var(--en-exp)", "#ec4899": "var(--en-batt)", "#ef4444": "var(--mc-err)", "#22c55e": "var(--mc-on)" };
+      const raw = this._kwKpisRaw(t, P, net, k);
+      return raw.replace(/--c:(#[0-9a-f]{6})/g, (m, c) => `--c:${map[c] || c}`);
+    }
+    return this._kwKpisRaw(t, P, net, k);
+  }
+
+  _kwKpisRaw(t, P, net, k) {
     return `<div class="kks">
       ${P.solar.length ? k("mdi:solar-power-variant", "#f59e0b", this._kwKwh(t.solar), "erzeugt", t.own != null ? `${fmt(t.own, 0)} % selbst genutzt` : "") : ""}
       ${k("mdi:home-lightning-bolt-outline", "#0ea5e9", this._kwKwh(t.use), "verbraucht", t.autark != null ? `${fmt(t.autark, 0)} % autark` : "")}
@@ -9461,7 +9518,8 @@ class HauswerkPanel extends HTMLElement {
     const bal = comp + selfV - cost;
     const without = (t.use || 0) * pr.imp;
     const adv = selfV + comp;
-    const cols = [["Netzbezug", -cost, "#e57373", "mdi:transmission-tower-import"], ["Einspeisung", comp, "#6cd4a0", "mdi:transmission-tower-export"], ["Selbst genutzt", selfV, "#f0c14b", "mdi:solar-power-variant"], ["Bilanz", bal, bal < 0 ? "#e57373" : "#6cd4a0", "mdi:scale-balance"]];
+    const [cG, cE, cS] = this._mc ? ["var(--en-grid)", "var(--en-exp)", "var(--en-solar)"] : ["#e57373", "#6cd4a0", "#f0c14b"];
+    const cols = [["Netzbezug", -cost, cG, "mdi:transmission-tower-import"], ["Einspeisung", comp, cE, "mdi:transmission-tower-export"], ["Selbst genutzt", selfV, cS, "mdi:solar-power-variant"], ["Bilanz", bal, bal < 0 ? cG : cE, "mdi:scale-balance"]];
     const mx = Math.max(0.01, ...cols.map(([, v]) => Math.abs(v)));
     const H = 120;
     const hu = Math.max(0, ...cols.map(([, v]) => v)) / mx * H + 30, hd = Math.max(0, ...cols.map(([, v]) => -v)) / mx * H + 30;
@@ -11132,6 +11190,26 @@ class HauswerkPanel extends HTMLElement {
     const dhwOn = /domestic|warmwasser|hot_water/i.test(S[E.burner]?.state || "");
     const trouble = E.trouble && S[E.trouble]?.state === "on";
     const pressure = n("pressure");
+    if (this._mc) {
+      const T = this._tablet;
+      const col = trouble ? "var(--mc-err)" : burning ? "var(--mc-heat)" : dhwOn ? "#0ea5e9" : "var(--muted)";
+      const big = trouble ? "Störung" : burning ? `Heizt · ${set != null ? `${fmt(set, 0)} °C` : "–"}` : dhwOn ? "Warmwasser" : "Brenner aus";
+      const line = [out != null ? `außen ${fmt(out)} °C` : "", c.S != null ? `Heizkurve ${this._stp(c.S)}` : "", c.room != null ? `Raumsoll ${fmt(c.room)} °C` : ""].filter(Boolean).join(" · ");
+      const dhw = n("dhw_temp"), dhwSet = n("dhw_set");
+      const chip = (icon, text, tone, act = "") => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+      const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${col}">
+        <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.heizen}</span>
+        <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
+        <div class="mc-chips">
+          ${pressure != null ? chip("mdi:gauge", `${fmt(pressure, 1)} bar${pressure < 1 ? " – nachfüllen" : pressure > 2.5 ? " – hoch" : ""}`, pressure < 1 || pressure > 2.5 ? "warn" : "") : ""}
+          ${dhw != null ? chip("mdi:water-boiler", `Warmwasser ${fmt(dhw, 0)}${dhwSet != null ? ` / ${fmt(dhwSet, 0)}` : ""} °C`, dhwOn ? "on" : "") : ""}
+          ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="settings-go" data-sub="boiler"`) : ""}
+        </div></section>`;
+      const g = `<section class="card mc-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${this._bGraphic(E, { burning, dhwOn, trouble })}</section>`;
+      const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
+      if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-kw2 mc-ww2"><div>${g}${this._bAdvice(E, c, out)}</div><div>${this._bCurveCard(E, c, out)}${this._bFlowCard()}${this._bCurveTrial()}</div></div></div>`;
+      return `<div class="mc-page">${head}${g}${rest}</div>`;
+    }
     const head = this._brief({
       cls: "card br-mod-heat", tone: trouble ? "warn" : burning ? "active" : "ok", icon: "mdi:water-boiler",
       label: `<ha-icon icon="mdi:water-boiler"></ha-icon>Heizwerk · Therme`, big: set != null ? `${fmt(set, 0)}<span> °C</span>` : "",
@@ -11467,6 +11545,14 @@ class HauswerkPanel extends HTMLElement {
   /** „Das Wichtigste“: höchstens vier Punkte mit Handlungsbedarf, ein Tipp springt zur Karte. */
   _repSummary(mod, warn) {
     const items = warn.slice(0, 4);
+    if (this._mc) {
+      const [logo, col] = { hw: [MODULE_LOGOS.heizen, "var(--mc-heat)"], kw: [MODULE_LOGOS.kraftwerk, "var(--mc-power)"], lw: [MODULE_LOGOS.lichtwerk, "var(--mc-light)"] }[mod] || [MODULE_LOGOS.hauswerk, "var(--mc-on)"];
+      const c = items.length ? "var(--mc-warn)" : "var(--mc-on)";
+      return `<section class="card mc-hh mc-rep" style="--mc:${col}"><span class="mc-bgicon" aria-hidden="true">${logo || ""}</span>
+        <b class="mc-v" style="color:${c}">${items.length ? `${warn.length} ${warn.length === 1 ? "Hinweis" : "Hinweise"}` : "Alles gut"}</b>
+        <small>${items.length ? "Antippen springt zur Karte" : "Alles im grünen Bereich – nichts zu tun"}</small>
+        ${items.length ? `<div class="mc-rep-l">${items.map((x) => `<button class="mc-rep-i" data-action="rep-jump" data-mod="${mod}" data-v="${x.t}" data-id="${x.id}"><ha-icon icon="${x.icon}"></ha-icon><span class="grow"><b>${esc(x.key || x.title)}</b><small>${x.title}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}</div>` : ""}</section>`;
+    }
     return `<section class="card rep-sum ${items.length ? "warn" : "ok"}">${this._sectionHead(items.length ? "mdi:alert-circle-outline" : "mdi:check-circle-outline", "Das Wichtigste")}
       ${items.length ? `<div class="evlist">${items.map((c) => `<button class="ev rep-j" data-action="rep-jump" data-mod="${mod}" data-v="${c.t}" data-id="${c.id}"><ha-icon icon="${c.icon}" style="color:#f59e0b"></ha-icon><span class="grow"><b>${esc(c.key || c.title)}</b><small>${c.title}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}</div>`
         : `<p class="rep-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles im grünen Bereich</p>`}</section>`;
@@ -17660,6 +17746,22 @@ span.mc-chip { cursor:default; }
 .mc-lbar { display:block; height:4px; border-radius:2px; background:var(--card2); margin-top:8px; overflow:hidden; } .mc-lbar i { display:block; height:100%; background:var(--lc); }
 :host([tablet]) .mc-lw-g { grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
 .mc-lw-wall .mc-lw-t { padding:10px 14px; border-radius:16px; gap:1px; }
+.mc-rep-l { display:flex; flex-direction:column; margin-top:10px; position:relative; z-index:1; }
+.mc-rep-i { all:unset; cursor:pointer; display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+.mc-rep-i > ha-icon:first-child { --mdc-icon-size:20px; color:var(--mc-warn); } .mc-rep-i > ha-icon:last-child { --mdc-icon-size:18px; color:var(--muted); }
+.mc-rep-i .grow { display:flex; flex-direction:column; min-width:0; } .mc-rep-i b { font-size:14px; } .mc-rep-i small { font-size:12px; color:var(--muted); }
+:host([mc]) .kpi { background:var(--card); border:1px solid var(--line); border-radius:16px; box-shadow:none; }
+:host([mc]) .kb i.s, :host([mc]) .klegend i.s, :host([mc]) .kwm-d .su, :host([mc]) .klegend i.su, :host([mc]) .ky-bars i.c, :host([mc]) .klegend i.ky-c { background:var(--en-solar); }
+:host([mc]) .kb i.b, :host([mc]) .klegend i.b { background:var(--en-batt); }
+:host([mc]) .kb i.g, :host([mc]) .klegend i.g, :host([mc]) .kwm-d .im, :host([mc]) .klegend i.im { background:var(--en-grid); }
+:host([mc]) .kb i.e, :host([mc]) .klegend i.e, :host([mc]) .kwm-d .ex, :host([mc]) .klegend i.ex { background:var(--en-exp); }
+:host([mc]) .kwm-lu { color:var(--en-solar); } :host([mc]) .kwm-ld { color:var(--en-grid); }
+.mc-vent-wall .mc-ww-g { grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)) !important; }
+.mc-vt .mc-ww-ic { position:relative; } .mc-vr { position:absolute; inset:-3px; width:calc(100% + 6px); height:calc(100% + 6px); transform:rotate(-90deg); }
+.mc-vr circle { fill:none; stroke:color-mix(in srgb, var(--c) 18%, transparent); stroke-width:2.5; } .mc-vr circle.f { stroke:var(--c); stroke-linecap:round; }
+.mc-vt small b { font-weight:600; }
+.mc-vt-v { flex:none; display:flex; flex-direction:column; align-items:flex-end; } .mc-vt-v b { font-size:16px; font-weight:600; } .mc-vt-v small { font-size:11.5px; color:var(--muted); }
+.mc-vt.act { border-color:color-mix(in srgb, var(--c) 50%, var(--line)); background:color-mix(in srgb, var(--c) 7%, var(--card)); }
 .bw-week { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; margin-top:6px; }
 .bw-week span { display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; border-radius:10px; position:relative; }
 .bw-week span.today { background:color-mix(in srgb, #0ea5e9 10%, transparent); }
