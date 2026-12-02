@@ -2,6 +2,12 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.142.1 – 2026-12-02
+
+### Behoben – Beetwerk › Bewässerung › Übernahme
+- **„Abschalten“ schien nichts zu tun:** Die Automation wurde in Home Assistant abgeschaltet, das Fenster zeigte aber weiter „aktiv“ – es las den Stand nur aus der letzten Meldung von Beetwerk. Jetzt kommt der Zustand live aus Home Assistant; nach dem Tippen steht sofort „aus“ und „Einschalten“.
+- Eine fehlerhafte Automation (in Home Assistant „nicht verfügbar“) steht als „nicht verfügbar – Fehler in der Automation“ da statt als „aus“ und hat keinen Knopf.
+
 ## 0.142.0 – 2026-12-02
 
 ### Minimal Control (Test) – Einstellungen

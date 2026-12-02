@@ -3340,3 +3340,18 @@ def test_minimal_control_einstellungen(panel):
     p.wait()
     assert p.has(".mc-set-h") and p.has(".sgroup .srow")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_beetwerk_automation_abschalten_zeigt_neuen_stand(panel):
+    """Beetwerk › Bewässerung › Übernahme: „Abschalten“ zeigt sofort „aus“ (Zustand live aus Home Assistant)."""
+    p = panel
+    p.js(f"() => {{ {EL}._openPop('bwwater'); {EL}._pop.draft = {{ t: 'take' }}; {EL}._renderPop(); }}")
+    p.wait(300)
+    assert "aktiv" in p.js(f"{EL}.shadowRoot.querySelector('#pop .evlist').innerText")
+    p.click('#pop [data-action="bw-autom"][data-e="automation.rasenbewasserung"]')
+    p.wait(300)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop .evlist').innerText")
+    assert "aus" in txt and "Einschalten" in txt, txt
+    calls = [m for m in p.sent() if m.get("type") == "call_service" and m.get("domain") == "automation"]
+    assert calls and calls[-1]["service"] == "turn_off"
+    p.js(f"() => {{ const a = {EL}._status.beetwerk.automations[0]; a.on = true; {EL}._closePop(); }}")

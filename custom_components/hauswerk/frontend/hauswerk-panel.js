@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.142.0";
+const VERSION = "0.142.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -14208,8 +14208,9 @@ class HauswerkPanel extends HTMLElement {
               <p class="muted small"><ha-icon icon="mdi:open-in-new"></ha-icon>Wetterquellen, Berechnung, Fläche, Durchfluss und Bodenart stellst du in <a href="/smart-irrigation" target="_top">Smart Irrigation</a> ein.</p>
 `;
               const U = `${(bs.automations || []).length ? `${head("mdi:robot-outline", "Bisherige Bewässerungs-Automationen")}
-              <div class="evlist">${bs.automations.map((a) => `<div class="ev"><ha-icon icon="mdi:robot-outline" style="color:${a.on ? "#16a34a" : "#94a3b8"}"></ha-icon><span class="grow"><b>${esc(a.name)}</b><small>${a.on ? "aktiv" : "aus"}</small></span>
-                ${this._admin ? `<button class="secondary small" data-action="bw-autom" data-e="${esc(a.id)}" data-on="${a.on ? 0 : 1}">${a.on ? "Abschalten" : "Einschalten"}</button>` : ""}</div>`).join("")}</div>
+              <div class="evlist">${bs.automations.map((a0) => { const st = this._hass?.states?.[a0.id]?.state; const a = { ...a0, on: st ? st === "on" : a0.on, na: st === "unavailable" || st === "unknown" };
+                return `<div class="ev"><ha-icon icon="mdi:robot-outline" style="color:${a.on ? "#16a34a" : "#94a3b8"}"></ha-icon><span class="grow"><b>${esc(a.name)}</b><small>${a.na ? "nicht verfügbar – Fehler in der Automation" : a.on ? "aktiv" : "aus"}</small></span>
+                ${this._admin && !a.na ? `<button class="secondary small" data-action="bw-autom" data-e="${esc(a.id)}" data-on="${a.on ? 0 : 1}">${a.on ? "Abschalten" : "Einschalten"}</button>` : ""}</div>`; }).join("")}</div>
               <p class="muted small">Gießt Beetwerk nach Plan, diese Automationen abschalten – sonst wird doppelt gegossen.</p>` : `<p class="muted small"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Keine Bewässerungs-Automationen gefunden.</p>`}`;
               return t === "zones" ? `${Z}${head("mdi:tune-variant", "Weitere Sensoren")}` : t === "take" ? U : `${A}${V}`;
             })()}
@@ -16170,6 +16171,11 @@ class HauswerkPanel extends HTMLElement {
       case "bw-autom":
         await this._hass.callService("automation", el.dataset.on === "1" ? "turn_on" : "turn_off", { entity_id: el.dataset.e });
         this._toast(el.dataset.on === "1" ? "Automation eingeschaltet" : "Automation abgeschaltet");
+        {
+          const a = (this._status?.beetwerk?.automations || []).find((x) => x.id === el.dataset.e);
+          if (a) a.on = el.dataset.on === "1";
+        }
+        this._renderPop();
         setTimeout(() => this._renderPop(), 800);
         break;
       case "bw-skip": {
