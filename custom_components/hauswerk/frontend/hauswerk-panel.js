@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.139.1";
+const VERSION = "0.139.2";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6940,9 +6940,21 @@ class HauswerkPanel extends HTMLElement {
     const S = this._data.settings;
     const fireNote = det.length && (S.ww_fire_covers !== false || S.ww_fire_lights !== false)
       ? `<p class="mc-note"><ha-icon icon="mdi:exit-run"></ha-icon>Bei Rauch oder CO: ${[S.ww_fire_covers !== false ? "alle Rollläden hoch" : "", S.ww_fire_lights !== false ? "alle Lichter an" : ""].filter(Boolean).join(" und ")}.</p>` : "";
-    const cols = T ? 2 : 1;
-    const secDet = det.length ? `<div class="mc-sec">Melder</div><div class="mc-grid mc-ww-g" style="--cols:${cols}">${detT}</div>${fireNote}` : "";
-    const secDoor = doors.length ? `<div class="mc-sec">Türen & Tore</div><div class="mc-grid mc-ww-g" style="--cols:${cols}">${doorT}</div>` : "";
+    void detT; void doorT;
+    // Melder je Art als eine Zeile: Anzahl, ein Punkt je Melder (Name beim Antippen), Auffälliges mit Namen
+    const KIND = { smoke: ["Rauch & Hitze", "ruhig"], co: ["CO / Gas", "ruhig"], water: ["Wasser", "trocken"] };
+    const kinds = ["smoke", "co", "water"].map((k) => [k, det.filter(([kk]) => kk === k).map(([, x]) => x)]).filter(([, l]) => l.length);
+    const detRows = kinds.map(([k, l]) => {
+      const al = l.filter((x) => x.on && !bad(x)), na = l.filter(bad);
+      const c = al.length ? "var(--mc-err)" : na.length ? "var(--mc-warn)" : "var(--mc-on)";
+      const val = al.length ? DI[k][2] : na.length ? `${na.length} nicht erreichbar` : `${l.length} ${KIND[k][1]}`;
+      return `<div class="mc-wwk" style="--c:${c}"><span class="mc-ww-ic"><ha-icon icon="${al.length ? DI[k][1] : DI[k][0]}"></ha-icon></span>
+        <span class="mc-ww-tx"><span class="mc-n">${KIND[k][0]}</span><span class="mc-ww-dots2">${l.map((x) => `<i class="${x.on && !bad(x) ? "al" : bad(x) ? "na" : ""}" title="${esc(x.name)}"></i>`).join("")}</span>
+        ${[...al, ...na].map((x) => `<small class="${x.on ? "err" : ""}">${esc(x.name)} – ${x.on ? "löst aus" : "nicht erreichbar"}</small>`).join("")}</span><b class="mc-ww-v">${esc(val)}</b></div>`;
+    }).join("");
+    const secDet = det.length ? `<section class="card mc-card mc-ww-c" role="button" data-action="pop-open" data-pop="wwdet"><div class="mc-ch"><span>Melder</span><small>alle ›</small></div>${detRows}${fireNote}</section>` : "";
+    const doorRows = doors.map((d) => `<div class="mc-wwd ${d.on ? "on" : ""} ${bad(d) ? "dim" : ""}"><ha-icon icon="${d.on ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon><span class="grow">${esc(d.name)}</span><b>${bad(d) ? "–" : d.on ? `offen · ${esc(this._wwAgo(d.since).replace(/^vor /, ""))}` : "zu"}</b></div>`).join("");
+    const secDoor = doors.length ? `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Türen & Tore</span><small>${open.length ? `${open.length} offen` : "alle zu"}</small></div>${doorRows}</section>` : "";
     const hm = (ts) => new Date(ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     const warn = (ws.warnings || []).length || (ws.entities?.warn || []).length || ws.wx?.threat || ws.wx?.active
       ? `<section class="card mc-card mc-ww-w" id="mc-ww-warn"><div class="mc-ch"><span>Wetter & Warnungen</span></div>
@@ -6954,12 +6966,12 @@ class HauswerkPanel extends HTMLElement {
         <div class="mc-ww-big" style="--c:${alarm[2]}"><ha-icon icon="${alarm[1]}"></ha-icon><span><b>${esc(alarm[0])}</b><small>${esc(this._entityName(ws.alarm.entity))}</small></span></div>
         <div class="mc-ww-btns">${ws.alarm.code ? `<p class="muted small">Braucht einen Code – bitte in der Alarmanlage selbst schalten.</p>` : this._wwAlarmBtns(ws.alarm, "mc-chip")}</div></section>` : "";
     const bell = ws.bell ? `<section class="card mc-card"><div class="mc-ch"><span>Klingel</span></div>
-        <div class="mc-ww-big" style="--c:#0ea5e9"><ha-icon icon="mdi:doorbell"></ha-icon><span><b>${ws.bell.last ? `Zuletzt ${this._wwAgo(ws.bell.last)}` : "Noch nicht geklingelt"}</b>
+        <div class="mc-ww-big" style="--c:${ws.bell.last ? "#0ea5e9" : "var(--muted)"}"><ha-icon icon="mdi:doorbell"></ha-icon><span><b>${ws.bell.last ? `Zuletzt ${this._wwAgo(ws.bell.last)}` : "Noch nicht geklingelt"}</b>
         <small>${ws.bell.week || 0}× in den letzten 7 Tagen${S.ww_camera || ws.entities?.camera ? " · mit Kamerabild" : ""}</small></span></div>
         <div class="mc-ww-week">${this._wwBellDots(ws.bell)}</div></section>` : "";
     const leave = (ws.leave || []).length ? `<section class="card mc-card"><div class="mc-ch"><span>Beim Gehen noch offen</span></div>
         ${ws.leave.map((o) => `<div class="mc-ww-li warn"><ha-icon icon="${o.what === "an" ? "mdi:lightbulb-on-outline" : "mdi:window-open-variant"}"></ha-icon><span><b>${esc(o.name)}</b><small>${esc(o.what)}</small></span></div>`).join("")}</section>` : "";
-    if (T) return `<div class="mc-page mc-ww-wall">${head}<div class="mc-kw2 mc-ww2"><div>${secDet}${secDoor}</div><div>${warn}${alarmC}${bell}${leave}</div></div></div>`;
+    if (T) return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3">${[secDet, secDoor, warn, alarmC, bell, leave].filter(Boolean).join("")}</div></div>`;
     return `<div class="mc-page">${head}${warn}${secDet}${secDoor}${alarmC}${bell}${leave}</div>`;
   }
 
@@ -13115,6 +13127,14 @@ class HauswerkPanel extends HTMLElement {
     if (String(id).startsWith("kwapp:")) return this._kwAppPop(id.slice(6));
     if (String(id).startsWith("kwrun:")) return this._kwRunPop(id.slice(6));
     if (String(id).startsWith("bwz:")) return this._bwZonePop(id.slice(4));
+    if (id === "wwdet") {
+      const ws = this._status?.wachwerk || {};
+      const bad = (x) => ["unavailable", "unknown", null].includes(x.state);
+      const grp = [["Rauch & Hitze", ws.smoke, "mdi:smoke-detector-variant", "ruhig"], ["CO / Gas", ws.co, "mdi:molecule-co", "ruhig"], ["Wasser", ws.water, "mdi:water-outline", "trocken"]].filter(([, l]) => (l || []).length);
+      return { icon: "mdi:smoke-detector-variant", c: "var(--mc-on)", title: "Melder", sub: "Wachwerk", body: `<div class="ap-pop">${grp.map(([t, l, ic, okTxt]) => `<div class="lbl">${t}</div>
+        ${l.map((x) => `<div class="mc-wwd ${x.on && !bad(x) ? "al" : ""} ${bad(x) ? "dim" : ""}"><ha-icon icon="${ic}"></ha-icon><span class="grow">${esc(x.name)}${x.battery != null ? `<small> · Batterie ${fmt(x.battery, 0)} %</small>` : ""}</span><b>${bad(x) ? "nicht erreichbar" : x.on ? "löst aus" : okTxt}</b></div>`).join("")}`).join("")}</div>`,
+        foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
     if (id === "bcurve" || id === "badvice") {
       const b = this._status?.boiler || {};
       const E = b.entities || {};
@@ -17826,6 +17846,16 @@ span.mc-chip { cursor:default; }
 .mc-lw-sec em .link.small { font-size:12.5px; }
 .mc-card.gts .bw-h small b { display:inline; font-size:inherit; color:var(--text); }
 .mc-bw-wall .mc-ww2 > div { display:flex; flex-direction:column; gap:12px; }
+.mc-ww3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; align-items:start; } .mc-ww3 > .card { margin:0; }
+.mc-ww-c { cursor:default; } .mc-ww-c[role=button] { cursor:pointer; } .mc-ww-c .mc-ch { display:flex; justify-content:space-between; } .mc-ww-c .mc-ch small { color:var(--muted); font-weight:400; }
+.mc-wwk { display:flex; align-items:center; gap:10px; padding:8px 0; } .mc-wwk + .mc-wwk { border-top:1px solid var(--line); }
+.mc-wwk .mc-ww-tx small { white-space:normal; } .mc-wwk .mc-ww-tx small.err { color:var(--mc-err); }
+.mc-ww-dots2 { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; } .mc-ww-dots2 i { width:9px; height:9px; border-radius:50%; background:var(--mc-on); }
+.mc-ww-dots2 i.al { background:var(--mc-err); animation:mcwwpulse 1.2s ease-in-out infinite; } .mc-ww-dots2 i.na { background:var(--muted); opacity:.5; }
+.mc-wwd { display:flex; align-items:center; gap:10px; padding:8px 0; font-size:13.5px; } .mc-wwd + .mc-wwd { border-top:1px solid var(--line); }
+.mc-wwd > ha-icon { --mdc-icon-size:20px; color:var(--mc-on); flex:none; } .mc-wwd .grow { min-width:0; overflow-wrap:anywhere; } .mc-wwd b { flex:none; font-size:13px; color:var(--mc-on); }
+.mc-wwd.on > ha-icon, .mc-wwd.on b { color:var(--mc-warn); } .mc-wwd.al > ha-icon, .mc-wwd.al b { color:var(--mc-err); } .mc-wwd.dim { opacity:.6; } .mc-wwd.dim > ha-icon, .mc-wwd.dim b { color:var(--muted); }
+@media (max-width: 1100px) { .mc-ww3 { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 .mc-ww-g { gap:8px !important; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)) !important; }
 .mc-ww-t { display:flex; flex-direction:row; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; min-height:0; }
 .mc-ww-t.alarm { border-color:var(--mc-err); background:color-mix(in srgb, var(--mc-err) 12%, var(--card)); animation:mcwwpulse 1.2s ease-in-out infinite; }

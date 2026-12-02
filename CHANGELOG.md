@@ -2,6 +2,14 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.139.2 – 2026-12-02
+
+### Geändert – Wachwerk übersichtlicher (Minimal Control)
+- **Melder zusammengefasst:** statt einer Kachel je Melder (mit abgeschnittenen Namen) eine Karte mit je einer Zeile für Rauch & Hitze, CO / Gas und Wasser – „7 ruhig“ und ein grüner Punkt je Melder. Nur was auffällt, steht mit Namen da („Rauchmelder Flur EG – löst aus“ in Rot, nicht erreichbar in Orange). „alle ›“ öffnet die Liste aller Melder mit vollem Namen und Batterie.
+- **Türen & Tore** als ruhige Liste mit vollem Namen, „zu“ bzw. „offen · 12 Min.“.
+- **Tablet:** sechs gleich aufgebaute Karten in drei Spalten – Melder, Türen, Wetter & Warnungen, Alarmanlage, Klingel, Beim Gehen noch offen – auf einer Seite.
+- „Noch nicht geklingelt“ steht dezent grau statt in Blau.
+
 ## 0.139.1 – 2026-12-02
 
 ### Geändert – Heizwerk › Therme im Tabletmodus (Minimal Control)

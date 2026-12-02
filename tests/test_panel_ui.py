@@ -3153,15 +3153,21 @@ def test_minimal_control_wachwerk(panel):
     p.wait()
     head = p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText")
     assert "1 Warnung" in head and "Sturmböen" in head and p.has(".mc-hh .mc-bgicon svg")
-    assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-ww-t')].map((e) => e.innerText)")) == 6
-    assert p.has(".mc-ww-t.on") and p.has('.mc-ww-btns [data-action="ww-alarm"][data-v="away"]')
+    # Melder je Art zusammengefasst (ein Punkt je Melder), Türen als Liste
+    assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-wwk')].map((e) => e.innerText)")) == 3
+    assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-ww-dots2 i')].map((e) => e.title)")) == 4
+    assert p.has(".mc-wwd.on") and p.has('.mc-ww-btns [data-action="ww-alarm"][data-v="away"]')
+    p.click('[data-pop="wwdet"] .mc-ch')
+    p.wait()
+    assert p.js(f"{EL}._pop?.id") == "wwdet" and "Rauch & Hitze" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
     p.click('.mc-hh [data-pop="mcwarn"]')
     p.wait()
     assert p.js(f"{EL}._pop?.id") == "mcwarn"
     p.js(f"{EL}._closePop()")
     p.js(f"() => {{ const w = {EL}._status.wachwerk; w.smoke[0].on = true; w.smoke[0].state = 'on'; w.fire = true; {EL}._renderMain(); }}")
     p.wait()
-    assert "Rauchalarm!" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText") and p.has(".mc-ww-t.alarm")
+    assert "Rauchalarm!" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText") and p.has(".mc-ww-dots2 i.al") and "löst aus" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-c').innerText")
     p.js(f"() => {{ const w = {EL}._status.wachwerk; w.smoke[0].on = false; w.smoke[0].state = 'off'; w.fire = false; }}")
     p.js("localStorage.removeItem('hauswerk.mc')")
 
