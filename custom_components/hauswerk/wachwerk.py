@@ -12,6 +12,7 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -53,7 +54,22 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_wx_mower": True,     # Mähroboter in die Station
     "ww_wx_windows": True,   # offene Fenster vor Gewitter/Sturm melden
     "ww_wx_hours": 3,        # so viele Stunden vorher aus der Vorhersage warnen
+    "ww_wx_hail": True,      # Hagelschutz: bei Hagelwarnung Rollläden herunter (nicht bei Sturm)
+    "ww_water_valve": None,  # bei Wasser: Hauptwasser-Ventil schließen (valve bzw. Schalter: aus = zu)
+    "ww_water_off": [],      # bei Wasser: diese Steckdosen ausschalten (z. B. Waschmaschine)
+    "ww_silent_h": 24,       # Melder meldet sich so viele Stunden nicht -> Hinweis (0 = aus)
+    "ww_gate": None,         # Garagentor (Kontakt bzw. Abdeckung; leer = automatisch)
+    "ww_gate_close": None,   # zum Schließen: cover, Knopf oder Impuls-Schalter (leer = das Tor selbst, wenn es eine Abdeckung ist)
+    "ww_gate_remind": True,  # abends erinnern, wenn das Tor noch offen ist
+    "ww_gate_time": "22:00", # … spätestens um (und ab Sonnenuntergang)
+    "ww_gate_auto": False,   # … und 15 Min. nach der Erinnerung selbst schließen, außer „Offen lassen“
+    "ww_bell_quiet": False,  # Klingel-Ruhezeit: Gong leise bzw. aus, nur Nachricht
+    "ww_bell_from": "21:00",
+    "ww_bell_to": "07:00",
+    "ww_chime": None,        # Gong: Schalter (aus), Lautstärke-Zahl (Minimum) oder Medienplayer (stumm)
 }
+ALARM_TXT = {"disarmed": "unscharf", "armed_away": "scharf (abwesend)", "armed_home": "scharf (zu Hause)", "armed_night": "scharf (Nacht)",
+             "triggered": "ALARM", "arming": "wird scharf", "pending": "Alarm gleich"}
 WIND_WORDS = ("sturm", "orkan", "wind", "böen", "boeen", "boen")
 THUNDER_WORDS = ("gewitter", "hagel", "unwetter", "starkregen", "tornado", "dauerregen")
 WW_KEYS = set(WW_DEFAULTS)
@@ -84,14 +100,34 @@ class Wachwerk:
         self._persist = stored.get("persist") or {}
 
     async def _act_close(self, data: dict, by: str) -> None:
-        """Knopf „Schließen“ (Garagentor u. Ä.)."""
+        """Knopf „Schließen“ (Garagentor u. Ä.): Abdeckung schließen, Knopf drücken bzw. Impuls-Schalter einschalten."""
         eid = data.get("eid")
-        if eid and eid.startswith("cover."):
+        if not eid:
+            return
+        dom = eid.split(".")[0]
+        if dom == "cover":
             await self.hass.services.async_call("cover", "close_cover", {"entity_id": eid}, blocking=True)
-            self.log.add("security", f"{self._name(eid)} wird geschlossen", by, module="wachwerk")
+        elif dom in ("button", "input_button"):
+            await self.hass.services.async_call(dom, "press", {"entity_id": eid}, blocking=True)
+        elif dom in ("switch", "input_boolean"):
+            await self.hass.services.async_call(dom, "turn_on", {"entity_id": eid}, blocking=True)
+        else:
+            return
+        self._event("gate", f"{self._name(data.get('gate') or eid)} wird geschlossen", by)
+        self.log.add("security", f"{self._name(data.get('gate') or eid)} wird geschlossen", by, module="wachwerk")
+
+    async def _act_gate_keep(self, data: dict, by: str) -> None:
+        """Knopf „Offen lassen“: heute Abend nicht selbst schließen."""
+        rem = self._persist.get("gate_remind") or {}
+        rem["keep"] = True
+        self._persist["gate_remind"] = rem
+        self.haus.clear("ww_gate")
+        self.log.add("security", f"{self._name(self._gate()[0])} bleibt offen", by, module="wachwerk")
+        self._save()
 
     async def async_start(self) -> None:
         self.haus.action_handlers["ww_close"] = self._act_close
+        self.haus.action_handlers["ww_gate_keep"] = self._act_gate_keep
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=1)))
         self._unsubs.append(self.haus.subscribe(self._on_house))
         self._was_away = bool(getattr(self.haus, "away", False))
@@ -172,7 +208,7 @@ class Wachwerk:
         if self._state_unsub:
             self._state_unsub()
         e = self.entities()
-        ids = [*e["smoke"], *e["co"], *e["water"], *e["warn"], *e["doors"], *(x for x in (e["alarm"], e["bell"]) if x)]
+        ids = [*e["smoke"], *e["co"], *e["water"], *e["warn"], *e["doors"], *(x for x in (e["alarm"], e["bell"], self._gate()[0]) if x)]
         self._state_unsub = async_track_state_change_event(self.hass, ids, self._on_state) if ids else None
 
     @callback
@@ -183,7 +219,26 @@ class Wachwerk:
         e = self.entities()
         if new is not None and new.entity_id == e.get("bell") and self._is_ring(old, new):
             self._ring(new)
+        if new is not None and old is not None and old.state not in BAD and new.state not in BAD and new.state != old.state:
+            eid = new.entity_id
+            if eid in e["doors"] or eid == self._gate()[0]:
+                opened = new.state in WINDOW_OPEN or new.state in ("on", "opening")
+                self._event("door_open" if opened else "door_close", f"{self._name(eid)} {'geöffnet' if opened else 'geschlossen'}")
+            elif eid == e.get("alarm"):
+                self._event("alarm", f"Alarmanlage {ALARM_TXT.get(new.state, new.state)}")
         self.hass.async_create_task(self.async_evaluate())
+
+    # ------------------------------------------------------------ Heute (Zeitleiste)
+    def _event(self, kind: str, text: str, by: str | None = None) -> None:
+        now = dt_util.utcnow().timestamp()
+        ev = [x for x in self._persist.get("events") or [] if now - x["t"] < 2 * 86400]
+        ev.append({"t": round(now), "k": kind, "x": text + (f" · {by}" if by else "")})
+        self._persist["events"] = ev[-300:]
+        self._save()
+
+    def today(self) -> list[dict[str, Any]]:
+        start = dt_util.start_of_local_day().timestamp()
+        return [x for x in self._persist.get("events") or [] if x["t"] >= start]
 
     @callback
     def _on_house(self) -> None:
@@ -220,6 +275,7 @@ class Wachwerk:
                          image=f"/api/camera_proxy/{cam}" if cam else None,
                          actions=[{"title": "Wachwerk öffnen", "uri": "/hauswerk/wachwerk/sicherheit"}])
         self.log.add("security", "Es hat geklingelt", self._name(st.entity_id), module="wachwerk")
+        self._event("bell", "Es hat geklingelt" + (" (Ruhezeit – Gong leise)" if self._quiet_now() else ""))
         self._save()
 
     # ------------------------------------------------------------ Auswertung
@@ -242,6 +298,7 @@ class Wachwerk:
             done = await self._async_fire_actions()
             self.haus.notify("ww_fire", "smoke", f"{kind}!", f"{names}{' – ' + done if done else ''}", image=self._image())
             self.log.add("security", kind, f"{names}{' · ' + done if done else ''}", module="wachwerk")
+            self._event("fire", f"{kind}: {names}")
         elif not fire and "fire" in self._active:
             self._active.discard("fire")
             self.haus.clear("ww_fire")
@@ -249,9 +306,14 @@ class Wachwerk:
         # Wasser
         wet = [x for x in e["water"] if self._on(x)]
         if wet:
-            self.haus.notify("ww_water", "water", "Wasser erkannt!", ", ".join(self._name(x) for x in wet))
+            where = ", ".join(f"{a}: {self._name(x)}" if (a := self._area(x)) and a.lower() not in self._name(x).lower() else self._name(x) for x in wet)
             if "water" not in self._active:
-                self.log.add("security", "Wasser erkannt", ", ".join(self._name(x) for x in wet), module="wachwerk")
+                done = await self._async_water_actions()
+                self._water_done = done
+                self.log.add("security", "Wasser erkannt", where + (f" · {done}" if done else ""), module="wachwerk")
+                self._event("water", f"Wasser erkannt: {where}")
+            done = getattr(self, "_water_done", "")
+            self.haus.notify("ww_water", "water", "Wasser erkannt!", where + (f" – {done}" if done else ""))
             self._active.add("water")
         else:
             if "water" in self._active:
@@ -266,11 +328,15 @@ class Wachwerk:
                 self.haus.notify(key, "warn", title, text)
                 if key not in self._active:
                     self.log.add("security", title, text, module="wachwerk")
+                    self._event("warn", title)
                 self._active.add(key)
             else:
                 self._active.discard(key)
                 self.haus.clear(key)
         await self._async_weather_guard(e, now)
+        self._silent_check(e, now)
+        await self._async_gate(now)
+        await self._async_bell_quiet()
         # Türen und Tore lange offen
         lim = float(self.settings.get("ww_door_min") or 30) * 60
         for x in e["doors"]:
@@ -316,6 +382,7 @@ class Wachwerk:
     def severe(self) -> dict[str, Any] | None:
         """Aktive Unwetterwarnung: Sturm/Orkan (ab Stufe 2) bzw. Gewitter, Hagel, Starkregen."""
         best = None
+        hail = False
         for x in self.entities()["warn"]:
             if not self._on(x):
                 continue
@@ -326,6 +393,10 @@ class Wachwerk:
                     kind = "wind"
                 if kind and (best is None or (kind == "wind" and best["kind"] != "wind")):
                     best = {"kind": kind, "title": text.strip().split("\n")[0][:80], "entity": x}
+                if "hagel" in t:
+                    hail = True
+        if best is not None:
+            best["hail"] = hail and bool(self.settings.get("ww_wx_hail", True))
         return best
 
     def _forecast_threat(self, now: float) -> dict[str, Any] | None:
@@ -369,6 +440,8 @@ class Wachwerk:
             data = self.hass.data.get(DOMAIN) or {}
             if sev["kind"] == "wind" and self.settings.get("ww_wx_covers", True) and data.get(MODULE_SHUTTER) is not None:
                 done.append("Rollläden auf Sturmstellung")
+            elif sev.get("hail") and data.get(MODULE_SHUTTER) is not None:
+                done.append("Rollläden runter (Hagelschutz)")
             if self.settings.get("ww_wx_mower", True) and data.get(MODULE_GARDEN) is not None:
                 done.append("Mäher fährt in die Station")
             wins = self._open_windows() if self.settings.get("ww_wx_windows", True) else []
@@ -377,6 +450,7 @@ class Wachwerk:
             if msg:
                 self.haus.notify("ww_wx", "warn", f"Unwetterschutz: {sev['title']}", msg)
             self.log.add("security", "Unwetterschutz", f"{sev['title']} – {', '.join(done) or 'nur Warnung'}", module="wachwerk")
+            self._event("warn", f"Unwetterschutz: {sev['title']}")
         elif not sev and self._wx:
             self.log.add("security", "Unwetterschutz beendet", self._wx.get("title"), module="wachwerk")
             self._wx = None
@@ -421,6 +495,175 @@ class Wachwerk:
                 await self.hass.services.async_call("light", "turn_on", {"entity_id": lights, "brightness_pct": 100}, blocking=False, context=self._ctx)
                 done.append("Licht an")
         return ", ".join(done)
+
+    # ------------------------------------------------------------ Wasser, Melder-Ausfall, Garagentor, Klingel-Ruhezeit
+    def _area(self, eid: str) -> str | None:
+        try:
+            ent = er.async_get(self.hass).async_get(eid)
+            area_id = getattr(ent, "area_id", None)
+            if not area_id and getattr(ent, "device_id", None):
+                dev = dr.async_get(self.hass).async_get(ent.device_id)
+                area_id = getattr(dev, "area_id", None)
+            if area_id:
+                area = ar.async_get(self.hass).async_get_area(area_id)
+                return getattr(area, "name", None) or area_id
+        except Exception:  # noqa: BLE001 - Registry fehlt (Tests) bzw. Eintrag unbekannt
+            return None
+        return None
+
+    async def _async_water_actions(self) -> str:
+        """Wasser: Hauptventil zu, gewählte Steckdosen aus (z. B. Waschmaschine)."""
+        done = []
+        v = self.settings.get("ww_water_valve")
+        if v:
+            dom = v.split(".")[0]
+            if dom == "valve":
+                await self.hass.services.async_call("valve", "close_valve", {"entity_id": v}, blocking=False, context=self._ctx)
+            else:
+                await self.hass.services.async_call("homeassistant", "turn_off", {"entity_id": v}, blocking=False, context=self._ctx)
+            done.append(f"{self._name(v)} zu")
+        plugs = [x for x in self.settings.get("ww_water_off") or [] if x]
+        if plugs:
+            await self.hass.services.async_call("homeassistant", "turn_off", {"entity_id": plugs}, blocking=False, context=self._ctx)
+            done.append(", ".join(self._name(x) for x in plugs) + " aus")
+        return " · ".join(done)
+
+    def _last_seen(self, eid: str) -> float | None:
+        """Wann hat sich das Gerät des Melders zuletzt gemeldet (irgendeine seiner Entitäten, auch ohne Änderung)?"""
+        ids = [eid]
+        try:
+            reg = er.async_get(self.hass)
+            ent = reg.async_get(eid)
+            if ent is not None and ent.device_id:
+                ids = [x.entity_id for x in er.async_entries_for_device(reg, ent.device_id)] or ids
+        except Exception:  # noqa: BLE001
+            pass
+        best = None
+        for x in ids:
+            st = self.hass.states.get(x)
+            if st is None or st.state in BAD:
+                continue
+            ts = getattr(st, "last_reported", None) or getattr(st, "last_updated", None) or getattr(st, "last_changed", None)
+            if ts is not None:
+                best = max(best or 0, ts.timestamp())
+        return best
+
+    def _silent_check(self, e: dict, now: float) -> None:
+        """Melder-Ausfall: meldet sich ein Melder lange nicht (Batterie leer, Funk weg), Hinweis – ein stummer Rauchmelder fällt sonst niemandem auf."""
+        hours = float(self.settings.get("ww_silent_h") or 0)
+        silent = {}
+        if hours > 0:
+            for x in e["smoke"] + e["co"] + e["water"]:
+                st = self.hass.states.get(x)
+                if st is None or st.state in BAD:
+                    continue
+                seen = self._last_seen(x)
+                if seen is not None and now - seen >= hours * 3600:
+                    silent[x] = round((now - seen) / 3600)
+        self._silent = silent
+        if silent:
+            self.haus.notify("ww_silent", "detector", "Melder meldet sich nicht",
+                             ", ".join(f"{self._name(x)} seit {h} Std." for x, h in silent.items()) + " – Batterie bzw. Funk prüfen",
+                             actions=[{"title": "Gesehen", "do": "ack"}])
+        else:
+            self.haus.clear("ww_silent")
+
+    def _gate(self) -> tuple[str | None, str | None]:
+        """Garagentor: Kontakt bzw. Abdeckung und was zum Schließen gedrückt wird."""
+        g = self.settings.get("ww_gate")
+        if not g:
+            g = next((x for x in self.entities()["doors"] if ((st := self.hass.states.get(x)) is not None and st.attributes.get("device_class") in ("garage_door", "garage", "gate"))
+                      or any(w in x for w in ("garage", "tor"))), None)
+        close = self.settings.get("ww_gate_close") or (g if g and g.startswith("cover.") else None)
+        return g, close
+
+    def _gate_open(self, g: str | None) -> bool:
+        st = self.hass.states.get(g) if g else None
+        return st is not None and st.state in ("on", "open", "opening")
+
+    async def _async_gate(self, now: float) -> None:
+        """Garagentor abends noch offen: Erinnerung mit „Schließen“ / „Offen lassen“; auf Wunsch nach 15 Min. selbst schließen."""
+        g, close = self._gate()
+        if not g or not self.settings.get("ww_gate_remind", True):
+            self.haus.clear("ww_gate")
+            return
+        local = dt_util.now()
+        today = local.date().isoformat()
+        rem = self._persist.get("gate_remind") or {}
+        if not self._gate_open(g):
+            if rem.get("day") == today and not rem.get("closed"):
+                rem["closed"] = True
+                self._persist["gate_remind"] = rem
+            self.haus.clear("ww_gate")
+            return
+        h, m = (int(x) for x in str(self.settings.get("ww_gate_time") or "22:00").split(":")[:2])
+        sun = self.hass.states.get("sun.sun")
+        dark = sun is not None and sun.state == "below_horizon"
+        evening = local.hour >= 15 and (dark or local.hour * 60 + local.minute >= h * 60 + m)
+        if not evening and local.hour >= 6:
+            return
+        if rem.get("day") != today and local.hour >= 15:
+            rem = {"day": today, "at": now, "keep": False}
+            self._persist["gate_remind"] = rem
+            acts = ([{"title": "Schließen", "do": "ww_close", "data": {"eid": close, "gate": g}}] if close else []) + [{"title": "Offen lassen", "do": "ww_gate_keep"}]
+            auto = self.settings.get("ww_gate_auto") and close
+            self.haus.notify("ww_gate", "door", f"{self._name(g)} noch offen",
+                             ("es ist dunkel" if dark else f"es ist {h:02d}:{m:02d} Uhr") + (" – schließt in 15 Min. von selbst" if auto else ""), actions=acts)
+            self.log.add("security", f"{self._name(g)} abends noch offen", "Erinnerung", module="wachwerk")
+            self._event("gate", f"{self._name(g)} abends noch offen – Erinnerung")
+            self._save()
+            return
+        if rem.get("day") == today and self.settings.get("ww_gate_auto") and close and not rem.get("keep") and not rem.get("auto_done") and now - rem.get("at", now) >= 900:
+            rem["auto_done"] = True
+            self._persist["gate_remind"] = rem
+            await self._act_close({"eid": close, "gate": g}, "automatisch nach 15 Min.")
+            self.haus.clear("ww_gate")
+            self.haus.notify("ww_gate_auto", "door", f"{self._name(g)} wird geschlossen", "war abends noch offen – Wachwerk schließt es")
+
+    def _quiet_now(self) -> bool:
+        if not self.settings.get("ww_bell_quiet"):
+            return False
+        local = dt_util.now()
+        mins = local.hour * 60 + local.minute
+        f = [int(x) for x in str(self.settings.get("ww_bell_from") or "21:00").split(":")[:2]]
+        t = [int(x) for x in str(self.settings.get("ww_bell_to") or "07:00").split(":")[:2]]
+        a, b = f[0] * 60 + f[1], t[0] * 60 + t[1]
+        return a <= mins < b if a < b else (mins >= a or mins < b)
+
+    async def _async_bell_quiet(self) -> None:
+        """Klingel-Ruhezeit: Gong leise bzw. aus (vorherigen Wert merken) und danach wieder wie vorher."""
+        chime = self.settings.get("ww_chime")
+        saved = self._persist.get("chime_saved")
+        quiet = self._quiet_now() and bool(chime)
+        st = self.hass.states.get(chime) if chime else None
+        if quiet and saved is None and st is not None and st.state not in BAD:
+            dom = chime.split(".")[0]
+            if dom in ("switch", "input_boolean", "light"):
+                self._persist["chime_saved"] = {"e": chime, "v": st.state}
+                await self.hass.services.async_call("homeassistant", "turn_off", {"entity_id": chime}, blocking=False, context=self._ctx)
+            elif dom in ("number", "input_number"):
+                self._persist["chime_saved"] = {"e": chime, "v": _f(st.state)}
+                await self.hass.services.async_call(dom, "set_value", {"entity_id": chime, "value": _f(st.attributes.get("min")) or 0}, blocking=False, context=self._ctx)
+            elif dom == "media_player":
+                self._persist["chime_saved"] = {"e": chime, "v": st.attributes.get("is_volume_muted", False)}
+                await self.hass.services.async_call("media_player", "volume_mute", {"entity_id": chime, "is_volume_muted": True}, blocking=False, context=self._ctx)
+            else:
+                return
+            self.log.add("security", "Klingel-Ruhezeit", f"{self._name(chime)} leise bis {self.settings.get('ww_bell_to') or '07:00'}", module="wachwerk")
+            self._save()
+        elif not quiet and saved is not None:
+            e, v = saved.get("e"), saved.get("v")
+            dom = (e or "").split(".")[0]
+            if e and self.hass.states.get(e) is not None:
+                if dom in ("switch", "input_boolean", "light"):
+                    await self.hass.services.async_call("homeassistant", "turn_on" if v == "on" else "turn_off", {"entity_id": e}, blocking=False, context=self._ctx)
+                elif dom in ("number", "input_number") and v is not None:
+                    await self.hass.services.async_call(dom, "set_value", {"entity_id": e, "value": v}, blocking=False, context=self._ctx)
+                elif dom == "media_player":
+                    await self.hass.services.async_call("media_player", "volume_mute", {"entity_id": e, "is_volume_muted": bool(v)}, blocking=False, context=self._ctx)
+            self._persist["chime_saved"] = None
+            self.log.add("security", "Klingel-Ruhezeit vorbei", self._name(e), module="wachwerk")
+            self._save()
 
     # ------------------------------------------------------------ Verlassen
     def leave_check(self, notify: bool = False) -> list[dict[str, str]]:
@@ -469,10 +712,13 @@ class Wachwerk:
         e = self.entities()
         now = dt_util.utcnow().timestamp()
 
+        silent = getattr(self, "_silent", {}) or {}
+
         def item(x: str) -> dict[str, Any]:
             st = self.hass.states.get(x)
-            return {"entity": x, "name": self._name(x), "state": st.state if st is not None else None,
-                    "on": self._on(x), "since": st.last_changed.isoformat() if st is not None else None}
+            return {"entity": x, "name": self._name(x), "state": st.state if st is not None else None, "area": self._area(x),
+                    "on": self._on(x), "since": st.last_changed.isoformat() if st is not None else None, "silent_h": silent.get(x),
+                    "battery": self._battery(x)}
 
         warns = []
         for x in e["warn"]:
@@ -492,4 +738,22 @@ class Wachwerk:
             "fire": "fire" in self._active, "water_alarm": "water" in self._active,
             "leave": self.leave_check(),
             "wx": {"active": self._wx, "awnings": self.awnings(), "threat": self._forecast_threat(now) if self.settings.get("ww_wx", True) else None},
+            "today": self.today(),
+            "gate": {"entity": self._gate()[0], "close": self._gate()[1], "open": self._gate_open(self._gate()[0])} if self._gate()[0] else None,
+            "bell_quiet": self._quiet_now(),
         }
+
+    def _battery(self, eid: str) -> float | None:
+        """Batterie des Melders (Sensor am selben Gerät, in %)."""
+        try:
+            reg = er.async_get(self.hass)
+            ent = reg.async_get(eid)
+            if ent is None or not ent.device_id:
+                return None
+            for x in er.async_entries_for_device(reg, ent.device_id):
+                st = self.hass.states.get(x.entity_id)
+                if st is not None and x.entity_id.startswith("sensor.") and st.attributes.get("device_class") == "battery":
+                    return _f(st.state)
+        except Exception:  # noqa: BLE001
+            return None
+        return None

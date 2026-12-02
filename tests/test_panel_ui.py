@@ -3251,3 +3251,31 @@ def test_minimal_control_heizwerk_lueften_therme_bericht(panel):
     p.wait(500)
     assert p.has(".mc-hh.mc-rep") and "var(--en-solar)" in p.js(f"{EL}.shadowRoot.querySelector('.kks').innerHTML")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_minimal_control_wachwerk_heute_tor_stumm(panel):
+    """Wachwerk: Heute als Zeitleiste, Garagentor mit „Schließen“, stummer Melder orange; neue Einstellungs-Fenster."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("security")
+    p.wait()
+    tl = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-ww-tl li')].map((e) => e.innerText)")
+    assert len(tl) == 8 and "Garagentor geöffnet" in tl[0] and "15:02" in tl[0], tl
+    assert "1× Klingel" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-today .mc-ch').innerText")
+    assert p.has(".mc-ww-dots2 i.mute") and "seit 31 Std. still" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-c').innerText")
+    btn = '.mc-ww-gbtn[data-action="bw-svc"][data-d="cover"][data-s="close_cover"][data-e="cover.garagentor"]'
+    assert p.has(btn)
+    p.js("localStorage.removeItem('hauswerk.mc')")
+    for pop, words in (("wwwater", ["Hauptwasser-Ventil", "Steckdosen ausschalten"]), ("wwgate", ["Erinnern, wenn noch offen", "Danach selbst schließen", "Spätestens um"]),
+                       ("wwbellq", ["Ruhezeit", "Gong"]), ("wwwx", ["Hagelschutz"]), ("wwdetect", ["Melder-Ausfall"])):
+        p.js(f"{EL}._openPop('{pop}')")
+        p.wait(300)
+        txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+        assert all(w in txt for w in words), (pop, txt)
+        p.js(f"{EL}._closePop()")
+    p.js(f"{EL}._openPop('wwbellq')")
+    p.wait(300)
+    p.js(f"() => {{ const s = {EL}.shadowRoot.querySelector('#pop input[data-set=\"ww_bell_from\"]'); s.value = '20:30'; s.dispatchEvent(new Event('change', {{ bubbles: true }})); }}")
+    p.wait(300)
+    assert p.js(f"{EL}._settings.ww_bell_from") == "20:30"
+    p.js(f"{EL}._closePop()")

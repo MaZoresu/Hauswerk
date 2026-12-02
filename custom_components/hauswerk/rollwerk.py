@@ -257,6 +257,7 @@ class Rollwerk:
         self._rt: dict[str, dict[str, Any]] = {}
         self._persist: dict[str, Any] = {}   # zuletzt gesendet je Rollladen, letzter Lauf (für „nachholen“)
         self._storm = False
+        self._hail = False
         self._storm_low_since: float | None = None
         self._gust: float | None = None
         self._fc: dict[str, dict[str, Any]] = {}
@@ -936,6 +937,8 @@ class Rollwerk:
             return None, f"Pause ({self._name(prof['force_pause'])})", "none"
         if self._storm and cfg.get("storm", True):
             return 100, "Sturmschutz", "storm"
+        if self._hail and cfg.get("storm", True):
+            return self._door_floor(entity_id, prof, feats, pos, p_close, "Hagelschutz", "storm")
         if self._on(prof.get("force_up")):
             return p_open, f"Erzwungen: auf ({self._name(prof['force_up'])})", "force"
         for key, p_forced, label in (("force_down", p_close, "zu"), ("force_ventilate", p_vent, "lüften"), ("force_shading", p_shade, "Beschattung")):
@@ -1102,6 +1105,11 @@ class Rollwerk:
                 self._storm = False
         elif not self.settings.get("rw_storm", True):
             self._storm = False
+        hail = bool(sev and sev.get("hail") and not self._storm and self.settings.get("rw_storm", True))
+        if hail != self._hail:
+            self._hail = hail
+            self._log("shutter", "Hagelschutz: Rollläden runter" if hail else "Hagelschutz beendet",
+                      f"Unwetterwarnung: {sev.get('title')}" if hail else None)
         if self._storm != storm_before:
             by_warn = warn_storm and not (gust is not None and gust >= limit)
             self._log("shutter", "Sturmschutz: Rollläden hoch" if self._storm else "Sturmschutz beendet",
@@ -1377,7 +1385,7 @@ class Rollwerk:
         prof = self.profile(entity_id)
         rt = self._rt.get(entity_id) or {}
         today = dt_util.now().date().isoformat()
-        blocked = cfg.get("auto") is False or self._on(prof.get("force_pause")) or (self._storm and cfg.get("storm", True)) \
+        blocked = cfg.get("auto") is False or self._on(prof.get("force_pause")) or ((self._storm or self._hail) and cfg.get("storm", True)) \
             or any(self._on(prof.get(k)) for k in ("force_up", "force_down", "force_ventilate", "force_shading"))
         out: dict[str, Any] = {"open": None, "close": None, "stage1": None}
         if blocked:
@@ -1779,7 +1787,7 @@ class Rollwerk:
         return {
             "covers": covers,
             "sun": {"azimuth": azimuth, "elevation": elevation},
-            "gust": self._gust, "storm": self._storm,
+            "gust": self._gust, "storm": self._storm, "hail": self._hail,
             "storm_kmh": self.haus.settings.get("storm_kmh") or 70,
             "free_day": self._free_day(),
             "forecast": self._fc,

@@ -1624,7 +1624,7 @@ EMOJI_WORDS: tuple[tuple[tuple[str, ...], str], ...] = (
 EMOJI_KINDS = {"window": "🪟", "offline": "📡", "frost": "❄️", "battery": "🪫", "cold": "🌡️", "curve": "📈", "vent": "🌬️",
                "vent_done": "🪟", "storm": "💨", "cover": "📡", "light_away": "💡", "light_offline": "📡",
                "mower": "🤖", "mower_care": "🔧", "mower_guard": "🧒", "irrigation": "💦", "irrigation_alarm": "🚰", "waste": "🗑️", "appliance": "✅",
-               "smoke": "🔥", "water": "💧", "warn": "⚠️", "door": "🚪", "leave": "🏠", "bell": "🔔", "maint": "🔧", "weekly": "📰"}
+               "smoke": "🔥", "water": "💧", "warn": "⚠️", "door": "🚪", "detector": "📵", "leave": "🏠", "bell": "🔔", "maint": "🔧", "weekly": "📰"}
 
 
 def notify_emoji(title: str, kind: str | None = None) -> str:

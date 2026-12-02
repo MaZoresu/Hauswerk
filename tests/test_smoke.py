@@ -3844,3 +3844,93 @@ def test_bewaesserung_ausbau(hw):
         await bw.async_stop()
 
     asyncio.run(run())
+
+
+def test_wachwerk_wasser_melder_tor_klingel_hagel(hw):
+    """Wachwerk 0.140: Wasser → Ventil zu und Steckdose aus; stummer Melder; Garagentor abends; Klingel-Ruhezeit; Hagelschutz; Heute-Zeitleiste."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("binary_sensor.wasser_hwr", "off", {"device_class": "moisture"}, "Wassermelder HWR")
+        hass.set("binary_sensor.rauch_flur", "off", {"device_class": "smoke"}, "Rauchmelder Flur")
+        hass.set("cover.garagentor", "closed", {"device_class": "garage"}, "Garagentor")
+        hass.set("valve.hauptwasser", "open", {}, "Hauptwasser")
+        hass.set("switch.waschmaschine", "on", {}, "Waschmaschine")
+        hass.set("switch.gong", "on", {}, "Gong")
+        hass.set("sun.sun", "above_horizon", {"elevation": 10})
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        hass.data["hauswerk"] = {"heizen": ctl, "wachwerk": ww}
+        await ww.async_save_settings({"ww_water_valve": "valve.hauptwasser", "ww_water_off": ["switch.waschmaschine"], "ww_gate_auto": True,
+                                      "ww_bell_quiet": True, "ww_chime": "switch.gong"}, by="Test")
+        assert ww._gate() == ("cover.garagentor", "cover.garagentor")
+        # Wasser
+        hass.set("binary_sensor.wasser_hwr", "on", {"device_class": "moisture"}, "Wassermelder HWR")
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert ("valve", "close_valve", {"entity_id": "valve.hauptwasser"}) in hass.calls
+        assert ("homeassistant", "turn_off", {"entity_id": ["switch.waschmaschine"]}) in hass.calls
+        assert "Wasser erkannt!" in hass.sent()
+        n_valve = len([c for c in hass.calls if c[1] == "close_valve"])
+        await ww.async_evaluate()
+        assert len([c for c in hass.calls if c[1] == "close_valve"]) == n_valve  # nur einmal
+        assert any(e["k"] == "water" for e in ww.today())
+        hass.set("binary_sensor.wasser_hwr", "off", {"device_class": "moisture"}, "Wassermelder HWR")
+        # Melder-Ausfall: Rauchmelder seit 30 Std. still
+        hass.st["binary_sensor.rauch_flur"].last_changed = NOW[0] - timedelta(hours=30)
+        hass.st["binary_sensor.wasser_hwr"].last_changed = NOW[0]
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Melder meldet sich nicht" in hass.sent()
+        st = ww.status()
+        assert st["smoke"][0]["silent_h"] == 30 and st["water"][0]["silent_h"] is None
+        # Tür-Ereignis in der Zeitleiste
+        old = hass.st["cover.garagentor"]
+        hass.set("cover.garagentor", "open", {"device_class": "garage"}, "Garagentor")
+        ww._on_state(types.SimpleNamespace(data={"entity_id": "cover.garagentor", "old_state": old, "new_state": hass.st["cover.garagentor"]}))
+        await asyncio.sleep(0)
+        assert any(e["k"] == "door_open" and "Garagentor" in e["x"] for e in ww.today())
+        # Garagentor: 13 Uhr noch keine Erinnerung; 22:30 (Ortszeit) bzw. dunkel → Erinnerung, 15 Min. später schließen
+        await ww.async_evaluate()
+        assert "Garagentor noch offen" not in hass.sent()
+        NOW[0] = datetime(2026, 12, 2, 16, 0, tzinfo=timezone.utc)  # 17 Uhr, dunkel
+        hass.set("sun.sun", "below_horizon", {"elevation": -5})
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Garagentor noch offen" in hass.sent()
+        assert not any(c[1] == "close_cover" and c[2] == {"entity_id": "cover.garagentor"} for c in hass.calls)
+        NOW[0] = datetime(2026, 12, 2, 16, 16, tzinfo=timezone.utc)
+        await ww.async_evaluate()
+        assert ("cover", "close_cover", {"entity_id": "cover.garagentor"}) in hass.calls
+        n = hass.sent().count("Garagentor noch offen")
+        await ww.async_evaluate()
+        assert hass.sent().count("Garagentor noch offen") == n  # einmal am Abend
+        # Klingel-Ruhezeit 21–7: Gong aus, morgens wieder an
+        NOW[0] = datetime(2026, 12, 2, 21, 0, tzinfo=timezone.utc)  # 22 Uhr
+        await ww.async_evaluate()
+        assert ("homeassistant", "turn_off", {"entity_id": "switch.gong"}) in hass.calls and ww.status()["bell_quiet"]
+        hass.set("switch.gong", "off", {}, "Gong")
+        NOW[0] = datetime(2026, 12, 3, 6, 30, tzinfo=timezone.utc)  # 7:30
+        await ww.async_evaluate()
+        assert ("homeassistant", "turn_on", {"entity_id": "switch.gong"}) in hass.calls and not ww.status()["bell_quiet"]
+        # Hagel: Flag in severe, bei Sturm nicht
+        hass.set("sensor.dwd_current_warning_level", "2", {"warning_count": 1, "warning_1_name": "GEWITTER mit HAGEL", "warning_1_level": 2,
+                                                            "warning_1_description": "Hagel bis 2 cm"}, "DWD Warnstufe")
+        sev = ww.severe()
+        assert sev and sev["kind"] == "thunder" and sev["hail"] is True
+        await ww.async_save_settings({"ww_wx_hail": False}, by="Test")
+        assert ww.severe()["hail"] is False
+        await ww.async_save_settings({"ww_wx_hail": True}, by="Test")
+        rw = hw.Rollwerk(hass, log, haus)
+        await rw.async_load()
+        hass.data["hauswerk"]["rollwerk"] = rw
+        await ww.async_evaluate()
+        await rw.async_evaluate()
+        assert rw._hail and not rw._storm and rw.status()["hail"]
+        assert any("Hagelschutz" in str(e) for e in log.entries)
+
+    asyncio.run(run())

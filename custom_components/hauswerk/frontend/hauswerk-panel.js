@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.139.2";
+const VERSION = "0.140.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -111,7 +111,7 @@ const LEGEND = [
 const NK_EMOJI_WORDS = [[["regen"], "🌧️"], [["sturm"], "💨"], [["winterpause", "frost"], "❄️"], [["saison starten"], "🌱"], [["bleibt kalt"], "🌡️"], [["batterie", "akku"], "🪫"],
   [["nicht erreichbar"], "📡"], [["fenster"], "🪟"], [["lüften"], "🌬️"], [["braucht hilfe"], "🆘"], [["fährt heim"], "🧒"], [["nachts"], "🌙"], [["messer", "wartung"], "🔧"],
   [["mähroboter", "mäher"], "🤖"], [["licht", "leuchte"], "💡"], [["müll"], "🗑️"], [["waschmaschine"], "🧺"], [["trockner"], "👕"], [["spül", "geschirr"], "🍽️"], [["meldungen"], "📬"], [[" fertig"], "✅"], [["testnachricht", "hauswerk"], "👋"]];
-const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
+const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
 const nkEmoji = (title, kind) => {
   const low = ` ${String(title).toLowerCase()}`;
   const hit = NK_EMOJI_WORDS.find(([w]) => w.some((x) => low.includes(x)));
@@ -141,6 +141,7 @@ const NK_KINDS = [
   { k: "smoke", g: "Wachwerk", icon: "mdi:fire-alert", c: C.alert, title: "Rauch- oder CO-Alarm", def: "important", ex: ["Rauchalarm!", "Rauchmelder Wohnzimmer – Rollläden fahren hoch, Licht geht an"], text: "Ein Rauch-, CO- oder Gasmelder schlägt an. Wichtig: kommt auch in der Ruhezeit." },
   { k: "water", g: "Wachwerk", icon: "mdi:water-alert", c: C.alert, title: "Wasser erkannt", def: "important", ex: ["Wasser erkannt!", "Wassermelder HWR"], text: "Ein Wassermelder meldet Feuchte – Leck, Waschmaschine, Keller." },
   { k: "warn", g: "Wachwerk", icon: "mdi:alert-outline", c: "#f59e0b", title: "Amtliche Warnung", def: "normal", ex: ["Amtliche Warnung vor Sturmböen", "Böen bis 70 km/h"], text: "Neue Warnung von NINA bzw. DWD, mit Überschrift und Text – einmal je Warnung." },
+  { k: "detector", g: "Wachwerk", icon: "mdi:smoke-detector-variant-off", c: "#f59e0b", title: "Melder stumm", def: "normal", ex: ["Melder meldet sich nicht", "Rauchmelder Flur seit 26 Std. – Batterie bzw. Funk prüfen"], text: "Ein Rauch-, CO- oder Wassermelder hat sich lange nicht gemeldet (Wachwerk › Melder)." },
   { k: "door", g: "Wachwerk", icon: "mdi:door-open", c: "#f59e0b", title: "Tür lange offen", def: "normal", ex: ["Garagentor offen", "seit 30 Min."], text: "Eine Tür oder ein Tor steht so lange offen (Wachwerk › Türen & Tore)." },
   { k: "leave", g: "Wachwerk", icon: "mdi:exit-run", c: "#f59e0b", title: "Beim Gehen noch offen", def: "normal", ex: ["Niemand zu Hause – noch offen", "Küche Tür offen, Licht Wohnzimmer an"], text: "Ist niemand mehr zu Hause, meldet Wachwerk offene Türen und Fenster und brennende Lichter." },
   { k: "bell", g: "Wachwerk", icon: "mdi:doorbell", c: "#0ea5e9", title: "Es klingelt", def: "log", ex: ["Es hat geklingelt", "Haustür – mit Kamerabild"], text: "Jemand klingelt – mit Kamerabild in der App, wenn eine Kamera da ist." },
@@ -252,6 +253,11 @@ const PICKERS = {
   ww_alarm: { scope: "settings", multi: false, domains: ["alarm_control_panel"] },
   ww_bell: { scope: "settings", multi: false, domains: ["event", "binary_sensor", "switch", "input_boolean", "input_button", "button"] },
   ww_camera: { scope: "settings", multi: false, domains: ["camera"] },
+  ww_water_valve: { scope: "settings", multi: false, domains: ["valve", "switch", "input_boolean"] },
+  ww_water_off: { scope: "settings", multi: true, domains: ["switch", "light", "input_boolean"] },
+  ww_gate: { scope: "settings", multi: false, domains: ["binary_sensor", "cover"] },
+  ww_gate_close: { scope: "settings", multi: false, domains: ["cover", "button", "input_button", "switch", "input_boolean"] },
+  ww_chime: { scope: "settings", multi: false, domains: ["switch", "input_boolean", "light", "number", "input_number", "media_player"] },
   ww_awnings: { scope: "settings", multi: true, domains: ["cover"] },
   hd_ai_entity: { scope: "settings", multi: false, domains: ["ai_task"] },
   bw_mower: { scope: "settings", multi: false, domains: ["lawn_mower"] },
@@ -519,7 +525,7 @@ const WW_VIEWS = [
   { id: "security", slug: "sicherheit", name: "Sicherheit", icon: "mdi:shield-home-outline" },
   { id: "secset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
-const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm"];
+const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbellq"];
 const BW_POPS = ["bwmower", "bwplan", "bwwater", "bwpause", "bwcare", "bwguard", "bwwatch", "bwzones", "bwprice", "bwtake", "bwheat", "bwseason", "bwplanw", "bwplanx"];
 const LW_VIEWS = [
   { id: "lights", slug: "licht", name: "Licht", icon: "mdi:lightbulb-group-outline" },
@@ -6945,15 +6951,22 @@ class HauswerkPanel extends HTMLElement {
     const KIND = { smoke: ["Rauch & Hitze", "ruhig"], co: ["CO / Gas", "ruhig"], water: ["Wasser", "trocken"] };
     const kinds = ["smoke", "co", "water"].map((k) => [k, det.filter(([kk]) => kk === k).map(([, x]) => x)]).filter(([, l]) => l.length);
     const detRows = kinds.map(([k, l]) => {
-      const al = l.filter((x) => x.on && !bad(x)), na = l.filter(bad);
+      const al = l.filter((x) => x.on && !bad(x)), na = l.filter((x) => bad(x) || x.silent_h);
       const c = al.length ? "var(--mc-err)" : na.length ? "var(--mc-warn)" : "var(--mc-on)";
-      const val = al.length ? DI[k][2] : na.length ? `${na.length} nicht erreichbar` : `${l.length} ${KIND[k][1]}`;
+      const val = al.length ? DI[k][2] : na.length ? `${na.length} ${na.every((x) => x.silent_h && !bad(x)) ? "stumm" : "nicht erreichbar"}` : `${l.length} ${KIND[k][1]}`;
       return `<div class="mc-wwk" style="--c:${c}"><span class="mc-ww-ic"><ha-icon icon="${al.length ? DI[k][1] : DI[k][0]}"></ha-icon></span>
-        <span class="mc-ww-tx"><span class="mc-n">${KIND[k][0]}</span><span class="mc-ww-dots2">${l.map((x) => `<i class="${x.on && !bad(x) ? "al" : bad(x) ? "na" : ""}" title="${esc(x.name)}"></i>`).join("")}</span>
-        ${[...al, ...na].map((x) => `<small class="${x.on ? "err" : ""}">${esc(x.name)} – ${x.on ? "löst aus" : "nicht erreichbar"}</small>`).join("")}</span><b class="mc-ww-v">${esc(val)}</b></div>`;
+        <span class="mc-ww-tx"><span class="mc-n">${KIND[k][0]}</span><span class="mc-ww-dots2">${l.map((x) => `<i class="${x.on && !bad(x) ? "al" : bad(x) ? "na" : x.silent_h ? "mute" : ""}" title="${esc(x.name)}"></i>`).join("")}</span>
+        ${[...al, ...na].map((x) => `<small class="${x.on ? "err" : ""}">${esc(x.name)}${x.area && !x.name.includes(x.area) ? ` (${esc(x.area)})` : ""} – ${x.on && !bad(x) ? "löst aus" : bad(x) ? "nicht erreichbar" : `seit ${x.silent_h} Std. still`}</small>`).join("")}</span><b class="mc-ww-v">${esc(val)}</b></div>`;
     }).join("");
     const secDet = det.length ? `<section class="card mc-card mc-ww-c" role="button" data-action="pop-open" data-pop="wwdet"><div class="mc-ch"><span>Melder</span><small>alle ›</small></div>${detRows}${fireNote}</section>` : "";
-    const doorRows = doors.map((d) => `<div class="mc-wwd ${d.on ? "on" : ""} ${bad(d) ? "dim" : ""}"><ha-icon icon="${d.on ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon><span class="grow">${esc(d.name)}</span><b>${bad(d) ? "–" : d.on ? `offen · ${esc(this._wwAgo(d.since).replace(/^vor /, ""))}` : "zu"}</b></div>`).join("");
+    const gate = ws.gate;
+    const closeBtn = (d) => {
+      if (!gate || gate.entity !== d.entity || !d.on || !gate.close) return "";
+      const dom = gate.close.split(".")[0];
+      const svc = dom === "cover" ? "close_cover" : dom.endsWith("button") ? "press" : "turn_on";
+      return `<button class="mc-chip warn mc-ww-gbtn" data-action="bw-svc" data-d="${dom}" data-s="${svc}" data-e="${esc(gate.close)}" data-l="${esc(d.name)} schließen"><ha-icon icon="mdi:garage-variant-lock"></ha-icon><span>Schließen</span></button>`;
+    };
+    const doorRows = doors.map((d) => `<div class="mc-wwd ${d.on ? "on" : ""} ${bad(d) ? "dim" : ""}"><ha-icon icon="${gate?.entity === d.entity ? (d.on ? "mdi:garage-open-variant" : "mdi:garage-variant") : d.on ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon><span class="grow">${esc(d.name)}</span><b>${bad(d) ? "–" : d.on ? `offen · ${esc(this._wwAgo(d.since).replace(/^vor /, ""))}` : "zu"}</b>${closeBtn(d)}</div>`).join("");
     const secDoor = doors.length ? `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Türen & Tore</span><small>${open.length ? `${open.length} offen` : "alle zu"}</small></div>${doorRows}</section>` : "";
     const hm = (ts) => new Date(ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     const warn = (ws.warnings || []).length || (ws.entities?.warn || []).length || ws.wx?.threat || ws.wx?.active
@@ -6968,11 +6981,30 @@ class HauswerkPanel extends HTMLElement {
     const bell = ws.bell ? `<section class="card mc-card"><div class="mc-ch"><span>Klingel</span></div>
         <div class="mc-ww-big" style="--c:${ws.bell.last ? "#0ea5e9" : "var(--muted)"}"><ha-icon icon="mdi:doorbell"></ha-icon><span><b>${ws.bell.last ? `Zuletzt ${this._wwAgo(ws.bell.last)}` : "Noch nicht geklingelt"}</b>
         <small>${ws.bell.week || 0}× in den letzten 7 Tagen${S.ww_camera || ws.entities?.camera ? " · mit Kamerabild" : ""}</small></span></div>
+        ${S.ww_bell_quiet ? `<div class="mc-ww-li ${ws.bell_quiet ? "" : "ok"}"><ha-icon icon="mdi:bell-sleep-outline"></ha-icon><span><b>${ws.bell_quiet ? "Ruhezeit – Gong leise" : "Ruhezeit"}</b><small>${esc(S.ww_bell_from || "21:00")}–${esc(S.ww_bell_to || "07:00")} Uhr nur Nachricht${S.ww_chime ? "" : " (kein Gong gewählt)"}</small></span></div>` : ""}
         <div class="mc-ww-week">${this._wwBellDots(ws.bell)}</div></section>` : "";
     const leave = (ws.leave || []).length ? `<section class="card mc-card"><div class="mc-ch"><span>Beim Gehen noch offen</span></div>
         ${ws.leave.map((o) => `<div class="mc-ww-li warn"><ha-icon icon="${o.what === "an" ? "mdi:lightbulb-on-outline" : "mdi:window-open-variant"}"></ha-icon><span><b>${esc(o.name)}</b><small>${esc(o.what)}</small></span></div>`).join("")}</section>` : "";
-    if (T) return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3">${[secDet, secDoor, warn, alarmC, bell, leave].filter(Boolean).join("")}</div></div>`;
-    return `<div class="mc-page">${head}${warn}${secDet}${secDoor}${alarmC}${bell}${leave}</div>`;
+    const todayC = this._wwToday(ws.today || []);
+    if (T) return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3">${[secDet, secDoor, warn, alarmC, bell, todayC, leave].filter(Boolean).join("")}</div></div>`;
+    return `<div class="mc-page">${head}${warn}${secDet}${secDoor}${alarmC}${bell}${todayC}${leave}</div>`;
+  }
+
+  /** Heute als Zeitleiste: Türen, Klingel, Alarmanlage, Warnungen – neueste oben, Türen je Tür zusammengefasst. */
+  _wwToday(ev) {
+    const K = { door_open: ["mdi:door-open", "var(--mc-warn)"], door_close: ["mdi:door-closed", "var(--mc-on)"], bell: ["mdi:doorbell", "#0ea5e9"],
+      alarm: ["mdi:shield-home-outline", "#6366f1"], warn: ["mdi:alert-outline", "var(--mc-warn)"], fire: ["mdi:fire-alert", "var(--mc-err)"],
+      water: ["mdi:water-alert", "var(--mc-err)"], gate: ["mdi:garage-variant", "var(--mc-warn)"] };
+    const hm = (t) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const list = [...ev].reverse();
+    const all = this._wwTodayAll;
+    const shown = all ? list : list.slice(0, 8);
+    const n = (k) => ev.filter((e) => e.k === k).length;
+    const sum = [n("door_open") ? `${n("door_open")}× Tür auf` : "", n("bell") ? `${n("bell")}× Klingel` : "", n("warn") ? `${n("warn")} Warnung${n("warn") > 1 ? "en" : ""}` : ""].filter(Boolean).join(" · ");
+    return `<section class="card mc-card mc-ww-today"><div class="mc-ch"><span>Heute</span><small>${esc(sum || "noch nichts")}</small></div>
+      ${list.length ? `<ol class="mc-ww-tl">${shown.map((e) => `<li style="--c:${(K[e.k] || K.warn)[1]}"><time>${hm(e.t)}</time><i></i><ha-icon icon="${(K[e.k] || K.warn)[0]}"></ha-icon><span>${esc(e.x)}</span></li>`).join("")}</ol>
+        ${list.length > 8 ? `<button class="link" data-action="ww-today-all">${all ? "weniger" : `alle ${list.length} zeigen`}</button>` : ""}`
+        : `<p class="muted small">Heute ist noch nichts passiert – Türen, Klingel, Alarmanlage und Warnungen erscheinen hier.</p>`}</section>`;
   }
 
   /** Klingeln je Tag der letzten Woche als Punktreihe (nur „wie oft“ – Zeiten kennt das Panel nicht einzeln). */
@@ -7075,8 +7107,11 @@ class HauswerkPanel extends HTMLElement {
       { g: "Melder", id: "wwwx", t: "oft", icon: "mdi:weather-lightning-rainy", c: "#f59e0b", title: "Wetter-Schutz",
         sum: p.ww_wx === false ? "aus" : [p.ww_wx_awnings !== false ? `Markisen ein${(ws.wx?.awnings || []).length ? ` (${ws.wx.awnings.length})` : ""}` : "", p.ww_wx_covers !== false ? "Rollläden bei Sturm" : "", p.ww_wx_mower !== false ? "Mäher heim" : "", p.ww_wx_windows !== false ? `offene Fenster ${p.ww_wx_hours ?? 3} Std. vorher` : ""].filter(Boolean).join(" · "),
         val: ws.wx?.active ? "aktiv" : "", words: "unwetter sturm gewitter hagel markise markisen rollladen mäher fenster schutz" },
+      { g: "Melder", id: "wwwater", icon: "mdi:pipe-valve", c: "#0ea5e9", title: "Bei Wasser", sum: [p.ww_water_valve ? `${this._entityName(p.ww_water_valve)} zu` : "", n(p.ww_water_off) ? `${n(p.ww_water_off)} Steckdose${n(p.ww_water_off) > 1 ? "n" : ""} aus` : ""].filter(Boolean).join(" · ") || "nur Nachricht mit Raum", words: "wasser leck ventil hauptwasser absperren waschmaschine steckdose raum" },
+      { g: "Haus", id: "wwgate", icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentor am Abend", sum: !ws.gate ? "kein Garagentor gefunden" : p.ww_gate_remind === false ? "aus" : `Erinnerung ab Dunkelheit, spätestens ${p.ww_gate_time || "22:00"} Uhr${p.ww_gate_auto ? " · schließt nach 15 Min. selbst" : ""}`, words: "garage garagentor tor abends nacht schließen erinnerung" },
       { g: "Haus", id: "wwdoors", t: "oft", icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sum: `${list("ww_doors", E.doors)} · Hinweis nach ${p.ww_door_min ?? 30} Min.${p.ww_leave_check !== false ? " · Check beim Gehen" : ""}`, words: "haustür garage tor terrasse offen verlassen" },
       { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage, Klingel & Kamera", sum: [E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", E.bell ? `Klingel ${this._entityName(E.bell)}` : "keine Klingel", E.camera ? `Kamera ${this._entityName(E.camera)}` : ""].filter(Boolean).join(" · "), words: "alarmo alarmanlage klingel türklingel kamera bild" },
+      { g: "Haus", id: "wwbellq", icon: "mdi:bell-sleep-outline", c: "#0ea5e9", title: "Klingel-Ruhezeit", sum: p.ww_bell_quiet ? `${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"} Uhr Gong leise, nur Nachricht` : "aus", words: "klingel gong ruhezeit nacht leise mp3 kinder schlafen" },
       { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Alarme, Klingel, Warnungen", words: "protokoll" },
     ];
   }
@@ -7088,6 +7123,8 @@ class HauswerkPanel extends HTMLElement {
       case "wwdetect":
         return { icon: "mdi:smoke-detector-variant", c: C.alert, title: "Melder", sub: "Wachwerk",
           body: `${pk("ww_smoke", "Rauchmelder", "mdi:smoke-detector-variant", E.smoke)}${pk("ww_co", "CO- und Gasmelder", "mdi:molecule-co", E.co)}${pk("ww_water", "Wassermelder", "mdi:water-alert", E.water)}
+            <label class="field narrow"><span><ha-icon icon="mdi:smoke-detector-variant-off"></ha-icon> Melder-Ausfall: Hinweis, wenn still seit</span><select data-set="ww_silent_h">${[[0, "aus"], [12, "12 Std."], [24, "24 Std."], [48, "48 Std."], [72, "3 Tagen"]].map(([h, l]) => `<option value="${h}" ${Number(p.ww_silent_h ?? 24) === h ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Ein Melder mit leerer Batterie oder ohne Funk bleibt sonst unbemerkt. Gezählt wird jede Meldung des Geräts (auch Batterie oder Signal), nicht nur Alarme.</p>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Rauch und CO melden als „Wichtig“ (auch nachts, auch in der Ruhezeit), Wasser ebenso. Einstellbar unter Benachrichtigungen › Wachwerk.</p>` };
       case "wwfire":
         return { icon: "mdi:fire-alert", c: C.alert, title: "Bei Rauch oder CO", sub: "Wachwerk · Fluchtweg",
@@ -7105,12 +7142,34 @@ class HauswerkPanel extends HTMLElement {
             <div class="wxrows">${this._setRow("wwx", "Wetter-Schutz", "bei amtlicher Unwetterwarnung (NINA, DWD)", sw("ww_wx"), "Ausgelöst von Sturm- und Orkanwarnungen (ab Stufe 2) sowie Gewitter, Hagel und Starkregen aus den Warnquellen unter „Amtliche Warnungen“.")}
             ${off ? "" : `${this._setRow("wwxa", "Markisen einfahren", (wx.awnings || []).length ? (wx.awnings || []).map((x) => this._entityName(x)).join(", ") : "keine Markise gefunden", sw("ww_wx_awnings"), "Bei jeder Unwetterwarnung (Sturm, Gewitter, Hagel).")}
             ${this._setRow("wwxc", "Rollläden auf Sturmstellung", "nur bei Sturm- bzw. Orkanwarnung", sw("ww_wx_covers"), "Rollwerk-Sturmschutz schon mit der Warnung – nicht erst, wenn die Böen die Sturmgrenze erreichen. Endet 30 Min. nach der Warnung.")}
+            ${this._setRow("wwxh", "Hagelschutz: Rollläden runter", "bei Hagelwarnung (nicht bei Sturm)", sw("ww_wx_hail"), "Bei einer Hagelwarnung fahren die Rollläden aus Rollwerk ganz herunter und schützen die Scheiben. Kommt zugleich Sturm, bleiben sie oben (Sturmschutz geht vor). Offene Türen bleiben wie immer frei.")}
             ${this._setRow("wwxm", "Mähroboter in die Station", "Pause „Unwetterwarnung“ in Beetwerk", sw("ww_wx_mower"), "Danach mäht er weiter wie nach Regen.")}
             ${this._setRow("wwxw", "Offene Fenster melden", `bei Warnung bzw. Gewitter oder Sturmböen in den nächsten ${hours} Std. laut Vorhersage`, sw("ww_wx_windows"), "Fenster aus Heizwerk – z. B. „Gewitter ab 18:00 Uhr – 2 Fenster offen“.")}`}</div>
             ${off ? "" : `<label class="field narrow"><span><ha-icon icon="mdi:clock-alert-outline"></ha-icon> Vorwarnzeit aus der Vorhersage</span><select data-set="ww_wx_hours">${[1, 2, 3, 4, 6].map((h) => `<option value="${h}" ${Number(hours) === h ? "selected" : ""}>${h} Std.</option>`).join("")}</select></label>
             <div class="field"><span><ha-icon icon="mdi:storefront-outline"></ha-icon> Markisen (leer = automatisch: Geräteklasse „Markise“ bzw. „Markise“ im Namen)</span>${this._picker("ww_awnings", p.ww_awnings || [])}</div>`}
             ${wx.threat ? `<p class="muted small"><ha-icon icon="mdi:weather-lightning"></ha-icon>Vorhersage: ${esc(wx.threat.what)} ab ${new Date(wx.threat.ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr.</p>` : ""}` };
       }
+      case "wwwater":
+        return { icon: "mdi:pipe-valve", c: "#0ea5e9", title: "Bei Wasser", sub: "Wachwerk · Wassermelder",
+          body: `<div class="field"><span><ha-icon icon="mdi:pipe-valve"></ha-icon> Hauptwasser-Ventil schließen</span>${this._picker("ww_water_valve", p.ww_water_valve ? [p.ww_water_valve] : [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:power-plug-off-outline"></ha-icon> Diese Steckdosen ausschalten (z. B. Waschmaschine, Spülmaschine)</span>${this._picker("ww_water_off", p.ww_water_off || [])}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Meldet ein Wassermelder Wasser, schließt Wachwerk sofort das Ventil (bei einem Schalter: ausschalten = zu) und schaltet die Steckdosen aus. Die Nachricht nennt den Raum aus Home Assistant. Wieder öffnen bzw. einschalten machst du selbst, wenn alles trocken ist.</p>` };
+      case "wwgate": {
+        const g = this._status?.wachwerk?.gate;
+        return { icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentor am Abend", sub: "Wachwerk",
+          body: `<div class="wxrows">${this._setRow("wwgr", "Erinnern, wenn noch offen", "ab Sonnenuntergang bzw. zur Uhrzeit", sw("ww_gate_remind"), "Einmal am Abend: Nachricht mit „Schließen“ und „Offen lassen“.")}
+            ${this._setRow("wwga", "Danach selbst schließen", "15 Min. nach der Erinnerung, außer „Offen lassen“", sw("ww_gate_auto"), "Nur mit Abdeckung oder Knopf zum Schließen. Achtung: Wachwerk sieht nicht, ob etwas im Tor steht – nutze das nur mit Lichtschranke am Antrieb.")}</div>
+            <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Spätestens um</span><input type="time" data-set="ww_gate_time" value="${esc(p.ww_gate_time || "22:00")}"></label>
+            <div class="field"><span><ha-icon icon="mdi:garage-variant"></ha-icon> Garagentor${!p.ww_gate && g?.entity ? ` (leer = automatisch: ${esc(this._entityName(g.entity))})` : " (leer = automatisch)"}</span>${this._picker("ww_gate", p.ww_gate ? [p.ww_gate] : [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:gesture-tap-button"></ha-icon> Zum Schließen${!p.ww_gate_close && g?.close ? ` (leer = ${esc(this._entityName(g.close))})` : " (Abdeckung, Knopf oder Impuls-Schalter)"}</span>${this._picker("ww_gate_close", p.ww_gate_close ? [p.ww_gate_close] : [])}</div>` };
+      }
+      case "wwbellq":
+        return { icon: "mdi:bell-sleep-outline", c: "#0ea5e9", title: "Klingel-Ruhezeit", sub: "Wachwerk · Klingel",
+          body: `<div class="wxrows">${this._setRow("wwbq", "Ruhezeit", "Gong leise bzw. aus, Nachricht kommt trotzdem", sw("ww_bell_quiet"), "Damit die Kinder nicht aufwachen: In der Ruhezeit schaltet Wachwerk den Gong leise und danach wieder wie vorher.")}</div>
+            <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:weather-night"></ha-icon> Von</span><input type="time" data-set="ww_bell_from" value="${esc(p.ww_bell_from || "21:00")}"></label>
+            <label class="field narrow"><span><ha-icon icon="mdi:weather-sunny"></ha-icon> Bis</span><input type="time" data-set="ww_bell_to" value="${esc(p.ww_bell_to || "07:00")}"></label></div>
+            <div class="field"><span><ha-icon icon="mdi:speaker"></ha-icon> Gong</span>${this._picker("ww_chime", p.ww_chime ? [p.ww_chime] : [])}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Gong als Schalter (wird ausgeschaltet), als Lautstärke-Zahl (auf Minimum) oder als Medienplayer (stumm, z. B. MP3-Gong).</p>` };
       case "wwdoors":
         return { icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sub: "Wachwerk",
           body: `${pk("ww_doors", "Türen und Tore", "mdi:door", E.doors)}
@@ -15865,6 +15924,10 @@ class HauswerkPanel extends HTMLElement {
         this._renderMain();
         break;
       }
+      case "ww-today-all":
+        this._wwTodayAll = !this._wwTodayAll;
+        this._renderMain();
+        break;
       case "bw-svc": {
         try {
           await this._hass.callService(el.dataset.d, el.dataset.s, { entity_id: el.dataset.e });
@@ -17851,6 +17914,12 @@ span.mc-chip { cursor:default; }
 .mc-wwk { display:flex; align-items:center; gap:10px; padding:8px 0; } .mc-wwk + .mc-wwk { border-top:1px solid var(--line); }
 .mc-wwk .mc-ww-tx small { white-space:normal; } .mc-wwk .mc-ww-tx small.err { color:var(--mc-err); }
 .mc-ww-dots2 { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; } .mc-ww-dots2 i { width:9px; height:9px; border-radius:50%; background:var(--mc-on); }
+.mc-ww-dots2 i.mute { background:var(--mc-warn); }
+.mc-ww-gbtn { flex:none; padding:4px 10px; font-size:12px; }
+.mc-ww-tl { list-style:none; margin:0; padding:0; } .mc-ww-tl li { display:grid; grid-template-columns:42px 12px 20px minmax(0,1fr); align-items:center; gap:6px; font-size:13px; padding:4px 0; position:relative; }
+.mc-ww-tl time { color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; } .mc-ww-tl i { width:8px; height:8px; border-radius:50%; background:var(--c); justify-self:center; position:relative; }
+.mc-ww-tl li:not(:last-child) i::after { content:""; position:absolute; left:3px; top:8px; width:2px; height:22px; background:var(--line); }
+.mc-ww-tl ha-icon { --mdc-icon-size:17px; color:var(--c); } .mc-ww-tl span { overflow-wrap:anywhere; }
 .mc-ww-dots2 i.al { background:var(--mc-err); animation:mcwwpulse 1.2s ease-in-out infinite; } .mc-ww-dots2 i.na { background:var(--muted); opacity:.5; }
 .mc-wwd { display:flex; align-items:center; gap:10px; padding:8px 0; font-size:13.5px; } .mc-wwd + .mc-wwd { border-top:1px solid var(--line); }
 .mc-wwd > ha-icon { --mdc-icon-size:20px; color:var(--mc-on); flex:none; } .mc-wwd .grow { min-width:0; overflow-wrap:anywhere; } .mc-wwd b { flex:none; font-size:13px; color:var(--mc-on); }

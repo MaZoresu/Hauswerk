@@ -2,6 +2,17 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.140.0 – 2026-12-02
+
+Wachwerk: mehr Schutz und ein Blick auf den Tag.
+
+- **Heute als Zeitleiste:** Tür auf und zu, Klingeln, Alarmanlage scharf und unscharf, Warnungen sowie Wasser und Rauch – mit Uhrzeit, neueste oben.
+- **Bei Wasser:** Hauptwasser-Ventil schließen und gewählte Steckdosen (z. B. Waschmaschine) ausschalten. Die Nachricht nennt den Raum aus Home Assistant (Wachwerk › Bei Wasser).
+- **Melder-Ausfall:** Meldet sich ein Rauch-, CO- oder Wassermelder 24 Std. nicht (einstellbar), kommt ein Hinweis. Neue Benachrichtigungsart „Melder stumm“.
+- **Garagentor am Abend:** Ist das Tor ab Dunkelheit (spätestens 22 Uhr) noch offen, kommt eine Nachricht mit „Schließen“ und „Offen lassen“. Auf Wunsch schließt Wachwerk es 15 Min. später selbst. In der Ansicht gibt es den Knopf „Schließen“.
+- **Klingel-Ruhezeit:** Von 21 bis 7 Uhr (einstellbar) wird der Gong leise bzw. stumm geschaltet, die Nachricht kommt trotzdem. Danach ist alles wieder wie vorher.
+- **Hagelschutz:** Bei einer Hagelwarnung fahren die Rollläden herunter. Bei Sturm bleiben sie wie bisher oben, und offene Türen bleiben frei.
+
 ## 0.139.2 – 2026-12-02
 
 ### Geändert – Wachwerk übersichtlicher (Minimal Control)
