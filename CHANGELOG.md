@@ -2,6 +2,14 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.141.0 – 2026-12-02
+
+### Minimal Control (Test) – Wartung und Termine
+- **Wartung:** Kopf mit dem Wartungs-Logo – groß „7 fällig“, „2 bald“ oder „Alles erledigt“ (rot, wenn etwas länger als 2 Wochen überfällig ist), darunter die ersten Aufgaben und die Kosten des Jahres. Dazu die Felder „Termin vereinbaren“, „Aufgabe“, „Zuletzt erledigt“ und „Einstellen“.
+- **Aufgaben als ruhige Zeilen:** Symbol in der Farbe der Fälligkeit, Name, darunter Gerät bzw. Raum, Rhythmus und Stand („24 von 30 Durchläufe“). Wann es fällig ist, steht rechts. Ein Hinweis erscheint nur, wenn er zählt: Termin vereinbaren, Termin am …, Wetter passt bzw. passt nicht, „aus einer Meldung“. Darunter die Knöpfe Erledigt (bei fällig farbig), Anrufen, 1 Woche, Notiz/Foto. Antippen des Namens öffnet die Aufgabe zum Bearbeiten.
+- „Später und aus den Geräten“ ist zugeklappt, dazu Kosten je Jahr. Am Tablet links Fällig, rechts Demnächst, Später und Kosten.
+- **Termine als eigene Seite** (`/hauswerk/termine`; die Termine-Kachel der Startseite öffnet sie): Kopf „Morgen Müll“, „Heute“, „18:00“ bzw. „Frei“ mit dem nächsten Termin. **Müllabfuhr** als Felder je Abholung mit Symbol der Abfallart – die nächste hervorgehoben. **Diese Woche** als Leiste mit einem Punkt je Termin bzw. Müll. Darunter die nächsten 14 Tage nach Tagen; was gerade läuft, ist markiert. Am Tablet links die Tage, rechts Müll und Woche.
+
 ## 0.140.0 – 2026-12-02
 
 Wachwerk: mehr Schutz und ein Blick auf den Tag.

@@ -3049,7 +3049,7 @@ def test_minimal_control(panel):
     p.page.wait_for_timeout(300)
     assert any(c.get("type") == "hauswerk/heizen/override" for c in p.sent())
     assert p.has(".mc-mod[data-tab='lights']") and p.has(".mc-sub")
-    assert p.has(".mc-mod[data-pop='agenda'] .mc-corner.logo svg") and "Licht an" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-chips').innerText")
+    assert p.has(".mc-mod[data-tab='agenda'] .mc-corner.logo svg") and "Licht an" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-chips').innerText")
     assert not p.has(".mc-mod[data-pop='wx']")
     assert p.js(f"{EL}.shadowRoot.querySelector('.mc-mod').dataset.tab") == "security" and p.has(".mc-wxc") and p.has(".mc-mod[data-tab='maint'] .mc-corner.logo svg")
     if p.has(".mc-warn"):
@@ -3279,3 +3279,37 @@ def test_minimal_control_wachwerk_heute_tor_stumm(panel):
     p.wait(300)
     assert p.js(f"{EL}._settings.ww_bell_from") == "20:30"
     p.js(f"{EL}._closePop()")
+
+
+def test_minimal_control_wartung_termine(panel):
+    """Minimal Control: Wartung mit Kopf, Fällig/Demnächst als Zeilen, Später zugeklappt; Termine als eigene Seite mit Müll, Woche und Tagen."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("maint")
+    p.wait()
+    head = p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText")
+    assert "fällig" in head and p.has(".mc-hh .mc-bgicon svg")
+    due = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('#mc-mt-due .mc-mt-r')].map((e) => e.innerText)")
+    assert any("Rauchmelder testen" in x and "überfällig" in x for x in due), due
+    assert not any("Bad · Bad" in x for x in due)
+    assert p.has('#mc-mt-due .mc-chip.pri[data-action="maint-done"]') and p.has('#mc-mt-soon a.mc-chip[href^="tel:"]')
+    assert p.has(".mc-mt-fold") and not p.has("#mc-mt-later")
+    p.click(".mc-mt-fold")
+    p.wait()
+    assert p.has("#mc-mt-later .mc-mt-r")
+    p.js(f"{EL}._mwLater = false")
+    p.click('.mc-hh [data-pop="mchist"]')
+    p.wait()
+    assert p.js(f"{EL}._pop?.id") == "mchist"
+    p.js(f"{EL}._closePop()")
+    # Termine: Kachel auf der Startseite öffnet die Seite
+    p.view("start")
+    p.wait()
+    p.click(".mc-mod[data-tab='agenda']")
+    p.wait(600)
+    assert p.js(f"{EL}._tab") == "agenda"
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#main, .mc-page').innerText") if False else p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    assert "Morgen Müll" in txt and "Müllabfuhr" in txt and "Diese Woche" in txt and "Elternabend" in txt, txt
+    assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-ag-wk > div')].map((e) => e.innerText)")) == 7
+    assert p.has(".mc-ag-wi.on")
+    p.js("localStorage.removeItem('hauswerk.mc')")

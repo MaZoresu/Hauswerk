@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.140.0";
+const VERSION = "0.141.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -618,7 +618,7 @@ const APP_STATE = { idle: ["Bereit", "#64748b", "mdi:power-sleep"], running: ["L
 const KW_POPS = ["kwdetect", "kwsolar", "kwgrid", "kwbatt", "kwhome", "kwcons", "kwinvest", "kwbill"];
 // Geplante Module: nur ausgegraut angezeigt, noch ohne Funktion.
 const COMING = [];
-const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint: "wartung", ...Object.fromEntries(HEAT_VIEWS.map((v) => [v.id, `heizen/${v.slug}`])),
+const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint: "wartung", agenda: "termine", ...Object.fromEntries(HEAT_VIEWS.map((v) => [v.id, `heizen/${v.slug}`])),
   ...Object.fromEntries(SHUT_VIEWS.map((v) => [v.id, `rollwerk/${v.slug}`])), ...Object.fromEntries(KW_VIEWS.map((v) => [v.id, `kraftwerk/${v.slug}`])),
   ...Object.fromEntries(LW_VIEWS.map((v) => [v.id, `lichtwerk/${v.slug}`])), ...Object.fromEntries(BW_VIEWS.map((v) => [v.id, `beetwerk/${v.slug}`])),
   ...Object.fromEntries(WW_VIEWS.map((v) => [v.id, `wachwerk/${v.slug}`])) };
@@ -1358,6 +1358,7 @@ class HauswerkPanel extends HTMLElement {
     if (parts[1] === "einstellungen") return "house";
     if (parts[1] === "protokoll") return "log";
     if (parts[1] === "wartung") return "maint";
+    if (parts[1] === "termine") return "agenda";
     // alte Adressen (/hauswerk/raeume …) weiter verstehen
     const old = HEAT_VIEWS.find((v) => v.slug === parts[1]);
     return old ? old.id : DEFAULT_VIEW;
@@ -1526,7 +1527,7 @@ class HauswerkPanel extends HTMLElement {
       `<button class="bn ${on(ids)}" data-action="${act}" data-tab="${tab}"><span class="bi">${modIcon(icon)}${badge}</span><span>${label}</span></button>`;
     const badge = (m) => (m.id === "heizen" && f && (f.open || f.heating) ? `<em class="${f.open ? "warn" : ""}">${f.open || f.heating}</em>` : "");
     const { top, more } = this._bnavMods();
-    const moreOn = [...more.flatMap((m) => m.views), ...SET_VIEWS, "log", "maint"].includes(this._tab);
+    const moreOn = [...more.flatMap((m) => m.views), ...SET_VIEWS, "log", "maint", "agenda"].includes(this._tab);
     const moreBadge = more.some((m) => badge(m)) || this._maintDue() ? `<em class="dot"></em>` : "";
     return [
       item("start", ["start"], "mdi:view-dashboard-outline", "Start"),
@@ -1552,7 +1553,7 @@ class HauswerkPanel extends HTMLElement {
     const due = this._maintDue();
     return { icon: "mdi:dots-grid", c: "var(--accent)", title: "Mehr", sub: "Module und Einstellungen",
       body: `<div class="bnm-grid">${more.map((m) => { const heat = m.id === "heizen" && (f.open || f.heating); return tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, heat ? `${f.heating} heizen${f.open ? ` · ${f.open} offen` : ""}` : "", !!heat); }).join("")}
-        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
+        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${this._mc ? tile("agenda", "mdi:calendar-month-outline", "Termine") : ""}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
         <p class="muted small">Die untere Leiste zeigt die vier Module, die du auf diesem Gerät am häufigsten öffnest. Der Punkt an „Mehr“ zeigt, dass hier etwas wartet – die Kachel trägt denselben Punkt.</p>`,
       foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
   }
@@ -1667,7 +1668,7 @@ class HauswerkPanel extends HTMLElement {
     const mod = MODULES.find((m) => m.views.includes(this._tab));
     const sub = SUB_VIEWS.find((v) => v.id === this._tab);
     const roomName = this._tab === "room" ? this._data?.rooms?.[this._roomId]?.name : null;
-    const title = mod ? `${mod.name}${roomName ? ` · ${roomName}` : sub ? ` · ${sub.name}` : ""}` : SET_VIEWS.includes(this._tab) ? "Einstellungen" : this._tab === "log" ? "Protokoll" : this._tab === "maint" ? "Wartung" : "Start";
+    const title = mod ? `${mod.name}${roomName ? ` · ${roomName}` : sub ? ` · ${sub.name}` : ""}` : SET_VIEWS.includes(this._tab) ? "Einstellungen" : this._tab === "log" ? "Protokoll" : this._tab === "maint" ? "Wartung" : this._tab === "agenda" ? "Termine" : "Start";
     const f = this._data ? this._facts() : null;
     const badge = (id) => {
       if (!f || id !== "heizen") return "";
@@ -1762,7 +1763,7 @@ class HauswerkPanel extends HTMLElement {
     this.setAttribute("view", MODULES[0].views.includes(this._tab) ? "heat" : "start");
     this.setAttribute("tab", this._tab);
     if (!this._data) return;
-    const view = { start: this._viewStart, house: this._viewHouse, log: this._viewLog, maint: this._viewMaint, overview: this._viewOverview, vent: this._viewVent, plans: this._viewPlans, report: this._viewReport, boiler: this._viewBoiler, settings: this._viewSettings, room: this._viewRoom,
+    const view = { start: this._viewStart, house: this._viewHouse, log: this._viewLog, maint: this._viewMaint, agenda: this._viewAgenda, overview: this._viewOverview, vent: this._viewVent, plans: this._viewPlans, report: this._viewReport, boiler: this._viewBoiler, settings: this._viewSettings, room: this._viewRoom,
       shutters: this._viewShutters, shutset: () => this._settingsPage("rw"),
       kwflow: this._viewKwFlow, kwdev: this._viewKwDev, kwrep: this._viewKwRep, kwset: () => this._settingsPage("kw"),
       lights: this._viewLights, lwrep: this._viewLwRep, lightset: () => this._settingsPage("lw"),
@@ -2050,7 +2051,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || (["report", "kwrep", "lwrep"].includes(tab) && this._mc);
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || (["report", "kwrep", "lwrep"].includes(tab) && this._mc);
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -2574,7 +2575,7 @@ class HauswerkPanel extends HTMLElement {
         }
         entry.list = list.sort((a, b) => String(a.start).localeCompare(String(b.start)));
         entry.busy = false;
-        if (this._tab === "start") this._renderMain();
+        if (this._tab === "start" || this._tab === "agenda") this._renderMain();
         if (this._pop?.id === "agenda") this._renderPop();
       })();
     }
@@ -3465,7 +3466,7 @@ class HauswerkPanel extends HTMLElement {
       if (waste || ev.length || this._allCals().length) {
         const e0 = ev[0];
         const when = (e) => { if (e.allDay) return new Date(e.start).toDateString() === nowD.toDateString() ? "heute" : "morgen"; const d = new Date(e.start); return `${d.toDateString() === nowD.toDateString() ? "" : "morgen "}${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`; };
-        mods.push({ pop: "agenda", logo: "termine", c: waste ? "var(--mc-on)" : "var(--mc-cal)", name: "Termine",
+        mods.push({ tab: "agenda", logo: "termine", c: waste ? "var(--mc-on)" : "var(--mc-cal)", name: "Termine",
           val: waste ? (waste.when === "heute" ? "Heute" : "Morgen") : e0 ? when(e0) : "frei",
           sub: waste ? `Müll · ${(waste.types || []).join(", ")}` : e0 ? e0.title : "heute und morgen keine Termine", on: !!waste });
       }
@@ -4118,9 +4119,167 @@ class HauswerkPanel extends HTMLElement {
         : `<button class="secondary mw-more" data-action="mw-later"><ha-icon icon="mdi:chevron-down"></ha-icon>Später und aus den Geräten anzeigen (${rest.length})</button>`) : ""}</div>`;
   }
 
+  // ------------------------------------------------------------ Minimal Control: Wartung und Termine
+  /** Wartung im MC-Stil: Kopf mit Logo, Fällig und Demnächst als flache Zeilen, Später zugeklappt; Kosten und Zuletzt erledigt. */
+  _mcMaint(hd) {
+    const T = this._tablet;
+    const tasks = hd.tasks || [];
+    const due = tasks.filter((t) => t.left != null && t.left <= 0);
+    const soon = tasks.filter((t) => !due.includes(t) && ((t.left != null && t.left <= 30) || t.book));
+    const rest = tasks.filter((t) => !due.includes(t) && !soon.includes(t));
+    const late = due.filter((t) => t.left < -14 && !(t.season && new Date(`${t.season[1]}T23:59`) >= new Date()));
+    const col = late.length ? "var(--mc-err)" : due.length ? "var(--mc-warn)" : soon.length ? "#1D9E75" : "var(--mc-on)";
+    const big = due.length ? `${due.length} fällig` : soon.length ? `${soon.length} bald` : tasks.length ? "Alles erledigt" : "Keine Aufgaben";
+    const yr = String(new Date().getFullYear());
+    const costs = hd.costs || {};
+    const line = [due.length ? due.slice(0, 2).map((t) => t.name).join(" · ") + (due.length > 2 ? " …" : "") : "",
+      late.length ? `${late.length} länger als 2 Wochen überfällig` : "",
+      !due.length && soon.length ? `als Nächstes: ${soon[0].name} ${this._maintWhen(soon[0])}` : "",
+      `${tasks.filter((t) => !t.auto).length} eigene Aufgaben`, costs.years?.[yr] ? `${fmt(costs.years[yr], 0)} € in ${yr}` : ""].filter(Boolean).join(" · ");
+    const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    const book = tasks.filter((t) => t.book);
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${col}">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.wartung || ""}</span>
+      <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
+      <div class="mc-chips">
+        ${book.length ? chip("mdi:phone-outline", `${book.length} Termin${book.length > 1 ? "e" : ""} vereinbaren`, "warn", `data-action="mc-mt-jump" data-to="soon"`) : ""}
+        ${this._admin ? chip("mdi:plus", "Aufgabe", "", `data-action="pop-open" data-pop="mtask:new"`) : ""}
+        ${(hd.history || []).length ? chip("mdi:history", "Zuletzt erledigt", "", `data-action="pop-open" data-pop="mchist"`) : ""}
+        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="pop-open" data-pop="mset"`) : ""}
+      </div></section>`;
+    const card = (id, title, list, extra = "") => list.length ? `<section class="card mc-card mc-mt-c" id="mc-mt-${id}"><div class="mc-ch"><span>${title}</span><small>${list.length}</small></div>${list.map((t) => this._mcMaintRow(t)).join("")}${extra}</section>` : "";
+    const restC = rest.length ? (this._mwLater ? card("later", "Später und aus den Geräten", rest, `<button class="link mc-mt-more" data-action="mw-later">ausblenden</button>`)
+      : `<button class="card mc-card mc-mt-fold" data-action="mw-later"><ha-icon icon="mdi:chevron-down"></ha-icon><span class="grow">Später und aus den Geräten</span><b>${rest.length}</b></button>`) : "";
+    const years = Object.entries(costs.years || {}).sort((a, b) => b[0].localeCompare(a[0]));
+    const max = Math.max(1, ...years.map((x) => x[1]));
+    const costC = years.length ? `<section class="card mc-card"><div class="mc-ch"><span>Kosten</span><small>${fmt(costs.years[yr] || 0, 0)} € in ${yr}</small></div>
+      ${years.slice(0, 4).map(([y, v]) => `<div class="mc-mt-cost"><span>${y}</span><i><i style="width:${(v / max * 100).toFixed(0)}%"></i></i><b>${fmt(v, 0)} €</b></div>`).join("")}</section>` : "";
+    const ok = !due.length && tasks.length ? `<section class="card mc-card mc-mt-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span><b>Nichts fällig</b><small>${soon.length ? `${soon.length} in den nächsten 30 Tagen` : "auch in den nächsten 30 Tagen nichts"}</small></span></section>` : "";
+    const empty = !tasks.length ? `<section class="card mc-card mc-mt-ok"><ha-icon icon="mdi:wrench-clock"></ha-icon><span><b>Wartung im Haus</b><small>Aufgaben nach Zeit, Saison oder Nutzung – Batterien, Melder und Mähermesser kommen automatisch dazu.</small></span>
+      ${this._admin ? `<button class="mc-chip on" data-action="pop-open" data-pop="mtask:new"><ha-icon icon="mdi:plus"></ha-icon><span>Erste Aufgabe</span></button>` : ""}</section>` : "";
+    const dueC = [ok, empty, card("due", "Fällig", due)].join(""), soonC = card("soon", "Demnächst · 30 Tage", soon);
+    if (T) return `<div class="mc-page mc-mt-wall">${head}<div class="mc-mt2"><div>${dueC}</div><div>${soonC}${restC}${costC}</div></div></div>`;
+    return `<div class="mc-page">${head}${dueC}${soonC}${restC}${costC}</div>`;
+  }
+
+  /** Eine Wartungs-Aufgabe als flache Zeile: Symbol in der Farbe der Fälligkeit, Name, Raum bzw. Gerät, wann – darunter die Knöpfe. */
+  _mcMaintRow(t) {
+    const isDue = t.left != null && t.left <= 0;
+    const inWin = t.season && new Date(`${t.season[1]}T23:59`) >= new Date();
+    const c = isDue ? (t.left < -14 && !inWin ? "var(--mc-err)" : "var(--mc-warn)") : t.book ? "var(--mc-warn)" : t.left != null && t.left <= 14 ? "#1D9E75" : "var(--muted)";
+    const parts = String(t.name).split(": ");
+    const [title, sub] = parts.length > 1 ? (t.dev && !t.bat ? [parts.slice(1).join(": "), parts[0]] : [parts[0], parts.slice(1).join(": ")]) : [t.name, ""];
+    const when = t.dev || t.auto ? (isDue ? (t.bat ? "wechseln" : "fällig") : t.left > 0 ? `in ${t.left} Tagen` : "") : this._maintWhen(t);
+    const u = t.usage;
+    const info = [sub, t.room, (t.dev || t.auto) ? t.note : u?.used != null ? `${fmt(u.used, u.used % 1 ? 1 : 0)} von ${fmt(u.every, u.every % 1 ? 1 : 0)} ${u.unit || ""}` : "",
+      !t.auto ? this._maintEvery(t) : "", t.person_name, t.snoozed ? "verschoben" : ""].filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i).join(" · ");
+    const appt = t.appt_next ? new Date(t.appt_next.length > 10 ? t.appt_next : `${t.appt_next}T12:00`) : null;
+    const note = t.book ? ["mdi:phone-outline", `Termin vereinbaren${t.pro_name ? ` · ${t.pro_name}` : ""}`, "warn"]
+      : appt ? ["mdi:calendar-check", `Termin ${appt.toLocaleDateString("de-DE", { day: "numeric", month: "short" })}${t.appt_next.length > 10 ? ` ${t.appt_next.slice(11, 16)}` : ""}${t.pro_name ? ` · ${t.pro_name}` : ""}`, "ok"]
+      : t.wx_hint ? [t.wx_hint.ok === false ? "mdi:weather-cloudy-alert" : "mdi:weather-partly-cloudy", t.wx_hint.text, t.wx_hint.ok === true ? "ok" : t.wx_hint.ok === false ? "warn" : ""]
+      : t.derived ? ["mdi:lightbulb-on-outline", "aus einer Meldung", ""]
+      : u && u.used == null && !t.auto ? ["mdi:alert-outline", "Zähler fehlt", "warn"] : null;
+    const frac = t.dev && t.frac != null ? Math.max(0, Math.min(1, 1 - t.frac)) : u?.used != null ? Math.max(0, Math.min(1, u.used / u.every)) : null;
+    const detail = !t.auto && (t.unit || t.pro);
+    const label = t.bat ? "Gewechselt" : t.dev && t.reset ? "Zurücksetzen" : t.auto && !t.dev ? "Quittieren" : "Erledigt";
+    const edit = !t.auto && this._admin;
+    return `<div class="mc-mt-r ${isDue ? "due" : ""}" style="--c:${c}">
+      <span class="mc-mt-ic"><ha-icon icon="${t.icon || "mdi:wrench-outline"}"></ha-icon></span>
+      <span class="mc-mt-tx" ${edit ? `role="button" data-action="pop-open" data-pop="mtask:${esc(t.id)}"` : ""}><b>${esc(title)}</b>${info ? `<small>${esc(info)}</small>` : ""}
+        ${note ? `<small class="mc-mt-n ${note[2]}"><ha-icon icon="${note[0]}"></ha-icon>${esc(note[1])}</small>` : ""}
+        ${frac != null ? `<i class="mc-mt-bar"><i style="width:${(frac * 100).toFixed(0)}%"></i></i>` : ""}</span>
+      ${when ? `<span class="mc-mt-when">${esc(when)}</span>` : ""}
+      <div class="mc-mt-btns">${isDue || t.dev || !t.auto ? `<button class="mc-chip ${isDue ? "pri" : ""}" data-action="${detail ? "pop-open" : "maint-done"}" ${detail ? `data-pop="mdone:${esc(t.id)}"` : ""} data-id="${esc(t.id)}"><ha-icon icon="${t.dev && t.reset ? "mdi:restore" : "mdi:check"}"></ha-icon><span>${label}</span></button>` : ""}
+        ${t.book && t.phone ? `<a class="mc-chip warn" href="tel:${esc(t.phone.replace(/[^0-9+]/g, ""))}"><ha-icon icon="mdi:phone"></ha-icon><span>Anrufen</span></a>` : ""}
+        ${!t.auto && isDue ? `<button class="mc-chip" data-action="maint-snooze" data-id="${esc(t.id)}" data-days="7"><ha-icon icon="mdi:clock-plus-outline"></ha-icon><span>1 Woche</span></button>` : ""}
+        ${!detail ? `<button class="mc-chip" data-action="pop-open" data-pop="mdone:${esc(t.id)}" title="${label} mit Notiz, Kosten oder Foto"><ha-icon icon="mdi:clipboard-text-outline"></ha-icon></button>` : ""}
+        ${t.dev && this._admin ? `<button class="mc-chip" data-action="mt-ignore" data-id="${esc(t.id)}" title="Nicht mehr anzeigen"><ha-icon icon="mdi:eye-off-outline"></ha-icon></button>` : ""}</div>
+    </div>`;
+  }
+
+  /** Fenster: Zuletzt erledigt (MC). */
+  _mcMaintHistPop() {
+    const hist = this._status?.dienste?.history || [];
+    return { icon: "mdi:history", c: "#14b8a6", title: "Zuletzt erledigt", sub: `${hist.length} Einträge`,
+      body: hist.length ? hist.slice(0, 40).map((h) => this._maintHistRow(h)).join("") : `<p class="muted">Noch nichts erledigt.</p>`, foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+  }
+
+  /** Termine als Seite (Minimal Control): Kopf mit Termine-Logo, Müllabfuhr, die nächsten 14 Tage nach Tagen; Tablet zweispaltig. */
+  _viewAgenda() {
+    if (!this._mc) {
+      const p = this._agendaPop();
+      return `<section class="card"><h2>${esc(p.title)}</h2><p class="muted small">${esc(p.sub || "")}</p>${p.body}</section>`;
+    }
+    return this._mcAgenda();
+  }
+
+  _mcAgenda() {
+    this._calLoad?.();
+    const T = this._tablet;
+    const cals = this._allCals();
+    const set = this._data?.settings || {};
+    const wasteCals = set.waste_calendars || [];
+    const all = cals.length ? this._calFetch(cals, 14) : [];
+    const busy = !!this._calCache?.[`${cals.join(",")}|14`]?.busy && !all.length;
+    const nowD = new Date();
+    const list = all.filter((e) => (e.allDay ? new Date(e.end || e.start) > Date.now() - 86400000 + 1 : new Date(e.end || e.start) > Date.now()));
+    const hm = (d) => new Date(d).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const dayKey = (d) => { const x = new Date(d); return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+    const today = dayKey(nowD);
+    const isWaste = (e) => wasteCals.includes(e.cal);
+    const waste = list.filter(isWaste);
+    const evs = list.filter((e) => !isWaste(e));
+    const wd = this._status?.waste_due;
+    const next = evs.find((e) => e.allDay ? dayKey(e.start) <= today + 86400000 : new Date(e.end || e.start) > nowD);
+    const nowEv = evs.find((e) => !e.allDay && new Date(e.start) <= nowD && new Date(e.end || e.start) > nowD);
+    const dayWord = (k) => k === today ? "heute" : k === today + 86400000 ? "morgen" : new Date(k).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+    const col = wd ? "var(--mc-on)" : "var(--mc-cal)";
+    const big = wd ? (wd.when === "heute" ? "Heute Müll" : "Morgen Müll") : nowEv ? "Läuft gerade" : next ? (next.allDay ? (dayKey(next.start) <= today ? "Heute" : "Morgen") : `${dayKey(next.start) === today ? "" : "Morgen "}${hm(next.start)}`) : cals.length ? "Frei" : "Termine";
+    const line = [wd ? (wd.types || []).join(", ") + " rausstellen" : "", nowEv ? nowEv.title : next ? next.title : "", cals.length ? `${evs.length} Termin${evs.length === 1 ? "" : "e"} in 14 Tagen` : "kein Kalender gewählt"].filter(Boolean).join(" · ");
+    const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${col}">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.termine || ""}</span>
+      <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
+      <div class="mc-chips">${this._admin ? chip("mdi:tune-variant", "Kalender", "", `data-action="settings-go" data-sub="calendars"`) : ""}</div></section>`;
+    if (!cals.length) return `<div class="mc-page">${head}<section class="card mc-card mc-mt-ok"><ha-icon icon="mdi:calendar-blank-outline"></ha-icon><span><b>Kein Kalender gewählt</b><small>Unter Kalender wählst du Termin- und Müll-Kalender (z. B. Familie, Abfuhr).</small></span></section></div>`;
+    // Müllabfuhr: je Abholung ein Feld mit Symbol und Tag
+    const wasteC = wasteCals.length ? `<section class="card mc-card"><div class="mc-ch"><span>Müllabfuhr</span><small>${set.waste_remind ? `Erinnerung ${esc(set.waste_remind)} Uhr am Vorabend` : ""}</small></div>
+      ${waste.length ? `<div class="mc-ag-w">${waste.slice(0, 6).map((e) => { const [icon, c] = this._calIcon(e.title); const k = dayKey(e.start);
+        return `<div class="mc-ag-wi ${k <= today + 86400000 ? "on" : ""}" style="--c:${c}"><ha-icon icon="${icon}"></ha-icon><b>${esc(e.title)}</b><small>${esc(dayWord(k))}</small></div>`; }).join("")}</div>`
+        : `<p class="muted small">Keine Abholung in den nächsten 14 Tagen.</p>`}</section>` : "";
+    // Woche als Leiste: je Tag Punkte für Termine bzw. Müll
+    const week = Array.from({ length: 7 }, (_, i) => today + i * 86400000);
+    const weekC = `<section class="card mc-card"><div class="mc-ch"><span>Diese Woche</span></div><div class="mc-ag-wk">${week.map((k) => {
+      const n = evs.filter((e) => dayKey(e.start) === k || (e.allDay && dayKey(e.start) < k && dayKey(e.end) > k)).length;
+      const w = waste.some((e) => dayKey(e.start) === k);
+      return `<div class="${k === today ? "today" : ""}"><small>${new Date(k).toLocaleDateString("de-DE", { weekday: "short" }).replace(".", "")}</small><b>${new Date(k).getDate()}</b><span>${"<i></i>".repeat(Math.min(3, n))}${w ? `<i class="w"></i>` : ""}</span></div>`;
+    }).join("")}</div></section>`;
+    // Termine nach Tagen
+    const groups = new Map();
+    for (const e of evs) {
+      const k = Math.max(dayKey(e.start), today);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(e);
+    }
+    const dayHead = (k) => { const n = this._dayName(k); const date = new Date(k).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+      return ["Heute", "Morgen"].includes(n) ? `${n} <small>${new Date(k).toLocaleDateString("de-DE", { weekday: "long" })}, ${date}</small>` : `${n} <small>${date}</small>`; };
+    const evC = busy ? `<section class="card mc-card"><p class="muted"><ha-icon icon="mdi:timer-sand"></ha-icon> Termine werden geladen …</p></section>`
+      : !groups.size ? `<section class="card mc-card mc-mt-ok"><ha-icon icon="mdi:calendar-check-outline"></ha-icon><span><b>Keine Termine</b><small>in den nächsten 14 Tagen</small></span></section>`
+      : [...groups.entries()].map(([k, es]) => `<section class="card mc-card mc-ag-d"><div class="mc-ch"><span>${dayHead(k)}</span><small>${es.length}</small></div>${es.map((e) => {
+          const [icon, c] = this._calIcon(e.title);
+          const now = !e.allDay && new Date(e.start) <= nowD && new Date(e.end || e.start) > nowD;
+          return `<div class="mc-ag-e ${now ? "now" : ""}" style="--c:${c}"><span class="mc-ag-t">${e.allDay ? `<small>ganztags</small>` : `${hm(e.start)}${e.end ? `<small>${hm(e.end)}</small>` : ""}`}</span>
+            <span class="mc-mt-ic"><ha-icon icon="${icon}"></ha-icon></span>
+            <span class="mc-mt-tx"><b>${esc(e.title)}</b><small>${now ? "läuft gerade · " : ""}${esc(this._entityName(e.cal))}${e.where ? ` · ${esc(e.where)}` : ""}</small></span></div>`;
+        }).join("")}</section>`).join("");
+    if (T) return `<div class="mc-page mc-ag-wall">${head}<div class="mc-mt2"><div>${evC}</div><div>${wasteC}${weekC}</div></div></div>`;
+    return `<div class="mc-page">${head}${wasteC}${weekC}${evC}</div>`;
+  }
+
   _viewMaint() {
     const hd = this._status?.dienste;
     if (!hd) return `<section class="card"><div class="chart-empty"><div class="spinner"></div></div></section>`;
+    if (this._mc && this._data) return this._mcMaint(hd);
     if (this._tablet) return this._maintWall(hd);
     const tasks = hd.tasks || [];
     const due = tasks.filter((t) => t.left != null && t.left <= 0);
@@ -13154,6 +13313,7 @@ class HauswerkPanel extends HTMLElement {
     if (String(id).startsWith("mcroom:")) return this._mcRoomPop(id.slice(7));
     if (id === "mcwarn") return this._mcWarnPop();
     if (id === "agenda") return this._agendaPop();
+    if (id === "mchist") return this._mcMaintHistPop();
     if (id.startsWith("vent:")) return this._ventPop(id.slice(5)) || { title: "Raum nicht gefunden", body: "", foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     if (id === "ventinfo") {
       const outT = this._weather()?.temp ?? null;
@@ -16778,6 +16938,9 @@ class HauswerkPanel extends HTMLElement {
         this._renderMain();
         break;
       }
+      case "mc-mt-jump":
+        this.shadowRoot.getElementById(`mc-mt-${el.dataset.to}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        break;
       case "mw-later":
         this._mwLater = !this._mwLater;
         this._renderMain();
@@ -17914,6 +18077,35 @@ span.mc-chip { cursor:default; }
 .mc-wwk { display:flex; align-items:center; gap:10px; padding:8px 0; } .mc-wwk + .mc-wwk { border-top:1px solid var(--line); }
 .mc-wwk .mc-ww-tx small { white-space:normal; } .mc-wwk .mc-ww-tx small.err { color:var(--mc-err); }
 .mc-ww-dots2 { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; } .mc-ww-dots2 i { width:9px; height:9px; border-radius:50%; background:var(--mc-on); }
+.mc-mt2 { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:12px; align-items:start; } .mc-mt2 > div { display:flex; flex-direction:column; gap:12px; } .mc-mt2 .card { margin:0; }
+@media (max-width: 900px) { .mc-mt2 { grid-template-columns:minmax(0, 1fr); } }
+.mc-mt-r { display:grid; grid-template-columns:36px minmax(0, 1fr) auto; column-gap:12px; row-gap:8px; align-items:start; padding:12px 0; }
+.mc-mt-r + .mc-mt-r, .mc-ag-e + .mc-ag-e { border-top:1px solid var(--line); }
+.mc-mt-ic { width:36px; height:36px; border-radius:11px; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 14%, transparent); color:var(--c); } .mc-mt-ic ha-icon { --mdc-icon-size:20px; }
+.mc-mt-tx { min-width:0; display:flex; flex-direction:column; gap:2px; } .mc-mt-tx[role="button"] { cursor:pointer; }
+.mc-mt-tx b { font-size:15px; font-weight:600; overflow-wrap:anywhere; } .mc-mt-tx small { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+.mc-mt-n { display:flex; align-items:center; gap:4px; } .mc-mt-n ha-icon { --mdc-icon-size:14px; } .mc-mt-n.warn ha-icon { color:var(--mc-warn); } .mc-mt-n.ok ha-icon { color:var(--mc-on); }
+.mc-mt-when { font-size:12.5px; font-weight:600; color:var(--c); white-space:nowrap; text-align:right; padding-top:2px; } .mc-mt-r:not(.due) .mc-mt-when { color:var(--muted); }
+.mc-mt-r.due .mc-mt-when { color:var(--text); background:color-mix(in srgb, var(--c) 16%, transparent); padding:3px 8px; border-radius:8px; }
+.mc-mt-btns { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:6px; } .mc-mt-btns .mc-chip { padding:6px 10px; font-size:13px; }
+.mc-mt-btns .mc-chip.pri { background:var(--c); border-color:transparent; color:#fff; font-weight:600; } .mc-mt-btns .mc-chip.pri ha-icon { color:#fff; }
+.mc-mt-bar { display:block; height:4px; border-radius:2px; background:var(--line); margin-top:4px; overflow:hidden; max-width:220px; } .mc-mt-bar > i { display:block; height:100%; background:var(--c); }
+.mc-mt-fold { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; font-size:14px; } .mc-mt-fold ha-icon { color:var(--muted); } .mc-mt-fold b { color:var(--muted); font-weight:600; }
+.mc-mt-more { margin-top:6px; }
+.mc-mt-ok { display:flex; align-items:center; gap:12px; flex-wrap:wrap; } .mc-mt-ok > ha-icon { --mdc-icon-size:28px; color:var(--mc-on); } .mc-mt-ok span { display:flex; flex-direction:column; flex:1; min-width:180px; } .mc-mt-ok small { color:var(--muted); font-size:13px; }
+.mc-mt-cost { display:grid; grid-template-columns:44px 1fr auto; gap:10px; align-items:center; font-size:13px; padding:3px 0; } .mc-mt-cost > i { height:8px; border-radius:4px; background:var(--line); overflow:hidden; } .mc-mt-cost > i > i { display:block; height:100%; background:#14b8a6; }
+.mc-ag-w { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:8px; }
+.mc-ag-wi { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, var(--c) 8%, transparent); border:1px solid color-mix(in srgb, var(--c) 18%, var(--line)); }
+.mc-ag-wi ha-icon { --mdc-icon-size:22px; color:var(--c); } .mc-ag-wi b { font-size:13.5px; font-weight:600; overflow-wrap:anywhere; } .mc-ag-wi small { font-size:12px; color:var(--muted); }
+.mc-ag-wi.on { background:color-mix(in srgb, var(--c) 18%, transparent); border-color:var(--c); } .mc-ag-wi.on small { color:var(--text); font-weight:600; }
+.mc-ag-wk { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; text-align:center; }
+.mc-ag-wk > div { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 0; border-radius:10px; } .mc-ag-wk > div.today { background:color-mix(in srgb, var(--mc-cal) 12%, transparent); }
+.mc-ag-wk small { font-size:11px; color:var(--muted); } .mc-ag-wk b { font-size:15px; font-weight:600; } .mc-ag-wk span { display:flex; gap:3px; min-height:7px; }
+.mc-ag-wk i { width:6px; height:6px; border-radius:50%; background:var(--mc-cal); } .mc-ag-wk i.w { background:var(--mc-on); }
+.mc-ag-d .mc-ch small { font-weight:500; } .mc-ag-d .mc-ch > span small { font-weight:500; margin-left:4px; }
+.mc-ag-e { display:grid; grid-template-columns:52px 36px minmax(0, 1fr); gap:10px; align-items:center; padding:9px 0; }
+.mc-ag-t { font-size:13.5px; font-weight:600; font-variant-numeric:tabular-nums; display:flex; flex-direction:column; } .mc-ag-t small { font-size:11.5px; color:var(--muted); font-weight:500; }
+.mc-ag-e.now .mc-ag-t { color:var(--mc-cal); } .mc-ag-e.now { box-shadow:inset 3px 0 0 var(--mc-cal); padding-left:8px; }
 .mc-ww-dots2 i.mute { background:var(--mc-warn); }
 .mc-ww-gbtn { flex:none; padding:4px 10px; font-size:12px; }
 .mc-ww-tl { list-style:none; margin:0; padding:0; } .mc-ww-tl li { display:grid; grid-template-columns:42px 12px 20px minmax(0,1fr); align-items:center; gap:6px; font-size:13px; padding:4px 0; position:relative; }
