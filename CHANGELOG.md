@@ -2,6 +2,17 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.142.0 – 2026-12-02
+
+### Minimal Control (Test) – Einstellungen
+- **Kopf je Bereich** (Haus, Heizwerk, Rollwerk, Kraftwerk, Lichtwerk, Beetwerk, Wachwerk, System) mit dem Logo des Moduls als blasses Hintergrund-Symbol: groß „4 prüfen“ (orange) bzw. „Alles eingerichtet“ (grün), darunter die ersten Punkte, wie viele Einstellungen es gibt und was zuletzt geändert wurde.
+- **Experte** ist jetzt ein Feld im Kopf („Experte an/aus“). Daneben führt „Zu Heizwerk“, „Zu Rollwerk“ … direkt zur Seite des Moduls, im Bereich System „Protokoll“.
+- **Ruhigere Gruppen:** Überschriften in normaler Schrift statt Großbuchstaben, Symbole in der Farbe des Bereichs, Werte rechts dezent. „Jetzt wichtig“ bzw. „Prüfen“ hat statt der orangefarbenen Fläche einen orangefarbenen Rand links; Hinweise erkennt man am orangefarbenen Symbol, der Text bleibt gut lesbar.
+- Reiter oben als ruhige Felder; der gewählte ist umrandet.
+
+### Behoben
+- **Tablet:** In den Heizwerk-, Rollwerk-, Lichtwerk-, Beetwerk- und Wachwerk-Einstellungen klebten die Gruppen der rechten Spalte ohne Abstand aneinander.
+
 ## 0.141.0 – 2026-12-02
 
 ### Minimal Control (Test) – Wartung und Termine

@@ -3313,3 +3313,30 @@ def test_minimal_control_wartung_termine(panel):
     assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-ag-wk > div')].map((e) => e.innerText)")) == 7
     assert p.has(".mc-ag-wi.on")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_minimal_control_einstellungen(panel):
+    """Minimal Control: Einstellungen mit Kopf je Bereich (Prüfen bzw. Alles eingerichtet), Experte als Feld, Sprung zum Modul."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("settings")
+    p.wait()
+    head = p.js(f"{EL}.shadowRoot.querySelector('.mc-set-h').innerText")
+    assert "prüfen" in head and "Einstellungen" in head and p.has(".mc-set-h .mc-bgicon svg"), head
+    assert not p.has(".xsw") and p.has('.mc-set-h [data-action="expert-mod"][data-mod="heizen"]')
+    on = p.js(f"{EL}._expertOn('heizen')")
+    p.click('.mc-set-h [data-action="expert-mod"]')
+    p.wait()
+    assert p.js(f"{EL}._expertOn('heizen')") != on and ("Experte an" if not on else "Experte aus") in p.js(f"{EL}.shadowRoot.querySelector('.mc-set-h').innerText")
+    p.click('.mc-set-h [data-action="expert-mod"]')
+    p.wait()
+    p.view("secset")
+    p.wait()
+    assert "Alles eingerichtet" in p.js(f"{EL}.shadowRoot.querySelector('.mc-set-h').innerText")
+    p.click('.mc-set-h [data-tab="security"]')
+    p.wait()
+    assert p.js(f"{EL}._tab") == "security"
+    p.view("house")
+    p.wait()
+    assert p.has(".mc-set-h") and p.has(".sgroup .srow")
+    p.js("localStorage.removeItem('hauswerk.mc')")

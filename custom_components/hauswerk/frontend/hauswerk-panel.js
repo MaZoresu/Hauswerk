@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.141.0";
+const VERSION = "0.142.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12626,6 +12626,9 @@ class HauswerkPanel extends HTMLElement {
     if (scope === "house" && this._setSys) scope = "sys";
     const mod = EXPERT_MOD[scope];
     const xon = mod && this._expertOn(mod);
+    if (this._mc && this._data) return `${this._setNav(scope)}${this._mcSetHead(scope)}
+      <div class="settop"><div class="setsearch search"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" data-action="set-search" placeholder="Einstellung oder Wert suchen …" value="${esc(this._setQuery || "")}" autocomplete="off"></div></div>
+      <div id="set-list">${this._settingsList(scope)}</div>`;
     return `
       ${this._setNav(scope)}
       <div class="settop">
@@ -12633,6 +12636,37 @@ class HauswerkPanel extends HTMLElement {
         ${mod ? `<button class="xsw ${xon ? "on" : ""}" data-action="expert-mod" data-mod="${mod}" role="switch" aria-checked="${!!xon}" title="${xon ? "Experteneinstellungen ausblenden" : "Experteneinstellungen einblenden"}"><ha-icon icon="mdi:school-outline"></ha-icon><span>Experte</span><i></i></button>` : ""}
       </div>
       <div id="set-list">${this._settingsList(scope)}</div>`;
+  }
+
+  /** Minimal Control: Kopf je Einstellungsbereich – Logo, „2 prüfen“ bzw. „Alles eingerichtet“, Experte und Sprung zur Seite des Moduls. */
+  _mcSetHead(scope) {
+    const M = { house: ["Hauswerk", "hauswerk", "start"], sys: ["System", "hauswerk", "log"], heat: ["Heizwerk", "heizen", "overview"], rw: ["Rollwerk", "rollwerk", "shutters"],
+      kw: ["Kraftwerk", "kraftwerk", "kwflow"], lw: ["Lichtwerk", "lichtwerk", "lights"], bw: ["Beetwerk", "beetwerk", "garden"], ww: ["Wachwerk", "wachwerk", "security"] }[scope] || ["Hauswerk", "hauswerk", "start"];
+    const mod = EXPERT_MOD[scope];
+    const xon = mod && this._expertOn(mod);
+    let rows = [], todo = [];
+    try {
+      rows = this._settingRows(scope).filter((r) => !r.hidden && (!r.x || xon));
+      const fn = { heat: "_heatTodos", rw: "_rwTodos", lw: "_lwTodos", bw: "_bwTodos" }[scope];
+      todo = fn && this[fn] ? this[fn]().map((t) => ({ warn: t.lvl === "warn", text: t.text })) : rows.filter((r) => r.warn).map((r) => ({ warn: true, text: r.title }));
+    } catch (e) {
+      /* Kopf ist nur Zusammenfassung */
+    }
+    const nW = todo.filter((t) => t.warn).length;
+    const col = nW ? "var(--mc-warn)" : todo.length ? "#1D9E75" : "var(--mc-on)";
+    const big = todo.length ? `${todo.length} ${nW ? "prüfen" : todo.length === 1 ? "Hinweis" : "Hinweise"}` : "Alles eingerichtet";
+    const recent = this._setRecentList().filter((x) => x.scope === scope)[0];
+    const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "gerade" : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : `vor ${Math.round(m / 1440)} Tg.`; };
+    const line = [todo.length ? todo.slice(0, 2).map((t) => t.text).join(" · ") + (todo.length > 2 ? " …" : "") : "", `${rows.length} Einstellungen`,
+      recent ? `zuletzt: ${recent.title} ${ago(recent.at)}` : "", !this._admin ? "nur ansehen" : ""].filter(Boolean).join(" · ");
+    const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    return `<section class="card mc-hh mc-set-h ${this._tablet ? "row" : ""}" style="--mc:${col}">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS[M[1]] || ""}</span>
+      <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
+      <div class="mc-chips">
+        ${mod ? `<button class="mc-chip ${xon ? "on" : ""}" data-action="expert-mod" data-mod="${mod}" role="switch" aria-checked="${!!xon}"><ha-icon icon="mdi:school-outline"></ha-icon><span>Experte ${xon ? "an" : "aus"}</span></button>` : ""}
+        ${chip(scope === "sys" ? "mdi:text-box-search-outline" : "mdi:arrow-right", scope === "sys" ? "Protokoll" : scope === "house" ? "Startseite" : `Zu ${M[0]}`, "", `data-action="tab" data-tab="${M[2]}"`)}
+      </div></section>`;
   }
 
   /** Ein Einstieg für alle Einstellungen: Reiter Haus · Heizwerk · Rollwerk · Kraftwerk · Lichtwerk · System. */
@@ -18077,6 +18111,22 @@ span.mc-chip { cursor:default; }
 .mc-wwk { display:flex; align-items:center; gap:10px; padding:8px 0; } .mc-wwk + .mc-wwk { border-top:1px solid var(--line); }
 .mc-wwk .mc-ww-tx small { white-space:normal; } .mc-wwk .mc-ww-tx small.err { color:var(--mc-err); }
 .mc-ww-dots2 { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; } .mc-ww-dots2 i { width:9px; height:9px; border-radius:50%; background:var(--mc-on); }
+:host([mc]) .setnav { gap:8px; } :host([mc]) .sn { border-radius:12px; padding:7px 12px 7px 7px; font-weight:600; }
+:host([mc]) .sn.on { background:var(--card); border-color:var(--text); color:var(--text); }
+:host([mc]) .settop { margin-bottom:12px; } .mc-set-h .mc-v { font-size:32px; } :host([mc]) .mc-set-h { margin-bottom:12px; }
+:host([mc]) .sgroup { padding:12px 14px; box-shadow:none; }
+:host([mc]) .sg-h { text-transform:none; letter-spacing:0; font-size:13px; font-weight:600; padding:0 0 8px; }
+:host([mc]) .sg-h .count { font-weight:600; }
+:host([mc]) .sg-warn { background:var(--card); border-color:var(--line); box-shadow:inset 3px 0 0 var(--mc-warn); }
+:host([mc]) .sg-warn .sg-h, :host([mc]) .sg-warn .sg-h ha-icon { color:var(--mc-warn); }
+:host([mc]) .srow { padding:10px 6px; border-radius:12px; } :host([mc]) .srow + .srow { border-radius:0; }
+:host([mc]) .srow:hover { background:color-mix(in srgb, var(--text) 4%, transparent); }
+:host([mc]) .sr-ic { width:36px; height:36px; border-radius:11px; background:color-mix(in srgb, var(--c) 14%, transparent); color:var(--c); }
+:host([mc]) .sr-ic ha-icon { --mdc-icon-size:20px; }
+:host([mc]) .srow.warn .sr-t small { color:var(--muted); } :host([mc]) .srow.warn .sr-ic { background:color-mix(in srgb, var(--mc-warn) 16%, transparent); color:var(--mc-warn); }
+:host([mc]) .sr-v { color:var(--muted); font-weight:600; } :host([mc]) .sr-v.warn { color:var(--mc-warn); }
+:host([mc]) .sr-t b { font-size:15px; } :host([mc]) .sr-go { opacity:.6; }
+:host([mc]) .sg-fine summary { padding:0; }
 .mc-mt2 { display:grid; grid-template-columns:minmax(0, 3fr) minmax(0, 2fr); gap:12px; align-items:start; } .mc-mt2 > div { display:flex; flex-direction:column; gap:12px; } .mc-mt2 .card { margin:0; }
 @media (max-width: 900px) { .mc-mt2 { grid-template-columns:minmax(0, 1fr); } }
 .mc-mt-r { display:grid; grid-template-columns:36px minmax(0, 1fr) auto; column-gap:12px; row-gap:8px; align-items:start; padding:12px 0; }
@@ -20004,6 +20054,7 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 :host([tablet]) .tscroll #set-list { column-count:2; column-gap:16px; }
 :host([tablet]) .tscroll #set-list > * { break-inside:avoid; display:block; margin:0 0 14px; }
 :host([tablet][setdock]) .tscroll #set-list { column-count:1; }
+:host([tablet]) .tscroll #set-list > .hs-groups > .sgroup { margin:0 0 14px; break-inside:avoid; }
 :host([tablet]) .tin { column-fill:auto; }
 :host([tablet]) .tpages.tflip { animation:tflip .18s ease-out; }
 @keyframes tflip { from { opacity:.35; } to { opacity:1; } }
