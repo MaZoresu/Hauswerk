@@ -3373,3 +3373,18 @@ def test_wartung_spaeter(panel):
     assert any(m["type"] == "hauswerk/dienste/task_snooze" and m["task"] == "auto:bleed:r1" and m["days"] == 3 for m in p.sent())
     assert not p.js(f"{EL}._pop?.id")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_lichtwerk_nicht_erreichbar_roter_rahmen(panel):
+    """Lichtwerk: eine nicht erreichbare Leuchte hat einen dezenten roten Rahmen – in Minimal Control und in der normalen Ansicht."""
+    p = panel
+    sel = {"mc": '.mc-tile.bad', "alt": '.lw-c.bad, .lw-m.bad, .lwoff.bad, .lwr.bad, .wt.lwbad'}
+    for mode in ("mc", "alt"):
+        p.js("localStorage.setItem('hauswerk.mc','1')" if mode == "mc" else "localStorage.removeItem('hauswerk.mc')")
+        p.view("lights")
+        p.wait()
+        el = f"{EL}.shadowRoot.querySelector('{sel[mode]}')"
+        assert p.js(f"!!{el}"), mode
+        sh = p.js(f"getComputedStyle({el}).boxShadow")
+        assert "inset" in sh and "rgb" in sh, (mode, sh)
+    p.js("localStorage.removeItem('hauswerk.mc')")

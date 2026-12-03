@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.142.3 – 2026-12-03
+
+### Geändert – Lichtwerk
+- **Nicht erreichbare Leuchten mit dezentem rotem Rahmen** – zusätzlich zum Warnzeichen und „nicht erreichbar“. Überall in Lichtwerk: Kacheln (Minimal Control, detailliert, kompakt), ausgeschaltete Lichter, Räume und Wand-Kacheln am Tablet.
+
 ## 0.142.2 – 2026-12-02
 
 ### Behoben – „Heizkörper entlüften“ kam immer wieder

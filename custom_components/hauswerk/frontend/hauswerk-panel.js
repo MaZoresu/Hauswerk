@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.142.2";
+const VERSION = "0.142.3";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6239,7 +6239,7 @@ class HauswerkPanel extends HTMLElement {
       ic: `<button class="wt-bulb ${on ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${on ? "off" : "on"}" ${bad ? "disabled" : ""} title="${on ? "Aus" : "An"}" style="--lc:${this._lwColor(l)}"><ha-icon icon="${this._lwIco(l, on, bad)}"></ha-icon>${mot ? `<span class="lw-mot"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : ""}</button>`,
       area: area !== this._lwName(l) ? area : "", name: this._lwName(l),
       value: bad ? "–" : on ? (dim && pct != null ? fmt(pct, 0) : "an") : "aus", unit: !bad && on && dim && pct != null ? "%" : "",
-      status: timer || st, cls: `${on ? "on" : ""} ${bad ? "bad" : ""}`,
+      status: timer || st, cls: `${on ? "on" : ""} ${bad ? "bad lwbad" : ""}`,
     });
   }
 
@@ -7014,7 +7014,7 @@ class HauswerkPanel extends HTMLElement {
       else if (l.ls.manual && l.cfg.auto !== false) f.push(`<ha-icon icon="mdi:hand-back-right-outline" style="color:${C.hand}" title="von Hand"></ha-icon>`);
       if (o && l.ls.off?.at) f.push(`<ha-icon icon="mdi:timer-outline" style="color:${C.ok}"></ha-icon><span data-lw-until="${esc(l.ls.off.at)}">${this._lwLeft(l.ls.off.at)}</span>`);
       const mot = this._lwMotion(l);
-      return `<div class="lwr"><span class="lwr-b"><ha-icon icon="${this._lwIco(l, o, bad(l))}" style="color:${bad(l) ? C.alert : this._lwColor(l)}"></ha-icon>${mot ? `<span class="lw-mot" title="Schaltet über Bewegungsmelder: ${esc(mot.join(", "))}"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : ""}</span>
+      return `<div class="lwr ${bad(l) ? "bad" : ""}"><span class="lwr-b"><ha-icon icon="${this._lwIco(l, o, bad(l))}" style="color:${bad(l) ? C.alert : this._lwColor(l)}"></ha-icon>${mot ? `<span class="lw-mot" title="Schaltet über Bewegungsmelder: ${esc(mot.join(", "))}"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : ""}</span>
         <button class="lwr-n" data-action="pop-open" data-pop="lwbri:${esc(l.id)}"><b>${esc(this._lwName(l))}</b><small>${bad(l) ? "nicht erreichbar" : o ? `an${dim && pct != null ? ` · ${pct} %` : ""}` : "aus"}</small></button>
         ${f.length ? `<span class="lwr-f">${f.join("")}</span>` : ""}
         <button class="sbtn" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${o ? "off" : "on"}" ${bad(l) ? "disabled" : ""} title="${o ? "Aus" : "An"}"><ha-icon icon="mdi:power"></ha-icon></button></div>`;
@@ -20428,6 +20428,11 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .lwoff-n { all:unset; cursor:pointer; min-width:0; flex:1; } .lwoff-n b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .lwoff-n small { display:block; font-size:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lwoff.bad { background:repeating-linear-gradient(-45deg, var(--card), var(--card) 8px, color-mix(in srgb, var(--text) 6%, var(--card)) 8px, color-mix(in srgb, var(--text) 6%, var(--card)) 16px); opacity:.8; }
 .lwoff.bad .lwoff-n small { color:#ef4444; }
+/* Lichtwerk: nicht erreichbare Leuchte – dezenter roter Rahmen (überall: Kacheln, Zeilen, Wand, Minimal Control) */
+.mc-tile.mc-lw-t.bad, .mc-tile.mc-lw-r.bad, .lw-c.bad, .lw-m.bad, .lwoff.bad, .wt.lwbad, .lwr.bad {
+  border-color:color-mix(in srgb, var(--mc-err, #ef4444) 45%, var(--line)) !important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--mc-err, #ef4444) 30%, transparent) !important; }
+.lwr.bad { border-radius:10px; padding-left:6px; padding-right:6px; }
 .lwoff-warn { position:absolute; right:-4px; bottom:-4px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; background:#ef4444; color:#fff; --mdc-icon-size:13px; }
 .lwoff-b .lw-mot { position:absolute; right:-4px; bottom:-4px; }
 /* nachts: Ausgeschaltetes tritt zurück, Licht leuchtet */
