@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.143.0";
+const VERSION = "0.144.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -111,7 +111,7 @@ const LEGEND = [
 const NK_EMOJI_WORDS = [[["regen"], "🌧️"], [["sturm"], "💨"], [["winterpause", "frost"], "❄️"], [["saison starten"], "🌱"], [["bleibt kalt"], "🌡️"], [["batterie", "akku"], "🪫"],
   [["nicht erreichbar"], "📡"], [["fenster"], "🪟"], [["lüften"], "🌬️"], [["braucht hilfe"], "🆘"], [["fährt heim"], "🧒"], [["nachts"], "🌙"], [["messer", "wartung"], "🔧"],
   [["mähroboter", "mäher"], "🤖"], [["licht", "leuchte"], "💡"], [["müll"], "🗑️"], [["waschmaschine"], "🧺"], [["trockner"], "👕"], [["spül", "geschirr"], "🍽️"], [["meldungen"], "📬"], [[" fertig"], "✅"], [["testnachricht", "hauswerk"], "👋"]];
-const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
+const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", power: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
 const nkEmoji = (title, kind) => {
   const low = ` ${String(title).toLowerCase()}`;
   const hit = NK_EMOJI_WORDS.find(([w]) => w.some((x) => low.includes(x)));
@@ -141,6 +141,13 @@ const NK_KINDS = [
   { k: "smoke", g: "Wachwerk", icon: "mdi:fire-alert", c: C.alert, title: "Rauch- oder CO-Alarm", def: "important", ex: ["Rauchalarm!", "Rauchmelder Wohnzimmer – Rollläden fahren hoch, Licht geht an"], text: "Ein Rauch-, CO- oder Gasmelder schlägt an. Wichtig: kommt auch in der Ruhezeit." },
   { k: "water", g: "Wachwerk", icon: "mdi:water-alert", c: C.alert, title: "Wasser erkannt", def: "important", ex: ["Wasser erkannt!", "Wassermelder HWR"], text: "Ein Wassermelder meldet Feuchte – Leck, Waschmaschine, Keller." },
   { k: "warn", g: "Wachwerk", icon: "mdi:alert-outline", c: "#f59e0b", title: "Amtliche Warnung", def: "normal", ex: ["Amtliche Warnung vor Sturmböen", "Böen bis 70 km/h"], text: "Neue Warnung von NINA bzw. DWD, mit Überschrift und Text – einmal je Warnung." },
+  { k: "intruder", g: "Wachwerk", icon: "mdi:cctv", c: "#ef4444", title: "Person im Garten", def: "important", ex: ["Person – Garten", "niemand zu Hause · Licht an"], text: "Die Kamera erkennt eine Person oder ein Fahrzeug, während die Garten-Wache aktiv ist – mit Bild und Knopf „Sirene“." },
+  { k: "net", g: "Wachwerk", icon: "mdi:web-off", c: "#64748b", title: "Internet & WLAN", def: "normal", ex: ["Internet war 12 Min. weg", "von 03:10 bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an"], text: "Nach einem Internet-Ausfall bzw. wenn ein Repeater 10 Min. offline ist." },
+  { k: "power", g: "Wachwerk", icon: "mdi:power-plug-off-outline", c: "#f59e0b", title: "Stromausfall", def: "important", ex: ["Home Assistant war 23 Min. aus", "seit 02:14 Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen."], text: "Home Assistant war länger aus bzw. Smart Meter, Solarbank und CCU gehen zugleich offline." },
+  { k: "problem", g: "Wachwerk", icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Gerät meldet ein Problem", def: "normal", ex: ["Heizung Temperatur Überhitzung", "meldet ein Problem"], text: "Ein Problem-Sensor (Heizung, Drucker, Mäher, Zigbee, Backup …) meldet seit 2 Min. ein Problem." },
+  { k: "fridge", g: "Wachwerk", icon: "mdi:fridge-alert-outline", c: "#0ea5e9", title: "Kühlschrank", def: "important", ex: ["Kühlschrank läuft durch", "seit 2,0 Std. ohne Pause – Tür offen oder Dichtung undicht?"], text: "Kühlschrank stundenlang ohne Strom bzw. ohne Pause." },
+  { k: "frostout", g: "Wachwerk", icon: "mdi:snowflake-alert", c: "#38bdf8", title: "Frost heute Nacht", def: "normal", ex: ["Frost heute Nacht (−3 °C)", "tiefster Wert gegen 05:00 Uhr – Außenwasserhahn zu, Gartenschlauch und Gartenleitung leer, Kübelpflanzen rein?"], text: "Abends (Oktober–April), wenn in der Nacht Frost kommt." },
+  { k: "uv", g: "Wachwerk", icon: "mdi:weather-sunny-alert", c: "#f59e0b", title: "UV & Hitze", def: "normal", ex: ["Heute UV-Index bis 7 · bis 31 °C", "Sonnenschutz, mittags Schatten – viel trinken, Rollläden auf der Sonnenseite runter"], text: "Morgens, wenn UV-Index bzw. Temperatur die Grenze erreichen." },
   { k: "pollen", g: "Wachwerk", icon: "mdi:flower-pollen", c: "#84cc16", title: "Pollenflug", def: "normal", ex: ["Pollenflug: Birke mittel bis hoch", "Heute Birke mittel bis hoch · morgen Birke hoch – Fenster tagsüber zu, lüften am besten spät abends oder nach Regen"], text: "Einmal am Tag, wenn eine gewählte Pollenart die Stufe erreicht (Wachwerk › Pollenflug)." },
   { k: "detector", g: "Wachwerk", icon: "mdi:smoke-detector-variant-off", c: "#f59e0b", title: "Melder stumm", def: "normal", ex: ["Melder meldet sich nicht", "Rauchmelder Flur seit 26 Std. – Batterie bzw. Funk prüfen"], text: "Ein Rauch-, CO- oder Wassermelder hat sich lange nicht gemeldet (Wachwerk › Melder)." },
   { k: "door", g: "Wachwerk", icon: "mdi:door-open", c: "#f59e0b", title: "Tür lange offen", def: "normal", ex: ["Garagentor offen", "seit 30 Min."], text: "Eine Tür oder ein Tor steht so lange offen (Wachwerk › Türen & Tore)." },
@@ -254,6 +261,13 @@ const PICKERS = {
   ww_alarm: { scope: "settings", multi: false, domains: ["alarm_control_panel"] },
   ww_bell: { scope: "settings", multi: false, domains: ["event", "binary_sensor", "switch", "input_boolean", "input_button", "button"] },
   ww_camera: { scope: "settings", multi: false, domains: ["camera"] },
+  ww_guard_sensors: { scope: "settings", multi: true, domains: ["binary_sensor"] },
+  ww_guard_lights: { scope: "settings", multi: true, domains: ["light", "switch"] },
+  ww_guard_siren: { scope: "settings", multi: false, domains: ["siren", "switch"] },
+  ww_net_internet: { scope: "settings", multi: false, domains: ["binary_sensor"] },
+  ww_net_devices: { scope: "settings", multi: true, domains: ["binary_sensor"] },
+  ww_power_watch: { scope: "settings", multi: true, domains: ["binary_sensor"] },
+  ww_fridge: { scope: "settings", multi: false, domains: ["sensor"] },
   ww_water_valve: { scope: "settings", multi: false, domains: ["valve", "switch", "input_boolean"] },
   ww_water_off: { scope: "settings", multi: true, domains: ["switch", "light", "input_boolean"] },
   ww_gate: { scope: "settings", multi: false, domains: ["binary_sensor", "cover"] },
@@ -526,7 +540,7 @@ const WW_VIEWS = [
   { id: "security", slug: "sicherheit", name: "Sicherheit", icon: "mdi:shield-home-outline" },
   { id: "secset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
-const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbellq", "wwpollen"];
+const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbellq", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
 const POLLEN = { hasel: "Hasel", erle: "Erle", esche: "Esche", birke: "Birke", graeser: "Gräser", roggen: "Roggen", beifuss: "Beifuß", ambrosia: "Ambrosia" };
 const POLLEN_LVL = { 0.5: "keine–gering", 1: "gering", 1.5: "gering–mittel", 2: "mittel", 2.5: "mittel–hoch", 3: "hoch" };
 const BW_POPS = ["bwmower", "bwplan", "bwwater", "bwpause", "bwcare", "bwguard", "bwwatch", "bwzones", "bwprice", "bwtake", "bwheat", "bwseason", "bwplanw", "bwplanx"];
@@ -7078,12 +7092,16 @@ class HauswerkPanel extends HTMLElement {
     const bad = (x) => ["unavailable", "unknown", null].includes(x.state);
     const det = [...(ws.smoke || []).map((x) => ["smoke", x]), ...(ws.co || []).map((x) => ["co", x]), ...(ws.water || []).map((x) => ["water", x])];
     const doors = ws.doors || [], open = doors.filter((d) => d.on), off = det.filter(([, x]) => bad(x));
-    const col = lv.tone === "ok" ? "var(--mc-on)" : lv.tone === "warn" ? "var(--mc-err)" : "var(--mc-warn)";
+    let col = lv.tone === "ok" ? "var(--mc-on)" : lv.tone === "warn" ? "var(--mc-err)" : "var(--mc-warn)";
+    if (lv.tone === "ok" && ((ws.more?.problems || []).length || ws.more?.net?.online === false || ws.more?.power?.down || (ws.more?.fridge && ws.more.fridge.state !== "ok"))) col = "var(--mc-warn)";
     const alarm = ws.alarm ? this._wwAlarmInfo(ws.alarm) : null;
     const nW = (ws.warnings || []).length;
-    const big = ws.fire ? "Rauchalarm!" : ws.water_alarm ? "Wasser erkannt!" : nW ? `${nW} Warnung${nW > 1 ? "en" : ""}` : open.length ? `${open.length} ${open.length > 1 ? "Türen" : "Tür"} offen` : off.length ? `${off.length} nicht erreichbar` : "Alles ruhig";
+    const mo = ws.more || {};
+    const techBad = [...(mo.problems || []).map((p) => p.name), mo.net?.online === false ? "Internet weg" : "", mo.power?.down ? "Strom weg?" : "",
+      mo.fridge && mo.fridge.state !== "ok" ? `${mo.fridge.name} ${mo.fridge.state === "off" ? "ohne Strom" : "läuft durch"}` : ""].filter(Boolean);
+    const big = ws.fire ? "Rauchalarm!" : ws.water_alarm ? "Wasser erkannt!" : nW ? `${nW} Warnung${nW > 1 ? "en" : ""}` : techBad.length ? (techBad.length === 1 ? techBad[0] : `${techBad.length} Probleme`) : open.length ? `${open.length} ${open.length > 1 ? "Türen" : "Tür"} offen` : off.length ? `${off.length} nicht erreichbar` : "Alles ruhig";
     const line = [
-      ws.fire || ws.water_alarm ? lv.title : nW ? ws.warnings[0].title : "",
+      ws.fire || ws.water_alarm ? lv.title : nW ? ws.warnings[0].title : techBad.length > 1 ? techBad.join(", ") : "",
       det.length ? (off.length ? `${det.length - off.length} von ${det.length} Meldern erreichbar` : `${det.length} Melder ruhig`) : "",
       doors.length ? (open.length ? `${open.length} von ${doors.length} offen` : "Türen zu") : "",
       alarm ? `Alarmanlage ${alarm[0].toLowerCase()}` : "",
@@ -7149,8 +7167,65 @@ class HauswerkPanel extends HTMLElement {
         ${ws.leave.map((o) => `<div class="mc-ww-li warn"><ha-icon icon="${o.what === "an" ? "mdi:lightbulb-on-outline" : "mdi:window-open-variant"}"></ha-icon><span><b>${esc(o.name)}</b><small>${esc(o.what)}</small></span></div>`).join("")}</section>` : "";
     const todayC = this._wwToday(ws.today || []);
     const pollC = this._wwPollen(ws.pollen || [], S);
-    if (T) return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3">${[secDet, secDoor, warn, alarmC, bell, pollC, todayC, leave].filter(Boolean).join("")}</div></div>`;
-    return `<div class="mc-page">${head}${warn}${secDet}${secDoor}${alarmC}${bell}${pollC}${todayC}${leave}</div>`;
+    const guardC = this._wwGuard(mo.guard);
+    const techC = this._wwTech(mo);
+    const outC = this._wwOut(mo.outside, S);
+    if (T) return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3">${[secDet, secDoor, warn, techC, guardC, alarmC, bell, outC, pollC, todayC, leave].filter(Boolean).join("")}</div></div>`;
+    return `<div class="mc-page">${head}${warn}${techC}${secDet}${secDoor}${guardC}${alarmC}${bell}${outC}${pollC}${todayC}${leave}</div>`;
+  }
+
+  /** Garten-Wache: Kamerabild, ob die Wache gerade aktiv ist, heutige Erkennungen, Sirene. */
+  _wwGuard(g) {
+    if (!g) return "";
+    const pic = g.picture ? `${g.picture}${g.picture.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 60000)}` : "";
+    const per = (g.today || []).filter((e) => e.x.startsWith("Person")).length, car = (g.today || []).filter((e) => e.x.startsWith("Fahrzeug")).length;
+    const hm = (t) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const W = { away_night: "niemand zu Hause oder nachts", away: "niemand zu Hause", night: "nachts 22–6 Uhr", always: "immer" };
+    return `<section class="card mc-card mc-ww-c mc-gd"><div class="mc-ch"><span>Garten-Wache</span><small style="${g.armed ? "color:var(--mc-on);font-weight:600" : ""}">${g.armed ? `aktiv · ${esc(g.why)}` : `aktiv bei: ${esc(W[g.when] || "")}`}</small></div>
+      ${pic ? `<div class="mc-gd-img" role="button" data-action="more-info" data-entity="${esc(g.camera)}"><img src="${esc(pic)}" alt="Kamera" loading="lazy">${g.sensors.some((x) => x.on) ? `<span class="mc-gd-live">${esc(g.sensors.filter((x) => x.on).map((x) => x.name).join(", "))}</span>` : ""}</div>` : ""}
+      <div class="mc-gd-r"><span>${per || car ? `Heute ${[per ? `${per}× Person` : "", car ? `${car}× Fahrzeug` : ""].filter(Boolean).join(" · ")}${g.today.length ? ` · zuletzt ${hm(g.today[g.today.length - 1].t)}` : ""}` : "Heute niemand erkannt"}</span>
+        ${g.siren ? `<button class="mc-chip ${g.siren_on ? "warn" : ""}" data-action="bw-svc" data-d="${g.siren.split(".")[0]}" data-s="${g.siren_on ? "turn_off" : "turn_on"}" data-e="${esc(g.siren)}" data-l="Sirene ${g.siren_on ? "aus" : "an"}"><ha-icon icon="mdi:alarm-light-outline"></ha-icon><span>${g.siren_on ? "Sirene aus" : "Sirene"}</span></button>` : ""}</div></section>`;
+  }
+
+  /** Haus-Technik: Internet, Repeater, Strom, Kühlschrank, Geräte mit Problem. */
+  _wwTech(mo) {
+    const n = mo.net, pw = mo.power, fr = mo.fridge, pr = mo.problems || [];
+    if (!n && !pw?.witness?.length && !fr && !pr.length) return "";
+    const ago = (t) => this._wwAgo(new Date(t * 1000).toISOString()).replace(/^vor /, "");
+    const when = (t) => { const d = new Date(t * 1000); const days = Math.round((Date.now() - d) / 86400000); return days < 1 ? `heute ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : days < 2 ? "gestern" : `vor ${days} Tagen`; };
+    const li = (icon, c, title, sub, val, cls = "") => `<div class="mc-ww-li ${cls}" style="--c:${c}"><ha-icon icon="${icon}" style="color:${c}"></ha-icon><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${val ? `<em class="mc-tc-v" style="color:${c}">${esc(val)}</em>` : ""}</div>`;
+    const rows = [];
+    for (const p of pr) rows.push(li("mdi:alert-circle-outline", "var(--mc-warn)", p.name, p.since ? `seit ${ago(p.since)}` : "", "Problem"));
+    if (n?.internet) rows.push(n.online === false ? li("mdi:web-off", "var(--mc-err)", "Internet", n.down ? `weg seit ${ago(n.down)}` : "", "offline")
+      : li("mdi:web", "var(--mc-on)", "Internet", n.last ? `letzter Ausfall ${when(n.last.at)} · ${n.last.min} Min.` : "kein Ausfall bekannt", n.online ? "online" : "–"));
+    if (n?.devices?.length) {
+      const offD = n.devices.filter((d) => !d.on);
+      rows.push(`<div class="mc-ww-li" style="--c:${offD.length ? "var(--mc-warn)" : "var(--mc-on)"}"><ha-icon icon="mdi:access-point-network" style="color:${offD.length ? "var(--mc-warn)" : "var(--mc-on)"}"></ha-icon><span><b>WLAN-Repeater</b><small>${offD.length ? esc(offD.map((d) => d.name.replace(/\s*(Verbunden|verbunden|Connected)$/, "")).join(", ") + " offline") : `${n.devices.length} verbunden`}</small></span>
+        <span class="mc-ww-dots2">${n.devices.map((d) => `<i class="${d.on ? "" : "na"}" title="${esc(d.name)}"></i>`).join("")}</span></div>`);
+    }
+    if (pw && (pw.witness?.length || pw.last)) rows.push(pw.down ? li("mdi:power-plug-off-outline", "var(--mc-err)", "Strom", `weg seit ${ago(pw.down)}?`, "Ausfall?")
+      : li("mdi:power-plug-outline", "var(--mc-on)", "Strom", pw.last ? `letzter Ausfall ${when(pw.last.at)} · etwa ${pw.last.min} Min.` : "kein Ausfall bekannt", "da"));
+    if (fr) rows.push(fr.state === "ok" ? li("mdi:fridge-outline", "var(--mc-on)", fr.name, fr.w >= 3 ? "kühlt gerade" : "Pause", `${Math.round(fr.w)} W`)
+      : li("mdi:fridge-alert-outline", "var(--mc-err)", fr.name, fr.state === "off" ? `seit ${ago(fr.since)} kein Strom` : `seit ${ago(fr.since)} ohne Pause – Tür offen?`, fr.state === "off" ? "aus?" : "läuft durch"));
+    const bad = pr.length + (n?.devices || []).filter((d) => !d.on).length + (n?.online === false ? 1 : 0) + (pw?.down ? 1 : 0) + (fr && fr.state !== "ok" ? 1 : 0);
+    return `<section class="card mc-card mc-ww-c mc-tc" role="button" data-action="pop-open" data-pop="wwprob"><div class="mc-ch"><span>Haus-Technik</span><small style="${bad ? "color:var(--mc-warn);font-weight:600" : ""}">${bad ? `${bad} auffällig` : "alles läuft"}</small></div>${rows.join("")}</section>`;
+  }
+
+  /** Draußen: Frost in der Nacht, UV und Hitze heute (aus der Stunden-Vorhersage). */
+  _wwOut(o, S) {
+    if (!o || (o.frost == null && o.uv == null && o.hi == null)) return "";
+    const rows = [];
+    const t = (v) => `${Math.round(v)}`.replace("-", "−");
+    if (o.frost && S.ww_frost !== false) {
+      const frost = o.frost.min < Number(S.ww_frost_temp ?? 0);
+      const at = new Date(o.frost.at * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      rows.push(`<div class="mc-ww-li ${frost ? "warn" : "ok"}"><ha-icon icon="${frost ? "mdi:snowflake-alert" : "mdi:weather-night"}"></ha-icon><span><b>${frost ? `Frost in der Nacht · ${t(o.frost.min)} °C` : `Nacht · tiefster Wert ${t(o.frost.min)} °C`}</b><small>${frost ? `gegen ${at} Uhr – Außenwasserhahn und Gartenleitung leer?` : `gegen ${at} Uhr`}</small></span></div>`);
+    }
+    if (S.ww_uv !== false && (o.uv != null || o.hi != null)) {
+      const uvHi = o.uv != null && o.uv >= Number(S.ww_uv_level ?? 6), heat = o.hi != null && o.hi >= Number(S.ww_heat_temp ?? 30);
+      rows.push(`<div class="mc-ww-li ${uvHi || heat ? "warn" : "ok"}"><ha-icon icon="${uvHi || heat ? "mdi:weather-sunny-alert" : "mdi:weather-sunny"}"></ha-icon><span><b>Heute ${[o.uv != null ? `UV bis ${Math.round(o.uv)}` : "", o.hi != null ? `bis ${t(o.hi)} °C` : ""].filter(Boolean).join(" · ")}</b><small>${uvHi ? "Sonnenschutz, mittags Schatten" : heat ? "viel trinken" : "unbedenklich"}</small></span></div>`);
+    }
+    return rows.length ? `<section class="card mc-card mc-ww-c" role="button" data-action="pop-open" data-pop="wwout"><div class="mc-ch"><span>Draußen</span></div>${rows.join("")}</section>` : "";
   }
 
   /** Pollenflug (DWD): je Pollenart heute · morgen · übermorgen als Stufe 0–3. Gewählte Pollen oben und mit Glocke; ohne Belastung nur eine Zeile. */
@@ -7278,6 +7353,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _wwRows(p) {
+    const mo = this._status?.wachwerk?.more || {};
     const ws = this._status?.wachwerk || {};
     const E = ws.entities || {};
     const n = (l) => (l || []).length;
@@ -7293,6 +7369,11 @@ class HauswerkPanel extends HTMLElement {
       { g: "Haus", id: "wwgate", icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentor am Abend", sum: !ws.gate ? "kein Garagentor gefunden" : p.ww_gate_remind === false ? "aus" : `Erinnerung ab Dunkelheit, spätestens ${p.ww_gate_time || "22:00"} Uhr${p.ww_gate_auto ? " · schließt nach 15 Min. selbst" : ""}`, words: "garage garagentor tor abends nacht schließen erinnerung" },
       { g: "Haus", id: "wwdoors", t: "oft", icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sum: `${list("ww_doors", E.doors)} · Hinweis nach ${p.ww_door_min ?? 30} Min.${p.ww_leave_check !== false ? " · Check beim Gehen" : ""}`, words: "haustür garage tor terrasse offen verlassen" },
       { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage, Klingel & Kamera", sum: [E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", E.bell ? `Klingel ${this._entityName(E.bell)}` : "keine Klingel", E.camera ? `Kamera ${this._entityName(E.camera)}` : ""].filter(Boolean).join(" · "), words: "alarmo alarmanlage klingel türklingel kamera bild" },
+      { g: "Haus", id: "wwguard", icon: "mdi:cctv", c: "#ef4444", title: "Garten-Wache", sum: p.ww_guard === false ? "aus" : !mo.guard ? "keine Kamera mit Personen-Erkennung gefunden" : `${{ away_night: "niemand zu Hause oder nachts", away: "niemand zu Hause", night: "nachts", always: "immer" }[p.ww_guard_when || "away_night"]}${(p.ww_guard_lights || []).length ? " · Licht an" : ""}${p.ww_guard_siren ? (p.ww_guard_siren_auto ? " · Sirene" : " · Sirene per Knopf") : ""}`, words: "kamera garten person fahrzeug einbruch wache sirene reolink" },
+      { g: "Haus", id: "wwnet", icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sum: [p.ww_net === false ? "" : mo.net?.internet ? "Internet" : "", p.ww_net === false ? "" : mo.net?.devices?.length ? `${mo.net.devices.length} Repeater` : "", p.ww_power === false ? "" : "Stromausfall"].filter(Boolean).join(" · ") || "aus", words: "internet wlan repeater fritz router strom stromausfall" },
+      { g: "Haus", id: "wwprob", icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Geräte-Probleme", sum: p.ww_problems === false ? "aus" : `${mo.problems_n || 0} Problem-Sensoren überwacht${(p.ww_problem_ignore || []).length ? ` · ${(p.ww_problem_ignore || []).length} ausgeblendet` : ""}`, words: "problem fehler störung heizung drucker mäher zigbee backup" },
+      { g: "Haus", id: "wwfridge", icon: "mdi:fridge-outline", c: "#0ea5e9", title: "Kühlschrank", sum: !mo.fridge ? "keine Messsteckdose gefunden" : `aus ab ${p.ww_fridge_off_h ?? 3} Std. · durchgehend ab ${p.ww_fridge_run_h ?? 2} Std.`, words: "kühlschrank gefrierschrank gefriertruhe tür offen strom" },
+      { g: "Melder", id: "wwout", icon: "mdi:thermometer-alert", c: "#38bdf8", title: "Frost, UV & Hitze", sum: [p.ww_frost === false ? "" : `Frost ${p.ww_frost_time || "18:00"} Uhr`, p.ww_uv === false ? "" : `UV ab ${p.ww_uv_level ?? 6} · ab ${p.ww_heat_temp ?? 30} °C`].filter(Boolean).join(" · ") || "aus", words: "frost außenwasserhahn uv sonne hitze sonnenbrand" },
       { g: "Melder", id: "wwpollen", icon: "mdi:flower-pollen", c: "#84cc16", title: "Pollenflug", sum: !(this._status?.wachwerk?.pollen || []).length && p.ww_pollen !== false ? "keine Pollenflug-Sensoren gefunden" : p.ww_pollen === false ? "aus" : (p.ww_pollen_types || []).length ? `${(p.ww_pollen_types || []).map((t) => POLLEN[t] || t).join(", ")} ab ${POLLEN_LVL[Number(p.ww_pollen_level ?? 2)]}` : "nur anzeigen – keine Warnung", words: "pollen pollenflug allergie heuschnupfen birke gräser hasel erle dwd" },
       { g: "Haus", id: "wwbellq", icon: "mdi:bell-sleep-outline", c: "#0ea5e9", title: "Klingel-Ruhezeit", sum: p.ww_bell_quiet ? `${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"} Uhr Gong leise, nur Nachricht` : "aus", words: "klingel gong ruhezeit nacht leise mp3 kinder schlafen" },
       { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Alarme, Klingel, Warnungen", words: "protokoll" },
@@ -7346,6 +7427,51 @@ class HauswerkPanel extends HTMLElement {
             <div class="field"><span><ha-icon icon="mdi:garage-variant"></ha-icon> Garagentor${!p.ww_gate && g?.entity ? ` (leer = automatisch: ${esc(this._entityName(g.entity))})` : " (leer = automatisch)"}</span>${this._picker("ww_gate", p.ww_gate ? [p.ww_gate] : [])}</div>
             <div class="field"><span><ha-icon icon="mdi:gesture-tap-button"></ha-icon> Zum Schließen${!p.ww_gate_close && g?.close ? ` (leer = ${esc(this._entityName(g.close))})` : " (Abdeckung, Knopf oder Impuls-Schalter)"}</span>${this._picker("ww_gate_close", p.ww_gate_close ? [p.ww_gate_close] : [])}</div>` };
       }
+      case "wwguard": {
+        const g = this._status?.wachwerk?.more?.guard;
+        return { icon: "mdi:cctv", c: "#ef4444", title: "Garten-Wache", sub: "Wachwerk · Kamera",
+          body: `<div class="wxrows">${this._setRow("wwg", "Garten-Wache", g ? g.sensors.map((x) => x.name).join(", ") : "keine Kamera mit Personen-Erkennung gefunden", sw("ww_guard"), "Erkennt die Kamera eine Person oder ein Fahrzeug, steht das in der Zeitleiste „Heute“. Ist die Wache aktiv, kommt eine wichtige Nachricht mit Kamerabild. Tiere zählen nicht.")}</div>
+            <div class="field"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Aktiv</span>${this._setHelpers(p).segs("ww_guard_when", [["away_night", "nicht da oder nachts"], ["away", "nicht da"], ["night", "nachts"], ["always", "immer"]], "away_night")}</div>
+            <div class="field"><span><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon> Dabei einschalten</span>${this._picker("ww_guard_lights", p.ww_guard_lights || [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:alarm-light-outline"></ha-icon> Sirene (nur mit Knopf „Sirene“ in der Nachricht)</span>${this._picker("ww_guard_siren", p.ww_guard_siren ? [p.ww_guard_siren] : [])}</div>
+            <div class="wxrows">${this._setRow("wwgs", "Sirene selbst auslösen", "30 Sek., ohne zu fragen", sw("ww_guard_siren_auto"), "Vorsicht: auch bei Fehlerkennung (Schatten, Nachbar, Paketbote). Sonst nur über den Knopf in der Nachricht.")}</div>
+            <div class="field"><span><ha-icon icon="mdi:motion-sensor"></ha-icon> Melder (leer = automatisch „Person“ und „Fahrzeug“)</span>${this._picker("ww_guard_sensors", p.ww_guard_sensors || [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:cctv"></ha-icon> Kamera für das Bild</span>${this._picker("ww_camera", p.ww_camera ? [p.ww_camera] : [])}</div>` };
+      }
+      case "wwnet": {
+        const mo = this._status?.wachwerk?.more || {};
+        return { icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sub: "Wachwerk · Haus-Technik",
+          body: `<div class="wxrows">${this._setRow("wwn", "Internet & Repeater", "Ausfall merken und melden", sw("ww_net"), "Ist das Internet weg, kommt die Nachricht, sobald es wieder da ist („Internet war 12 Min. weg“). Repeater melden sich nach 10 Min. offline.")}
+            ${this._setRow("wwp", "Stromausfall erkennen", "Home Assistant war aus bzw. Geräte zugleich offline", sw("ww_power"), "War Home Assistant länger als 10 Min. aus, kommt nach dem Start „Home Assistant war 23 Min. aus“. Gehen mindestens zwei Strom-Zeugen zugleich offline, kommt „Stromausfall?“ – sofern Internet und Handy noch Strom haben.")}</div>
+            <div class="field"><span><ha-icon icon="mdi:web"></ha-icon> Internet (leer = automatisch: ${esc(mo.net?.internet ? this._entityName(mo.net.internet) : "–")})</span>${this._picker("ww_net_internet", p.ww_net_internet ? [p.ww_net_internet] : [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:access-point-network"></ha-icon> Repeater (leer = automatisch)</span>${this._picker("ww_net_devices", p.ww_net_devices || [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:power-plug-outline"></ha-icon> Strom-Zeugen (leer = automatisch Smart Meter, Solarbank, CCU)</span>${this._picker("ww_power_watch", p.ww_power_watch || [])}</div>` };
+      }
+      case "wwprob": {
+        const all = this._status?.wachwerk?.more?.problems_all || [];
+        const ign = p.ww_problem_ignore || [];
+        return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Geräte-Probleme", sub: "Wachwerk · Problem-Sensoren",
+          body: `<div class="wxrows">${this._setRow("wwpr", "Geräte-Probleme melden", "ab 2 Min. „Problem“", sw("ww_problems"), "Alle Sensoren der Art „Problem“ bzw. „Sicherheit“ aus Home Assistant – z. B. Heizungs-Fehler, Drucker, Mäher, Zigbee, Backup. Abwählen blendet einen Sensor aus.")}</div>
+            <div class="evlist">${all.map((x) => `<label class="ev mc-pr-i"><ha-icon icon="${x.on ? "mdi:alert-circle" : "mdi:check-circle-outline"}" style="color:${x.on ? "#f59e0b" : "#16a34a"}"></ha-icon><span class="grow"><b>${esc(x.name)}</b><small>${x.on ? "meldet ein Problem" : "ok"}</small></span>
+              <span class="switch"><input type="checkbox" data-action="ww-prob-tog" data-e="${esc(x.entity)}" ${ign.includes(x.entity) ? "" : "checked"} ${this._admin ? "" : "disabled"}><span></span></span></label>`).join("") || `<p class="muted">Keine Problem-Sensoren gefunden.</p>`}</div>` };
+      }
+      case "wwfridge": {
+        const fr = this._status?.wachwerk?.more?.fridge;
+        return { icon: "mdi:fridge-outline", c: "#0ea5e9", title: "Kühlschrank", sub: fr ? `${fr.name} · jetzt ${Math.round(fr.w)} W` : "Wachwerk",
+          body: `<div class="field"><span><ha-icon icon="mdi:flash"></ha-icon> Leistung der Messsteckdose (leer = automatisch)</span>${this._picker("ww_fridge", p.ww_fridge ? [p.ww_fridge] : [])}</div>
+            <label class="field narrow"><span><ha-icon icon="mdi:power-plug-off-outline"></ha-icon> „Aus?“ nach so vielen Std. ohne Strom (0 = aus)</span>${minutes("ww_fridge_off_h", 3, 0, 24, 0.5, "Std.")}</label>
+            <label class="field narrow"><span><ha-icon icon="mdi:fridge-alert-outline"></ha-icon> „Läuft durch“ nach so vielen Std. ohne Pause (0 = aus)</span>${minutes("ww_fridge_run_h", 2, 0, 24, 0.5, "Std.")}</label>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Ein Kühlschrank kühlt in Abständen und macht dazwischen Pause. Bleibt er stundenlang ohne Strom (Stecker, Sicherung), ist er aus. Läuft er ohne Pause durch, steht meist die Tür offen oder die Dichtung ist undicht.</p>` };
+      }
+      case "wwout":
+        return { icon: "mdi:thermometer-alert", c: "#38bdf8", title: "Frost, UV & Hitze", sub: "Wachwerk · aus der Stunden-Vorhersage",
+          body: `<div class="wxrows">${this._setRow("wwfr", "Frostschutz außen", "abends bei Frost in der Nacht (Okt–Apr)", sw("ww_frost"), "Erinnert an Außenwasserhahn, Gartenschlauch, Gartenleitung und Kübelpflanzen.")}</div>
+            <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Um</span><input type="time" data-set="ww_frost_time" value="${esc(p.ww_frost_time || "18:00")}"></label>
+            <label class="field narrow"><span><ha-icon icon="mdi:thermometer"></ha-icon> Unter</span>${minutes("ww_frost_temp", 0, -10, 5, 1, "°C")}</label></div>
+            <div class="wxrows">${this._setRow("wwuv", "UV & Hitze", "morgens, wenn es heute so weit kommt", sw("ww_uv"), "UV-Index aus der Vorhersage (nicht jeder Wetterdienst liefert ihn) und Höchsttemperatur.")}</div>
+            <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:weather-sunny-alert"></ha-icon> UV ab</span>${minutes("ww_uv_level", 6, 3, 11, 1, "")}</label>
+            <label class="field narrow"><span><ha-icon icon="mdi:thermometer-high"></ha-icon> Hitze ab</span>${minutes("ww_heat_temp", 30, 25, 40, 1, "°C")}</label></div>
+            <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Um</span><input type="time" data-set="ww_uv_time" value="${esc(p.ww_uv_time || "09:00")}"></label>` };
       case "wwpollen": {
         const list = this._status?.wachwerk?.pollen || [];
         const sel = p.ww_pollen_types || [];
@@ -16168,6 +16294,17 @@ class HauswerkPanel extends HTMLElement {
         this._renderMain();
         break;
       }
+      case "more-info":
+        this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: el.dataset.entity }, bubbles: true, composed: true }));
+        break;
+      case "ww-prob-tog": {
+        const ign = new Set(this._settings.ww_problem_ignore || []);
+        if (el.checked) ign.delete(el.dataset.e);
+        else ign.add(el.dataset.e);
+        this._settings.ww_problem_ignore = [...ign];
+        this._instantSave("ww_problem_ignore");
+        break;
+      }
       case "ww-pollen-tog": {
         const cur = [...(this._settings.ww_pollen_types || [])];
         const t = el.dataset.t;
@@ -18227,6 +18364,11 @@ span.mc-chip { cursor:default; }
 .mc-ag-e { display:grid; grid-template-columns:52px 36px minmax(0, 1fr); gap:10px; align-items:center; padding:9px 0; }
 .mc-ag-t { font-size:13.5px; font-weight:600; font-variant-numeric:tabular-nums; display:flex; flex-direction:column; } .mc-ag-t small { font-size:11.5px; color:var(--muted); font-weight:500; }
 .mc-ag-e.now .mc-ag-t { color:var(--mc-cal); } .mc-ag-e.now { box-shadow:inset 3px 0 0 var(--mc-cal); padding-left:8px; }
+.mc-gd-img { position:relative; border-radius:12px; overflow:hidden; aspect-ratio:16/9; background:var(--line); margin-bottom:8px; cursor:pointer; } .mc-gd-img img { width:100%; height:100%; object-fit:cover; display:block; }
+.mc-gd-live { position:absolute; left:8px; bottom:8px; background:var(--mc-err); color:#fff; font-size:12px; font-weight:600; padding:3px 8px; border-radius:8px; }
+.mc-gd-r { display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px; color:var(--muted); }
+.mc-tc .mc-ww-li { align-items:center; } .mc-tc .mc-ww-li > span { flex:1; min-width:0; } .mc-tc-v { font-style:normal; font-size:12.5px; font-weight:600; white-space:nowrap; }
+.mc-tc .mc-ww-dots2 { margin-left:auto; display:flex; flex-direction:row; flex-wrap:wrap; gap:4px; max-width:80px; justify-content:flex-end; }
 .mc-pl-r { display:grid; grid-template-columns:minmax(80px, 1.2fr) repeat(3, minmax(0, 1fr)) 92px; gap:8px; align-items:center; padding:5px 0; font-size:13.5px; }
 .mc-pl-h small { font-size:11px; color:var(--muted); text-align:center; } .mc-pl-r > small:last-child { color:var(--muted); font-size:12px; text-align:right; }
 .mc-pl-n { display:flex; align-items:center; gap:4px; font-weight:500; min-width:0; } .mc-pl-n ha-icon { --mdc-icon-size:14px; color:var(--mc-warn); }

@@ -2,6 +2,29 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.144.0 – 2026-12-03
+
+Wachwerk überwacht mehr – alles wird automatisch erkannt und ist einzeln abschaltbar (Wachwerk › Einstellungen).
+
+### Garten-Wache
+- **Person oder Fahrzeug an der Kamera** (z. B. Reolink „Person“, „Fahrzeug“; Tiere zählen nicht): steht immer in der Zeitleiste „Heute“. Ist die Wache aktiv – Standard: niemand zu Hause oder nachts 22–6 Uhr, wählbar auch „nur nachts“, „nur wenn niemand da“ oder „immer“ –, kommt eine wichtige Nachricht mit Kamerabild.
+- Dabei auf Wunsch Licht an. Die **Sirene** gibt es als Knopf „Sirene“ in der Nachricht (30 Sek.); selbst auslösen nur, wenn eingeschaltet.
+- Karte **Garten-Wache** mit Kamerabild (antippen öffnet die Kamera), ob die Wache gerade aktiv ist, „Heute 2× Person · zuletzt 11:21“ und Knopf „Sirene“.
+
+### Haus-Technik
+- **Internet:** Ausfall wird gemerkt; ist es wieder da, kommt „Internet war 12 Min. weg“. **WLAN-Repeater** melden sich nach 10 Min. offline.
+- **Stromausfall:** War Home Assistant länger als 10 Min. aus, kommt nach dem Start „Home Assistant war 23 Min. aus – vermutlich Stromausfall“. Gehen Smart Meter, Solarbank bzw. CCU zugleich offline, kommt „Stromausfall?“ und danach „Strom wieder da – war etwa 14 Min. weg“.
+- **Geräte melden ein Problem:** alle Problem-Sensoren aus Home Assistant – Heizungs-Fehler (Überhitzung, Überlast …), Trouble Codes, 3D-Drucker, Automower, Saugroboter, Smart Irrigation, ZigBee-Hub, Raspberry-Pi-Stromversorgung, Backup – ab 2 Min. als Nachricht. Einzelne lassen sich ausblenden (Einstellungen › Geräte-Probleme).
+- **Kühlschrank-Wächter** über die Messsteckdose: 3 Std. ohne Strom → „Kühlschrank aus?“, 2 Std. ohne Pause → „läuft durch – Tür offen?“ (beides einstellbar).
+- Karte **Haus-Technik** mit Problemen, Internet (letzter Ausfall), Repeatern als Punkte, Strom und Kühlschrank (jetzt in W). Auffälliges zählt im Kopf mit.
+
+### Draußen
+- **Frostschutz außen:** abends um 18:00 Uhr (Oktober–April), wenn in der Nacht Frost kommt – „Frost heute Nacht (−3 °C) … Außenwasserhahn zu, Gartenleitung leer, Kübelpflanzen rein?“.
+- **UV & Hitze:** morgens um 09:00 Uhr ab UV-Index 6 bzw. 30 °C (einstellbar). Der UV-Index kommt aus der Stunden-Vorhersage, sofern der Wetterdienst ihn liefert.
+- Karte **Draußen** mit dem tiefsten Wert der Nacht sowie UV und Höchstwert von heute.
+
+Neue Anlässe unter Benachrichtigungen › Wachwerk: Person im Garten (wichtig), Internet & WLAN, Stromausfall (wichtig), Gerät meldet ein Problem, Kühlschrank (wichtig), Frost heute Nacht, UV & Hitze.
+
 ## 0.143.0 – 2026-12-03
 
 ### Neu – Wachwerk › Pollenflug

@@ -3155,7 +3155,7 @@ def test_minimal_control_wachwerk(panel):
     assert "1 Warnung" in head and "Sturmböen" in head and p.has(".mc-hh .mc-bgicon svg")
     # Melder je Art zusammengefasst (ein Punkt je Melder), Türen als Liste
     assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-wwk')].map((e) => e.innerText)")) == 3
-    assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-ww-dots2 i')].map((e) => e.title)")) == 4
+    assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-wwk .mc-ww-dots2 i')].map((e) => e.title)")) == 4
     assert p.has(".mc-wwd.on") and p.has('.mc-ww-btns [data-action="ww-alarm"][data-v="away"]')
     p.click('[data-pop="wwdet"] .mc-ch')
     p.wait()
@@ -3167,7 +3167,7 @@ def test_minimal_control_wachwerk(panel):
     p.js(f"{EL}._closePop()")
     p.js(f"() => {{ const w = {EL}._status.wachwerk; w.smoke[0].on = true; w.smoke[0].state = 'on'; w.fire = true; {EL}._renderMain(); }}")
     p.wait()
-    assert "Rauchalarm!" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText") and p.has(".mc-ww-dots2 i.al") and "löst aus" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-c').innerText")
+    assert "Rauchalarm!" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText") and p.has(".mc-ww-dots2 i.al") and "löst aus" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-c[data-pop=wwdet]').innerText")
     p.js(f"() => {{ const w = {EL}._status.wachwerk; w.smoke[0].on = false; w.smoke[0].state = 'off'; w.fire = false; }}")
     p.js("localStorage.removeItem('hauswerk.mc')")
 
@@ -3262,7 +3262,7 @@ def test_minimal_control_wachwerk_heute_tor_stumm(panel):
     tl = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-ww-tl li')].map((e) => e.innerText)")
     assert len(tl) == 8 and "Garagentor geöffnet" in tl[0] and "15:02" in tl[0], tl
     assert "1× Klingel" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-today .mc-ch').innerText")
-    assert p.has(".mc-ww-dots2 i.mute") and "seit 31 Std. still" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-c').innerText")
+    assert p.has(".mc-ww-dots2 i.mute") and "seit 31 Std. still" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-c[data-pop=wwdet]').innerText")
     btn = '.mc-ww-gbtn[data-action="bw-svc"][data-d="cover"][data-s="close_cover"][data-e="cover.garagentor"]'
     assert p.has(btn)
     p.js("localStorage.removeItem('hauswerk.mc')")
@@ -3414,3 +3414,31 @@ def test_wachwerk_pollenflug_panel(panel):
     assert any("ww_pollen_level" in str(m) for m in saved), saved[-2:]
     assert p.has('#pop [data-action="ww-pollen-lvl"][data-v="3"].on')
     p.js(f"{EL}._closePop()")
+
+
+def test_wachwerk_mehr_ueberwachen_panel(panel):
+    """Wachwerk: Karten Haus-Technik, Garten-Wache, Draußen; Fenster für Wache, Netz & Strom, Probleme (ausblenden), Kühlschrank, Frost & UV."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("security")
+    p.wait()
+    tech = p.js(f"{EL}.shadowRoot.querySelector('.mc-tc').innerText")
+    assert "ZigBee Hub Problem" in tech and "Internet" in tech and "Repeater-Garten offline" in tech and "Strom" in tech and "Kühlschrank" in tech, tech
+    assert "2 auffällig" in tech
+    assert "Heute 2× Person" in p.js(f"{EL}.shadowRoot.querySelector('.mc-gd').innerText")
+    assert p.has('.mc-gd [data-action="bw-svc"][data-e="siren.garten_sirene"][data-s="turn_on"]')
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    assert "Frost in der Nacht · −3 °C" in page, page
+    p.js("localStorage.removeItem('hauswerk.mc')")
+    for pop, words in (("wwguard", ["Garten-Wache", "Aktiv", "Sirene selbst auslösen"]), ("wwnet", ["Internet & Repeater", "Stromausfall erkennen", "Strom-Zeugen"]),
+                       ("wwprob", ["ZigBee Hub Problem", "Heizung Temperatur Überhitzung"]), ("wwfridge", ["Läuft durch", "ohne Strom"]),
+                       ("wwout", ["Frostschutz außen", "UV & Hitze", "Hitze ab"])):
+        p.js(f"{EL}._openPop('{pop}')")
+        p.wait(300)
+        txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+        assert all(w.lower() in txt.lower() for w in words), (pop, txt)
+        if pop == "wwprob":
+            p.click('#pop [data-action="ww-prob-tog"][data-e="binary_sensor.heizung_uberhitzung"]')
+            p.wait(200)
+            assert "binary_sensor.heizung_uberhitzung" in p.js(f"{EL}._settings.ww_problem_ignore")
+        p.js(f"{EL}._closePop()")

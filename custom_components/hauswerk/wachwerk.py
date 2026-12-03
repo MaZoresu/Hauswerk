@@ -78,6 +78,29 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_bell_from": "21:00",
     "ww_bell_to": "07:00",
     "ww_chime": None,        # Gong: Schalter (aus), Lautstärke-Zahl (Minimum) oder Medienplayer (stumm)
+    "ww_guard": True,        # Garten-Wache: Person/Fahrzeug an der Kamera melden
+    "ww_guard_when": "away_night",  # wann: niemand zu Hause oder nachts (22–6) · away · night · always
+    "ww_guard_sensors": [],  # leer = automatisch (Bewegungs-Sensoren „Person“ bzw. „Fahrzeug“ der Kamera)
+    "ww_guard_lights": [],   # dabei einschalten
+    "ww_guard_siren": None,  # Sirene (nur mit Knopf in der Nachricht, außer ww_guard_siren_auto)
+    "ww_guard_siren_auto": False,
+    "ww_net": True,          # Internet und Repeater überwachen
+    "ww_net_internet": None, # leer = automatisch (Verbindung „Internet“ der FRITZ!Box u. Ä.)
+    "ww_net_devices": [],    # leer = automatisch (Repeater)
+    "ww_power": True,        # Stromausfall erkennen (Home Assistant war aus bzw. Zeugen offline)
+    "ww_power_watch": [],    # leer = automatisch (Smart Meter, Solarbank, CCU)
+    "ww_problems": True,     # Geräte melden ein Problem (Problem-Sensoren)
+    "ww_problem_ignore": [], # ausgeblendet
+    "ww_fridge": None,       # Leistung des Kühlschranks; leer = automatisch
+    "ww_fridge_off_h": 3,    # so lange kein Strom -> „Kühlschrank aus?“
+    "ww_fridge_run_h": 2,    # so lange durchgehend an -> „Tür offen?“
+    "ww_frost": True,        # Frostschutz außen: abends Erinnerung bei Frost in der Nacht
+    "ww_frost_time": "18:00",
+    "ww_frost_temp": 0,
+    "ww_uv": True,           # UV-Index bzw. Hitze am Morgen
+    "ww_uv_level": 6,
+    "ww_heat_temp": 30,
+    "ww_uv_time": "09:00",
     "ww_pollen": True,       # Pollenflug anzeigen (DWD-Pollenflug-Sensoren, automatisch erkannt)
     "ww_pollen_types": [],   # bei diesen Pollen warnen (birke, graeser …); leer = keine Warnung
     "ww_pollen_level": 2.0,  # ab dieser Stufe (1 gering … 3 hoch)
@@ -144,6 +167,8 @@ class Wachwerk:
     async def async_start(self) -> None:
         self.haus.action_handlers["ww_close"] = self._act_close
         self.haus.action_handlers["ww_gate_keep"] = self._act_gate_keep
+        self.haus.action_handlers["ww_siren"] = self._act_siren
+        self._boot_check()
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=1)))
         self._unsubs.append(self.haus.subscribe(self._on_house))
         self._was_away = bool(getattr(self.haus, "away", False))
@@ -224,7 +249,9 @@ class Wachwerk:
         if self._state_unsub:
             self._state_unsub()
         e = self.entities()
-        ids = [*e["smoke"], *e["co"], *e["water"], *e["warn"], *e["doors"], *(x for x in (e["alarm"], e["bell"], self._gate()[0]) if x)]
+        x = self.more()
+        ids = [*e["smoke"], *e["co"], *e["water"], *e["warn"], *e["doors"], *(x for x in (e["alarm"], e["bell"], self._gate()[0]) if x),
+               *x["guard"], *x["problems"]]
         self._state_unsub = async_track_state_change_event(self.hass, ids, self._on_state) if ids else None
 
     @callback
@@ -235,6 +262,8 @@ class Wachwerk:
         e = self.entities()
         if new is not None and new.entity_id == e.get("bell") and self._is_ring(old, new):
             self._ring(new)
+        if new is not None and new.state == "on" and (old is None or old.state != "on") and new.entity_id in self.more()["guard"]:
+            self.hass.async_create_task(self._async_guard(new.entity_id))
         if new is not None and old is not None and old.state not in BAD and new.state not in BAD and new.state != old.state:
             eid = new.entity_id
             if eid in e["doors"] or eid == self._gate()[0]:
@@ -352,6 +381,14 @@ class Wachwerk:
         await self._async_weather_guard(e, now)
         self._silent_check(e, now)
         self._pollen_check()
+        x = self.more()
+        self._heartbeat(now)
+        self._net_check(x, now)
+        self._power_check(x, now)
+        self._problem_check(x, now)
+        self._fridge_check(x, now)
+        self._frost_check(now)
+        self._uv_check(now)
         await self._async_gate(now)
         await self._async_bell_quiet()
         # Türen und Tore lange offen
@@ -637,6 +674,313 @@ class Wachwerk:
             self.haus.clear("ww_gate")
             self.haus.notify("ww_gate_auto", "door", f"{self._name(g)} wird geschlossen", "war abends noch offen – Wachwerk schließt es")
 
+    # ------------------------------------------------------------ Mehr überwachen: Garten, Internet, Strom, Geräte, Kühlschrank, Frost, UV
+    def more(self) -> dict[str, Any]:
+        """Geräte für Garten-Wache, Internet, Strom, Probleme und Kühlschrank: gewählt oder automatisch gefunden."""
+        s = self.settings
+        warn = set(self.entities()["warn"])
+
+        def pick(key, auto):
+            v = s.get(key)
+            return [x for x in v if x] if isinstance(v, list) and v else auto()
+
+        guard = pick("ww_guard_sensors", lambda: self._scan("binary_sensor", lambda h, dc: dc in ("motion", "occupancy", None) and any(
+            w in h.split(" ")[0] for w in ("person", "fahrzeug", "vehicle", "_car")) and not any(w in h for w in ("tier", "animal", "pet"))))
+        cam = s.get("ww_camera")
+        if not cam and guard:
+            word = (self._name(guard[0]).split(" ") or [""])[0].lower()
+            cam = next((c for c in self._ids("camera") if word and word in f"{c} {self._name(c)}".lower() and "schnapp" not in c), None)
+        internet = s.get("ww_net_internet") or next(iter(self._scan("binary_sensor", lambda h, dc: dc == "connectivity" and "internet" in h)), None)
+        devices = pick("ww_net_devices", lambda: self._scan("binary_sensor", lambda h, dc: dc == "connectivity" and "repeater" in h))
+        witness = pick("ww_power_watch", lambda: self._scan("binary_sensor", lambda h, dc: dc == "connectivity" and any(
+            w in h.split(" ")[0] for w in ("smart_meter", "solarbank", "ccu"))))
+        ign = set(s.get("ww_problem_ignore") or [])
+        problems = self._scan("binary_sensor", lambda h, dc: dc in ("problem", "safety")) if s.get("ww_problems", True) else []
+        problems = [p for p in problems if p not in warn and p not in ign and not any(w in p for w in ("warnung", "warning", "nina"))]
+        fridge = s.get("ww_fridge") or next(iter(self._scan("sensor", lambda h, dc: dc == "power" and any(
+            w in h for w in ("kühlschrank", "kuehlschrank", "kuhlschrank", "fridge", "gefrier", "freezer")))), None)
+        return {"guard": guard if s.get("ww_guard", True) else [], "camera": cam, "internet": internet if s.get("ww_net", True) else None,
+                "devices": devices if s.get("ww_net", True) else [], "witness": witness if s.get("ww_power", True) else [],
+                "problems": problems, "problems_all": [p for p in self._scan("binary_sensor", lambda h, dc: dc in ("problem", "safety"))
+                                                       if p not in warn and not any(w in p for w in ("warnung", "warning", "nina"))],
+                "fridge": fridge}
+
+    def _guard_armed(self) -> tuple[bool, str]:
+        when = self.settings.get("ww_guard_when") or "away_night"
+        away = bool(getattr(self.haus, "away", False))
+        h = dt_util.now().hour
+        night = h >= 22 or h < 6
+        if when == "always":
+            return True, "immer"
+        if when == "away":
+            return away, "niemand zu Hause"
+        if when == "night":
+            return night, "nachts 22–6 Uhr"
+        return away or night, "niemand zu Hause" if away else "nachts" if night else "niemand zu Hause oder nachts"
+
+    async def _async_guard(self, eid: str) -> None:
+        """Person bzw. Fahrzeug an der Kamera: immer in die Zeitleiste; ist die Wache aktiv, Nachricht mit Bild, Licht an, auf Wunsch Sirene."""
+        now = dt_util.utcnow().timestamp()
+        kind = "Fahrzeug" if any(w in eid for w in ("fahrzeug", "vehicle", "car")) else "Person"
+        last = self._persist.setdefault("guard_last", {})
+        if now - last.get(kind, 0) < 180:
+            return
+        last[kind] = now
+        x = self.more()
+        place = (self._name(eid).split(" ") or ["Garten"])[0]
+        self._event("cam", f"{kind} – {place}")
+        armed, why = self._guard_armed()
+        if not armed:
+            return
+        done = []
+        lights = [l for l in self.settings.get("ww_guard_lights") or [] if l]
+        if lights:
+            await self.hass.services.async_call("homeassistant", "turn_on", {"entity_id": lights}, blocking=False, context=self._ctx)
+            done.append("Licht an")
+        siren = self.settings.get("ww_guard_siren")
+        if siren and self.settings.get("ww_guard_siren_auto"):
+            await self._act_siren({}, "automatisch")
+            done.append("Sirene")
+        acts = ([{"title": "Sirene", "do": "ww_siren", "data": {}}] if siren and not self.settings.get("ww_guard_siren_auto") else []) + [{"title": "Gesehen", "do": "ack"}]
+        img = f"/api/camera_proxy/{x['camera']}" if x.get("camera") else self._image()
+        self.haus.notify("ww_guard", "intruder", f"{kind} – {place}", f"{why}{' · ' + ', '.join(done) if done else ''}", image=img, actions=acts)
+        self.log.add("security", f"{kind} – {place}", why + (f" · {', '.join(done)}" if done else ""), module="wachwerk")
+
+    async def _act_siren(self, data: dict, by: str) -> None:
+        siren = self.settings.get("ww_guard_siren")
+        if not siren:
+            return
+        dom = siren.split(".")[0]
+        await self.hass.services.async_call(dom, "turn_on", {"entity_id": siren}, blocking=False, context=self._ctx)
+        self.log.add("security", "Sirene an", by, module="wachwerk")
+
+        async def _off(_now=None):
+            await self.hass.services.async_call(dom, "turn_off", {"entity_id": siren}, blocking=False, context=self._ctx)
+        try:
+            from homeassistant.helpers.event import async_call_later
+            async_call_later(self.hass, 30, _off)
+        except Exception:  # noqa: BLE001 - Tests ohne Zeitplaner
+            pass
+
+    def _since(self, eid: str) -> float | None:
+        st = self.hass.states.get(eid)
+        return st.last_changed.timestamp() if st is not None and getattr(st, "last_changed", None) else None
+
+    def _heartbeat(self, now: float) -> None:
+        if now - (self._persist.get("hb") or 0) >= 240:
+            self._persist["hb"] = now
+            self._save()
+
+    def _boot_check(self) -> None:
+        """Beim Start: War Home Assistant länger aus (letztes Lebenszeichen vor über 10 Min.), vermutlich Stromausfall."""
+        hb = self._persist.get("hb")
+        now = dt_util.utcnow().timestamp()
+        if hb and self.settings.get("ww_power", True) and now - hb > 600:
+            mins = round((now - hb) / 60)
+            self._persist["power_last"] = {"at": hb, "min": mins, "how": "Home Assistant war aus"}
+            self.haus.notify("ww_power_boot", "power", f"Home Assistant war {self._dur(mins)} aus",
+                             f"seit {dt_util.as_local(dt_util.utc_from_timestamp(hb)).strftime('%H:%M')} Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen.")
+            self.log.add("security", f"Home Assistant war {self._dur(mins)} aus", "vermutlich Stromausfall", module="wachwerk")
+            self._event("power", f"Home Assistant war {self._dur(mins)} aus")
+        self._persist["hb"] = now
+        self._save()
+
+    @staticmethod
+    def _dur(mins: float) -> str:
+        return f"{round(mins)} Min." if mins < 90 else f"{mins / 60:.1f} Std.".replace(".", ",", 1).replace(",0 ", " ")
+
+    def _net_check(self, x: dict, now: float) -> None:
+        """Internet: Ausfall merken und nach der Rückkehr melden („Internet war 12 Min. weg“). Repeater: offline ab 10 Min."""
+        inet = x.get("internet")
+        st = self.hass.states.get(inet) if inet else None
+        down = self._persist.get("net_down")
+        if st is not None and st.state == "off":
+            if not down:
+                self._persist["net_down"] = self._since(inet) or now
+                self._event("net", "Internet weg")
+                self._save()
+        elif st is not None and st.state == "on" and down:
+            mins = (now - down) / 60
+            self._persist["net_down"] = None
+            self._persist["net_last"] = {"at": down, "min": round(mins)}
+            self._event("net", f"Internet wieder da – war {self._dur(mins)} weg")
+            if mins >= 2:
+                self.haus.notify("ww_net", "net", f"Internet war {self._dur(mins)} weg",
+                                 f"von {dt_util.as_local(dt_util.utc_from_timestamp(down)).strftime('%H:%M')} bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an")
+                self.log.add("security", f"Internet war {self._dur(mins)} weg", None, module="wachwerk")
+            self._save()
+        for d in x.get("devices") or []:
+            dst = self.hass.states.get(d)
+            key = f"ww_net:{d}"
+            if dst is not None and dst.state == "off" and now - (self._since(d) or now) >= 600:
+                if key not in self._active:
+                    self._event("net", f"{self._name(d)} offline")
+                self._active.add(key)
+                self.haus.notify(key, "net", f"{self._name(d)} offline", f"seit {self._dur((now - (self._since(d) or now)) / 60)} – Strom bzw. Steckdose prüfen")
+            elif key in self._active:
+                self._active.discard(key)
+                self.haus.clear(key)
+
+    def _power_check(self, x: dict, now: float) -> None:
+        """Strom-Zeugen (Smart Meter, Solarbank, CCU): gehen mindestens zwei zugleich offline, vermutlich Stromausfall."""
+        wit = x.get("witness") or []
+        if len(wit) < 2:
+            return
+        offs = [(w, self._since(w) or now) for w in wit if (st := self.hass.states.get(w)) is not None and st.state in ("off", "unavailable")]
+        together = len(offs) >= 2 and max(t for _, t in offs) - min(t for _, t in offs) <= 300 and now - max(t for _, t in offs) >= 120
+        down = self._persist.get("power_down")
+        if together and not down:
+            self._persist["power_down"] = min(t for _, t in offs)
+            names = ", ".join(self._name(w) for w, _ in offs)
+            self.haus.notify("ww_power", "power", "Stromausfall?", f"{names} sind zugleich offline – vermutlich ist der Strom weg")
+            self.log.add("security", "Stromausfall?", names, module="wachwerk")
+            self._event("power", "Strom weg? – " + names)
+            self._save()
+        elif down and len(offs) == 0:
+            mins = (now - down) / 60
+            self._persist["power_down"] = None
+            self._persist["power_last"] = {"at": down, "min": round(mins), "how": "Geräte offline"}
+            self.haus.clear("ww_power")
+            self.haus.notify("ww_power_back", "power", "Strom wieder da", f"war etwa {self._dur(mins)} weg – Uhren und Geräte prüfen")
+            self.log.add("security", "Strom wieder da", f"etwa {self._dur(mins)}", module="wachwerk")
+            self._event("power", f"Strom wieder da – etwa {self._dur(mins)} weg")
+            self._save()
+
+    def _problem_check(self, x: dict, now: float) -> None:
+        """Geräte melden ein Problem (Heizung, Drucker, Mäher, Zigbee, Backup …): ab 2 Min. melden, bis es weg ist."""
+        live = set()
+        for p in x.get("problems") or []:
+            st = self.hass.states.get(p)
+            key = f"ww_prob:{p}"
+            if st is not None and st.state == "on" and now - (self._since(p) or now) >= 120:
+                live.add(key)
+                if key not in self._active:
+                    self._active.add(key)
+                    self._event("problem", f"{self._name(p)}")
+                    self.log.add("security", "Gerät meldet ein Problem", self._name(p), module="wachwerk")
+                self.haus.notify(key, "problem", self._name(p), "meldet ein Problem", actions=[{"title": "Gesehen", "do": "ack"}])
+        for key in [k for k in self._active if k.startswith("ww_prob:") and k not in live]:
+            self._active.discard(key)
+            self.haus.clear(key)
+
+    def _fridge_check(self, x: dict, now: float) -> None:
+        """Kühlschrank: kein Strom über Stunden (aus, Sicherung) bzw. läuft ohne Pause durch (Tür offen, Dichtung)."""
+        f = x.get("fridge")
+        st = self.hass.states.get(f) if f else None
+        p = _f(st.state) if st is not None else None
+        fr = self.__dict__.setdefault("_fr", {"low": None, "high": None})
+        if p is None:
+            fr.update(low=None, high=None)
+            self._fridge_state = None
+            return
+        fr["low"] = (fr["low"] or now) if p < 3 else None
+        fr["high"] = (fr["high"] or now) if p >= 15 else None
+        off_h, run_h = float(self.settings.get("ww_fridge_off_h") or 0), float(self.settings.get("ww_fridge_run_h") or 0)
+        state = "ok"
+        if off_h and fr["low"] and now - fr["low"] >= off_h * 3600:
+            state = "off"
+            if "fridge" not in self._active:
+                self.haus.notify("ww_fridge", "fridge", f"{self._name(f).replace(' Leistung', '')} aus?",
+                                 f"seit {self._dur((now - fr['low']) / 60)} kein Strom – Stecker, Sicherung oder Tür prüfen")
+                self.log.add("security", "Kühlschrank aus?", self._name(f), module="wachwerk")
+                self._event("fridge", "Kühlschrank ohne Strom")
+        elif run_h and fr["high"] and now - fr["high"] >= run_h * 3600:
+            state = "run"
+            if "fridge" not in self._active:
+                self.haus.notify("ww_fridge", "fridge", f"{self._name(f).replace(' Leistung', '')} läuft durch",
+                                 f"seit {self._dur((now - fr['high']) / 60)} ohne Pause – Tür offen oder Dichtung undicht?")
+                self.log.add("security", "Kühlschrank läuft durch", self._name(f), module="wachwerk")
+                self._event("fridge", "Kühlschrank läuft durch")
+        if state == "ok":
+            self._active.discard("fridge")
+            self.haus.clear("ww_fridge")
+        else:
+            self._active.add("fridge")
+        self._fridge_state = {"entity": f, "name": self._name(f).replace(" Leistung", ""), "w": p, "state": state,
+                              "since": fr["low"] if state == "off" else fr["high"] if state == "run" else None}
+
+    def _due_once(self, key: str, at: str) -> bool:
+        local = dt_util.now()
+        h, m = (int(v) for v in str(at).split(":")[:2])
+        today = local.date().isoformat()
+        if local.hour * 60 + local.minute < h * 60 + m or self._persist.get(key) == today:
+            return False
+        self._persist[key] = today
+        self._save()
+        return True
+
+    def outside(self) -> dict[str, Any]:
+        """Aus der Stunden-Vorhersage: tiefster Wert der kommenden Nacht, höchster UV-Index und Temperatur heute."""
+        hourly = getattr(self.haus, "hourly", None) or []
+        now = dt_util.utcnow().timestamp()
+        local = dt_util.now()
+        end_night = dt_util.start_of_local_day(local).timestamp() + (34 if local.hour >= 12 else 10) * 3600
+        night = [h for h in hourly if now <= h["ts"] <= end_night and h.get("temp") is not None]
+        tmin = min(night, key=lambda h: h["temp"]) if night else None
+        end_day = dt_util.start_of_local_day(local).timestamp() + 86400
+        day = [h for h in hourly if now - 3600 <= h["ts"] < end_day]
+        uvs = [h["uv"] for h in day if h.get("uv") is not None]
+        temps = [h["temp"] for h in day if h.get("temp") is not None]
+        return {"frost": {"min": tmin["temp"], "at": tmin["ts"]} if tmin else None, "uv": max(uvs) if uvs else None, "hi": max(temps) if temps else None}
+
+    def _frost_check(self, now: float) -> None:
+        if not self.settings.get("ww_frost", True) or dt_util.now().month in (5, 6, 7, 8, 9):
+            return
+        o = self.outside().get("frost")
+        lim = float(self.settings.get("ww_frost_temp") or 0)
+        if not o or o["min"] >= lim or not self._due_once("frost_day", self.settings.get("ww_frost_time") or "18:00"):
+            return
+        at = dt_util.as_local(dt_util.utc_from_timestamp(o["at"])).strftime("%H:%M")
+        t = f"{o['min']:.0f}".replace("-", "−")
+        self.haus.notify("ww_frost", "frostout", f"Frost heute Nacht ({t} °C)",
+                         f"tiefster Wert gegen {at} Uhr – Außenwasserhahn zu, Gartenschlauch und Gartenleitung leer, Kübelpflanzen rein?",
+                         actions=[{"title": "Erledigt", "do": "ack"}])
+        self._event("warn", f"Frost heute Nacht ({t} °C)")
+
+    def _uv_check(self, now: float) -> None:
+        if not self.settings.get("ww_uv", True):
+            return
+        o = self.outside()
+        uv_l, heat = int(self.settings.get("ww_uv_level") or 6), int(self.settings.get("ww_heat_temp") or 30)
+        hit_uv = o.get("uv") is not None and o["uv"] >= uv_l
+        hit_heat = o.get("hi") is not None and o["hi"] >= heat
+        if not (hit_uv or hit_heat) or not self._due_once("uv_day", self.settings.get("ww_uv_time") or "09:00"):
+            return
+        parts = ([f"UV-Index bis {o['uv']:.0f}"] if hit_uv else []) + ([f"bis {o['hi']:.0f} °C"] if hit_heat else [])
+        tips = (["Sonnenschutz, mittags Schatten"] if hit_uv else []) + (["viel trinken, Rollläden auf der Sonnenseite runter"] if hit_heat else [])
+        self.haus.notify("ww_uv", "uv", "Heute " + " · ".join(parts), " – ".join(tips))
+        self._event("warn", "Heute " + " · ".join(parts))
+
+    def more_status(self) -> dict[str, Any]:
+        x = self.more()
+        now = dt_util.utcnow().timestamp()
+        today = dt_util.start_of_local_day().timestamp()
+        cam_ev = [e for e in self.today() if e["k"] == "cam"]
+        armed, why = self._guard_armed()
+        st = lambda e: (self.hass.states.get(e).state if self.hass.states.get(e) is not None else None)
+        siren = self.settings.get("ww_guard_siren")
+        cam = x.get("camera")
+        cst = self.hass.states.get(cam) if cam else None
+        return {
+            "guard": {"sensors": [{"entity": g, "name": self._name(g), "on": st(g) == "on"} for g in x["guard"]], "camera": cam,
+                      "picture": cst.attributes.get("entity_picture") if cst is not None else None, "armed": armed, "why": why,
+                      "when": self.settings.get("ww_guard_when") or "away_night", "today": cam_ev, "siren": siren, "siren_on": st(siren) == "on" if siren else False}
+            if x["guard"] else None,
+            "net": {"internet": x["internet"], "online": (st(x["internet"]) == "on") if x["internet"] and st(x["internet"]) in ("on", "off") else None,
+                    "down": self._persist.get("net_down"), "last": self._persist.get("net_last"),
+                    "devices": [{"entity": d, "name": self._name(d), "on": st(d) == "on", "since": self._since(d)} for d in x["devices"]]}
+            if x["internet"] or x["devices"] else None,
+            "power": {"witness": [{"entity": w, "name": self._name(w), "on": st(w) == "on"} for w in x["witness"]],
+                      "down": self._persist.get("power_down"), "last": self._persist.get("power_last")} if self.settings.get("ww_power", True) else None,
+            "problems": [{"entity": p, "name": self._name(p), "since": self._since(p)} for p in x["problems"] if st(p) == "on" and now - (self._since(p) or now) >= 120],
+            "problems_n": len(x["problems"]),
+            "problems_all": [{"entity": p, "name": self._name(p), "on": st(p) == "on", "ignored": p in (self.settings.get("ww_problem_ignore") or [])}
+                             for p in x["problems_all"]],
+            "fridge": getattr(self, "_fridge_state", None),
+            "outside": self.outside(),
+            "_today": today,
+        }
+
     # ------------------------------------------------------------ Pollenflug
     def pollen(self) -> list[dict[str, Any]]:
         """DWD-Pollenflug je Pollenart: heute, morgen, übermorgen (0–3). Sensoren wie sensor.pollenflug_birke_81."""
@@ -802,6 +1146,7 @@ class Wachwerk:
             "wx": {"active": self._wx, "awnings": self.awnings(), "threat": self._forecast_threat(now) if self.settings.get("ww_wx", True) else None},
             "today": self.today(),
             "pollen": self.pollen() if self.settings.get("ww_pollen", True) else [],
+            "more": self.more_status(),
             "gate": {"entity": self._gate()[0], "close": self._gate()[1], "open": self._gate_open(self._gate()[0])} if self._gate()[0] else None,
             "bell_quiet": self._quiet_now(),
         }

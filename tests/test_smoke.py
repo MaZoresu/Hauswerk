@@ -4005,3 +4005,124 @@ def test_wachwerk_pollenflug(hw):
         assert "Morgen Pollenflug: Gräser" in hass.sent()
 
     asyncio.run(run())
+
+
+def test_wachwerk_mehr_ueberwachen(hw):
+    """Wachwerk 0.144: Garten-Wache, Internet/Repeater, Stromausfall, Geräte-Probleme, Kühlschrank, Frost und UV."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 3, 11, 0, tzinfo=timezone.utc)  # 12 Uhr Ortszeit
+        hass = Hass()
+        hass.set("binary_sensor.garten_person", "off", {"device_class": "motion"}, "Garten Person")
+        hass.set("binary_sensor.garten_tier", "off", {"device_class": "motion"}, "Garten Tier")
+        hass.set("camera.kamera_garten", "idle", {"entity_picture": "/api/camera_proxy/camera.kamera_garten?token=x"}, "Kamera Garten")
+        hass.set("siren.garten_sirene", "off", {}, "Garten Sirene")
+        hass.set("binary_sensor.fritz_box_netzwerk_internet_verbunden", "on", {"device_class": "connectivity"}, "FRITZ!Box Internet verbunden")
+        hass.set("binary_sensor.repeater_garten_verbunden", "on", {"device_class": "connectivity"}, "Repeater-Garten Verbunden")
+        hass.set("binary_sensor.smart_meter_wifi_verbindung", "on", {"device_class": "connectivity"}, "Smart Meter Wifi Verbindung")
+        hass.set("binary_sensor.solarbank_wifi_verbindung", "on", {"device_class": "connectivity"}, "Solarbank Wifi Verbindung")
+        hass.set("binary_sensor.heizung_uberhitzung", "off", {"device_class": "problem"}, "Heizung Überhitzung")
+        hass.set("binary_sensor.wurzen_warnung_1", "off", {"device_class": "safety"}, "Wurzen Warnung 1")
+        hass.set("sensor.antela_kuhlschrank_leistung", "60", {"device_class": "power"}, "ANTELA Kühlschrank Leistung")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        hass.data["hauswerk"] = {"heizen": ctl, "wachwerk": ww}
+        x = ww.more()
+        assert x["guard"] == ["binary_sensor.garten_person"] and x["camera"] == "camera.kamera_garten"
+        assert x["internet"] == "binary_sensor.fritz_box_netzwerk_internet_verbunden" and x["devices"] == ["binary_sensor.repeater_garten_verbunden"]
+        assert set(x["witness"]) == {"binary_sensor.smart_meter_wifi_verbindung", "binary_sensor.solarbank_wifi_verbindung"}
+        assert x["problems"] == ["binary_sensor.heizung_uberhitzung"] and x["fridge"] == "sensor.antela_kuhlschrank_leistung"
+        await ww.async_evaluate()
+        # Garten-Wache: tagsüber, jemand zu Hause -> nur Zeitleiste; „immer“ -> Nachricht mit Bild, Licht, Knopf Sirene
+        await ww._async_guard("binary_sensor.garten_person")
+        await asyncio.sleep(0)
+        assert any(e["k"] == "cam" for e in ww.today()) and "Person – Garten" not in hass.sent()
+        await ww.async_save_settings({"ww_guard_when": "always", "ww_guard_lights": ["light.garten"], "ww_guard_siren": "siren.garten_sirene"}, by="Test")
+        NOW[0] += timedelta(minutes=4)
+        await ww._async_guard("binary_sensor.garten_person")
+        await asyncio.sleep(0)
+        assert "Person – Garten" in hass.sent()
+        assert ("homeassistant", "turn_on", {"entity_id": ["light.garten"]}) in hass.calls
+        assert any(c[0] == "notify" and (c[2].get("data") or {}).get("image") == "/api/camera_proxy/camera.kamera_garten" for c in hass.calls)
+        assert not any(c[0] == "siren" for c in hass.calls)
+        await ww._act_siren({}, "Test")
+        assert ("siren", "turn_on", {"entity_id": "siren.garten_sirene"}) in hass.calls
+        # Internet weg und wieder da
+        hass.set("binary_sensor.fritz_box_netzwerk_internet_verbunden", "off", {"device_class": "connectivity"}, "FRITZ!Box Internet verbunden")
+        await ww.async_evaluate()
+        assert ww.status()["more"]["net"]["online"] is False
+        NOW[0] += timedelta(minutes=12)
+        hass.set("binary_sensor.fritz_box_netzwerk_internet_verbunden", "on", {"device_class": "connectivity"}, "FRITZ!Box Internet verbunden")
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Internet war 12 Min. weg" in hass.sent() and ww.status()["more"]["net"]["last"]["min"] == 12
+        # Repeater 10 Min. offline
+        hass.set("binary_sensor.repeater_garten_verbunden", "off", {"device_class": "connectivity"}, "Repeater-Garten Verbunden")
+        NOW[0] += timedelta(minutes=11)
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Repeater-Garten Verbunden offline" in hass.sent()
+        # Stromausfall: zwei Zeugen zugleich offline, dann wieder da
+        hass.set("binary_sensor.smart_meter_wifi_verbindung", "unavailable", {"device_class": "connectivity"}, "Smart Meter Wifi Verbindung")
+        hass.set("binary_sensor.solarbank_wifi_verbindung", "off", {"device_class": "connectivity"}, "Solarbank Wifi Verbindung")
+        NOW[0] += timedelta(minutes=3)
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Stromausfall?" in hass.sent()
+        NOW[0] += timedelta(minutes=20)
+        hass.set("binary_sensor.smart_meter_wifi_verbindung", "on", {"device_class": "connectivity"}, "Smart Meter Wifi Verbindung")
+        hass.set("binary_sensor.solarbank_wifi_verbindung", "on", {"device_class": "connectivity"}, "Solarbank Wifi Verbindung")
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Strom wieder da" in hass.sent()
+        # Gerät meldet ein Problem (NINA-Warnung zählt nicht)
+        hass.set("binary_sensor.heizung_uberhitzung", "on", {"device_class": "problem"}, "Heizung Überhitzung")
+        hass.set("binary_sensor.wurzen_warnung_1", "on", {"device_class": "safety"}, "Wurzen Warnung 1")
+        NOW[0] += timedelta(minutes=3)
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Heizung Überhitzung" in hass.sent() and "Wurzen Warnung 1" not in hass.sent()
+        assert [p["name"] for p in ww.status()["more"]["problems"]] == ["Heizung Überhitzung"]
+        await ww.async_save_settings({"ww_problem_ignore": ["binary_sensor.heizung_uberhitzung"]}, by="Test")
+        await ww.async_evaluate()
+        assert ww.status()["more"]["problems"] == []
+        # Kühlschrank läuft 2 Std. durch, dann 3 Std. ohne Strom
+        for _ in range(13):
+            NOW[0] += timedelta(minutes=10)
+            await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "ANTELA Kühlschrank läuft durch" in hass.sent() and ww.status()["more"]["fridge"]["state"] == "run"
+        hass.set("sensor.antela_kuhlschrank_leistung", "0", {"device_class": "power"}, "ANTELA Kühlschrank Leistung")
+        for _ in range(19):
+            NOW[0] += timedelta(minutes=10)
+            await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "ANTELA Kühlschrank aus?" in hass.sent()
+        # Frost heute Nacht (Dezember, abends) und UV/Hitze (einmal am Tag)
+        ts = NOW[0].timestamp()
+        haus.hourly = [{"ts": ts + h * 3600, "hour": 0, "temp": 2 - h, "uv": None} for h in range(14)]
+        NOW[0] = datetime(2026, 12, 3, 18, 0, tzinfo=timezone.utc)
+        ts = NOW[0].timestamp()
+        haus.hourly = [{"ts": ts + h * 3600, "hour": 0, "temp": 2 - h * 0.5, "uv": None} for h in range(14)]
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert any(t.startswith("Frost heute Nacht") for t in hass.sent())
+        n = len(hass.sent())
+        await ww.async_evaluate()
+        assert len([t for t in hass.sent() if t.startswith("Frost heute Nacht")]) == 1
+        NOW[0] = datetime(2026, 12, 4, 8, 30, tzinfo=timezone.utc)
+        ts = NOW[0].timestamp()
+        haus.hourly = [{"ts": ts + h * 3600, "hour": 0, "temp": 25 + h, "uv": 3 + h} for h in range(8)]
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Heute UV-Index bis 10 · bis 32 °C" in hass.sent(), hass.sent()[n:]
+        # Stromausfall beim Start: letztes Lebenszeichen vor 40 Min.
+        ww._persist["hb"] = NOW[0].timestamp() - 2400
+        ww._boot_check()
+        await asyncio.sleep(0)
+        assert "Home Assistant war 40 Min. aus" in hass.sent()
+
+    asyncio.run(run())

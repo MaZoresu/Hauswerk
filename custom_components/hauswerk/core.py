@@ -91,7 +91,7 @@ KIND_MODULE = {
     "window": "heizwerk", "offline": "heizwerk", "frost": "heizwerk", "battery": "heizwerk", "cold": "heizwerk", "curve": "heizwerk", "vent": "heizwerk",
     "vent_done": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
     "mower": "beetwerk", "mower_guard": "beetwerk", "mower_care": "beetwerk", "irrigation": "beetwerk", "irrigation_alarm": "beetwerk", "smoke": "wachwerk", "water": "wachwerk",
-    "warn": "wachwerk", "door": "wachwerk", "detector": "wachwerk", "pollen": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "appliance": "kraftwerk", "power": "kraftwerk",
+    "warn": "wachwerk", "door": "wachwerk", "detector": "wachwerk", "pollen": "wachwerk", "intruder": "wachwerk", "net": "wachwerk", "power": "wachwerk", "problem": "wachwerk", "fridge": "wachwerk", "frostout": "wachwerk", "uv": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "appliance": "kraftwerk", "power": "kraftwerk",
     "maint": "hauswerk", "weekly": "hauswerk", "waste": "hauswerk",
 }
 MODULE_NAMES = {"heizwerk": "Heizwerk", "rollwerk": "Rollwerk", "kraftwerk": "Kraftwerk", "lichtwerk": "Lichtwerk",
@@ -1246,7 +1246,7 @@ class Haus:
                         "rain": h.get("condition") in rainy or (prob is not None and prob >= 60) or (amount is not None and amount >= 0.3),
                         "thunder": h.get("condition") in ("lightning", "lightning-rainy", "hail"),
                         "gust": _float(h.get("wind_gust_speed")), "cond": h.get("condition"), "cloud": _float(h.get("cloud_coverage")),
-                        "mm": amount, "prob": prob, "wind": _float(h.get("wind_speed"))})
+                        "mm": amount, "prob": prob, "wind": _float(h.get("wind_speed")), "uv": _float(h.get("uv_index"))})
         self.hourly = out
 
     # ------------------------------------------------------------ Für das Panel
