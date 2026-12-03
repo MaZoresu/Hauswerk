@@ -2,6 +2,14 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.143.0 – 2026-12-03
+
+### Neu – Wachwerk › Pollenflug
+- **Pollenflug auf der Wachwerk-Seite:** Hasel, Erle, Esche, Birke, Gräser, Roggen, Beifuß und Ambrosia aus der Integration „DWD Pollenflug“ (automatisch erkannt) – je Pollenart ein Balken für heute, morgen und übermorgen in der Farbe der Stufe (gering grün, mittel orange, hoch rot) und die Stufe von heute in Worten. Gewählte Pollen stehen oben mit Glocke; Pollen ohne Belastung werden nicht gelistet.
+- **Warnung nur für die gewählten Pollen** (Wachwerk › Einstellungen › Pollenflug oder Karte antippen): Pollen antippen (zeigt die Stufe von heute mit an) und die Stufe wählen – gering, gering–mittel, mittel (Standard), mittel–hoch oder hoch. Wird sofort gespeichert.
+- **Einmal am Tag** um 07:00 Uhr (einstellbar) kommt „Pollenflug: Birke mittel bis hoch“ mit heute und morgen und dem Tipp, tagsüber die Fenster zu lassen. Auf Wunsch auch schon am Vortag („Morgen Pollenflug: Birke“). Ohne Auswahl wird nur angezeigt.
+- Neuer Anlass „Pollenflug“ unter Benachrichtigungen › Wachwerk; der Tag steht in der Zeitleiste „Heute“.
+
 ## 0.142.3 – 2026-12-03
 
 ### Geändert – Lichtwerk

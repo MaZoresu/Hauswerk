@@ -3953,3 +3953,55 @@ def test_wachwerk_wasser_melder_tor_klingel_hagel(hw):
         assert any("Hagelschutz" in str(e) for e in log.entries)
 
     asyncio.run(run())
+
+
+def test_wachwerk_pollenflug(hw):
+    """Pollenflug: DWD-Sensoren erkannt; Warnung nur für gewählte Pollen ab Stufe, einmal am Tag zur Uhrzeit, auch als Vorschau für morgen."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 4, 2, 4, 0, tzinfo=timezone.utc)  # 6 Uhr Ortszeit
+        hass = Hass()
+        att = lambda t, m: {"state_tomorrow": t, "state_in_2_days": m, "friendly_name": "Pollenflug"}
+        hass.set("sensor.pollenflug_birke_81", "2.5", att(3, 2))
+        hass.set("sensor.pollenflug_hasel_81", "1", att(1, None))
+        hass.set("sensor.pollenflug_graeser_81", "0", att(2, None))
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        hass.data["hauswerk"] = {"heizen": ctl, "wachwerk": ww}
+        pl = ww.pollen()
+        assert [p["name"] for p in pl] == ["Hasel", "Birke", "Gräser"] and pl[1]["today"] == 2.5 and pl[1]["tomorrow"] == 3
+        assert ww.status()["pollen"][1]["type"] == "birke"
+        # ohne Auswahl: keine Warnung
+        NOW[0] = datetime(2026, 4, 2, 6, 0, tzinfo=timezone.utc)
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Pollenflug" not in hass.sent()
+        await ww.async_save_settings({"ww_pollen_types": ["hasel"], "ww_pollen_level": 2}, by="Test")
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Pollenflug" not in hass.sent()  # Hasel nur gering
+        ww._persist["pollen_day"] = None
+        await ww.async_save_settings({"ww_pollen_types": ["birke", "graeser"]}, by="Test")
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        msg = " ".join(str(c[2].get("message", "")) for c in hass.calls if c[0] == "notify")
+        assert "Pollenflug: Birke mittel bis hoch" in hass.sent() and "morgen Birke hoch, Gräser mittel" in msg, msg
+        n = len(hass.sent())
+        await ww.async_evaluate()
+        assert hass.sent().count("Pollenflug: Birke mittel bis hoch") == 1  # einmal am Tag
+        # nächster Tag vor 7 Uhr: nichts; Vorschau aus: nur heute zählt
+        ww._persist["pollen_day"] = None
+        await ww.async_save_settings({"ww_pollen_types": ["graeser"], "ww_pollen_tomorrow": False}, by="Test")
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert len(hass.sent()) == n
+        ww._persist["pollen_day"] = None
+        await ww.async_save_settings({"ww_pollen_tomorrow": True}, by="Test")
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Morgen Pollenflug: Gräser" in hass.sent()
+
+    asyncio.run(run())

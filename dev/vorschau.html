@@ -110,6 +110,7 @@ const states = {
   "sun.sun": st("below_horizon", { elevation: -30, rising: false, next_rising: new Date(Date.now() + 10 * 3600e3).toISOString(), next_setting: new Date(Date.now() + 22 * 3600e3).toISOString() }),
 };
 const settings = {
+  ww_pollen: true, ww_pollen_types: ["birke"], ww_pollen_level: 2, ww_pollen_tomorrow: true,
   lw_lights: ["light.wohnzimmer", "light.flur_og", "light.eingang", "light.kuche"], lw_away_min: 30, lw_lux_sensor: null,
   frost_temp: 7, away_temp: 17, away_delay: 10, vacation_temp: 15, vacation: false, persons: ["person.jens", "person.julia"], arrive_delay: 0,
   guest: false, party: false, proximity_sensors: [], proximity_m: 0, home_zone: "zone.home", summer_mode: "off", summer_temp: 16, summer_action: "off",
@@ -176,6 +177,14 @@ const status = {
     warnings: [{ entity: "binary_sensor.leipzig_warnung_1", title: "Amtliche Warnung vor Sturmböen", text: "Es treten Sturmböen bis 70 km/h auf." }],
     alarm: { entity: "alarm_control_panel.alarmo", state: "disarmed", code: false }, bell: { entity: "event.klingel", last: new Date(Date.now() - 3 * 3600e3).toISOString(), week: 4 },
     gate: { entity: "cover.garagentor", close: "cover.garagentor", open: true }, bell_quiet: false,
+    pollen: [{ type: "hasel", name: "Hasel", entity: "sensor.pollenflug_hasel_81", today: 1, tomorrow: 1.5, in2: 2 },
+      { type: "erle", name: "Erle", entity: "sensor.pollenflug_erle_81", today: 0.5, tomorrow: 1, in2: 1 },
+      { type: "esche", name: "Esche", entity: "sensor.pollenflug_esche_81", today: 0, tomorrow: 0, in2: null },
+      { type: "birke", name: "Birke", entity: "sensor.pollenflug_birke_81", today: 2.5, tomorrow: 3, in2: 2 },
+      { type: "graeser", name: "Gräser", entity: "sensor.pollenflug_graeser_81", today: 0, tomorrow: 0, in2: null },
+      { type: "roggen", name: "Roggen", entity: "sensor.pollenflug_roggen_81", today: 0, tomorrow: 0, in2: null },
+      { type: "beifuss", name: "Beifuß", entity: "sensor.pollenflug_beifuss_81", today: 0, tomorrow: 0, in2: null },
+      { type: "ambrosia", name: "Ambrosia", entity: "sensor.pollenflug_ambrosia_81", today: 0, tomorrow: 0, in2: null }],
     today: (() => { const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t = (h, m) => Math.round(d0.getTime() / 1000) + h * 3600 + m * 60;
       return [{ t: t(6, 42), k: "alarm", x: "Alarmanlage unscharf" }, { t: t(7, 15), k: "door_open", x: "Haustür geöffnet" }, { t: t(7, 16), k: "door_close", x: "Haustür geschlossen" },
         { t: t(9, 3), k: "warn", x: "Amtliche Warnung vor Sturmböen" }, { t: t(11, 20), k: "bell", x: "Es hat geklingelt" }, { t: t(11, 22), k: "door_open", x: "Haustür geöffnet" },

@@ -8,6 +8,8 @@ Meldungen (Benachrichtigungen › Wachwerk).
 """
 from __future__ import annotations
 
+import re
+
 from datetime import timedelta
 from typing import Any
 
@@ -23,6 +25,15 @@ from .core import Haus
 from .log import Protokoll, log_settings
 
 BAD = ("unavailable", "unknown", None)
+# DWD-Pollenflug: Stufen 0–3 in halben Schritten
+POLLEN_NAMES = {"hasel": "Hasel", "erle": "Erle", "esche": "Esche", "birke": "Birke", "graeser": "Gräser", "roggen": "Roggen",
+                "beifuss": "Beifuß", "ambrosia": "Ambrosia"}
+POLLEN_ORDER = list(POLLEN_NAMES)
+POLLEN_LEVELS = {0: "keine", 0.5: "keine bis gering", 1: "gering", 1.5: "gering bis mittel", 2: "mittel", 2.5: "mittel bis hoch", 3: "hoch"}
+
+
+def pollen_txt(v: float | None) -> str:
+    return POLLEN_LEVELS.get(round((v or 0) * 2) / 2, "–") if v is not None else "–"
 
 
 def _f(x) -> float | None:
@@ -67,6 +78,11 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_bell_from": "21:00",
     "ww_bell_to": "07:00",
     "ww_chime": None,        # Gong: Schalter (aus), Lautstärke-Zahl (Minimum) oder Medienplayer (stumm)
+    "ww_pollen": True,       # Pollenflug anzeigen (DWD-Pollenflug-Sensoren, automatisch erkannt)
+    "ww_pollen_types": [],   # bei diesen Pollen warnen (birke, graeser …); leer = keine Warnung
+    "ww_pollen_level": 2.0,  # ab dieser Stufe (1 gering … 3 hoch)
+    "ww_pollen_time": "07:00",  # Nachricht einmal am Tag
+    "ww_pollen_tomorrow": True,  # … auch, wenn es erst morgen so weit ist (Vorschau)
 }
 ALARM_TXT = {"disarmed": "unscharf", "armed_away": "scharf (abwesend)", "armed_home": "scharf (zu Hause)", "armed_night": "scharf (Nacht)",
              "triggered": "ALARM", "arming": "wird scharf", "pending": "Alarm gleich"}
@@ -335,6 +351,7 @@ class Wachwerk:
                 self.haus.clear(key)
         await self._async_weather_guard(e, now)
         self._silent_check(e, now)
+        self._pollen_check()
         await self._async_gate(now)
         await self._async_bell_quiet()
         # Türen und Tore lange offen
@@ -620,6 +637,51 @@ class Wachwerk:
             self.haus.clear("ww_gate")
             self.haus.notify("ww_gate_auto", "door", f"{self._name(g)} wird geschlossen", "war abends noch offen – Wachwerk schließt es")
 
+    # ------------------------------------------------------------ Pollenflug
+    def pollen(self) -> list[dict[str, Any]]:
+        """DWD-Pollenflug je Pollenart: heute, morgen, übermorgen (0–3). Sensoren wie sensor.pollenflug_birke_81."""
+        found: dict[str, dict[str, Any]] = {}
+        for st in self.hass.states.async_all("sensor"):
+            m = re.match(r"sensor\.pollenflug_([a-z]+?)(?:_\d+)?$", st.entity_id)
+            if not m or m.group(1) not in POLLEN_NAMES or m.group(1) in found:
+                continue
+            a = st.attributes
+            found[m.group(1)] = {"type": m.group(1), "name": POLLEN_NAMES[m.group(1)], "entity": st.entity_id,
+                                 "today": _f(st.state), "tomorrow": _f(a.get("state_tomorrow")), "in2": _f(a.get("state_in_2_days"))}
+        return [found[k] for k in POLLEN_ORDER if k in found]
+
+    def _pollen_check(self) -> None:
+        """Einmal am Tag zur eingestellten Zeit: Warnung, wenn eine gewählte Pollenart die Stufe erreicht (heute bzw. morgen)."""
+        types = [x for x in self.settings.get("ww_pollen_types") or [] if x]
+        if not self.settings.get("ww_pollen", True) or not types:
+            return
+        local = dt_util.now()
+        h, m = (int(x) for x in str(self.settings.get("ww_pollen_time") or "07:00").split(":")[:2])
+        today = local.date().isoformat()
+        if local.hour * 60 + local.minute < h * 60 + m or self._persist.get("pollen_day") == today:
+            return
+        lvl = float(self.settings.get("ww_pollen_level") or 2)
+        data = [p for p in self.pollen() if p["type"] in types]
+        if not data:
+            return
+        self._persist["pollen_day"] = today
+        self._save()
+        now_hi = [p for p in data if (p["today"] or 0) >= lvl]
+        tom_hi = [p for p in data if (p["tomorrow"] or 0) >= lvl and p not in now_hi] if self.settings.get("ww_pollen_tomorrow", True) else []
+        if not now_hi and not tom_hi:
+            self.haus.clear("ww_pollen")
+            return
+        parts = [f"{p['name']} {pollen_txt(p['today'])}" for p in sorted(now_hi, key=lambda p: -(p["today"] or 0))]
+        tom = [f"{p['name']} {pollen_txt(p['tomorrow'])}" for p in data if (p["tomorrow"] or 0) >= lvl]
+        title = f"Pollenflug: {now_hi[0]['name']} {pollen_txt(max(p['today'] or 0 for p in now_hi if p['name'] == now_hi[0]['name']))}" if now_hi else f"Morgen Pollenflug: {tom_hi[0]['name']}"
+        if now_hi:
+            title = "Pollenflug: " + ", ".join(parts[:2])
+        text = " · ".join(filter(None, [("Heute " + ", ".join(parts)) if parts else "", ("morgen " + ", ".join(tom)) if tom else ""]))
+        text += " – Fenster tagsüber zu, lüften am besten spät abends oder nach Regen"
+        self.haus.notify("ww_pollen", "pollen", title, text, actions=[{"title": "Gesehen", "do": "ack"}])
+        self.log.add("security", title, text, module="wachwerk")
+        self._event("warn", title)
+
     def _quiet_now(self) -> bool:
         if not self.settings.get("ww_bell_quiet"):
             return False
@@ -739,6 +801,7 @@ class Wachwerk:
             "leave": self.leave_check(),
             "wx": {"active": self._wx, "awnings": self.awnings(), "threat": self._forecast_threat(now) if self.settings.get("ww_wx", True) else None},
             "today": self.today(),
+            "pollen": self.pollen() if self.settings.get("ww_pollen", True) else [],
             "gate": {"entity": self._gate()[0], "close": self._gate()[1], "open": self._gate_open(self._gate()[0])} if self._gate()[0] else None,
             "bell_quiet": self._quiet_now(),
         }

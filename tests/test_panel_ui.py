@@ -3388,3 +3388,29 @@ def test_lichtwerk_nicht_erreichbar_roter_rahmen(panel):
         sh = p.js(f"getComputedStyle({el}).boxShadow")
         assert "inset" in sh and "rgb" in sh, (mode, sh)
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_wachwerk_pollenflug_panel(panel):
+    """Wachwerk: Karte Pollenflug (gewählte Pollen oben mit Glocke) und Fenster mit Auswahl der Pollen und der Stufe – sofort gespeichert."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("security")
+    p.wait()
+    rows = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-pl-r:not(.mc-pl-h)')].map((e) => e.innerText.replace(/\\s+/g, ' '))")
+    assert rows[0].startswith("Birke") and "mittel–hoch" in rows[0] and len(rows) == 3, rows  # ohne Belastung nicht gelistet
+    assert p.has(".mc-pl-r.w.hi") and "Birke mittel–hoch" in p.js(f"{EL}.shadowRoot.querySelector('.mc-pl .mc-ch').innerText")
+    p.js("localStorage.removeItem('hauswerk.mc')")
+    p.js(f"{EL}._openPop('wwpollen')")
+    p.wait(300)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Warnung bei" in txt and "Gräser" in txt and "Ab Stufe" in txt and "Vorschau für morgen" in txt, txt
+    p.click('#pop [data-action="ww-pollen-tog"][data-t="graeser"]')
+    p.wait(300)
+    assert p.js(f"{EL}._settings.ww_pollen_types") == ["birke", "graeser"]
+    p.click('#pop [data-action="ww-pollen-lvl"][data-v="3"]')
+    p.wait(300)
+    assert p.js(f"{EL}._settings.ww_pollen_level") == 3
+    saved = [m for m in p.sent() if m["type"].endswith("settings/save") or "settings" in m]
+    assert any("ww_pollen_level" in str(m) for m in saved), saved[-2:]
+    assert p.has('#pop [data-action="ww-pollen-lvl"][data-v="3"].on')
+    p.js(f"{EL}._closePop()")
