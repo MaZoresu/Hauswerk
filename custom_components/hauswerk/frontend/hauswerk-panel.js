@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.148.0";
+const VERSION = "0.148.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -871,6 +871,18 @@ class HauswerkPanel extends HTMLElement {
     this.setAttribute("size", this._lookSize());
     this.toggleAttribute("mc", this._mc);
     this._statusBar();
+    this._colorScheme();
+  }
+
+  /** Android/Fully dunkelt helle Seiten von sich aus ab („Force Dark“) – dann werden Karten schwarz, Auswahlfelder,
+   *  Bilder und Diagramme bleiben aber hell. Hauswerk sagt dem Browser deshalb, welches Design es selbst zeigt:
+   *  dunkel → „dark“, hell → „only light“ (nicht abdunkeln). Beim Verlassen von Hauswerk wird es zurückgesetzt. */
+  _colorScheme(off = false) {
+    const root = document.documentElement;
+    if (!root) return;
+    if (this._csPrev === undefined) this._csPrev = root.style.colorScheme || "";
+    root.style.colorScheme = off ? this._csPrev : this.hasAttribute("dark") ? "dark" : "only light";
+    if (off) this._csPrev = undefined;
   }
 
   /** iPhone/iPad (App) und Safari: Bereich der Statusleiste in der Farbe der Kopfzeile statt weiß.
@@ -1006,6 +1018,7 @@ class HauswerkPanel extends HTMLElement {
   }
   disconnectedCallback() {
     this._statusBar(true);
+    this._colorScheme(true);
     window.removeEventListener("location-changed", this._onLocation);
     window.removeEventListener("popstate", this._onLocation);
     clearInterval(this._timer);
@@ -7201,7 +7214,7 @@ class HauswerkPanel extends HTMLElement {
     const guardC = this._wwGuard(mo.guard);
     const techC = this._wwTech(mo);
     const outC = this._wwOut(mo.outside, S);
-    if (T) return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3">${[secDet, secDoor, warn, techC, guardC, alarmC, bell, outC, pollC, todayC, leave].filter(Boolean).join("")}</div></div>`;
+    if (T) return `<div class="mc-page mc-ww-wall">${head}${this._mcCols([secDet, secDoor, warn, techC, guardC, alarmC, bell, outC, pollC, todayC, leave])}</div>`;
     return `<div class="mc-page">${head}${warn}${techC}${secDet}${secDoor}${guardC}${alarmC}${bell}${outC}${pollC}${todayC}${leave}</div>`;
   }
 
@@ -7247,7 +7260,7 @@ class HauswerkPanel extends HTMLElement {
     const rnow = this._hass.states[ps.parts?.room]?.state ?? ps.room_now;
     const R = ps.run;
     const line = [v.state === "cleaning" && rnow && !["unknown", "unavailable"].includes(rnow) ? `in ${rnow}` : "", R?.prog != null ? `${R.prog} % der Räume` : "",
-      v.status && v.status !== S[0].toLowerCase() ? v.status : "", v.bat != null ? `Akku ${fmt(v.bat, 0)} %` : "", g ? `Garage ${gOpen ? "offen" : "zu"}` : "", lastTxt].filter(Boolean).join(" · ");
+      v.status && !["cleaning", "docked", "returning"].includes(v.state) ? v.status : "", v.bat != null ? `Akku ${fmt(v.bat, 0)} %` : "", g ? `Garage ${gOpen ? "offen" : "zu"}` : "", lastTxt].filter(Boolean).join(" · ");
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
     const moving = ["cleaning", "returning"].includes(v.state);
     const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${S[1]}">
@@ -7261,7 +7274,7 @@ class HauswerkPanel extends HTMLElement {
       </div></section>`;
     // Roboter: Akku, Saugstärke, Wisch-Einstellungen
     const fans = v.fans.length ? `<div class="field"><span>Saugstärke</span><div class="segs small mc-pw-seg">${v.fans.map((x) => `<button class="seg ${x === v.fan ? "on" : ""}" data-action="pw-cmd" data-v="fan" data-fan="${esc(x)}">${esc(({ quiet: "leise", balanced: "normal", turbo: "stark", max: "max", max_plus: "max+", gentle: "sanft", off: "aus", custom: "eigen" })[x] || x)}</button>`).join("")}</div></div>` : "";
-    const sels = (ps.selects || []).map((x) => { const cur = this._hass.states[x.entity]?.state ?? x.state; const opts = this._hass.states[x.entity]?.attributes?.options || x.options || [];
+    const sels = (ps.selects || []).filter((x) => x.key !== "map").map((x) => { const cur = this._hass.states[x.entity]?.state ?? x.state; const opts = this._hass.states[x.entity]?.attributes?.options || x.options || [];
       return `<label class="field"><span>${esc(x.label)}</span><select data-pw-select="${esc(x.entity)}">${opts.map((o) => `<option value="${esc(o)}" ${o === cur ? "selected" : ""}>${esc(({ standard: "Standard", deep: "gründlich", deep_plus: "sehr gründlich", fast: "schnell", custom: "eigen", off: "aus", mild: "sanft", moderate: "mittel", intense: "stark", low: "wenig", medium: "mittel", high: "viel" })[o] || o)}</option>`).join("")}</select></label>`; }).join("");
     const att = [ps.mop != null ? `Mopp ${ps.mop ? "dran" : "ab"}` : "", ps.water_box != null ? `Wassertank ${ps.water_box ? "drin" : "fehlt"}` : ""].filter(Boolean).join(" · ");
     const robot = `<section class="card mc-card mc-pw-r"><div class="mc-ch"><span>${esc(ps.name)}</span><small>${esc(v.status || S[0])}</small></div>
@@ -7299,7 +7312,11 @@ class HauswerkPanel extends HTMLElement {
     const hm = (t) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     const evs = [...(ps.events || [])].reverse().slice(0, 6);
     const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div><ol class="mc-ww-tl">${evs.map((e) => `<li style="--c:var(--mc-clean)"><time>${hm(e.t)}</time><i></i><ha-icon icon="mdi:robot-vacuum"></ha-icon><span>${esc(e.x)}</span></li>`).join("")}</ol></section>` : "";
-    if (T) return `<div class="mc-page mc-pw-wall">${head}<div class="mc-ww3">${[roomsC, robot, mapC, garage, weekC, hist, cons, evC].filter(Boolean).join("")}</div></div>`;
+    if (T) {  // feste Spalten: Räume · Roboter · Karte, darunter jeweils passend weiter
+      const n = (this.clientWidth || window.innerWidth) <= 1100 ? 2 : 3;
+      const cols = n === 3 ? [[roomsC, garage, cons], [robot, weekC], [mapC, hist, evC]] : [[roomsC, mapC, garage, cons], [robot, weekC, hist, evC]];
+      return `<div class="mc-page mc-pw-wall">${head}<div class="mc-ww3 mc-cols">${cols.map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
+    }
     return `<div class="mc-page">${head}${roomsC}${robot}${mapC}${garage}${weekC}${hist}${cons}${evC}</div>`;
   }
 
@@ -7380,6 +7397,21 @@ class HauswerkPanel extends HTMLElement {
           ${this._setRow("pwgc", "Start aus der App abfangen", "bei geschlossener Garage kurz anhalten", sw("pw_garage_catch"), "Startet der Roboter aus der Roborock-App oder nach Zeitplan, während die Garage zu ist, hält Putzwerk ihn sofort an, öffnet die Garage und lässt ihn dann weiterfahren.")}</div>
         <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Öffnen dauert höchstens</span>${minutes("pw_garage_wait", 25, 0, 120, 5, "s")}</label>
         <label class="field narrow"><span><ha-icon icon="mdi:timer-outline"></ha-icon> Schließen nach</span>${minutes("pw_garage_close", 60, 0, 900, 15, "s")}</label></div>` };
+  }
+
+  /** Tablet: Karten in Spalten verteilen (je Karte in die gerade kürzeste Spalte) – keine Lücken unter kurzen Karten. */
+  _mcCols(cards, extraCls = "") {
+    const list = cards.filter(Boolean);
+    const n = (this.clientWidth || window.innerWidth) <= 1100 ? 2 : 3;
+    const cols = Array.from({ length: n }, () => ({ h: 0, html: [] }));
+    // Höhe grob aus Zeilen, Listeneinträgen und Bildern schätzen
+    const est = (h) => 60 + (h.match(/<(div|li|button|tr|p)\b/g) || []).length * 14 + (h.match(/<(img|svg)\b/g) || []).length * 140;
+    for (const c of list) {
+      const col = cols.reduce((a, b) => (b.h < a.h ? b : a));
+      col.html.push(c);
+      col.h += est(c) + 12;
+    }
+    return `<div class="mc-ww3 mc-cols ${extraCls}">${cols.map((c) => `<div class="mc-col">${c.html.join("")}</div>`).join("")}</div>`;
   }
 
   /** Garten-Wache: Kamerabild, ob die Wache gerade aktiv ist, heutige Erkennungen, Sirene. */
@@ -18652,6 +18684,7 @@ span.mc-chip { cursor:default; }
 .mc-card.gts .bw-h small b { display:inline; font-size:inherit; color:var(--text); }
 .mc-bw-wall .mc-ww2 > div { display:flex; flex-direction:column; gap:12px; }
 .mc-ww3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; align-items:start; } .mc-ww3 > .card { margin:0; }
+.mc-ww3.mc-cols { display:flex; align-items:flex-start; } .mc-cols > .mc-col { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:12px; } .mc-col > .card { margin:0; }
 .mc-ww-c { cursor:default; } .mc-ww-c[role=button] { cursor:pointer; } .mc-ww-c .mc-ch { display:flex; justify-content:space-between; } .mc-ww-c .mc-ch small { color:var(--muted); font-weight:400; }
 .mc-wwk { display:flex; align-items:center; gap:10px; padding:8px 0; } .mc-wwk + .mc-wwk { border-top:1px solid var(--line); }
 .mc-wwk .mc-ww-tx small { white-space:normal; } .mc-wwk .mc-ww-tx small.err { color:var(--mc-err); }
@@ -18710,7 +18743,9 @@ span.mc-chip { cursor:default; }
 .mc-pw-bat { display:flex; align-items:center; gap:12px; margin-bottom:10px; } .mc-pw-bat > ha-icon { --mdc-icon-size:44px; }
 .mc-pw-bat b { font-size:22px; font-weight:700; } .mc-pw-bat .grow { display:flex; flex-direction:column; gap:4px; } .mc-pw-bat small { color:var(--muted); font-size:12.5px; }
 .mc-pw-bar { display:block; height:8px; border-radius:4px; background:var(--line); overflow:hidden; max-width:260px; } .mc-pw-bar > i { display:block; height:100%; border-radius:4px; }
-.mc-pw-seg { flex-wrap:wrap; } .mc-pw-g .mc-ww-li { align-items:center; } .mc-pw-g .mc-ww-li > span { flex:1; }
+.mc-pw-seg { display:flex !important; flex-wrap:wrap; gap:6px; } .mc-pw-seg .seg { flex:1 1 auto; min-width:0; padding:8px 6px; }
+.mc-pw-maps { display:flex !important; gap:6px; } .mc-pw-maps .seg { flex:1 1 0; min-width:0; }
+:host([mc]) .mc-page select { background:var(--card2); color:var(--text); border:1px solid var(--line); } .mc-pw-g .mc-ww-li { align-items:center; } .mc-pw-g .mc-ww-li > span { flex:1; }
 .mc-pw-c { grid-template-columns:120px 1fr auto; }
 .mc-pw-lead { display:flex; flex-direction:column; gap:2px; margin:2px 0 10px; } .mc-pw-lead span { color:var(--muted); font-size:13px; }
 .mc-pw-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:8px; }
@@ -18723,7 +18758,7 @@ span.mc-chip { cursor:default; }
 @keyframes mcpulse { 50% { transform:scale(1.6); opacity:.5; } }
 .mc-pw-bar2 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; } .mc-pw-bar2 > span { flex:1; font-size:13px; }
 .mc-pw-maps { margin-bottom:8px; }
-.mc-pw-mi { border-radius:12px; overflow:hidden; background:var(--line); cursor:pointer; } .mc-pw-mi img { display:block; width:100%; height:auto; max-height:420px; object-fit:contain; }
+.mc-pw-mi { border-radius:12px; overflow:hidden; background:var(--card2); cursor:pointer; } .mc-pw-mi img { display:block; width:100%; height:auto; max-height:420px; object-fit:contain; }
 .mc-pw-kp { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px; } .mc-pw-kp div { display:flex; flex-direction:column; } .mc-pw-kp b { font-size:18px; } .mc-pw-kp small { color:var(--muted); font-size:11.5px; }
 .mc-pw-day { display:grid; grid-template-columns:42px 1fr; align-items:center; gap:8px; margin:3px 0; font-size:12px; color:var(--muted); }
 .mc-pw-day > i { position:relative; display:block; height:12px; border-radius:6px; background:var(--line); }

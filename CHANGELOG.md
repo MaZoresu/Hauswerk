@@ -2,6 +2,19 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.148.1 – 2026-12-04
+
+### Behoben – Tablet
+- **Halb dunkel, halb hell:** Bei hellem Design (z. B. „Nach Sonnenstand“ tagsüber) dunkelte Android bzw. Fully die Seite von sich aus ab. Karten wurden schwarz, der Hintergrund heller als die Karten. Auswahlfelder, Therme-Bild, Warmwasser und Diagramm-Linien blieben grell weiß. Hauswerk sagt dem Browser jetzt, welches Design es zeigt, und wird nicht mehr nachträglich abgedunkelt. Wer am Tablet immer dunkel möchte: Einstellungen › Darstellung › Dieses Tablet › „Dunkel“.
+- **Keine Lücken mehr (Wachwerk, Putzwerk):** Die Karten stehen in Spalten statt in Reihen. Unter kurzen Karten wie „Türen & Tore“ oder „Wetter & Warnungen“ bleibt kein leerer Platz mehr bis zur Höhe der Nachbarkarte.
+- **Putzwerk am Tablet:**
+  - Feste Spalten: Räume, Garage und Verbrauchsmaterial · Roboter und Woche · Karte, letzte Fahrten und Zuletzt.
+  - Saugstärke in einer Zeile.
+  - Die Etagen-Knöpfe (OG, DG, EG) stehen nebeneinander.
+  - Die doppelte Auswahl „Karte“ im Roboter entfällt; die Etage wählst du über die Knöpfe.
+  - Die Kopfzeile wiederholt „saugt Räume“ nicht mehr.
+  - Auswahlfelder in den Farben des Designs.
+
 ## 0.148.0 – 2026-12-04
 
 ### Neu – Putzwerk mit Räumen (wie Modul 21 „Saugroboter“ von Strom & Wärme)
