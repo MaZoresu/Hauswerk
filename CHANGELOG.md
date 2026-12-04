@@ -2,6 +2,51 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.6 – 2026-12-04
+
+### Minimal Control ist jetzt das Design von Hauswerk
+- Der Schalter „Minimal Control (Test)“ unter Darstellung entfällt. Jedes Gerät zeigt das neue Design: Handy, PC und Tablet.
+- Das frühere Layout ist für Nutzer nicht mehr erreichbar. Sein Code wird in den nächsten Versionen Schritt für Schritt entfernt.
+
+### Neu – Putzwerk reinigt automatisch
+- **Einstellungen › Putzwerk › Automatisch reinigen:** Fällige oder noch nie gereinigte Räume der aktiven Karte werden höchstens einmal am Tag gereinigt.
+- **Wann:** wenn das Haus lange genug leer ist (Standard 15 Min.) oder zur Startzeit. Zeitfenster (Standard 9–18 Uhr) und Wochentage (Standard Mo–Sa) sind wählbar.
+- **Nur wenn:** der Roboter in der Station steht, mindestens 50 % Akku hat und kein Fehler ansteht. Nicht bei Gästen oder Party; im Urlaub nur, wenn eingeschaltet.
+- **Kommt jemand heim,** fährt er bei einer automatisch gestarteten Reinigung zurück in die Station (abschaltbar).
+- Standard: aus.
+
+### Neu – Wochenbericht vollständig
+- **🧹 Putzwerk:** wie oft gesaugt (Minuten, Fläche, Fehler), welche Räume liegen geblieben sind, welches Verbrauchsmaterial bald fällig ist.
+- **🛡️ Wachwerk zusätzlich:** Internet- und Stromausfälle der Woche mit Dauer, Geräte, die ein Problem melden.
+
+### Neu – Heizkosten je Raum und Monat (Heizwerk › Bericht › Energie & Kosten)
+- Rangfolge der Räume für **diesen und letzten Monat** mit Euro (bzw. kWh), Anteil und Balken.
+- **Ein Spartipp je Raum,** wo es einen gibt: oft gelüftet (lieber stoßlüften), oft wärmer als gewollt, hohe Durchschnittstemperatur (1 °C weniger spart etwa 6 %) oder fast den ganzen Tag auf Komfort.
+- Die Wärme eines Tages wird nach den Ventil-Stunden auf die Räume verteilt. Das ist eine Schätzung, kein Zähler je Raum.
+
+### Neu – Wachwerk › Garten-Wache mit Bildleiste
+- Bei jeder erkannten Person bzw. jedem Fahrzeug speichert Wachwerk ein Standbild. Die Karte Garten-Wache zeigt die Bilder von heute als Leiste mit Uhrzeit; ein Tipp öffnet das Bild groß.
+- Die Bilder liegen im Ordner `hauswerk_cam` von Home Assistant, sind nur angemeldet abrufbar und werden nach 7 Tagen gelöscht (höchstens 300).
+
+### Neu – Urlaub aus einem Guss (Einstellungen › Haus › Urlaub & Abwesenheit)
+- Alles, was im Urlaub passiert, steht in einem Fenster: Heizen, Rollläden, Licht, Alarmanlage, Saugroboter.
+- **Licht-Simulation:** zeigt, in wie vielen Licht-Profilen sie an ist, und schaltet sie mit einem Knopf in allen ein.
+- **Alarmanlage:** zu Urlaubsbeginn scharf (abwesend), nach der Rückkehr wieder unscharf, sobald der Urlaub vorbei und jemand zu Hause ist. Standard: aus.
+- **Saugroboter:** bleibt im Urlaub in der Station, außer „Saugroboter reinigt auch im Urlaub“ ist an.
+
+### Neu – Sicherung der Einstellungen (Einstellungen › System › Sicherung)
+- **Sicherung herunterladen:** alle Einstellungen und alles Gelernte aller Module als eine JSON-Datei. Nicht dabei sind Protokoll und Wartungs-Fotos.
+- **Wiederherstellen:** Datei wählen, prüfen (Datum, Version, Bereiche), bestätigen. Hauswerk startet dafür kurz neu.
+- Nur für Administratoren.
+
+### Neu – Wartung › Geräte-Gesundheit
+- **Über alle Geräte in Home Assistant:** nicht erreichbar seit mindestens 1 Std. (mit Dauer), Batterie schwach (Grenze aus den Einstellungen) und Funk schwach (ab −85 dBm). Handys und Tablets mit der Home-Assistant-App zählen nicht.
+- **Anzeige:** oben die Anzahl je Art; „Alle Batterien“ zeigt jeden Akku- bzw. Batteriestand.
+
+### Behoben – Tablet
+- **Rechts abgeschnitten:** Manche Kiosk-Browser (Fully mit Zoom) gaben Hauswerk mehr Breite, als zu sehen ist. Hauswerk passt sich jetzt der sichtbaren Breite an.
+- **Größe „Groß“ bzw. „Kompakt“** vergrößert bzw. verkleinert die Seite, ohne dass sie rechts hinausragt.
+
 ## 2026.12.5 – 2026-12-04
 
 ### Geändert – Versionsnummern JJJJ.MM.Nr

@@ -39,6 +39,14 @@ PW_DEFAULTS: dict[str, Any] = {
     "pw_garage_close_out": True,  # nach dem Ausfahren wieder schließen, zur Rückfahrt öffnen
     "pw_garage_out_delay": 60,  # … so viele Sekunden nach dem Losfahren
     "pw_garage_power": True,    # Station ohne Strom bzw. Roboter verlässt die Station: Garage öffnen
+    "pw_auto": False,           # fällige Räume von selbst reinigen
+    "pw_auto_mode": "away",     # away = wenn niemand zu Hause ist · time = zur Startzeit
+    "pw_auto_from": 9,          # frühestens (Stunde)
+    "pw_auto_to": 18,           # spätestens beginnen (Stunde)
+    "pw_auto_days": [0, 1, 2, 3, 4, 5],  # Wochentage (0 = Montag)
+    "pw_auto_away_min": 15,     # so lange muss das Haus leer sein
+    "pw_auto_home_stop": True,  # kommt jemand heim: zurück in die Station (nur bei Automatik-Fahrten)
+    "pw_auto_vacation": False,  # auch im Urlaub
     "pw_out_s": 6,              # „Rausfahren“: so viele Sekunden fährt er aus der Station, dann hält er an (Wischpad nass machen)
     "pw_names": {},             # eigene Bezeichnungen
     "pw_days": 3,               # Ziel: jeden Raum alle … Tage
@@ -142,6 +150,7 @@ class Putzwerk:
         self._quiet_until = 0.0     # nach einer Einstellung (Wischen, Saugstärke): kurze Zustandssprünge sind kein Start
         self._cleaning_since: float | None = None   # seit wann er (wieder) unterwegs saugt
         self._nopower_since: float | None = None    # Station meldet keinen Strom
+        self._auto_run = False      # die laufende Fahrt hat die Automatik gestartet
         self._prep = False          # „Rausfahren“: steht vor der Station und wartet aufs nasse Wischpad       # letzter Öffnen-Befehl: kein zweites Antippen, Schließen frühestens danach + x s
         haus.extra_status["putzwerk"] = self.status
 
@@ -721,6 +730,47 @@ class Putzwerk:
             self._active.discard("err")
             self.haus.clear("pw_err")
         self._live(st, errs)
+        await self._auto(st, errs)
+
+    async def _auto(self, st, errs: list[str]) -> None:
+        """Automatik: fällige Räume reinigen – wenn niemand zu Hause ist (bzw. ab der Startzeit), höchstens einmal am Tag."""
+        s = self.settings
+        h = self.haus
+        if self._auto_run and self._run is not None and s.get("pw_auto_home_stop", True) and s.get("pw_auto_mode", "away") == "away" \
+                and not getattr(h, "away", True) and st.state == "cleaning":
+            self._auto_run = False
+            self.log.add("info", f"{self._name(s['pw_vacuum'])}: jemand ist heimgekommen – zurück in die Station", module="putzwerk")
+            await self.async_cmd("home", "Automatik")
+            return
+        if st.state == "docked":
+            self._auto_run = False
+        if not s.get("pw_auto") or st.state != "docked" or errs or self._busy or self._run is not None:
+            return
+        local = dt_util.now()
+        today = local.date().isoformat()
+        if self._persist.get("auto_day") == today or local.weekday() not in (s.get("pw_auto_days") or []):
+            return
+        if not (int(s.get("pw_auto_from", 9)) <= local.hour < int(s.get("pw_auto_to", 18))):
+            return
+        if getattr(h, "vacation", False) and not s.get("pw_auto_vacation"):
+            return
+        if h.settings.get("guest") or h.settings.get("party"):
+            return
+        if s.get("pw_auto_mode", "away") == "away" and not (getattr(h, "away", False) and getattr(h, "away_for", 0) >= float(s.get("pw_auto_away_min") or 0) * 60):
+            return
+        p = self.parts()
+        bat = _f(self._st(p.get("battery")).state) if self._st(p.get("battery")) is not None else _f(st.attributes.get("battery_level"))
+        if bat is not None and bat < 50:
+            return
+        due = [r for r in self.rooms() if r["here"] and not r["off"] and r["st"] in ("due", "over", "never")]
+        if not due:
+            return
+        self._persist["auto_day"] = today
+        self._save()
+        self._auto_run = True
+        why = "niemand zu Hause" if s.get("pw_auto_mode", "away") == "away" else f"ab {int(s.get('pw_auto_from', 9))} Uhr"
+        self.log.add("info", f"{self._name(s['pw_vacuum'])} reinigt automatisch", f"{', '.join(r['name'] for r in due)} · {why}", module="putzwerk")
+        await self.async_clean_rooms([r["key"] for r in due], by="Automatik")
 
     def _live(self, st, errs: list[str]) -> None:
         """Live-Kachel auf dem iPhone: solange er unterwegs ist – Raum, Fortschritt der Räume, Akku."""
@@ -820,6 +870,8 @@ class Putzwerk:
             "run": {"rooms": run.get("rooms") or [], "visited": run.get("visited") or [], "src": run.get("src"), "prog": prog, "start": run.get("start"),
                     "repeat": run.get("repeat", 1)} if run else None,
             "map_img": img, "images": imgs, "due": [r["name"] for r in due],
+            "auto": {"on": bool(self.settings.get("pw_auto")), "today": self._persist.get("auto_day") == dt_util.now().date().isoformat(),
+                     "running": self._auto_run},
         }
 
     def _images(self) -> list[str]:

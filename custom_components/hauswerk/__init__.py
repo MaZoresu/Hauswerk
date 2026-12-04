@@ -15,10 +15,12 @@ Module:
 from __future__ import annotations
 
 import logging
+import re
 import os
 
 from homeassistant.components import frontend, panel_custom
-from homeassistant.components.http import StaticPathConfig
+from aiohttp import web
+from homeassistant.components.http import KEY_HASS, HomeAssistantView, StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
@@ -61,9 +63,27 @@ PANEL_FILE = "hauswerk-panel.js"
 DASHBOARD_FILE = "hauswerk-dashboard.js"
 
 
+class HauswerkCamView(HomeAssistantView):
+    """Standbilder der Garten-Wache – nur angemeldet (das Panel holt dafür eine signierte Adresse)."""
+
+    url = "/api/hauswerk/cam/{name}"
+    name = "api:hauswerk:cam"
+    requires_auth = True
+
+    async def get(self, request, name: str):
+        if not re.fullmatch(r"\d{10}(_\d)?\.jpg", name):
+            return web.Response(status=404)
+        hass = request.app[KEY_HASS]
+        path = hass.config.path("hauswerk_cam", name)
+        if not await hass.async_add_executor_job(os.path.isfile, path):
+            return web.Response(status=404)
+        return web.FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
+
+
 async def _async_register_panel(hass: HomeAssistant) -> None:
     key = f"{DOMAIN}_static_registered"
     if not hass.data.get(key):
+        hass.http.register_view(HauswerkCamView())
         await hass.http.async_register_static_paths(
             # Zwischenspeichern erlaubt: die Adresse enthält die Version (?v=…), ein Update lädt also neu.
             # Liegt hauswerk-panel.js.gz daneben, liefert Home Assistant die komprimierte Datei (≈ 1/5 der Größe).

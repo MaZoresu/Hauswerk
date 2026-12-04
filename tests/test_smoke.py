@@ -4466,6 +4466,57 @@ def test_putzwerk_wischeinstellung_startet_nicht(hw):
     asyncio.run(run())
 
 
+def test_putzwerk_automatik(hw):
+    """Automatik: fällige Räume reinigen, wenn das Haus lange genug leer ist – einmal am Tag, nicht bei Gästen;
+    kommt jemand heim, zurück zur Station."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)  # Montag 11 Uhr
+        hass = Hass()
+        hass.maps = [{"flag": 3, "name": "EG", "rooms": {"18": "Esszimmer", "22": "Küche"}}]
+        hass.set("vacuum.s7", "docked", {"battery_level": 100}, "Robiboter")
+        hass.set("select.s7_ausgewahlte_karte", "EG", {}, "Karte")
+        hass.set("person.jens", "not_home", {}, "Jens")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"persons": ["person.jens"]})
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7"}, by="Test")
+        await pw.async_maps(force=True)
+        haus.away, haus.away_for = True, 3600
+        hass.calls.clear()
+        await pw.async_evaluate()
+        assert not [c for c in hass.calls if c[1] == "send_command"]  # aus
+        haus.settings["guest"] = True
+        await pw.async_save_settings({"pw_auto": True}, by="Test")
+        await pw.async_evaluate()
+        assert not [c for c in hass.calls if c[1] == "send_command"]  # Gäste
+        haus.settings["guest"] = False
+        haus.away_for = 300
+        await pw.async_evaluate()
+        assert not [c for c in hass.calls if c[1] == "send_command"]  # erst 5 Min. leer
+        haus.away_for = 3600
+        await pw.async_evaluate()
+        cmd = [c for c in hass.calls if c[1] == "send_command"]
+        assert cmd and cmd[0][2]["params"][0]["segments"] == [18, 22], cmd  # noch nie gereinigt zählt als fällig
+        assert pw.status()["auto"]["today"]
+        hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
+        await pw._on_vacuum("docked", "cleaning")
+        haus.away = False
+        await pw.async_evaluate()
+        assert ("vacuum", "return_to_base", {"entity_id": "vacuum.s7"}) in hass.calls
+        # einmal am Tag
+        hass.set("vacuum.s7", "docked", {}, "Robiboter")
+        await pw._on_vacuum("returning", "docked")
+        haus.away = True
+        n = len([c for c in hass.calls if c[1] == "send_command"])
+        await pw.async_evaluate()
+        assert len([c for c in hass.calls if c[1] == "send_command"]) == n
+
+    asyncio.run(run())
+
+
 def test_putzwerk_rausfahren_wischpad(hw):
     """Rausfahren: Garage auf, Start, nach ein paar Sekunden Pause – Status „prep“; Weiter löscht „prep“, Garage bleibt offen."""
     async def run():

@@ -14,12 +14,13 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import perf
-from .const import (DOMAIN, MODE_ACTIONS, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY, MODULE_SHUTTER,
+from .const import (DOMAIN, MODE_ACTIONS, MODULE_CLEAN, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY, MODULE_SHUTTER,
                     SERVICES_STORAGE_KEY)
 from . import devmaint
 from .core import Haus
@@ -460,6 +461,65 @@ class Dienste:
             return None, None
         due = min(cands)
         return due, (due - today).days
+
+    def health(self) -> dict[str, Any]:
+        """Geräte-Gesundheit über alle Geräte in Home Assistant: Batterien, Funk, nicht erreichbare Geräte (alle 5 Min. neu)."""
+        now = dt_util.utcnow().timestamp()
+        memo = getattr(self, "_health_memo", None)
+        if memo and now - memo[0] < 300:
+            return memo[1]
+        reg, dreg = er.async_get(self.hass), dr.async_get(self.hass)
+        bat_low = float(self.haus.settings.get("battery_low") or 20)
+        devs: dict[str, dict[str, Any]] = {}
+        skip: set[str] = set()
+        for st in self.hass.states.async_all():
+            ent = reg.async_get(st.entity_id)
+            if ent is None or not ent.device_id:
+                continue
+            if ent.platform == "mobile_app":
+                skip.add(ent.device_id)
+                continue
+            d = devs.get(ent.device_id)
+            if d is None:
+                dev = dreg.async_get(ent.device_id)
+                if dev is None or dev.disabled_by or dev.entry_type is not None:
+                    continue
+                area = dev.area_id
+                d = devs[ent.device_id] = {"id": ent.device_id, "name": dev.name_by_user or dev.name or st.name, "area": area,
+                                           "bat": None, "low": False, "rssi": None, "n": 0, "bad": 0, "since": None}
+            d["n"] += 1
+            if st.state in ("unavailable",):
+                d["bad"] += 1
+                t = st.last_changed.timestamp()
+                d["since"] = min(d["since"] or t, t)
+                continue
+            dc = st.attributes.get("device_class")
+            if dc == "battery":
+                if st.domain == "sensor":
+                    try:
+                        d["bat"] = float(st.state)
+                    except ValueError:
+                        pass
+                elif st.domain == "binary_sensor" and st.state == "on":
+                    d["low"] = True
+            elif dc == "signal_strength" and str(st.attributes.get("unit_of_measurement") or "").lower() == "dbm":
+                try:
+                    v = float(st.state)
+                    d["rssi"] = v if d["rssi"] is None else min(d["rssi"], v)
+                except ValueError:
+                    pass
+        areas = {a.id: a.name for a in ar.async_get(self.hass).async_list_areas()}
+        items = [d for k, d in devs.items() if k not in skip]
+        for d in items:
+            d["area"] = areas.get(d["area"]) if d["area"] else None
+        offline = sorted((d for d in items if d["n"] and d["bad"] == d["n"] and now - (d["since"] or now) >= 3600), key=lambda d: d["since"] or now)
+        bats = sorted((d for d in items if d["bat"] is not None or d["low"]), key=lambda d: (d["bat"] if d["bat"] is not None else 0))
+        weak = sorted((d for d in items if d["rssi"] is not None and d["rssi"] <= -85 and d not in offline), key=lambda d: d["rssi"])
+        pick = lambda d: {k: d[k] for k in ("id", "name", "area", "bat", "low", "rssi", "since")}  # noqa: E731
+        out = {"offline": [pick(d) for d in offline][:40], "low": [pick(d) for d in bats if d["low"] or (d["bat"] is not None and d["bat"] <= bat_low)],
+               "batteries": [pick(d) for d in bats][:80], "weak": [pick(d) for d in weak][:40], "devices": len(items), "bat_low": bat_low}
+        self._health_memo = (now, out)
+        return out
 
     def tasks(self) -> list[dict[str, Any]]:
         """Eigene Aufgaben plus automatisch erkannte – kurz zwischengespeichert (bei jeder Änderung verworfen)."""
@@ -1162,8 +1222,38 @@ class Dienste:
                     bits.append(f"{st['bell']['week']}× geklingelt")
                 if st.get("warnings"):
                     bits.append(f"{len(st['warnings'])} Warnung(en) aktiv")
+                more = st.get("more") or {}
+                wk = dt_util.utcnow().timestamp() - 7 * 86400
+                net = (more.get("net") or {}).get("last") or {}
+                if isinstance(net, dict) and (net.get("at") or 0) >= wk:
+                    bits.append(f"Internet war {net.get('min') or 0:.0f} Min. weg")
+                pw_ = (more.get("power") or {}).get("last") or {}
+                if isinstance(pw_, dict) and (pw_.get("at") or 0) >= wk:
+                    bits.append(f"Stromausfall ({pw_.get('min') or 0:.0f} Min.)")
+                probs = more.get("problems") or []
+                if probs:
+                    bits.append(f"{len(probs)} Gerät(e) melden ein Problem: " + ", ".join(p["name"] for p in probs[:3]))
                 if bits:
                     lines.append("🛡️ Wachwerk: " + ", ".join(bits))
+            except Exception:  # noqa: BLE001
+                pass
+        pw = self._mod(MODULE_CLEAN)
+        if pw is not None and pw.settings.get("pw_vacuum"):
+            try:
+                st = pw.status()
+                wk = st.get("week") or {}
+                bits = []
+                if wk.get("runs"):
+                    bits.append(f"{wk['runs']}× gesaugt, {wk.get('min', 0):.0f} Min." + (f", {wk['area']:.0f} m²" if wk.get("area") else "")
+                                + (f", {wk['err']}× mit Fehler" if wk.get("err") else ""))
+                left = [r["name"] for r in st.get("rooms") or [] if r.get("here") and not r.get("off") and r.get("st") in ("due", "over")]
+                if left:
+                    bits.append("liegen geblieben: " + ", ".join(left[:5]))
+                soon = [c["label"] for c in st.get("consumables") or [] if c.get("hours") is not None and c["hours"] <= 20]
+                if soon:
+                    bits.append("bald fällig: " + ", ".join(soon))
+                if bits:
+                    lines.append("🧹 Putzwerk: " + " · ".join(bits))
             except Exception:  # noqa: BLE001
                 pass
         due = [t for t in self.tasks() if t.get("left") is not None and t["left"] <= 7]
@@ -1220,4 +1310,12 @@ class Dienste:
             "templates": TASK_TEMPLATES,
             "weekly_sent": self._persist.get("weekly_sent"),
             "ai_entity": self.ai_entity(),
+            "health": self._health_safe(),
         }
+
+    def _health_safe(self) -> dict[str, Any] | None:
+        try:
+            return self.health()
+        except Exception:  # noqa: BLE001 - die Übersicht darf den Status nicht stören
+            _LOGGER.debug("Geräte-Gesundheit nicht berechenbar", exc_info=True)
+            return None

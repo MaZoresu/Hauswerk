@@ -8,6 +8,9 @@ Meldungen (Benachrichtigungen › Wachwerk).
 """
 from __future__ import annotations
 
+import logging
+import os
+
 import re
 
 from datetime import timedelta
@@ -18,6 +21,8 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+
+_LOGGER = logging.getLogger(__name__)
 
 from . import perf
 from .const import DOMAIN, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_SHUTTER, SECURITY_STORAGE_KEY
@@ -90,6 +95,9 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_guard_lights": [],   # dabei einschalten
     "ww_guard_siren": None,  # Sirene (nur mit Knopf in der Nachricht, außer ww_guard_siren_auto)
     "ww_guard_siren_auto": False,
+    "ww_cam_strip": True,
+    "ww_vac_arm": False,       # Urlaub: Alarmanlage scharf (abwesend)
+    "ww_vac_disarm": True,     # … und nach der Rückkehr wieder unscharf      # Standbild je Ereignis für die Bildleiste „Heute“
     "ww_net": True,          # Internet und Repeater überwachen
     "ww_net_internet": None, # leer = automatisch (Verbindung „Internet“ der FRITZ!Box u. Ä.)
     "ww_net_devices": [],    # leer = automatisch (Repeater)
@@ -320,6 +328,17 @@ class Wachwerk:
         if self._was_away is False and away and self.settings.get("ww_leave_check", True):
             self.leave_check(notify=True)
         self._was_away = away
+        # Urlaub aus einem Guss: zu Beginn Alarmanlage scharf, nach der Rückkehr (Urlaub vorbei und jemand zu Hause) wieder unscharf
+        vac = bool(getattr(self.haus, "vacation", False))
+        if vac and self.settings.get("ww_vac_arm") and not self._persist.get("vac_armed") and self.entities().get("alarm"):
+            self._persist["vac_armed"] = True
+            self._save()
+            self.hass.async_create_task(self.async_alarm("away", "Urlaub beginnt"))
+        elif not vac and not away and self._persist.get("vac_armed"):
+            self._persist["vac_armed"] = False
+            self._save()
+            if self.settings.get("ww_vac_disarm", True):
+                self.hass.async_create_task(self.async_alarm("off", "zurück aus dem Urlaub"))
 
     @perf.timed("wachwerk.minute")
     async def _async_tick(self, _now=None) -> None:
@@ -804,6 +823,8 @@ class Wachwerk:
         x = self.more()
         place = (self._name(eid).split(" ") or ["Garten"])[0]
         self._event("cam", f"{kind} – {place}")
+        if x.get("camera") and self.settings.get("ww_cam_strip", True):
+            self.hass.async_create_task(self._async_snap(x["camera"], round(now)))
         armed, why = self._guard_armed()
         if not armed:
             return
@@ -820,6 +841,38 @@ class Wachwerk:
         img = f"/api/camera_proxy/{x['camera']}" if x.get("camera") else self._image()
         self.haus.notify("ww_guard", "intruder", f"{kind} – {place}", f"{why}{' · ' + ', '.join(done) if done else ''}", image=img, actions=acts)
         self.log.add("security", f"{kind} – {place}", why + (f" · {', '.join(done)}" if done else ""), module="wachwerk")
+
+    async def _async_snap(self, camera: str, ts: int) -> None:
+        """Standbild zum Ereignis speichern (Ordner hauswerk_cam, 7 Tage) und am Ereignis vermerken – für die Bildleiste „Heute“."""
+        try:
+            from homeassistant.components.camera import async_get_image  # noqa: PLC0415
+            img = await async_get_image(self.hass, camera, timeout=10, width=640)
+        except Exception:  # noqa: BLE001 - Kamera gerade nicht erreichbar
+            _LOGGER.debug("Wachwerk: kein Standbild von %s", camera, exc_info=True)
+            return
+        folder = self.hass.config.path("hauswerk_cam")
+        name = f"{ts}.jpg"
+
+        def write() -> None:
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, name), "wb") as fh:
+                fh.write(img.content)
+            cut = ts - 7 * 86400
+            files = sorted(f for f in os.listdir(folder) if f.endswith(".jpg"))
+            for f in files:
+                try:
+                    if int(f.split(".")[0].split("_")[0]) < cut or len(files) > 300:
+                        os.remove(os.path.join(folder, f))
+                        files.remove(f)
+                except (ValueError, OSError):
+                    continue
+
+        await self.hass.async_add_executor_job(write)
+        for e in reversed(self._persist.get("events") or []):
+            if e["k"] == "cam" and abs(e["t"] - ts) <= 2:
+                e["img"] = name
+                break
+        self._save()
 
     async def _act_siren(self, data: dict, by: str) -> None:
         siren = self.settings.get("ww_guard_siren")

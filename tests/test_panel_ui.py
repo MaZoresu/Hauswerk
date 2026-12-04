@@ -106,9 +106,14 @@ class Panel:
         return self.js("window.hwSent || []")
 
 
+# Die meisten Tests prüfen noch das frühere Layout: dafür das Legacy-Flag setzen (Nutzer sehen nur Minimal Control).
+LEGACY = "try { if (!localStorage.getItem('hauswerk.legacy-set')) { localStorage.setItem('hauswerk.legacy', '1'); localStorage.setItem('hauswerk.legacy-set', '1'); } } catch (e) {}"
+
+
 @pytest.fixture
 def panel(browser, server):
     page = browser.new_page(viewport={"width": 390, "height": 900})
+    page.add_init_script(LEGACY)
     page.goto(f"{server}/dev/vorschau.html")
     page.wait_for_function(f"{EL} && {EL}._data")
     p = Panel(page)
@@ -545,6 +550,7 @@ def test_modul_logos_passen_in_ihren_platz(panel):
 @pytest.fixture
 def tablet(browser, server):
     page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.add_init_script(LEGACY)
     page.goto(f"{server}/dev/vorschau.html?tablet")
     page.wait_for_function(f"{EL} && {EL}._data")
     p = Panel(page)
@@ -762,6 +768,7 @@ def test_schoner_module_als_symbole(tablet):
 def test_tablet_alle_raeume_sichtbar(browser, server):
     """Fünf Räume im Tabletmodus: jede Raumkachel ist auf einer der Seiten vollständig zu sehen (ohne CSS-Spalten)."""
     page = browser.new_page(viewport={"width": 1180, "height": 760})
+    page.add_init_script(LEGACY)
     page.goto(f"{server}/dev/vorschau.html?tablet")
     page.wait_for_function(f"{EL} && {EL}._data")
     p = Panel(page)
@@ -809,6 +816,7 @@ def test_tablet_gleiche_leisten_und_kacheln(browser, server):
     """Tablet: alle Kopfleisten gleich hoch; Wand-Kacheln im festen Seitenraster, keine angeschnitten,
     gleichmäßig verteilt (5 → 3 + 2), große Schrift."""
     page = browser.new_page(viewport={"width": 1180, "height": 760})
+    page.add_init_script(LEGACY)
     page.goto(f"{server}/dev/vorschau.html?tablet")
     page.wait_for_function(f"{EL} && {EL}._data")
     p = Panel(page)
@@ -1873,6 +1881,7 @@ def test_zeitleiste_in_detailfenstern(tablet):
 def test_raumkacheln_kompakt_feste_plaetze(browser, server):
     """Handy, kompakte Raumkacheln: Symbolzeile auch ohne Symbole reserviert, Temperatur und Tagesleiste in jeder Kachel an derselben Stelle."""
     page = browser.new_page(viewport={"width": 400, "height": 860})
+    page.add_init_script(LEGACY)
     page.goto(f"{server}/dev/vorschau.html")
     page.wait_for_function(f"{EL} && {EL}._data")
     p = Panel(page)
@@ -2472,6 +2481,7 @@ def test_lueften_uebersichtlich(panel, browser, server):
     assert "Richtwert Stoßlüften" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     # Tablet: Wand-Kacheln je Raum
     page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.add_init_script(LEGACY)
     page.goto(f"{server}/dev/vorschau.html?tablet")
     page.wait_for_function(f"{EL} && {EL}._data")
     t = Panel(page)
@@ -2613,6 +2623,7 @@ def test_kraftwerk_abschlag_standby_wand(panel, browser, server):
     p.wait(2000)
     assert "Guthaben ca." in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText") or "Nachzahlung ca." in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     page = browser.new_page(viewport={"width": 1280, "height": 800})
+    page.add_init_script(LEGACY)
     page.goto(f"{server}/dev/vorschau.html?tablet")
     page.wait_for_function(f"{EL} && {EL}._data")
     t = Panel(page)
@@ -3034,16 +3045,14 @@ def test_minimal_control(panel):
         p.wait()
         assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .hints').length") == n + 1
     p.js(f"{EL}._closePop()")
-    p.js("localStorage.removeItem('hauswerk.mc')")
-    p.view("start")
-    p.wait()
-    assert not p.has(".mc-start")
+    # Minimal Control ist Standard: ohne Legacy-Flag an, kein Schalter mehr unter Darstellung
+    p.js("localStorage.removeItem('hauswerk.mc'); localStorage.removeItem('hauswerk.legacy')")
     p.js(f"() => {EL}._openPop('look')")
     p.wait()
-    p.click('#pop input[data-action="look-mc"]')
-    p.wait()
-    assert p.js("localStorage.getItem('hauswerk.mc')") == "1" and p.js(f"{EL}.hasAttribute('mc')")
+    assert not p.has('#pop [data-action="look-mc"]')
     p.js(f"{EL}._closePop()")
+    p.js(f"{EL}._applyLook()")
+    assert p.js(f"{EL}.hasAttribute('mc')")
     p.view("start")
     p.wait()
     assert p.has(".mc-start .mc-head") and p.has(".mc-mod") and p.has(".mc-room")
@@ -3579,4 +3588,37 @@ def test_putzwerk_seite_und_einstellungen(panel):
     p.wait(300)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert "Öffnen und schließen" in txt and "Start aus der App abfangen" in txt and "Schließen nach" in txt, txt
+    p.js(f"{EL}._closePop()")
+
+
+def test_neu_dezember_sicherung_gesundheit_heizkosten_urlaub(panel):
+    """Sicherung (System), Geräte-Gesundheit (Wartung), Heizkosten je Raum und Monat, Urlaub aus einem Guss, Putzwerk-Automatik."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    # Sicherung
+    p.js(f"{EL}._openPop('backup')")
+    p.wait(200)
+    assert "Sicherung herunterladen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop [data-action="backup-export"]')
+    p.wait(300)
+    assert any(m["type"] == "hauswerk/backup/export" for m in p.sent())
+    p.js(f"{EL}._closePop()")
+    # Geräte-Gesundheit in der Wartung
+    p.view("maint")
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-health').innerText")
+    assert "Geräte-Gesundheit" in txt and "Fensterkontakt Bad" in txt and "-93 dBm" in txt, txt
+    p.click('[data-action="mh-all"]')
+    p.wait(100)
+    assert "Thermostat Bad" in p.js(f"{EL}.shadowRoot.querySelector('.mc-health').innerText")
+    # Urlaub: Wachwerk und Putzwerk im selben Fenster
+    p.js(f"{EL}._openPop('vacation')")
+    p.wait(200)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Alarmanlage zu Urlaubsbeginn scharf schalten" in body and "Saugroboter reinigt auch im Urlaub" in body, body
+    p.js(f"{EL}._closePop()")
+    # Putzwerk-Automatik
+    p.js(f"{EL}._openPop('pwauto')")
+    p.wait(200)
+    assert "Fällige Räume automatisch reinigen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")

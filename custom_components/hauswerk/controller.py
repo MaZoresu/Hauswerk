@@ -2972,6 +2972,71 @@ class Heizen:
                 cost = {d: round(v * float(price), 2) for d, v in raw.items()}
         return {"meter": meter, "unit": unit, "factor": factor, "kwh": kwh, "cost": cost, "dashboard": bool(src)}
 
+    async def _async_room_months(self, price: float | None) -> list[dict[str, Any]] | None:
+        """Heizkosten je Raum für diesen und den letzten Monat – mit Rangfolge und einem Spartipp je Raum."""
+        n = STATS_DAYS
+        rep = self.report(n)
+        rep.pop("_analysis", None)
+        today = dt_util.now().date()
+        energy = await self._async_heat_energy(today - timedelta(days=n - 1), n)
+        if not energy:
+            return None
+        dates = [(today - timedelta(days=n - 1 - i)).isoformat() for i in range(n)]
+        first = today.replace(day=1)
+        prev_first = (first - timedelta(days=1)).replace(day=1)
+        months = [(prev_first.isoformat()[:7], "letzter Monat"), (first.isoformat()[:7], "dieser Monat")]
+        out = []
+        for key, label in months:
+            idx = [i for i, d in enumerate(dates) if d.startswith(key)]
+            rooms: dict[str, dict[str, float]] = {}
+            k_tot = c_tot = 0.0
+            for i in idx:
+                d = dates[i]
+                k = energy["kwh"].get(d) or 0
+                c = (energy["cost"] or {}).get(d) if energy.get("cost") else (k * price if price else None)
+                vh = {rid: sum(v for v in (rows[i].get("valve_hours") or []) if v is not None) for rid, rows in rep.items() if i < len(rows)}
+                tot = sum(vh.values())
+                k_tot += k
+                c_tot += c or 0
+                if tot <= 0 or k <= 0:
+                    continue
+                for rid, v in vh.items():
+                    if v <= 0:
+                        continue
+                    r = rooms.setdefault(rid, {"kwh": 0.0, "cost": 0.0, "open": 0, "over": 0.0, "comfort": 0.0, "temp": [], "days": 0})
+                    r["kwh"] += k * v / tot
+                    r["cost"] += (c or 0) * v / tot
+            for rid, r in rooms.items():
+                rows = [rep[rid][i] for i in idx if i < len(rep[rid])]
+                r["open"] = sum(x.get("openings") or 0 for x in rows)
+                r["over"] = sum(x.get("over_min") or 0 for x in rows)
+                r["comfort"] = sum(x.get("comfort_min") or 0 for x in rows)
+                r["temp"] = [x["avg_temp"] for x in rows if x.get("avg_temp") is not None]
+                r["days"] = len(rows)
+            if not rooms:
+                continue
+            tot_k = sum(r["kwh"] for r in rooms.values()) or 1
+            ranked = []
+            for rid, r in sorted(rooms.items(), key=lambda x: -x[1]["kwh"]):
+                room = self.rooms.get(rid) or {}
+                days = max(1, r["days"])
+                avg_t = sum(r["temp"]) / len(r["temp"]) if r["temp"] else None
+                tip = None
+                if r["open"] / days >= 4:
+                    tip = f"{r['open']}× Fenster offen – lieber 5–10 Min. stoßlüften als kippen"
+                elif r["over"] / days >= 60:
+                    tip = f"oft wärmer als gewollt (Ø {r['over'] / days / 60:.1f} Std. am Tag) – Heizkurve oder Thermostat prüfen"
+                elif avg_t is not None and avg_t >= 22.5:
+                    tip = f"Ø {avg_t:.1f} °C – 1 °C weniger spart etwa 6 %"
+                elif r["comfort"] / days >= 15 * 60:
+                    tip = "fast den ganzen Tag auf Komfort – Heizplan prüfen (Eco nachts bzw. tagsüber)"
+                ranked.append({"room": rid, "name": room.get("name") or rid, "kwh": round(r["kwh"], 1), "pct": round(100 * r["kwh"] / tot_k),
+                               "cost": round(r["cost"], 2) if (energy.get("cost") or price) else None, "avg_temp": round(avg_t, 1) if avg_t is not None else None,
+                               "tip": tip})
+            out.append({"month": key, "label": label, "days": len(idx), "kwh": round(k_tot, 1),
+                        "cost": round(c_tot, 2) if (energy.get("cost") or price) else None, "rooms": ranked})
+        return out or None
+
     async def async_report_extra(self, days: int) -> dict[str, Any]:
         """Weitere Berichte: pünktlich warm, Verbrauch je Gradtag, Anteil je Raum, was das Absenken bringt, Geräte."""
         days2 = min(STATS_DAYS, days * 2)
@@ -3022,6 +3087,12 @@ class Heizen:
             for x in out["share"]:
                 if x.get("cost") is None and x.get("kwh") is not None:
                     x["cost"] = round(x["kwh"] * price, 2)
+        # Heizkosten je Raum und Monat (dieser und letzter Monat): Wärme je Tag nach Ventil-Stunden auf die Räume verteilt
+        try:
+            out["months"] = await self._async_room_months(price)
+        except Exception:  # noqa: BLE001 - Statistik fehlt
+            _LOGGER.debug("Heizkosten je Monat nicht berechenbar", exc_info=True)
+            out["months"] = None
         # Was das Absenken bringt – in kWh und Euro, auch je Woche
         out["savings"] = savings_summary(cur, per_gt, price, days)
         out["price"] = round(price, 4) if price else None

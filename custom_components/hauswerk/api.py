@@ -17,6 +17,7 @@ from .const import DOMAIN, HOUSE_KEYS, LOG_DAYS, MODULE_GARDEN, MODULE_HEATING, 
 from .logic import MODES, TYPE_DEFAULTS, TYPE_FLOOR, TYPE_RADIATOR, block_conflicts, parse_hm
 
 _LOGGER = logging.getLogger(__name__)
+from homeassistant.util import dt as dt_util  # noqa: E402
 
 
 def _hm(value: Any) -> str:
@@ -283,6 +284,14 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("pw_garage_close_out"): bool,
         vol.Optional("pw_garage_out_delay"): vol.All(vol.Coerce(int), vol.Range(min=15, max=600)),
         vol.Optional("pw_garage_power"): bool,
+        vol.Optional("pw_auto"): bool,
+        vol.Optional("pw_auto_mode"): vol.In(["away", "time"]),
+        vol.Optional("pw_auto_from"): vol.All(vol.Coerce(int), vol.Range(min=0, max=23)),
+        vol.Optional("pw_auto_to"): vol.All(vol.Coerce(int), vol.Range(min=1, max=24)),
+        vol.Optional("pw_auto_days"): [vol.All(vol.Coerce(int), vol.Range(min=0, max=6))],
+        vol.Optional("pw_auto_away_min"): vol.All(vol.Coerce(int), vol.Range(min=0, max=240)),
+        vol.Optional("pw_auto_home_stop"): bool,
+        vol.Optional("pw_auto_vacation"): bool,
         vol.Optional("pw_out_s"): vol.All(vol.Coerce(int), vol.Range(min=2, max=30)),
         vol.Optional("pw_names"): vol.All({vol.Match(r"^[a-z_]+\.[a-z0-9_]+$"): vol.All(str, vol.Length(max=60))}),
         vol.Optional("pw_days"): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=30)),
@@ -384,6 +393,9 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("ww_guard_lights"): vol.All([vol.All(str, vol.Match(r"^(light|switch)\.[a-z0-9_]+$"))], vol.Length(max=20)),
         vol.Optional("ww_guard_siren"): _opt(vol.All(str, vol.Match(r"^(siren|switch)\.[a-z0-9_]+$"))),
         vol.Optional("ww_guard_siren_auto"): bool,
+        vol.Optional("ww_cam_strip"): bool,
+        vol.Optional("ww_vac_arm"): bool,
+        vol.Optional("ww_vac_disarm"): bool,
         vol.Optional("ww_net"): bool,
         vol.Optional("ww_net_internet"): _opt(vol.All(str, vol.Match(r"^binary_sensor\.[a-z0-9_]+$"))),
         vol.Optional("ww_net_devices"): vol.All([vol.All(str, vol.Match(r"^binary_sensor\.[a-z0-9_]+$"))], vol.Length(max=20)),
@@ -1152,6 +1164,62 @@ async def ws_appliance_action(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], result)
 
 
+BACKUP_KEYS = ["hauswerk.haus", "hauswerk.heizen", "hauswerk.rollwerk", "hauswerk.kraftwerk", "hauswerk.geraete", "hauswerk.lichtwerk",
+               "hauswerk.beetwerk", "hauswerk.wachwerk", "hauswerk.putzwerk", "hauswerk.dienste"]
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/backup/export"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_backup_export(hass: HomeAssistant, connection, msg) -> None:
+    """Sicherung: alle Einstellungen und gelernten Werte von Hauswerk (ohne Protokoll und Fotos) als ein JSON."""
+    from homeassistant.helpers.storage import Store  # noqa: PLC0415
+    from .const import DOMAIN  # noqa: PLC0415
+    data: dict[str, Any] = {}
+    for key in BACKUP_KEYS:
+        try:
+            v = await Store(hass, 1, key).async_load()
+        except Exception:  # noqa: BLE001
+            v = None
+        if v is not None:
+            data[key] = v
+    ver = next((e.version for e in hass.config_entries.async_entries(DOMAIN)), None)
+    from homeassistant.loader import async_get_integration  # noqa: PLC0415
+    try:
+        ver = str((await async_get_integration(hass, DOMAIN)).version)
+    except Exception:  # noqa: BLE001
+        pass
+    connection.send_result(msg["id"], {"hauswerk_backup": 1, "version": ver, "created": dt_util.utcnow().isoformat(), "stores": data})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/backup/import", vol.Required("backup"): dict})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_backup_import(hass: HomeAssistant, connection, msg) -> None:
+    """Sicherung zurückspielen: Hauswerk anhalten, Speicher ersetzen, neu starten."""
+    from homeassistant.helpers.storage import Store  # noqa: PLC0415
+    from .const import DOMAIN  # noqa: PLC0415
+    b = msg["backup"]
+    stores = b.get("stores") if b.get("hauswerk_backup") == 1 else None
+    if not isinstance(stores, dict) or not stores or any(k not in BACKUP_KEYS or not isinstance(v, dict) for k, v in stores.items()):
+        connection.send_error(msg["id"], "invalid_format", "Keine gültige Hauswerk-Sicherung")
+        return
+    entry = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
+    if entry is None:
+        connection.send_error(msg["id"], "not_ready", "Hauswerk ist nicht eingerichtet")
+        return
+    connection.send_result(msg["id"], {"restored": sorted(stores)})
+
+    async def run() -> None:
+        await hass.config_entries.async_unload(entry.entry_id)
+        for key, val in stores.items():
+            await Store(hass, 1, key).async_save(val)
+        await hass.config_entries.async_setup(entry.entry_id)
+        _LOGGER.warning("Hauswerk: Sicherung vom %s zurückgespielt (%s)", b.get("created"), ", ".join(sorted(stores)))
+
+    hass.async_create_task(run())
+
+
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/notify/test", vol.Optional("channels"): CHANNELS,
                                   vol.Optional("title"): vol.All(str, vol.Length(max=80)),
                                   vol.Optional("message"): vol.All(str, vol.Length(max=300))})
@@ -1590,6 +1658,8 @@ COMMANDS = (
     ws_calendar_import,
     ws_notify_test,
     ws_live_test,
+    ws_backup_export,
+    ws_backup_import,
     ws_rw_subscribe,
     ws_rw_cover_save,
     ws_rw_command,
