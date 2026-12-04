@@ -7,6 +7,8 @@ Widgets der Startseite und Berechtigungen. Module (z. B. Heizwerk) lesen
 """
 from __future__ import annotations
 
+import re
+
 from collections.abc import Callable
 from datetime import date, timedelta
 import logging
@@ -141,6 +143,7 @@ class Haus:
         self._actions: dict[str, dict] = {}
         self._acked: dict[str, float] = {}         # Anlass gesehen – bis er erledigt ist (clear) nicht erneut
         self._hold: dict[str, float] = {}          # Anlass ruht bis … – auch wenn er zwischendurch erledigt war (z. B. Heizkörper entlüftet)
+        self._live: dict[str, dict] = {}            # laufende Live-Kacheln: key → Tag, Kanäle, letzter Inhalt
         self._snooze: dict[str, float] = {}        # Anlass später erinnern – bis Zeitpunkt nicht senden
         self._frost_day: str | None = None         # Frostwarnung heute schon gesendet (bei fester Uhrzeit)
         self._frost_msg: str | None = None
@@ -207,12 +210,14 @@ class Haus:
         self._acked = dict(stored.get("notify_acked") or {})
         self._snooze = {k: v for k, v in (stored.get("notify_snooze") or {}).items() if v > now}
         self._hold = {k: v for k, v in (stored.get("notify_hold") or {}).items() if v > now}
+        self._live = {k: v for k, v in (stored.get("live") or {}).items() if now - v.get("t0", 0) < 8 * 3600}
         self._frost_day = stored.get("frost_day")
         await self._store.async_save(self._data())
 
     def _data(self) -> dict:
         return {"settings": self.settings, "notify_health": self.notify_health, "notify_hist": self.notify_hist[-40:],
-                "notify_actions": self._actions, "notify_acked": self._acked, "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day}
+                "notify_actions": self._actions, "notify_acked": self._acked, "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
+                "live": getattr(self, "_live", {})}
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 2)
@@ -1082,6 +1087,81 @@ class Haus:
         finally:
             self._save()
         return True
+
+    # ------------------------------------------------------------ Live-Kacheln (iPhone: Live-Aktivität, Android: Live Update)
+    def live_channels(self) -> list[str]:
+        """Apps für Live-Kacheln: eigene Auswahl, sonst alle Home-Assistant-Apps unter Benachrichtigungen (ohne pausierte)."""
+        chosen = self.settings.get("live_channels") or [c for c in self.channels_for() if c.startswith("svc:mobile_app_")]
+        off = set(self.settings.get("notify_off") or [])
+        return [c for c in dict.fromkeys(chosen) if c.startswith("svc:mobile_app_") and c not in off]
+
+    @callback
+    def live(self, key: str, kind: str, title: str, message: str, *, progress: float | None = None, progress_max: float | None = None,
+             when: float | None = None, critical: str | None = None, icon: str | None = None, color: str | None = None,
+             url: str = "/hauswerk", gap: float = 60) -> None:
+        """Live-Kachel starten bzw. aktualisieren. Gleicher Inhalt wird nicht erneut gesendet; reine Fortschritts-Änderungen
+        höchstens alle `gap` Sekunden (iOS bremst zu häufige Updates). when = Ende (Zeitstempel) → iPhone zählt selbst herunter."""
+        if kind != "test" and (not self.settings.get("live_on", True) or kind not in (self.settings.get("live_kinds") or [])):
+            self.live_end(key)
+            return
+        chans = self.live_channels()
+        if not chans:
+            return
+        if not hasattr(self, "_live"):
+            self._live = {}
+        now = dt_util.utcnow().timestamp()
+        st = self._live.get(key)
+        pmax = int(progress_max) if progress_max else None
+        prog = int(max(0, min(progress or 0, pmax))) if pmax else None
+        base = [title, message, critical, round(when / 60) if when else None]
+        sig = base + [prog]
+        if st and st.get("sig") == sig:
+            return
+        if st and st.get("sig", [])[:4] == base and now - st.get("t", 0) < gap:
+            return  # nur der Fortschritt – später
+        tag = "hw_" + re.sub(r"[^A-Za-z0-9_-]", "_", key)[:60]
+        data: dict[str, Any] = {"tag": tag, "live_update": True, "url": url}
+        if icon:
+            data["notification_icon"] = icon
+        if color:
+            data["notification_icon_color"] = color
+            data["color"] = color
+        if pmax:
+            data["progress"], data["progress_max"] = prog, pmax
+        if critical:
+            data["critical_text"] = critical[:40]
+        if when:
+            data["chronometer"], data["when"] = True, int(when)
+        if st:
+            data["silent"] = True
+            data["alert_once"] = True
+        payload = {"title": title, "message": message or title, "data": data}
+        for ch in chans:
+            self.hass.async_create_task(self._async_send(ch.split(":", 1)[1], payload))
+        if not st:
+            self.log.add("notify", f"Live-Kachel: {title}", f"{message} · an {', '.join(self.channel_name(c) for c in chans)}")
+        self._live[key] = {"sig": sig, "t": now, "t0": (st or {}).get("t0", now), "tag": tag, "chs": chans}
+        self._save()
+
+    @callback
+    def live_test(self) -> None:
+        """Probe-Kachel für 2 Minuten."""
+        from homeassistant.helpers.event import async_call_later  # noqa: PLC0415
+        self.live_end("test")
+        end = dt_util.utcnow().timestamp() + 120
+        self.live("test", "test", "Hauswerk", "Probe – so sieht eine Live-Kachel aus", when=end, critical="Probe", icon="mdi:home-automation",
+                  color="#21865B")
+        async_call_later(self.hass, 125, lambda _now: self.live_end("test"))
+
+    @callback
+    def live_end(self, key: str) -> None:
+        """Live-Kachel beenden (verschwindet vom Sperrbildschirm)."""
+        st = getattr(self, "_live", {}).pop(key, None)
+        if not st:
+            return
+        for ch in st.get("chs") or []:
+            self.hass.async_create_task(self._async_send(ch.split(":", 1)[1], {"message": "clear_notification", "data": {"tag": st["tag"]}}))
+        self._save()
 
     def _deco(self, title: str, kind: str | None = None) -> str:
         """Dezent ein Emoji vor den Titel (abschaltbar unter Benachrichtigungen)."""

@@ -1225,6 +1225,7 @@ class Beetwerk:
             (self._persist.get("soil0") or {}).pop(cur["zone"], None)
             self.log.add("garden", "Bewässerung gestoppt", (self._name(cur["zone"]).removesuffix(" Dauer")) + (f" · {by}" if by else ""), module="beetwerk")
         self._save()
+        self._live_water()
 
     async def _async_water_step(self, _now=None) -> None:
         """Laufende Zone fertig? Ventil zu, Wasserbilanz zurücksetzen, nächste Zone öffnen."""
@@ -1259,6 +1260,26 @@ class Beetwerk:
             self._persist["run"] = None
             self._water_report_send()
         self._save()
+        self._live_water()
+
+    def _live_water(self) -> None:
+        """Live-Kachel auf dem iPhone: welche Zone gießt, Zonen-Fortschritt, zählt bis zum Ende herunter."""
+        if getattr(self.haus, "live", None) is None:
+            return
+        run = self._persist.get("run") or {}
+        cur = run.get("cur")
+        if not cur:
+            self.haus.live_end("bw_water")
+            return
+        end = cur["until"] + sum(q["seconds"] for q in run.get("queue") or [])
+        zones = [q for q in run.get("queue") or [] if not q.get("pause") and q.get("part", 1) == 1 and q.get("cycle", 1) == 1]
+        msg = "sickert ein" if cur.get("pause") else self._zone_name(cur["zone"])
+        if cur.get("cycles", 1) > 1 and not cur.get("pause"):
+            msg += f" · Etappe {cur['cycle']}/{cur['cycles']}"
+        if zones:
+            msg += f" · danach {len(zones)} {'Zone' if len(zones) == 1 else 'Zonen'}"
+        self.haus.live("bw_water", "water", "Bewässerung", msg, when=end, critical=msg, icon="mdi:sprinkler-variant", color="#22c55e",
+                       url="/hauswerk/beetwerk/garten")
 
     # ------------------------------------------------------------ Gießplan
     def _today(self) -> str:

@@ -1188,6 +1188,16 @@ def test_benachrichtigungskanaele(panel):
     p.click('#pop [data-action="nk-off"][data-ch="ent:notify.jules_iphone"]')
     assert chans == ["svc:mobile_app_pixel_8", "svc:pushover", "ent:notify.jules_iphone", "tts:tts.google_translate|media_player.tablet"]
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .nk-card').length") == 4
+    # Live-Kacheln: nur Home-Assistant-Apps wählbar, Anlässe abwählbar, Probe-Kachel
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
+    assert "Live-Kacheln" in body and "Waschmaschine & Co." in body
+    assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('#pop [data-action=live-ch]')].map(b => b.dataset.ch)") == ["svc:mobile_app_pixel_8"]
+    p.click('#pop [data-action="live-kind"][data-k="vent"]')
+    p.wait(200)
+    assert p.js(f"{EL}._settings.live_kinds") == ["vacuum", "appliance", "water"]
+    p.click('#pop [data-action="live-test"]')
+    p.wait(200)
+    assert any(m["type"] == "hauswerk/notify/live_test" for m in p.sent())
     # Anlässe als Liste: „Fenster schließen“ aufklappen, eigene Kanäle, Vorschau
     p.click('#pop [data-action="nk-tab"][data-v="what"]')
     p.js(f"() => {{ {EL}._nkView = 'list'; {EL}._renderPop(); }}")

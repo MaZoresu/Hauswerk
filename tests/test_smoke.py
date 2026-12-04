@@ -4358,6 +4358,63 @@ def test_putzwerk_station_ohne_strom(hw):
     asyncio.run(run())
 
 
+def test_live_kacheln(hw):
+    """Live-Kacheln: Saugroboter startet eine Live-Aktivität (live_update, tag), gleicher Inhalt wird nicht erneut gesendet,
+    Raumwechsel aktualisiert leise, Station beendet sie (clear_notification); abschaltbar je Anlass; Bewässerung zählt herunter."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 4, 11, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.maps = [{"flag": 3, "name": "EG", "rooms": {"18": "Esszimmer", "22": "Küche"}}]
+        hass.set("vacuum.s7", "docked", {"battery_level": 100}, "Robiboter")
+        hass.set("select.s7_ausgewahlte_karte", "EG", {"options": ["EG"]}, "Karte")
+        hass.set("sensor.s7_aktueller_raum", "Küche", {}, "Aktueller Raum")
+        hass.set("sensor.s7_batterie", "90", {}, "Batterie")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_channels": ["svc:mobile_app_iphone", "svc:pushover"], "notify_quiet": False})
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7"}, by="Test")
+        await pw.async_maps(force=True)
+        live = lambda: [c for c in hass.calls if c[0] == "notify" and isinstance(c[2].get("data"), dict) and c[2]["data"].get("tag", "").startswith("hw_")]  # noqa: E731
+        hass.calls.clear()
+        hass.set("vacuum.s7", "cleaning", {"battery_level": 90}, "Robiboter")
+        await pw._on_vacuum("docked", "cleaning")
+        await asyncio.sleep(0)
+        L = live()
+        assert len(L) == 1 and L[0][1] == "mobile_app_iphone", L  # nur die App, nicht Pushover
+        d = L[0][2]
+        assert d["title"] == "Robiboter" and d["message"] == "saugt · Küche" and d["data"]["live_update"] is True and d["data"]["tag"] == "hw_pw"
+        assert d["data"]["critical_text"] == "90 %" and "silent" not in d["data"]
+        await pw.async_evaluate()
+        await asyncio.sleep(0)
+        assert len(live()) == 1  # gleicher Inhalt: nichts
+        hass.set("sensor.s7_aktueller_raum", "Esszimmer", {}, "Aktueller Raum")
+        await pw.async_evaluate()
+        await asyncio.sleep(0)
+        assert len(live()) == 2 and live()[-1][2]["message"] == "saugt · Esszimmer" and live()[-1][2]["data"]["silent"] is True
+        NOW[0] += timedelta(minutes=10)
+        hass.set("vacuum.s7", "docked", {"battery_level": 80}, "Robiboter")
+        await pw._on_vacuum("cleaning", "docked")
+        await asyncio.sleep(0)
+        assert live()[-1][2] == {"message": "clear_notification", "data": {"tag": "hw_pw"}}
+        # abgeschaltet für den Saugroboter: keine Kachel
+        await haus.async_save_settings({"live_kinds": ["water"]})
+        hass.calls.clear()
+        hass.set("vacuum.s7", "cleaning", {"battery_level": 80}, "Robiboter")
+        await pw._on_vacuum("docked", "cleaning")
+        await asyncio.sleep(0)
+        assert not live()
+        # Bewässerung: Countdown bis zum Ende
+        haus.live("bw_water", "water", "Bewässerung", "Rasen", when=NOW[0].timestamp() + 600, critical="Rasen", icon="mdi:sprinkler-variant")
+        await asyncio.sleep(0)
+        d = live()[-1][2]["data"]
+        assert d["chronometer"] is True and d["when"] == int(NOW[0].timestamp() + 600)
+
+    asyncio.run(run())
+
+
 def test_putzwerk_rausfahren_wischpad(hw):
     """Rausfahren: Garage auf, Start, nach ein paar Sekunden Pause – Status „prep“; Weiter löscht „prep“, Garage bleibt offen."""
     async def run():

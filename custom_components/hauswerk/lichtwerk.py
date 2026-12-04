@@ -784,8 +784,10 @@ class Lichtwerk:
         for eid in lights:
             rt = self._rt.get(eid) or {}
             if rt.get("bad_since") and now - rt["bad_since"] >= limit:
+                area = self._area(eid)
                 self.haus.notify(f"lw_off:{eid}", "light_offline", "Leuchte nicht erreichbar",
-                                 f"{self._name(eid)} meldet sich seit {int((now - rt['bad_since']) // 60)} Min. nicht")
+                                 f"{self._name(eid)}{f' im Raum {area}' if area and area.lower() not in self._name(eid).lower() else ''} meldet sich seit "
+                                 f"{int((now - rt['bad_since']) // 60)} Min. nicht – Funk oder Strom prüfen", room_name=area)
             elif not rt.get("bad_since"):
                 self.haus.clear(f"lw_off:{eid}")
 

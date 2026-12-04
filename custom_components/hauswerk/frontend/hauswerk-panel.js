@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.150.0";
+const VERSION = "0.151.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -129,9 +129,9 @@ const NK_KINDS = [
   { k: "vent", g: "Lüften", icon: "mdi:weather-windy", c: C.air, title: "Lüften empfohlen", def: "off", ex: ["Lüften empfohlen", "Bad: Luftfeuchte 72 % – 10 Min. stoßlüften"], text: "Feucht, Schimmelgefahr, CO₂ oder morgens – mit empfohlener Dauer, einmal je Anlass." },
   { k: "vent_done", g: "Lüften", icon: "mdi:window-closed-variant", c: C.alert, title: "Fenster schließen", def: "normal", ex: ["Fenster schließen", "Bad: genug gelüftet (10 Min. um)"], text: "Zeit um, Feuchte gesunken oder Raum ausgekühlt. Je Raum höchstens 2× am Tag gesendet, danach nur unter der Glocke." },
   { k: "storm", g: "Rollwerk", icon: "mdi:weather-windy-variant", c: C.alert, title: "Sturm", def: "normal", ex: ["Sturm – Rollläden fahren hoch", "Böen 82 km/h (Grenze 70 km/h)"], text: "Der Sturmschutz fährt alle Rollläden hoch. Erledigt, sobald er endet." },
-  { k: "cover", g: "Rollwerk", icon: "mdi:window-shutter-alert", c: C.alert, title: "Rollladen nicht erreichbar", def: "normal", ex: ["Rollladen nicht erreichbar", "Küche links meldet sich seit 15 Min. nicht – Funk oder Strom prüfen"], text: "Ein Rollladen meldet sich so lange nicht (gleiche Zeit wie bei Thermostaten)." },
+  { k: "cover", g: "Rollwerk", icon: "mdi:window-shutter-alert", c: C.alert, title: "Rollladen nicht erreichbar", def: "normal", ex: ["Rollladen nicht erreichbar", "Links im Raum Küche meldet sich seit 15 Min. nicht – Funk oder Strom prüfen"], text: "Ein Rollladen meldet sich so lange nicht (gleiche Zeit wie bei Thermostaten)." },
   { k: "light_away", g: "Lichtwerk", icon: "mdi:home-lightbulb-outline", c: "#6366f1", title: "Licht an, niemand zu Hause", def: "normal", ex: ["Licht an, niemand zu Hause", "Wohnzimmer, Küche – brennt seit 30 Min."], text: "Brennt Licht so lange (Lichtwerk › Einstellungen), obwohl niemand zu Hause ist – nicht im Urlaub mit Anwesenheits-Simulation." },
-  { k: "light_offline", g: "Lichtwerk", icon: "mdi:lightbulb-alert-outline", c: C.alert, title: "Leuchte nicht erreichbar", def: "log", ex: ["Leuchte nicht erreichbar", "Flur OG meldet sich seit 15 Min. nicht"], text: "Eine Leuchte aus Lichtwerk meldet sich so lange nicht (gleiche Zeit wie bei Thermostaten)." },
+  { k: "light_offline", g: "Lichtwerk", icon: "mdi:lightbulb-alert-outline", c: C.alert, title: "Leuchte nicht erreichbar", def: "log", ex: ["Leuchte nicht erreichbar", "Fenster im Raum Küche meldet sich seit 15 Min. nicht – Funk oder Strom prüfen"], text: "Eine Leuchte aus Lichtwerk meldet sich so lange nicht (gleiche Zeit wie bei Thermostaten)." },
   { k: "mower", g: "Beetwerk", icon: "mdi:robot-mower-outline", c: C.alert, title: "Mähroboter braucht Hilfe", def: "important", ex: ["Mähroboter braucht Hilfe", "Automower: Mäher steckt fest"], text: "Meldet der Mähroboter einen Fehler (steckt fest, außerhalb des Drahts, Messer blockiert …)." },
   { k: "mower_guard", g: "Beetwerk", icon: "mdi:human-child", c: "#16a34a", title: "Mäher fährt heim", def: "log", ex: ["Mäher fährt heim", "Jemand im Garten – Automower wartet in der Station"], text: "Die Kamera meldet Kinder oder Tiere im Garten und Beetwerk schickt den Mäher in die Station – mit Kamerabild in der App." },
   { k: "mower_care", g: "Beetwerk", icon: "mdi:saw-blade", c: "#16a34a", title: "Mähroboter: Wartung", def: "log", ex: ["Mähroboter: Messer wechseln", "seit 62 Tagen im Einsatz (Hinweis ab 60)"], text: "Messer lange im Einsatz – Hinweis unter der Glocke, auf Wunsch als Nachricht." },
@@ -10745,6 +10745,21 @@ class HauswerkPanel extends HTMLElement {
     return Number.isFinite(p) ? p : st.state === "open" ? 100 : st.state === "closed" ? 0 : null;
   }
 
+  /** Benachrichtigungen › Empfänger: Live-Kacheln (iPhone-Sperrbildschirm / Dynamic Island, Android Live Update). */
+  _liveBlock(p, used, dis, sw) {
+    const apps = used.filter((c) => c.startsWith("svc:mobile_app_"));
+    const K = [["vacuum", "Saugroboter", "Raum, Fortschritt, Akku"], ["appliance", "Waschmaschine & Co.", "zählt bis „fertig“ herunter"],
+      ["water", "Bewässerung", "Zone und Restzeit"], ["vent", "Lüften", "bis „Fenster schließen“"]];
+    const kinds = p.live_kinds || K.map((k) => k[0]);
+    const chs = p.live_channels || [];
+    const nm = (c) => c.replace("svc:mobile_app_", "").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+    return `<div class="wxrows">${this._setRow("nlive", "Live-Kacheln", "auf dem Sperrbildschirm, solange etwas läuft", sw("live_on"), "Auf dem iPhone als Live-Aktivität auf dem Sperrbildschirm (iPhone 14 Pro und neuer auch in der Dynamic Island), auf Android als Live Update. Die Kachel zeigt, was gerade läuft, zählt selbst herunter und verschwindet, wenn es vorbei ist. Braucht die Home-Assistant-App (iOS 17.2 oder neuer) und in den iPhone-Einstellungen › Apps › Home Assistant „Live-Aktivitäten“ an. Eine Kachel hält höchstens 8 Stunden.")}</div>
+      ${p.live_on !== false ? `<div class="field"><span>Für</span><div class="pchips">${K.map(([k, l, h]) => `<button class="pchip ${kinds.includes(k) ? "on" : ""}" data-action="live-kind" data-k="${k}" aria-pressed="${kinds.includes(k)}" title="${esc(h)}" ${dis}><i></i>${esc(l)}</button>`).join("")}</div></div>
+        <div class="field"><span>An</span>${apps.length ? `<div class="pchips">${apps.map((c) => `<button class="pchip ${chs.includes(c) ? "on" : ""}" data-action="live-ch" data-ch="${esc(c)}" aria-pressed="${chs.includes(c)}" ${dis}><i></i>${esc(nm(c))}</button>`).join("")}</div>
+          <small class="muted">${chs.length ? "nur die gewählten Apps" : "keine gewählt = alle Home-Assistant-Apps oben"}</small>` : `<small class="muted">Erst oben eine Home-Assistant-App als Kanal hinzufügen.</small>`}</div>
+        ${apps.length && this._admin ? `<button class="secondary small" data-action="live-test"><ha-icon icon="mdi:cellphone-text"></ha-icon>Probe-Kachel (2 Min.)</button>` : ""}` : ""}`;
+  }
+
   _pwNavHtml() {
     const ps = this._status?.putzwerk || {};
     const due = (ps.due || []).length, st = this._hass?.states?.[ps.entity]?.state;
@@ -12621,6 +12636,7 @@ class HauswerkPanel extends HTMLElement {
       ${used.length ? `<div class="nk-cards">${used.map(card).join("")}</div>` : `<p class="muted">Noch kein Kanal gewählt – unten hinzufügen.</p>`}
       <div class="wxrows">${this._setRow("nico", "Modul-Logo in Benachrichtigungen", "z. B. das Wachwerk-Logo bei „Niemand zu Hause – noch offen“", sw("notify_icons"), "Zeigt das Logo des Moduls, aus dem die Meldung kommt: in der Mitteilung in Home Assistant vor dem Text, in der App auf dem iPhone als kleines Bild rechts (nicht, wenn schon ein Kamerabild dabei ist), auf Android als großes Symbol und das Modul-Symbol in der Statusleiste.")}</div>
       <div class="wxrows">${this._setRow("nemo", "Emojis in Benachrichtigungen", "dezent eins vor dem Titel, z. B. 🪟 🤖 ✅", sw("notify_emoji"), "Ein passendes Emoji vor dem Titel macht Meldungen auf einen Blick erkennbar – 🪟 Fenster, ❄️ Frost, 🪫 Batterie, 📡 nicht erreichbar, 🤖 Mähroboter, 🧺 Waschmaschine fertig … Ansagen über Lautsprecher bleiben ohne.")}</div>
+      ${this._liveBlock(p, used, dis, sw)}
       ${anyVoice ? `<div class="wxrows">${this._setRow("nva", "Ansagen nur, wenn jemand zu Hause ist", "sonst nur Wichtiges", sw("notify_voice_away"), "Ist niemand zu Hause (Hauswerk › Anwesenheit), sagt Hauswerk nichts an – außer bei „Wichtig“. Ruhezeit gilt für Ansagen immer.")}</div>` : ""}
       <section class="nk-addsec ${addOpen ? "open" : ""}" id="nk-add">
         <button class="nk-addh" data-action="nk-add-toggle" aria-expanded="${addOpen}"><ha-icon icon="mdi:plus-circle-outline"></ha-icon><span class="grow">Kanal hinzufügen · Standard-Kanäle</span><ha-icon icon="mdi:chevron-${addOpen ? "up" : "down"}"></ha-icon></button>
@@ -16635,6 +16651,26 @@ class HauswerkPanel extends HTMLElement {
         this._renderMain();
         break;
       }
+      case "live-kind":
+      case "live-ch": {
+        const k = el.dataset.action === "live-kind" ? "live_kinds" : "live_channels";
+        const v = el.dataset.action === "live-kind" ? el.dataset.k : el.dataset.ch;
+        const cur = new Set(this._settings[k] || (k === "live_kinds" ? ["vacuum", "appliance", "water", "vent"] : []));
+        if (cur.has(v)) cur.delete(v);
+        else cur.add(v);
+        this._settings[k] = [...cur];
+        this._instantSave(k);
+        this._renderPop();
+        break;
+      }
+      case "live-test":
+        try {
+          const r = await this._ws({ type: "hauswerk/notify/live_test" });
+          this._toast(`Probe-Kachel an ${(r?.channels || []).join(", ")} – auf den Sperrbildschirm schauen`);
+        } catch (e) {
+          this._toast(e?.message || "Ging nicht");
+        }
+        break;
       case "pw-rep":
         try { localStorage.setItem("hauswerk.pw.repeat", el.dataset.n); } catch (e) { /* privat */ }
         this._renderMain();

@@ -469,6 +469,7 @@ const hass = {
       }
       return out;
     }
+    if (msg.type === "hauswerk/notify/live_test") return { channels: ["Pixel 8"] };
     if (msg.type === "hauswerk/notify/test") return { results: (msg.channels || []).map((c) => ({ channel: c, ok: true })) };
     if (msg.type === "person/create") { states["person." + msg.name.toLowerCase()] = st("unknown", { friendly_name: msg.name }); return { id: msg.name.toLowerCase(), name: msg.name }; }
     if (msg.type === "hauswerk/log/get") {

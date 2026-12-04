@@ -2,6 +2,24 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.151.0 – 2026-12-04
+
+### Neu – Live-Kacheln auf dem Sperrbildschirm
+Solange etwas läuft, zeigt das iPhone eine Live-Aktivität auf dem Sperrbildschirm, ab iPhone 14 Pro auch in der Dynamic Island. Android zeigt ein Live Update. Die Kachel aktualisiert sich, zählt selbst herunter und verschwindet, wenn es vorbei ist.
+- **Saugroboter:** „saugt · Küche“, „fährt zur Station“, „Wischpad nass machen“ oder „braucht Hilfe“, dazu der Akku. Bei einer Raumreinigung zeigt ein Balken, wie viele Räume schon dran waren. Endet, wenn er in der Station steht.
+- **Waschmaschine & Co. (Kraftwerk › Geräte):** Fortschritt nach der gelernten Dauer und ein Countdown bis „fertig ≈ 14:20“, dann „Ende wird geprüft“. Danach kommt wie bisher die Fertigmeldung.
+- **Bewässerung:** welche Zone gießt (Etappe, wie viele Zonen danach) und ein Countdown bis zum Ende. Auch bei „Stopp“ verschwindet die Kachel.
+- **Lüften:** je Raum ein Countdown bis „genug gelüftet“, danach „Fenster schließen – …“. Endet, wenn das Fenster zu ist; nachts bei gewollt offenem Fenster keine Kachel.
+- **Einstellungen › Benachrichtigungen › Empfänger › Live-Kacheln:**
+  - an oder aus, und wofür (Saugroboter, Waschmaschine & Co., Bewässerung, Lüften)
+  - an welche Home-Assistant-Apps (keine gewählt = alle)
+  - **Probe-Kachel (2 Min.)** zum Ausprobieren
+- **Voraussetzungen:** Home-Assistant-App mit iOS 17.2 oder neuer und Home Assistant 2026.7 oder neuer. In den iPhone-Einstellungen › Apps › Home Assistant muss „Live-Aktivitäten“ an sein.
+- **Grenzen:** Gleicher Inhalt wird nicht erneut gesendet, reiner Fortschritt höchstens jede Minute (Waschmaschine alle 5 Min.), weil iOS zu häufige Updates bremst. Eine Kachel hält höchstens 8 Stunden (Vorgabe von Apple).
+
+### Geändert
+- **„Leuchte nicht erreichbar“ und „Rollladen nicht erreichbar“** nennen jetzt den Raum, z. B. „Fenster im Raum Küche meldet sich seit 15 Min. nicht – Funk oder Strom prüfen“. Steckt der Raum schon im Namen, entfällt der Zusatz.
+
 ## 0.150.0 – 2026-12-04
 
 ### Neu – Putzwerk › Garage

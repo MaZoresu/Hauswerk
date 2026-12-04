@@ -689,6 +689,38 @@ class Putzwerk:
         elif "err" in self._active:
             self._active.discard("err")
             self.haus.clear("pw_err")
+        self._live(st, errs)
+
+    def _live(self, st, errs: list[str]) -> None:
+        """Live-Kachel auf dem iPhone: solange er unterwegs ist – Raum, Fortschritt der Räume, Akku."""
+        live = getattr(self.haus, "live", None)
+        if live is None:
+            return
+        vac = self.settings["pw_vacuum"]
+        if st.state not in ("cleaning", "returning", "paused", "error") and not self._busy:
+            self.haus.live_end("pw")
+            return
+        p = self.parts()
+        rs = self._st(p.get("room"))
+        key = self._room_key(rs.state if rs is not None else None)
+        room = self._room_name(key) if key else None
+        run = self._run or {}
+        bat = _f(self._st(p.get("battery")).state) if self._st(p.get("battery")) is not None else _f(st.attributes.get("battery_level"))
+        if errs:
+            msg = "braucht Hilfe: " + ", ".join(errs)
+        elif self._busy:
+            msg = self._busy
+        elif st.state == "paused":
+            msg = "Wischpad nass machen – dann Reinigung starten" if self._prep else "pausiert"
+        elif st.state == "returning":
+            msg = "fährt zur Station"
+        else:
+            msg = f"saugt · {room}" if room else "saugt"
+        rooms = run.get("rooms") or []
+        done = len([k for k in run.get("visited") or [] if k in rooms])
+        live("pw", "vacuum", self._name(vac), msg, progress=done if rooms else None, progress_max=len(rooms) if rooms else None,
+             critical=f"{bat:.0f} %" if bat is not None else None, icon="mdi:robot-vacuum", color="#0891b2",
+             url="/hauswerk/putzwerk/saugroboter")
 
     # ------------------------------------------------------------ Verlauf
     def _event(self, text: str) -> None:

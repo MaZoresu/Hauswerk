@@ -1136,8 +1136,11 @@ class Rollwerk:
                 rt.setdefault("bad_since", now)
                 limit_min = float(self.haus.settings.get("notify_offline_min") or 15)
                 if now - rt["bad_since"] >= limit_min * 60:
+                    area = self._area(entity_id)
+                    nm = self._name(entity_id)
                     self.haus.notify(f"rw_cover:{entity_id}", "cover", "Rollladen nicht erreichbar",
-                                     f"{self._name(entity_id)} meldet sich seit {int((now - rt['bad_since']) // 60)} Min. nicht – Funk oder Strom prüfen")
+                                     f"{nm}{f' im Raum {area}' if area and area.lower() not in nm.lower() else ''} meldet sich seit "
+                                     f"{int((now - rt['bad_since']) // 60)} Min. nicht – Funk oder Strom prüfen", room_name=area)
                 continue
             if rt.pop("bad_since", None) is not None:
                 self.haus.clear(f"rw_cover:{entity_id}")

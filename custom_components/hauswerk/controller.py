@@ -1966,6 +1966,22 @@ class Heizen:
         times = vent_plan(hours, now, t_in, rh_in)
         return {"times": [{**x, "at": dt_util.utc_from_timestamp(x["ts"]).isoformat()} for x in times], "rh_in": round(rh_in)}
 
+    def _live_vent(self, room_id: str, name: str, session: dict, in_night: bool) -> None:
+        """Live-Kachel auf dem iPhone beim Lüften: zählt bis „genug gelüftet“ herunter, dann „Fenster schließen“."""
+        if getattr(self.haus, "live", None) is None:
+            return
+        key = f"vent_{room_id}"
+        if session.get("night") and in_night:
+            self.haus.live_end(key)
+            return
+        if session.get("done"):
+            msg, when = f"Fenster schließen – {session['done']}", None
+        else:
+            end = session["start"] + float(session.get("target") or 10) * 60
+            msg, when = ("Querlüften zum Abkühlen" if session.get("cool") else f"{round(float(session.get('target') or 10))} Min. stoßlüften"), end
+        self.haus.live(key, "vent", f"Lüften · {name}", msg, when=when, critical=msg, icon="mdi:window-open-variant", color="#14b8a6",
+                       url="/hauswerk/heizen/lueften")
+
     def _night_allowed(self, room: dict) -> bool:
         """Darf das Fenster nachts offen bleiben (bei offenem Fenster schlafen)? Automatisch im Schlafzimmer."""
         if room.get("vent_night") is not None:
@@ -2109,6 +2125,7 @@ class Heizen:
                                      actions=[{"title": "10 Min. später", "do": "snooze", "minutes": 10}, {"title": "Gesehen", "do": "ack"}])
                     if n < 2:
                         self._ventdone_sent[room_id] = (day, n + 1)
+            self._live_vent(room_id, name, session, in_night)
             long_min = float(self.settings.get("vent_long_min") or 30)
             info["open"] = {"since": dt_util.utc_from_timestamp(session["start"]).isoformat(), "minutes": round(open_min, 1),
                             "target": session["target"], "done": session["done"], "cool": session["cool"],
@@ -2120,6 +2137,7 @@ class Heizen:
             if not self._summer and long_open >= long_min and not (session.get("night") and in_night):
                 info["long"] = {"minutes": int(long_open), "kwh": window_loss_kwh(long_open, room_temp, out_temp)}
         elif session:
+            self.haus.live_end(f"vent_{room_id}")
             # Fenster zu: Lüftung in die Bilanz
             open_min = (now - session["start"]) / 60
             if open_min >= 1:

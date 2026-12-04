@@ -242,6 +242,9 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_hours"): vol.All(dict, vol.Length(max=20), {CHANNEL: vol.All([_hm], vol.Length(min=2, max=2))}),
         vol.Optional("notify_voice_away"): bool,
         vol.Optional("notify_emoji"): bool,
+        vol.Optional("live_on"): bool,
+        vol.Optional("live_kinds"): [vol.In(["vacuum", "appliance", "water", "vent"])],
+        vol.Optional("live_channels"): vol.All([vol.All(str, vol.Match(r"^svc:mobile_app_[a-z0-9_]+$"))], vol.Length(max=10)),
         vol.Optional("notify_icons"): bool,
         vol.Optional("notify_bundle"): CHANNELS,
         vol.Optional("notify_off"): vol.All([CHANNEL], vol.Length(max=30)),
@@ -1167,6 +1170,22 @@ async def ws_notify_test(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {"results": result})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/notify/live_test"})
+@require_editor
+@websocket_api.async_response
+async def ws_live_test(hass: HomeAssistant, connection, msg) -> None:
+    """Probe-Kachel: 2 Minuten mit Countdown auf dem Sperrbildschirm, dann von selbst weg."""
+    haus = _haus(hass)
+    if haus is None:
+        return _not_ready(connection, msg)
+    chans = haus.live_channels()
+    if not chans:
+        connection.send_error(msg["id"], "no_targets", "Keine Home-Assistant-App unter Benachrichtigungen gewählt")
+        return
+    haus.live_test()
+    connection.send_result(msg["id"], {"channels": [haus.channel_name(c) for c in chans]})
+
+
 _CONTACT = _opt(vol.All(str, vol.Match(r"^(binary_sensor|input_boolean|sensor)\.[a-z0-9_]+$")))
 COVER_SCHEMA = vol.Schema(
     {
@@ -1568,6 +1587,7 @@ COMMANDS = (
     ws_plan_delete,
     ws_calendar_import,
     ws_notify_test,
+    ws_live_test,
     ws_rw_subscribe,
     ws_rw_cover_save,
     ws_rw_command,

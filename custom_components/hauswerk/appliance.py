@@ -154,6 +154,30 @@ class Appliances:
         if events or changed:
             self._save(now=any(k == "done" for k, _ in events))
             self._changed()
+        self._live(dev_id, name, det)
+
+    def _live(self, dev_id: str, name: str, det) -> None:
+        """Live-Kachel auf dem iPhone: läuft (Fortschritt, zählt bis „fertig ≈“ herunter) bzw. Ende wird geprüft."""
+        live = getattr(self.haus, "live", None)
+        if live is None:
+            return
+        key = f"ap_{dev_id}"
+        if det.state not in ("running", "ending") or not det.run:
+            self.haus.live_end(key)
+            return
+        now = dt_util.utcnow().timestamp()
+        st = det.status(now)
+        run = st.get("run") or {}
+        eta = run.get("eta")
+        dur = (st.get("model") or {}).get("dur_med")
+        icon = (TYPES.get(det.kind) or {}).get("icon") or "mdi:power-plug"
+        if det.state == "ending":
+            msg, when = "Ende wird geprüft", None
+        else:
+            msg = f"fertig ≈ {dt_util.as_local(dt_util.utc_from_timestamp(eta)).strftime('%H:%M')}" if eta and eta > now else "läuft"
+            when = eta if eta and eta > now else None
+        live(key, "appliance", name, msg, progress=round(run.get("elapsed", 0) / 60) if dur else None, progress_max=round(dur / 60) if dur else None,
+             when=when, critical=msg if when else None, icon=icon, color="#38bdf8", url="/hauswerk/kraftwerk/geraete", gap=300)
 
     def _announce(self, dev_id: str, c: dict, rec: dict) -> None:
         """Fertigmeldung: je Durchlauf und Kanal höchstens einmal – auch über Neustarts hinweg."""
