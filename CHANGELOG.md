@@ -1,6 +1,12 @@
 # Änderungen
 
-Neueste Version oben. Versionen heißen ab 4. Dezember 2026 **JJJJ.MM.TT.Nr** – Datum der Veröffentlichung und laufende Nummer am Tag (z. B. 2026.12.04.1, 2026.12.04.2, am nächsten Tag 2026.12.05.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
+Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
+
+## 2026.12.5 – 2026-12-04
+
+### Geändert – Versionsnummern JJJJ.MM.Nr
+- Versionen heißen jetzt **Jahr.Monat.Nummer** – die Nummer zählt im Monat hoch, im neuen Monat beginnt sie wieder bei 1 (Januar: 2027.1.1).
+- Der Dezember beginnt mit **2026.12.5**: Die Nummer muss größer sein als die 4 aus „2026.12.04.1“, sonst hielte HACS die neue Version für älter und böte kein Update an.
 
 ## 2026.12.04.1 – 2026-12-04
 
