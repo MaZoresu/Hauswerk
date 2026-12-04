@@ -2,6 +2,16 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.7 – 2026-12-04
+
+### Entfernt – Widgets auf der Startseite
+- Die Startseite ist jetzt fest, ohne „Anpassen“, „Widget hinzufügen“ und Einstellung „Widgets der Startseite“.
+- **Tablet:** Die Auswahl „Startseite: Wand-Startseite / Widgets“ unter Dieses Tablet und der Knopf „Widgets anzeigen“ entfallen.
+- **Was bleibt:** Die Startseite zeigt wie bisher Wetter, „Jetzt wichtig“ und die Modul-Kacheln. Gespeicherte Widgets bleiben in der Sicherung erhalten, werden aber nicht mehr angezeigt.
+
+### Geändert
+- **Wartung › Geräte-Gesundheit** mit Herz: rotes Herz, wenn alles gut ist, Herz mit Puls in Orange bei Auffälligem, in Rot, wenn ein Gerät offline ist.
+
 ## 2026.12.6 – 2026-12-04
 
 ### Minimal Control ist jetzt das Design von Hauswerk

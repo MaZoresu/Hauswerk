@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.6";
+const VERSION = "2026.12.7";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2081,7 +2081,6 @@ class HauswerkPanel extends HTMLElement {
       <p class="muted small">„Nach Sonnenstand“ wird dunkel, sobald die Sonne untergeht (sun.sun), und morgens wieder hell. „Wie Home Assistant“ klappt in Fully oft nicht, weil das Tablet den Dunkelmodus nicht meldet.</p>
       <div class="field"><span>Kacheln</span><div class="segs small">${[["wall", "Groß"], ["auto", "Automatisch"], ["detail", "Details"]].map(([v, l]) => opt("tview", v, l, this._tabletOpt("tview", "wall"))).join("")}</div></div>
       <p class="muted small">„Automatisch“: große Wand-Kacheln (lesbar aus Abstand), nach der ersten Berührung die Kacheln mit allen Details – bis zum Bildschirmschoner.</p>
-      <div class="field"><span>Startseite</span><div class="segs small">${[["wall", "Wand-Startseite"], ["widgets", "Widgets"]].map(([v, l]) => opt("tstart", v, l, this._tabletOpt("tstart", "wall"))).join("")}</div></div>
       <div class="field"><span>Zurück zur Startseite nach</span><div class="segs small">${[["0", "Nie"], ["1", "1 Min."], ["2", "2 Min."], ["5", "5 Min."]].map(([v, l]) => opt("home", v, l, this._tabletOpt("home", "2"))).join("")}</div></div>
       <div class="field"><span>Bildschirmschoner nach</span><div class="segs small">${[["0", "Aus"], ["1", "1 Min."], ["2", "2 Min."], ["5", "5 Min."], ["10", "10 Min."]].map(([v, l]) => opt("saver", v, l, saver)).join("")}</div></div>
       <p class="muted small">Abgedunkelt mit großer Uhr, Datum, Wetter mit Vorhersage, Hausstand, nächsten Rollladen-Fahrten, Terminen und Hinweisen; Warnungen erscheinen groß. Der Inhalt wandert jede Minute ein Stück gegen Einbrennen. Dabei geht es zurück zur Startseite. Antippen weckt auf, ohne etwas zu schalten.</p>
@@ -3442,7 +3441,6 @@ class HauswerkPanel extends HTMLElement {
         })() : ""}
         ${this._nowBox(warn, true) || `<div class="ws-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles in Ordnung</div>`}
         ${this._modesBar()}
-        <button class="link tiny ws-sw" data-action="tablet-opt" data-k="tstart" data-v="widgets"><ha-icon icon="mdi:view-dashboard-edit-outline"></ha-icon>Widgets anzeigen</button>
       </div>
       <div class="ws-r" style="--n:${tiles.length}">${tiles.join("")}</div>
     </div>`;
@@ -3677,7 +3675,7 @@ class HauswerkPanel extends HTMLElement {
 
   // ------------------------------------------------------------ Start (Zuhause mit Modul-Kacheln)
   _viewStart() {
-    if (this._mc && this._data && !this._wEdit) return this._mcStart();
+    if (this._mc && this._data) return this._mcStart();  // Widgets gibt es nicht mehr – die Startseite ist fest
     if (this._tablet && this._tabletOpt("tstart", "wall") === "wall" && this._data && !this._wEdit) return this._wallStart();
     const f = this._facts();
     const n = f.rooms.length;
@@ -4472,7 +4470,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="kv"><span><ha-icon icon="mdi:format-list-checks"></ha-icon> Aufgabenliste „Hauswerk Wartung“</span><b>${st["todo.hauswerk_wartung"] ? `${st["todo.hauswerk_wartung"].state} offen` : "–"}</b></div>
         <small class="muted">Was in den nächsten 30 Tagen fällig ist. Abhaken = erledigt, neue Einträge werden einmalige Aufgaben. Mit Assist: „Was steht auf Hauswerk Wartung?“ oder „Füge Glühbirne tauschen zu Hauswerk Wartung hinzu“.</small>
         <div class="kv"><span><ha-icon icon="mdi:calendar-wrench"></ha-icon> Kalender „Hauswerk Wartung“</span><b>${st["calendar.hauswerk_wartung"] ? "aktiv" : "–"}</b></div>
-        <small class="muted">Alle Fälligkeiten und Termine – im Kalender von Home Assistant und im Widget „Termine“.</small>
+        <small class="muted">Alle Fälligkeiten und Termine – im Kalender von Home Assistant und unter Termine.</small>
         <div class="lbl">Benachrichtigung</div><button class="link" data-action="pop-open" data-pop="notify"><ha-icon icon="mdi:bell-outline"></ha-icon>Anlass „Wartung fällig“ einstellen</button>` };
   }
 
@@ -4804,7 +4802,7 @@ class HauswerkPanel extends HTMLElement {
   _w_forecast(w, z, embedded = false) {
     const id = (w.entities || [])[0] || this._data.settings.weather_entity || Object.keys(this._hass.states).find((e) => e.startsWith("weather."));
     const st = id && this._hass.states[id];
-    if (!st) return `<p class="muted small">Keine Wetter-Entität gefunden.${this._admin ? " Über „Anpassen“ › Zahnrad eine wählen." : ""}</p>`;
+    if (!st) return `<p class="muted small">Keine Wetter-Entität gefunden.${this._admin ? " Unter Einstellungen › Haus › Wetter eine wählen." : ""}</p>`;
     // Was kann die Entität? 1 = täglich, 2 = stündlich, 4 = zweimal täglich
     const feat = Number(st.attributes.supported_features || 0);
     let type = w.mode || "hourly";
@@ -11894,7 +11892,7 @@ class HauswerkPanel extends HTMLElement {
     ];
     const allBats = this._mhAll ? `<div class="mc-sec">Alle Batterien</div>${bats.map((d) => row(d.bat != null && d.bat <= h.bat_low ? "mdi:battery-alert-variant-outline" : "mdi:battery-outline",
       d.low || (d.bat != null && d.bat <= h.bat_low) ? "var(--mc-warn)" : "var(--mc-on)", d, d.bat != null ? `${Math.round(d.bat)} %` : d.low ? "schwach" : "ok", "")).join("")}` : "";
-    return `<section class="card mc-card mc-health"><div class="mc-ch"><span>Geräte-Gesundheit</span><small>${bad ? `${bad} auffällig` : `${h.devices} Geräte ok`}</small></div>
+    return `<section class="card mc-card mc-health"><div class="mc-ch"><span class="mc-heart"><ha-icon icon="${bad ? "mdi:heart-pulse" : "mdi:heart"}" style="color:${off.length ? "var(--mc-err)" : bad ? "var(--mc-warn)" : "#e11d48"}"></ha-icon>Geräte-Gesundheit</span><small>${bad ? `${bad} auffällig` : `${h.devices} Geräte ok`}</small></div>
       <div class="mc-health-k"><div><b style="color:${off.length ? "var(--mc-err)" : "var(--mc-on)"}">${off.length}</b><small>offline</small></div><div><b style="color:${low.length ? "var(--mc-warn)" : "var(--mc-on)"}">${low.length}</b><small>Batterie schwach</small></div><div><b style="color:${weak.length ? "var(--mc-warn)" : "var(--mc-on)"}">${weak.length}</b><small>Funk schwach</small></div><div><b>${bats.length}</b><small>mit Batterie</small></div></div>
       ${open ? list.join("") || `<p class="muted small">Alle Geräte erreichbar, keine Batterie schwach, Funk überall gut.</p>` : ""}
       ${allBats}
@@ -12939,15 +12937,13 @@ class HauswerkPanel extends HTMLElement {
             : "Noch keine App gewählt – Nachrichten nur im Protokoll",
           words: "handy app nachricht push benachrichtigung fenster batterie frost ruhezeit thermostat" },
         { g: "Darstellung", id: "tablet", icon: "mdi:tablet-dashboard", c: "#2dd4bf", title: this._tablet ? "Dieses Tablet" : "Als Tablet verwenden",
-          sum: this._tablet ? `Startseite ${this._tabletOpt("tstart", "wall") === "wall" ? "Wand" : "Widgets"} · Kacheln ${{ wall: "groß", auto: "automatisch", detail: "Details" }[this._tabletOpt("tview", "wall")] || "groß"} · Bildschirmschoner nach ${this._tabletOpt("saver", "2")} Min.` : "Tabletmodus für ein Wand-Tablet – große Kacheln, Bildschirmschoner, kein Scrollen",
+          sum: this._tablet ? `Kacheln ${{ wall: "groß", auto: "automatisch", detail: "Details" }[this._tabletOpt("tview", "wall")] || "groß"} · Bildschirmschoner nach ${this._tabletOpt("saver", "2")} Min.` : "Tabletmodus für ein Wand-Tablet – große Kacheln, Bildschirmschoner, kein Scrollen",
           val: this._tablet ? "an" : "aus", words: "tablet tabletmodus wand fully kiosk bildschirmschoner schoner nacht sperren startseite kacheln wand details zurück" },
         { g: "Darstellung", id: "look", val: themeName, icon: "mdi:palette-outline", c: "#a78bfa", title: "Darstellung",
           sum: `${{ auto: "Wie Home Assistant", sun: "Nach Sonnenstand", light: "Hell", dark: "Dunkel", xmas: "Weihnachten" }[p.look_theme || "auto"]} · Akzent ${(ACCENTS.find(([v]) => v === (p.look_accent || null)) || [0, "eigene Farbe"])[1]} · Hintergrund ${{ pattern: "Muster", daytime: "Tageszeit", plain: "schlicht" }[p.look_background || "pattern"]}`,
           words: "design farbe akzent hell dunkel hintergrund tageszeit himmel uhr uhrzeit wetter kopfzeile größe tablet" },
         { g: "Darstellung", id: "legend", act: "legend-open", icon: "mdi:help-circle-outline", c: "#64748b", title: "Symbole & Farben",
           sum: "Was die Zeichen und Farben in Heizwerk, Rollwerk, Kraftwerk und Lichtwerk bedeuten – mit Suche (am Computer auch Taste „?“)", words: "symbole farben legende zeichen bedeutung hilfe erklärung icon" },
-        { g: "Darstellung", start: true, val: String(n), icon: "mdi:view-dashboard-edit-outline", c: "#2dd4bf", title: "Widgets der Startseite",
-          sum: `${n} Widget${n === 1 ? "" : "s"} · für alle Benutzer gleich`, words: "start dashboard widget übersicht anpassen" },
         { g: "System", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll",
           sum: "Was wann warum entschieden wurde · 14 Tage", words: "protokoll log verlauf ereignisse warum debug" },
         (() => {
@@ -13676,7 +13672,7 @@ class HauswerkPanel extends HTMLElement {
         const open = steps.filter((x) => x.done === false && !x.optional);
         body = `<div class="setup-done"><ha-icon icon="${open.length ? "mdi:progress-check" : "mdi:check-decagram"}"></ha-icon>
           <h2>${open.length ? "Fast fertig" : "Hauswerk ist eingerichtet"}</h2>
-          <p>${open.length ? `Noch offen: ${open.map((x) => x.name).join(", ")}. Du kannst jederzeit unter Hauswerk › Einstellungen › Einrichtung weitermachen.` : "Die Startseite zeigt jetzt alles Wichtige. Unter „Anpassen“ wählst du Widgets – und oben findet die Lupe jede Einstellung."}</p></div>
+          <p>${open.length ? `Noch offen: ${open.map((x) => x.name).join(", ")}. Du kannst jederzeit unter Hauswerk › Einstellungen › Einrichtung weitermachen.` : "Die Startseite zeigt jetzt alles Wichtige – und oben findet die Lupe jede Einstellung."}</p></div>
           <div class="setup-list">${steps.slice(1, -1).map((x) => `<div class="srow static"><span class="sr-ic ${String(x.icon).startsWith("logo:") ? "logo" : ""}" style="--c:${x.done ? "#22c55e" : "#94a3b8"}">${modIcon(x.icon)}</span>
             <span class="sr-t"><b>${x.name}</b><small>${x.done ? "erledigt" : x.optional ? "übersprungen" : "noch offen"}</small></span><ha-icon class="sr-go" icon="${x.done ? "mdi:check-circle" : "mdi:circle-outline"}" style="${x.done ? "color:#22c55e" : ""}"></ha-icon></div>`).join("")}</div>`;
         break;
@@ -13704,7 +13700,7 @@ class HauswerkPanel extends HTMLElement {
     const add = (g, icon, c, title, sub, words, attrs) => out.push({ g, icon, c, title, sub, hay: `${title} ${sub} ${words || ""}`, attrs });
     const a = (action, data = {}) => `data-action="${action}" data-gs="1" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")}`;
     // Seiten
-    add("Seiten", "mdi:view-dashboard-outline", "#2dd4bf", "Start", "Übersicht mit Widgets", "dashboard startseite home", a("tab", { tab: "start" }));
+    add("Seiten", "mdi:view-dashboard-outline", "#2dd4bf", "Start", "Übersicht mit allen Modulen", "dashboard startseite home", a("tab", { tab: "start" }));
     for (const m of MODULES) for (const v of SUB_VIEWS.filter((x) => m.views.includes(x.id) && x.slug)) add("Seiten", `logo:${m.logo}`, "#94a3b8", `${m.name} › ${v.name}`, "", m.id, a("tab", { tab: v.id }));
     add("Seiten", "mdi:cog-outline", "#64748b", "Hauswerk › Einstellungen", "für alle Module", "zahnrad", a("tab", { tab: "house" }));
     add("Seiten", "mdi:text-box-search-outline", "#64748b", "Protokoll", "was wann warum entschieden wurde", "log verlauf", a("tab", { tab: "log" }));
@@ -14202,11 +14198,11 @@ class HauswerkPanel extends HTMLElement {
             ${head("mdi:calendar-text-outline", "Termine")}
             <div class="wxsrcs">
               <div class="wxsrc">${row("maincal", "Standard-Kalender", "z. B. Familie", "",
-                "Der wichtigste Kalender des Haushalts: Seine Termine stehen in Bildschirmschoner und Widgets zuerst.", true)}
+                "Der wichtigste Kalender des Haushalts: Seine Termine stehen im Bildschirmschoner und auf der Startseite zuerst.", true)}
               <div class="wxr-pk">${this._picker("main_calendar", p.main_calendar ? [p.main_calendar] : [])}</div></div>
             </div>
             <div class="field"><span>Weitere Kalender (z. B. Schule, Geburtstage)</span>${this._picker("calendars", (p.calendars || []).filter((c) => c !== p.main_calendar))}</div>
-            <p class="muted small">Alle Termine erscheinen im Bildschirmschoner des Tablets und in den Widgets „Termine“ und „Nächste Ereignisse“ (dort je Widget auch eigene Kalender wählbar).</p>
+            <p class="muted small">Alle Termine erscheinen im Bildschirmschoner des Tablets, auf der Startseite und unter Termine.</p>
             <p class="muted small"><ha-icon icon="mdi:window-shutter"></ha-icon>Rollwerk-Profile können weiterhin eigene Kalender für Fahrzeiten und einen eigenen Sensor „Arbeitstag morgen“ haben – ohne gilt dieser Arbeitstage-Kalender.</p>`,
         };
       }
@@ -14676,7 +14672,7 @@ class HauswerkPanel extends HTMLElement {
           `<div class="unit"><input type="number" step="${step}" min="${min}" max="${max}" data-set="${key}" value="${p[key] ?? def}" ${dis}><i>${u}</i></div>`;
         const alerts = this._wxAlerts();
         return {
-          icon: "mdi:weather-partly-cloudy", c: "#60a5fa", title: "Wetter", sub: "Hauswerk · für Startseite, Widgets und alle Module",
+          icon: "mdi:weather-partly-cloudy", c: "#60a5fa", title: "Wetter", sub: "Hauswerk · für Startseite und alle Module",
           body: `
             <div class="wxsrcs">
               <div class="wxsrc">${row("src", "Wetterquelle", p.weather_entity ? "gewählt" : weathers.length ? `automatisch: ${esc(this._entityName(weathers[0]))}` : "keine gefunden", "",
@@ -14941,7 +14937,7 @@ class HauswerkPanel extends HTMLElement {
         return {
           icon: "mdi:shield-account-outline", c: "#94a3b8", title: "Berechtigungen", sub: "Hauswerk · gilt für alle Module",
           body: `
-            <p class="muted">Wer darf Einstellungen, Widgets, Räume und Heizpläne ändern? Temperatur ±, Boost und „Zurück zum Plan“ dürfen immer alle.</p>
+            <p class="muted">Wer darf Einstellungen, Räume und Heizpläne ändern? Temperatur ±, Boost und „Zurück zum Plan“ dürfen immer alle.</p>
             <label class="check"><span><b>Alle Benutzer dürfen ändern</b><small>Sinnvoll z. B. für ein Wand-Tablet mit eigenem Benutzer ohne Admin-Rechte.</small></span>
               <span class="switch"><input type="checkbox" data-set="allow_users" ${p.allow_users ? "checked" : ""} ${this._data.user_admin ? "" : "disabled"}><span></span></span></label>
             ${this._data.user_admin ? "" : `<p class="muted small"><ha-icon icon="mdi:lock-outline"></ha-icon>Das kann nur ein Administrator umstellen.</p>`}`,
@@ -19032,6 +19028,7 @@ span.mc-chip { cursor:default; }
 .cam-big img { width:100%; height:auto; border-radius:12px; display:block; }
 .mc-health .mc-ww-li { display:grid; grid-template-columns:24px minmax(0, 1fr) auto; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
 .mc-health .mc-ww-li > span { display:flex; flex-direction:column; min-width:0; } .mc-health .mc-ww-li small { color:var(--muted); font-size:12px; } .mc-health .mc-tc-v { font-style:normal; font-weight:600; white-space:nowrap; }
+.mc-heart { display:inline-flex; align-items:center; gap:6px; } .mc-heart ha-icon { --mdc-icon-size:18px; }
 .mc-health-k { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:4px 0 8px; } .mc-health-k div { display:flex; flex-direction:column; } .mc-health-k b { font-size:20px; } .mc-health-k small { color:var(--muted); font-size:11.5px; }
 .hm-row { display:grid; grid-template-columns:22px 1fr auto; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
 .hm-n { color:var(--muted); font-weight:600; text-align:center; } .hm-t { display:flex; flex-direction:column; gap:3px; min-width:0; }
