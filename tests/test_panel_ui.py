@@ -3500,7 +3500,7 @@ def test_putzwerk_seite_und_einstellungen(panel):
     p.view("vacuum")
     p.wait()
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("In der Station", "Akku 100 %", "Garage offen", "Saugstärke", "Wisch-Intensität", "Reinigungen", "Verbrauchsmaterial", "fällig"):
+    for w in ("In der Station", "Akku 100 %", "Garage offen", "Saugstärke", "Wisch-Intensität", "Letzte Fahrten", "Verbrauchsmaterial", "fällig"):
         assert w in page, (w, page)
     p.click('.mc-hh [data-action="pw-cmd"][data-v="start"]')
     p.wait(200)
@@ -3511,13 +3511,41 @@ def test_putzwerk_seite_und_einstellungen(panel):
     p.click('[data-action="pw-cmd"][data-v="fan"][data-fan="turbo"]')
     p.wait(200)
     assert any(m["type"] == "hauswerk/putzwerk/cmd" and m.get("fan") == "turbo" for m in p.sent())
+    # Räume: Ampel, Fällige wählen, Reinigen; andere Karte
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-rooms').innerText")
+    assert "4 Räume sind fällig" in page and "Wohnzimmer" in page and "vor 6 Tagen" in page, page
+    assert p.has('.mc-pw-rt.st-over[data-k="EG:20"]') and p.has('.mc-pw-rt.st-ok[data-k="EG:22"]')
+    p.click('[data-action="pw-room-due"]')
+    p.wait(100)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-rt.sel').length") == 4
+    p.click('.mc-pw-rt[data-k="EG:22"]')
+    p.wait(100)
+    p.click('[data-action="pw-clean"]')
+    p.wait(300)
+    m = [m for m in p.sent() if m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "rooms"][-1]
+    assert m["rooms"] == ["EG:16", "EG:17", "EG:18", "EG:20", "EG:22"], m
+    p.click('[data-action="pw-map"][data-m="OG"]')
+    p.wait(100)
+    assert "Raum 16" in p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-grid').innerText")
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    assert "Woche" in page and "Karte" in page and "mit Fehler" in page and "von Hauswerk" in page, page
     p.view("start")
     p.wait()
     assert p.has(".mc-mod[data-tab='vacuum']")
     p.js("localStorage.removeItem('hauswerk.mc')")
     p.view("vacset")
     p.wait()
-    assert p.has('[data-pop="pwvac"]') and p.has('[data-pop="pwgarage"]')
+    assert p.has('[data-pop="pwvac"]') and p.has('[data-pop="pwgarage"]') and p.has('[data-pop="pwrooms"]')
+    p.js(f"{EL}._openPop('pwrooms')")
+    p.wait(300)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Karte EG" in txt and "Karte OG" in txt and "Ziel" in txt, txt
+    assert p.js(f"{EL}.shadowRoot.querySelector('[data-pw-room-name=\"OG:16\"]').value") == "Bad oben"
+    p.js(f"""const s={EL}.shadowRoot.querySelector('[data-pw-room-days="EG:20"]'); s.value='7'; s.dispatchEvent(new Event('change',{{bubbles:true}}));""")
+    p.js(f"""const c={EL}.shadowRoot.querySelector('[data-pw-room-off="EG:16"]'); c.checked=false; c.dispatchEvent(new Event('change',{{bubbles:true}}));""")
+    assert p.js(f"JSON.stringify({EL}._settings.pw_rooms)") == '{"OG:16":{"name":"Bad oben"},"EG:20":{"days":7},"EG:16":{"off":true}}'
+    p.js(f"{EL}._closePop()")
+    p.wait(200)
     p.js(f"{EL}._openPop('pwgarage')")
     p.wait(300)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")

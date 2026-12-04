@@ -179,6 +179,10 @@ class Hass:
             self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": 100})
         if (domain, service) == ("cover", "set_cover_position") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st and getattr(self, "move_covers", False):
             self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": data["position"]})
+        if (domain, service) == ("roborock", "get_maps"):
+            return {data["entity_id"]: {"maps": getattr(self, "maps", [])}}
+        if (domain, service) == ("select", "select_option") and data.get("entity_id") in self.st:
+            self.set(data["entity_id"], data["option"], self.st[data["entity_id"]].attributes)
         if (domain, service) == ("ai_task", "generate_data"):
             if getattr(self, "ai_fail", False):
                 raise RuntimeError("quota")
@@ -4226,6 +4230,80 @@ def test_wachwerk_feste_zuteilung(hw):
     asyncio.run(run())
 
 
+def test_putzwerk_raeume_wie_strom_und_waerme(hw):
+    """Putzwerk: Räume von der Roborock-Karte, Raumreinigung mit einem Tipp (Karte wird in der Station gewechselt),
+    besuchte Räume werden gutgeschrieben, Ampel je Raum, Fahrt aus der App zählt mit, Woche und Fahrtenbuch."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 4, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.maps = [{"flag": 1, "name": "OG", "rooms": {"16": "Room 16"}},
+                     {"flag": 3, "name": "EG", "rooms": {"16": "Windfang", "18": "Esszimmer", "22": "Küche"}}]
+        hass.set("vacuum.s7", "docked", {"battery_level": 100}, "Robiboter")
+        hass.set("select.s7_ausgewahlte_karte", "EG", {"options": ["OG", "EG"]}, "Robiboter Karte")
+        hass.set("sensor.s7_aktueller_raum", "Windfang", {}, "Robiboter Aktueller Raum")
+        hass.set("sensor.s7_reinigungsbereich", "12", {}, "Robiboter Reinigungsbereich")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7"}, by="Test")
+        await pw.async_maps(force=True)
+        rooms = {r["key"]: r for r in pw.rooms()}
+        assert set(rooms) == {"OG:16", "EG:16", "EG:18", "EG:22"}
+        assert rooms["OG:16"]["name"] == "Raum 16" and rooms["EG:22"]["name"] == "Küche" and rooms["EG:22"]["st"] == "never"
+        assert pw._active_map() == "EG" and rooms["EG:18"]["here"] and not rooms["OG:16"]["here"]
+        # Raumreinigung: Segmente der aktiven Karte
+        hass.calls.clear()
+        assert await pw.async_clean_rooms(["EG:18", "EG:22"], by="Test") is None
+        assert ("vacuum", "send_command", {"entity_id": "vacuum.s7", "command": "app_segment_clean", "params": [{"segments": [18, 22], "repeat": 1}]}) in hass.calls
+        hass.set("vacuum.s7", "cleaning", {"battery_level": 90}, "Robiboter")
+        await pw._on_vacuum("docked", "cleaning")
+        assert pw.status()["run"]["src"] == "hauswerk" and pw.status()["run"]["rooms"] == ["EG:18", "EG:22"]
+        hass.set("sensor.s7_aktueller_raum", "Esszimmer", {}, "Robiboter Aktueller Raum")
+        pw._visit()
+        assert pw.status()["run"]["prog"] == 50 and pw.status()["room_key"] == "EG:18"
+        NOW[0] += timedelta(minutes=20)
+        hass.set("vacuum.s7", "docked", {"battery_level": 80}, "Robiboter")
+        await pw._on_vacuum("returning", "docked")
+        await asyncio.sleep(0)
+        st = pw.status()
+        assert st["runs"][-1]["rooms"] == ["EG:18"] and st["runs"][-1]["src"] == "hauswerk" and st["runs"][-1]["names"] == ["Esszimmer"]
+        rooms = {r["key"]: r for r in st["rooms"]}
+        assert rooms["EG:18"]["st"] == "ok" and rooms["EG:22"]["st"] == "never"
+        assert any("Esszimmer" in (d.get("message") or "") for dom, _s, d in hass.calls if dom == "notify")
+        assert st["week"]["runs"] == 1 and st["week"]["days"][-1]["runs"]
+        # Ampel: nach 4 Tagen fällig (Ziel 3 Tage), Ziel je Raum änderbar, eigener Name
+        NOW[0] += timedelta(days=4)
+        await pw.async_save_settings({"pw_rooms": {"EG:18": {"name": "Essen", "days": 7}, "EG:16": {"off": True}}}, by="Test")
+        rooms = {r["key"]: r for r in pw.rooms()}
+        assert rooms["EG:18"]["name"] == "Essen" and rooms["EG:18"]["st"] == "ok" and rooms["EG:16"]["off"]
+        await pw.async_save_settings({"pw_rooms": {"EG:18": {"days": 3}}}, by="Test")
+        assert {r["key"]: r for r in pw.rooms()}["EG:18"]["st"] == "due"
+        # Fahrt aus der App ohne Raumsensor-Wechsel: ganze Karte zählt (ohne ausgeschaltete Räume)
+        await pw.async_save_settings({"pw_rooms": {"EG:16": {"off": True}}}, by="Test")
+        hass.set("sensor.s7_aktueller_raum", "unknown", {}, "Robiboter Aktueller Raum")
+        hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
+        await pw._on_vacuum("docked", "cleaning")
+        assert pw.status()["run"]["src"] == "app"
+        NOW[0] += timedelta(minutes=30)
+        hass.set("vacuum.s7", "docked", {}, "Robiboter")
+        await pw._on_vacuum("returning", "docked")
+        assert sorted(pw.status()["runs"][-1]["rooms"]) == ["EG:18", "EG:22"]
+        # Raum auf der anderen Karte: erst Karte wechseln, dann reinigen
+        hass.calls.clear()
+        assert await pw.async_clean_rooms(["OG:16"], by="Test") is None
+        names = [(c[0], c[1]) for c in hass.calls]
+        assert names.index(("select", "select_option")) < names.index(("vacuum", "send_command"))
+        assert pw._active_map() == "OG"
+        # unterwegs kein Kartenwechsel
+        hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
+        assert "Station" in (await pw.async_clean_rooms(["EG:22"], by="Test") or "")
+
+    asyncio.run(run())
+
+
 def test_putzwerk_saugroboter_mit_garage(hw):
     """Putzwerk: einmal vorbelegt; Start öffnet zuerst die Garage; Start aus der App bei geschlossener Garage wird abgefangen;
     nach der Rückkehr schließt die Garage; Fertig- und Fehlermeldung; Sensoren am Gerät werden gefunden."""
@@ -4265,6 +4343,15 @@ def test_putzwerk_saugroboter_mit_garage(hw):
         assert ("vacuum", "start", {"entity_id": "vacuum.s7"}) in hass.calls
         i_open = hass.calls.index(("cover", "open_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}))
         assert i_open < hass.calls.index(("vacuum", "start", {"entity_id": "vacuum.s7"}))
+        # Regression 0.148.0: Roboter steht nach dem Start noch kurz in der Station (seit Stunden) -> Tor nicht gleich wieder zu,
+        # und ein zweiter Start öffnet nicht noch einmal (nur einmal antippen)
+        for sec in (15, 30, 60, 90):
+            NOW[0] += timedelta(seconds=15 if sec == 15 else sec - [15, 30, 60, 90][[15, 30, 60, 90].index(sec) - 1])
+            await pw.async_evaluate()
+        assert not any(c[1] == "close_cover" for c in hass.calls)
+        hass.set("cover.lumi_lumi_curtain_acn002", "opening", {"device_class": "shade"}, "Saugroboter Garage")
+        await pw.async_cmd("start", "Test")
+        assert sum(1 for c in hass.calls if c[1] == "open_cover") == 1
         # Zurück in der Station -> fertig melden, Garage erst nach 60 s schließen
         hass.set("cover.lumi_lumi_curtain_acn002", "open", {"device_class": "shade"}, "Saugroboter Garage")
         await pw._on_vacuum("cleaning", "cleaning")

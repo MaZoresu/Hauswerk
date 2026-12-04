@@ -2,6 +2,25 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.148.0 – 2026-12-04
+
+### Neu – Putzwerk mit Räumen (wie Modul 21 „Saugroboter“ von Strom & Wärme)
+- **Räume:** Putzwerk holt die Räume von der Karte des Roboters (Roborock, alle Etagen-Karten: EG, OG, DG). Je Raum eine Kachel mit **zuletzt gereinigt** und **Ampel**: grün, gelb ab dem Ziel, rot ab dem Doppelten. Oben steht „Alles sauber“, „4 Räume sind fällig“ oder „Wird gerade gereinigt: Küche“.
+- **Raumreinigung mit einem Tipp:** Räume antippen (oder **Fällige wählen**), dann **Reinigen**. Die Garage öffnet vorher wie beim normalen Start. Räume einer anderen Etage: Putzwerk wechselt erst die Karte, aber nur in der Station.
+- **Jede Fahrt zählt**, auch aus der App, per Taste oder nach Zeitplan. Über den Sensor „Aktueller Raum“ merkt sich Putzwerk, welche Räume wirklich dran waren. Bei einer Raumreinigung zählt bloßes Durchfahren nicht. Bei einer Fahrt aus der App ohne Raumangabe zählt die ganze Karte.
+- **Fortschritt:** Im Kopf steht während der Fahrt „in Esszimmer · 50 % der Räume“.
+- **Karte:** Das Kartenbild des Roboters für die aktive Etage, mit aktuellem Raum. Antippen öffnet es groß.
+- **Woche:** Fahrten, Minuten, Fläche und Fahrten mit Fehler der letzten 7 Tage, dazu je Tag eine Zeitleiste (0–24 Uhr).
+- **Letzte Fahrten:** mit Räumen, Fläche und Dauer, Herkunft („von Hauswerk“ oder „App, Taste oder Zeitplan“) und Fehler.
+- **Meldung „fertig“** nennt jetzt die Räume („Robiboter fertig – Küche, Esszimmer · 11 m² · 21 Min.“).
+- **Startseite:** Die Putzwerk-Kachel zeigt „4 Räume fällig“ bzw. den Raum, in dem er gerade saugt.
+- **Einstellungen › Putzwerk › Räume:** ein Ziel für alle („alle 3 Tage“), je Raum eigener Name (aus „Room 16“ wird z. B. „Bad oben“), eigenes Ziel und Ausblenden. Dazu der Knopf „Räume neu vom Roboter laden“.
+
+### Behoben
+- **Garage des Saugroboters ging sofort wieder zu.** Nach „Saugen“ stand der Roboter noch einige Sekunden in der Station. Weil er dort schon seit Stunden stand, schloss Putzwerk das Tor gleich wieder, und der Roboter kam nicht raus.
+  - Jetzt schließt das Tor frühestens die eingestellte Zeit nach dem Öffnen (mindestens Öffnungszeit + 2 Minuten) und nach der Rückkehr in die Station, nie während einer Fahrt.
+  - **Öffnen wird nur einmal angetippt.** Ein zweiter Start oder die Rückfahrt schickt keinen weiteren Öffnen-Befehl, solange das Tor noch fährt oder sich noch nicht als offen meldet.
+
 ## 0.147.0 – 2026-12-04
 
 ### Neu – Modul Putzwerk (Saugroboter)

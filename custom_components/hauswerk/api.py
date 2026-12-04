@@ -278,6 +278,11 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("pw_garage_close"): vol.All(vol.Coerce(int), vol.Range(min=0, max=900)),
         vol.Optional("pw_garage_catch"): bool,
         vol.Optional("pw_names"): vol.All({vol.Match(r"^[a-z_]+\.[a-z0-9_]+$"): vol.All(str, vol.Length(max=60))}),
+        vol.Optional("pw_days"): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=30)),
+        vol.Optional("pw_rooms"): vol.All({vol.All(str, vol.Length(max=80)): {
+            vol.Optional("name"): vol.All(str, vol.Length(max=40)),
+            vol.Optional("days"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0.5, max=30))),
+            vol.Optional("off"): bool}}, vol.Length(max=80)),
         vol.Optional("notify_leave"): NOTIFY_MODE,
         vol.Optional("notify_bell"): NOTIFY_MODE,
         vol.Optional("notify_maint"): NOTIFY_MODE,
@@ -588,15 +593,30 @@ def _pw(hass: HomeAssistant):
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/putzwerk/cmd",
-                                  vol.Required("action"): vol.In(["start", "pause", "stop", "home", "locate", "fan", "garage_open", "garage_close"]),
-                                  vol.Optional("fan"): vol.All(str, vol.Length(max=40))})
+                                  vol.Required("action"): vol.In(["start", "pause", "stop", "home", "locate", "fan", "garage_open", "garage_close", "rooms", "maps"]),
+                                  vol.Optional("fan"): vol.All(str, vol.Length(max=40)),
+                                  vol.Optional("rooms"): vol.All([vol.All(str, vol.Length(max=80))], vol.Length(max=40))})
 @websocket_api.async_response
 async def ws_pw_cmd(hass: HomeAssistant, connection, msg) -> None:
     """Putzwerk: Roboter bedienen (Start öffnet vorher die Garage) bzw. Garage von Hand."""
     pw = _pw(hass)
     if pw is None:
         return _not_ready(connection, msg)
-    hass.async_create_task(pw.async_cmd(msg["action"], by=_who(connection), data={"fan": msg.get("fan")}))
+    if msg["action"] == "maps":
+        await pw.async_maps(force=True)
+    elif msg["action"] == "rooms":
+        rooms = {r["key"]: r for r in pw.rooms()}
+        keys = [k for k in msg.get("rooms") or [] if k in rooms]
+        if not keys:
+            connection.send_error(msg["id"], "invalid_format", "Kein Raum gewählt")
+            return
+        st = pw._st(pw.settings.get("pw_vacuum"))
+        if rooms[keys[0]]["map"] != pw._active_map() and st is not None and st.state not in ("docked", "idle", "charging"):
+            connection.send_error(msg["id"], "invalid_format", f"Karte {rooms[keys[0]]['map']} lässt sich nur in der Station wechseln")
+            return
+        hass.async_create_task(pw.async_clean_rooms(keys, by=_who(connection)))
+    else:
+        hass.async_create_task(pw.async_cmd(msg["action"], by=_who(connection), data={"fan": msg.get("fan")}))
     connection.send_result(msg["id"], {"status": pw.status()})
 
 

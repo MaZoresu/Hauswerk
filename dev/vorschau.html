@@ -14,6 +14,7 @@
 const now = new Date().toISOString();
 const st = (state, attributes = {}) => ({ state, attributes, last_changed: now, last_updated: now });
 const states = {
+  "image.robiboter_eg": { state: "2026-12-04T08:41:59", attributes: { friendly_name: "Robiboter EG", entity_picture: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 260'><rect width='400' height='260' fill='%23eef2f7'/><g fill='%23bfe3ee' stroke='%2390a4b8'><rect x='20' y='20' width='160' height='120'/><rect x='180' y='20' width='120' height='90'/><rect x='300' y='20' width='80' height='90'/><rect x='180' y='110' width='200' height='130'/><rect x='20' y='140' width='160' height='100'/></g><circle cx='330' cy='60' r='8' fill='%230891b2'/></svg>" } },
   "sensor.gauch_circuit_0_flow_temperature_setpoint": { state: "50.0", attributes: { friendly_name: "Gauch Circuit 0 Flow Temperature Setpoint", unit_of_measurement: "°C" } },
   "number.gauch_circuit_0_heating_curve": { state: "1.4", attributes: { friendly_name: "Gauch Circuit 0 Heating Curve" } },
   "number.gauch_circuit_0_min_flow_temperature_setpoint": { state: "15.0", attributes: { unit_of_measurement: "°C" } },
@@ -110,7 +111,7 @@ const states = {
   "sun.sun": st("below_horizon", { elevation: -30, rising: false, next_rising: new Date(Date.now() + 10 * 3600e3).toISOString(), next_setting: new Date(Date.now() + 22 * 3600e3).toISOString() }),
 };
 const settings = {
-  pw_vacuum: "vacuum.s7", pw_garage: "cover.lumi_lumi_curtain_acn002", pw_garage_auto: true, pw_garage_close: 60, pw_garage_wait: 25, pw_garage_catch: true,
+  pw_days: 3, pw_rooms: { "OG:16": { name: "Bad oben" } }, pw_vacuum: "vacuum.s7", pw_garage: "cover.lumi_lumi_curtain_acn002", pw_garage_auto: true, pw_garage_close: 60, pw_garage_wait: 25, pw_garage_catch: true,
   ww_gates: ["cover.garagentor", "binary_sensor.garage_hinten"], ww_names: { "binary_sensor.garage_hinten": "Garage hinten" }, ww_gate_closes: { "binary_sensor.garage_hinten": "button.garage_hinten_impuls" },
   ww_pollen: true, ww_pollen_types: ["birke"], ww_pollen_level: 2, ww_pollen_tomorrow: true,
   lw_lights: ["light.wohnzimmer", "light.flur_og", "light.eingang", "light.kuche"], lw_away_min: 30, lw_lux_sensor: null,
@@ -178,7 +179,15 @@ const status = {
       consumables: [{ key: "main_brush", label: "Hauptbürste", hours: 218, pct: 73 }, { key: "side_brush", label: "Seitenbürste", hours: 118, pct: 59 }, { key: "filter", label: "Filter", hours: -35.7, pct: 0 }, { key: "sensor", label: "Sensoren reinigen", hours: -5.5, pct: 0 }],
       selects: [{ key: "mop_mode", entity: "select.s7_mopp_modus", label: "Wisch-Modus", state: "standard", options: ["standard", "deep", "deep_plus", "fast"] }, { key: "mop_intensity", entity: "select.s7_wisch_intensitat", label: "Wisch-Intensität", state: "intense", options: ["off", "mild", "moderate", "intense"] }],
       garage: { entity: "cover.lumi_lumi_curtain_acn002", name: "Saugroboter Garage", state: "open", open: true, auto: true },
-      week: { runs: 2, area: 21.4, min: 43 }, runs: [{ t: Math.floor(Date.now() / 1000) - 3 * 86400, area: 10.6, min: 22 }, { t: Math.floor(Date.now() / 1000) - 92000, area: 10.8, min: 21 }],
+      week: { runs: 3, area: 61.4, min: 103, err: 1, days: Array.from({ length: 7 }, (_, i) => ({ date: new Date(Date.now() - (6 - i) * 86400000).toISOString().slice(0, 10),
+        runs: i === 3 ? [{ h0: 9.4, h1: 10.1 }] : i === 5 ? [{ h0: 10, h1: 10.4, err: true }, { h0: 14, h1: 14.8 }] : [] })) },
+      runs: [{ t: Math.floor(Date.now() / 1000) - 3 * 86400, area: 40.6, min: 52, rooms: ["EG:16", "EG:17", "EG:18", "EG:20"], names: ["Windfang", "Flur EG", "Esszimmer", "Wohnzimmer"], src: "app" },
+        { t: Math.floor(Date.now() / 1000) - 99000, area: 3, min: 8, names: ["Küche"], src: "hauswerk", err: "Hauptbürste blockiert" },
+        { t: Math.floor(Date.now() / 1000) - 92000, area: 10.8, min: 21, names: ["Küche", "Küche Anbau"], src: "hauswerk" }],
+      rooms: [["EG:16", "Windfang", 3.2], ["EG:17", "Flur EG", 3.2], ["EG:18", "Esszimmer", 3.1], ["EG:20", "Wohnzimmer", 6.5], ["EG:21", "Küche Anbau", 1.05], ["EG:22", "Küche", 1.05], ["OG:16", "Raum 16", null], ["OG:17", "Raum 17", null]]
+        .map(([key, name, age]) => ({ key, map: key.split(":")[0], seg: key.split(":")[1], robot: name, name, days: 3, off: false, last: age == null ? null : Math.floor(Date.now() / 1000 - age * 86400), age_d: age,
+          st: age == null ? "never" : age / 3 < 0.8 ? "ok" : age / 3 < 1 ? "soon" : age / 3 < 2 ? "due" : "over", here: key.startsWith("EG") })),
+      maps: ["OG", "DG", "EG"], active_map: "EG", days: 3, room_now: "Küche Anbau", room_key: "EG:21", run: null, map_img: "image.robiboter_eg", due: ["Windfang", "Flur EG", "Esszimmer", "Wohnzimmer"],
       events: [{ t: Math.floor(Date.now() / 1000) - 93000, x: "Reinigung gestartet" }, { t: Math.floor(Date.now() / 1000) - 92000, x: "Fertig – 11 m² · 21 Min." }, { t: Math.floor(Date.now() / 1000) - 91900, x: "Garage schließt – Roboter in der Station" }],
       parts: {} },
   wachwerk: { configured: true, entities: { smoke: ["binary_sensor.rauchmelder_wohnzimmer", "binary_sensor.rauchmelder_flur"], co: ["binary_sensor.co_melder"], water: ["binary_sensor.wassermelder_hwr"],

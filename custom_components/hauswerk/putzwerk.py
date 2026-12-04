@@ -5,6 +5,10 @@ zur Station, finden). Hat der Roboter eine Garage mit Antrieb (z. B. Aqara Rollo
 dem Start und schließt sie, wenn der Roboter wieder in der Station steht. Startet der Roboter aus der App oder nach
 Zeitplan bei geschlossener Garage, hält Putzwerk ihn kurz an, öffnet die Garage und lässt ihn dann weiterfahren.
 
+Räume kommen von der Karte des Roboters (Roborock: roborock.get_maps). Jede Fahrt – auch aus der App oder nach Zeitplan –
+wird erkannt; über den Sensor „Aktueller Raum“ merkt sich Putzwerk, welcher Raum wann zuletzt gereinigt wurde, und zeigt
+je Raum eine Ampel nach dem eingestellten Ziel („alle 3 Tage“). Einzelne Räume lassen sich mit einem Tipp reinigen.
+
 Geräte werden nur nach Zuteilung genutzt (Einstellungen › Putzwerk); ohne Garage entfällt die Garagen-Steuerung.
 """
 from __future__ import annotations
@@ -33,7 +37,13 @@ PW_DEFAULTS: dict[str, Any] = {
     "pw_garage_close": 60,      # Sekunden in der Station, bevor die Garage schließt
     "pw_garage_catch": True,    # Start aus der App / nach Zeitplan bei geschlossener Garage: anhalten, öffnen, weiter
     "pw_names": {},             # eigene Bezeichnungen
+    "pw_days": 3,               # Ziel: jeden Raum alle … Tage
+    "pw_rooms": {},             # je Raum ("EG:16"): eigener Name, eigenes Ziel in Tagen, aus
 }
+DAY = 86400
+PENDING_S = 300                 # ein Befehl aus Putzwerk zählt für die Fahrt, die innerhalb von 5 Minuten beginnt
+MAPS_TTL = 3600
+RUNS_KEEP = 400
 PW_KEYS = set(PW_DEFAULTS)
 STATE_TXT = {"cleaning": "Saugt", "docked": "In der Station", "returning": "Fährt zur Station", "idle": "Bereit", "paused": "Pausiert",
              "error": "Fehler", "unavailable": "Nicht erreichbar", "unknown": "Unbekannt"}
@@ -61,8 +71,40 @@ PARTS = {
     "mop_intensity": (("mop_intensity",), r"_(wisch_intensitat|mop_intensity)$"),
     "map": (("selected_map",), r"_(ausgewahlte_karte|selected_map)$"),
     "dnd": (("dnd_switch",), r"_(bitte_nicht_storen|dnd_switch)$"),
+    "room": (("current_room",), r"_(aktueller_raum|current_room)$"),
 }
 CONSUMABLES = [("main_brush", "Hauptbürste", 300), ("side_brush", "Seitenbürste", 200), ("filter", "Filter", 150), ("sensor", "Sensoren reinigen", 30)]
+
+
+def _norm(s: Any) -> str:
+    s = str(s or "").lower().replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+
+def due_state(last: float | None, days: float, now: float) -> dict[str, Any]:
+    """Ampel je Raum: ok · bald · fällig · überfällig (ab dem Doppelten) · nie."""
+    if not last:
+        return {"st": "never", "age_d": None}
+    age = max(0.0, (now - last) / DAY)
+    r = age / max(0.25, days)
+    return {"st": "ok" if r < 0.8 else "soon" if r < 1 else "due" if r < 2 else "over", "age_d": round(age, 2)}
+
+
+def week(runs: list[dict[str, Any]], now: float, tz_off: float = 0) -> list[dict[str, Any]]:
+    """Fahrten der letzten 7 Tage (heute zuletzt), je Tag mit Beginn/Ende in Stunden (Ortszeit)."""
+    out = []
+    today = int((now + tz_off) // DAY)
+    for d in range(today - 6, today + 1):
+        lo, hi = d * DAY - tz_off, (d + 1) * DAY - tz_off
+        rs = []
+        for r in runs:
+            t1 = r.get("t") or now
+            t0 = r.get("t0") or (t1 - 60 * float(r.get("min") or 0))
+            if t1 < lo or t0 >= hi:
+                continue
+            rs.append({"h0": round(max(0.0, (t0 - lo) / 3600), 2), "h1": round(min(24.0, (t1 - lo) / 3600), 2), "err": bool(r.get("err")), "open": not r.get("t")})
+        out.append({"day": d, "date": dt_util.utc_from_timestamp(lo + 43200).date().isoformat(), "runs": rs})
+    return out
 
 
 def _f(v: Any) -> float | None:
@@ -87,6 +129,9 @@ class Putzwerk:
         self._docked_since: float | None = None
         self._run: dict[str, Any] | None = None
         self._active: set[str] = set()
+        self._pending: dict[str, Any] | None = None   # Raumreinigung bzw. Start aus Putzwerk
+        self._maps_ts = 0.0
+        self._opened_at = 0.0       # letzter Öffnen-Befehl: kein zweites Antippen, Schließen frühestens danach + x s
         haus.extra_status["putzwerk"] = self.status
 
     # ------------------------------------------------------------ Speicher
@@ -109,6 +154,7 @@ class Putzwerk:
         self.haus.action_handlers["pw_home"] = lambda data, by: self.async_cmd("home", by)
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(seconds=15)))
         self._track()
+        self.hass.async_create_task(self.async_maps())
         await self.async_evaluate()
 
     async def async_stop(self) -> None:
@@ -141,6 +187,10 @@ class Putzwerk:
             return
         log_settings(self.log, settings, changed, by, module="putzwerk", old=self.settings)
         self.settings.update(settings)
+        if "pw_vacuum" in changed:
+            self._persist.pop("maps", None)
+            self._maps_ts = 0.0
+            self.hass.async_create_task(self.async_maps(force=True))
         self._save()
         self._track()
         await self.async_evaluate()
@@ -188,11 +238,17 @@ class Putzwerk:
     def _track(self) -> None:
         if self._state_unsub:
             self._state_unsub()
-        ids = [x for x in (self.settings.get("pw_vacuum"), self.settings.get("pw_garage")) if x]
+        ids = [x for x in (self.settings.get("pw_vacuum"), self.settings.get("pw_garage"), self.parts().get("room")) if x]
         self._state_unsub = async_track_state_change_event(self.hass, ids, self._on_state) if ids else None
+
+    def _open_recent(self) -> bool:
+        """Öffnen wurde gerade erst angetippt – das Tor meldet sich evtl. noch nicht als offen."""
+        return dt_util.utcnow().timestamp() - self._opened_at < float(self.settings.get("pw_garage_wait") or 25) + 30
 
     def _garage_open(self) -> bool | None:
         st = self._st(self.settings.get("pw_garage"))
+        if self._open_recent():
+            return True
         if st is None or st.state in BAD:
             return None
         return st.state in ("open", "opening", "on")
@@ -201,6 +257,13 @@ class Putzwerk:
         g = self.settings.get("pw_garage")
         if not g:
             return
+        now = dt_util.utcnow().timestamp()
+        if open_:
+            st = self._st(g)
+            if self._open_recent() or (st is not None and st.state in ("open", "opening", "on")):
+                return  # nur einmal antippen
+            self._opened_at = now
+            self._docked_since = now
         dom = g.split(".")[0]
         if dom == "cover":
             await self.hass.services.async_call("cover", "open_cover" if open_ else "close_cover", {"entity_id": g}, blocking=False, context=self._ctx)
@@ -220,6 +283,126 @@ class Putzwerk:
             await asyncio.sleep(1)
             waited += 1
 
+    # ------------------------------------------------------------ Räume und Karten
+    async def async_maps(self, force: bool = False) -> list[dict[str, Any]]:
+        """Karten mit Räumen vom Roboter holen (Roborock) und merken – so stehen sie auch nach einem Neustart sofort da."""
+        vac = self.settings.get("pw_vacuum")
+        now = dt_util.utcnow().timestamp()
+        if not vac or (not force and now - self._maps_ts < MAPS_TTL and self._persist.get("maps")):
+            return self._persist.get("maps") or []
+        self._maps_ts = now
+        has = getattr(self.hass.services, "has_service", None)
+        if has and not has("roborock", "get_maps"):
+            return self._persist.get("maps") or []
+        try:
+            res = await self.hass.services.async_call("roborock", "get_maps", {"entity_id": vac}, blocking=True, return_response=True)
+        except Exception:  # noqa: BLE001 - anderer Hersteller bzw. Roboter gerade nicht erreichbar
+            return self._persist.get("maps") or []
+        maps = []
+        for m in ((res or {}).get(vac) or {}).get("maps") or []:
+            rooms = {str(k): str(v) for k, v in (m.get("rooms") or {}).items()}
+            maps.append({"name": str(m.get("name") or f"Karte {m.get('flag', '')}").strip(), "flag": m.get("flag"), "rooms": rooms})
+        if maps and maps != self._persist.get("maps"):
+            self._persist["maps"] = maps
+            self._save()
+            self.haus_push()
+        return self._persist.get("maps") or []
+
+    def _active_map(self) -> str | None:
+        maps = self._persist.get("maps") or []
+        s = self._st(self.parts().get("map"))
+        if s is not None and s.state not in BAD and any(m["name"] == s.state for m in maps):
+            return s.state
+        return maps[0]["name"] if len(maps) == 1 else (s.state if s is not None and s.state not in BAD else None)
+
+    def _room_name(self, key: str, robot: str | None = None) -> str:
+        own = ((self.settings.get("pw_rooms") or {}).get(key) or {}).get("name")
+        if isinstance(own, str) and own.strip():
+            return own.strip()
+        if robot is None:
+            mp, _, seg = key.partition(":")
+            robot = next((m["rooms"].get(seg) for m in self._persist.get("maps") or [] if m["name"] == mp), None) or key
+        m = re.fullmatch(r"room\s*(\d+)", robot.strip(), re.I)
+        return f"Raum {m.group(1)}" if m else robot
+
+    def rooms(self) -> list[dict[str, Any]]:
+        """Alle Räume aller Karten mit Ziel, zuletzt gereinigt und Ampel."""
+        now = dt_util.utcnow().timestamp()
+        cfg = self.settings.get("pw_rooms") or {}
+        last = self._persist.get("last") or {}
+        active = self._active_map()
+        out = []
+        for m in self._persist.get("maps") or []:
+            for seg, robot in m["rooms"].items():
+                key = f"{m['name']}:{seg}"
+                c = cfg.get(key) or {}
+                days = _f(c.get("days")) or _f(self.settings.get("pw_days")) or 3
+                out.append({"key": key, "map": m["name"], "seg": seg, "robot": robot, "name": self._room_name(key, robot), "days": days,
+                            "off": bool(c.get("off")), "last": last.get(key), "here": m["name"] == active, **due_state(last.get(key), days, now)})
+        return out
+
+    def _room_key(self, text: str | None) -> str | None:
+        """Text des Sensors „Aktueller Raum“ → Raum auf der aktiven Karte."""
+        if not text or text in BAD:
+            return None
+        n = _norm(text)
+        active = self._active_map()
+        for r in self.rooms():
+            if r["map"] == active and n in (_norm(r["robot"]), _norm(r["name"])):
+                return r["key"]
+        return None
+
+    def _visit(self) -> None:
+        run = self._run
+        st = self._st(self.settings.get("pw_vacuum"))
+        if not run or st is None or st.state != "cleaning":
+            return
+        rs = self._st(self.parts().get("room"))
+        key = self._room_key(rs.state if rs is not None else None)
+        if key and key not in run["visited"]:
+            run["visited"].append(key)
+
+    async def async_clean_rooms(self, keys: list[str], by: str | None = None) -> str | None:
+        """Ausgewählte Räume reinigen. Liegen sie auf einer anderen Karte, wird die Karte vorher gewechselt (nur in der Station)."""
+        vac = self.settings.get("pw_vacuum")
+        rooms = {r["key"]: r for r in self.rooms()}
+        keys = [k for k in dict.fromkeys(keys) if k in rooms]
+        if not vac or not keys:
+            return "Kein Raum gewählt"
+        mp = rooms[keys[0]]["map"]
+        keys = [k for k in keys if rooms[k]["map"] == mp]
+        st = self._st(vac)
+        if mp != self._active_map():
+            sel = self.parts().get("map")
+            if not sel:
+                return f"Karte {mp} ist nicht aktiv"
+            if st is not None and st.state not in ("docked", "idle", "charging"):
+                return f"Karte {mp} lässt sich nur in der Station wechseln"
+            await self.hass.services.async_call("select", "select_option", {"entity_id": sel, "option": mp}, blocking=True, context=self._ctx)
+            for _ in range(20):
+                s = self._st(sel)
+                if s is not None and s.state == mp:
+                    break
+                await asyncio.sleep(1)
+            await asyncio.sleep(2)
+        g = self.settings.get("pw_garage")
+        if g and self.settings.get("pw_garage_auto", True) and not self._garage_open():
+            self._busy = "Garage öffnet …"
+            await self._garage(True, "vor dem Start")
+            await self._wait_open()
+            self._busy = None
+        self._pending = {"rooms": keys, "ts": dt_util.utcnow().timestamp(), "src": "hauswerk"}
+        if self._run is not None and not self._run.get("rooms"):
+            self._run["rooms"] = keys
+        segs = [int(rooms[k]["seg"]) if rooms[k]["seg"].isdigit() else rooms[k]["seg"] for k in keys]
+        await self.hass.services.async_call("vacuum", "send_command", {"entity_id": vac, "command": "app_segment_clean", "params": [{"segments": segs, "repeat": 1}]},
+                                            blocking=False, context=self._ctx)
+        names = ", ".join(rooms[k]["name"] for k in keys)
+        self.log.add("info", f"{self._name(vac)} reinigt {names}", by, module="putzwerk")
+        self._event(f"Raumreinigung: {names}")
+        self.haus_push()
+        return None
+
     # ------------------------------------------------------------ Bedienen
     async def async_cmd(self, action: str, by: str | None = None, data: dict | None = None) -> None:
         vac = self.settings.get("pw_vacuum")
@@ -236,6 +419,7 @@ class Putzwerk:
                 await self._garage(True, "vor dem Start")
                 await self._wait_open()
                 self._busy = None
+            self._pending = {"rooms": [], "ts": dt_util.utcnow().timestamp(), "src": "hauswerk"}
             await self.hass.services.async_call("vacuum", "start", {"entity_id": vac}, blocking=False, context=self._ctx)
             self.log.add("info", f"{self._name(vac)} startet", by, module="putzwerk")
         elif action in ("pause", "stop", "locate"):
@@ -263,6 +447,8 @@ class Putzwerk:
             return
         if new.entity_id == self.settings.get("pw_vacuum"):
             self.hass.async_create_task(self._on_vacuum(old.state if old is not None else None, new.state))
+        elif new.entity_id == self.parts().get("room"):
+            self._visit()
         else:
             self.hass.async_create_task(self.async_evaluate())
 
@@ -272,9 +458,11 @@ class Putzwerk:
         now = dt_util.utcnow().timestamp()
         moving = ("cleaning", "returning")
         # Start aus der App bzw. nach Zeitplan bei geschlossener Garage: anhalten, öffnen, weiter
-        if new == "cleaning" and old not in moving and old not in ("paused",):
-            self._run = {"start": now}
-            self._event("Reinigung gestartet")
+        if new == "cleaning" and old not in moving and old not in ("paused",) and self._run is None:
+            pend = self._pending if self._pending and now - self._pending["ts"] < PENDING_S else None
+            self._pending = None
+            self._run = {"start": now, "rooms": list(pend["rooms"]) if pend else [], "visited": [], "src": "hauswerk" if pend else "app", "map": self._active_map()}
+            self._event("Reinigung gestartet" + ("" if pend else " (App, Taste oder Zeitplan)"))
             if auto and self._garage_open() is False and self._busy is None:
                 if self.settings.get("pw_garage_catch", True):
                     vac = self.settings["pw_vacuum"]
@@ -286,34 +474,60 @@ class Putzwerk:
                     await self.hass.services.async_call("vacuum", "start", {"entity_id": vac}, blocking=False, context=self._ctx)
                 else:
                     await self._garage(True, "Start aus der App bzw. Zeitplan")
+        if new == "cleaning":
+            self._visit()
+        if new == "error" and self._run is not None and not self._run.get("err"):
+            self._run["err"] = (self._st(self.settings["pw_vacuum"]).attributes.get("status") if self._st(self.settings["pw_vacuum"]) is not None else None) or "Fehler"
         if new == "returning" and auto and self._garage_open() is False:
             await self._garage(True, "Rückfahrt")
         if new == "docked":
             self._docked_since = now
             if old in moving or self._run:
                 await self._finished()
-        elif new != "docked":
+        else:
             self._docked_since = None
+            if new == "idle" and self._run:
+                await self._finished()
         await self.async_evaluate()
 
     async def _finished(self) -> None:
-        """Reinigung beendet: im Verlauf merken und melden (Fläche, Dauer)."""
+        """Reinigung beendet: Räume gutschreiben, ins Fahrtenbuch und melden (Räume, Fläche, Dauer)."""
         p = self.parts()
+        now = dt_util.utcnow().timestamp()
         area = _f(self._st(p.get("area")).state) if self._st(p.get("area")) is not None else None
         mins = _f(self._st(p.get("time")).state) if self._st(p.get("time")) is not None else None
-        if mins is None and self._run:
-            mins = (dt_util.utcnow().timestamp() - self._run["start"]) / 60
+        run = self._run or {}
         self._run = None
-        runs = self._persist.setdefault("runs", [])
-        runs.append({"t": round(dt_util.utcnow().timestamp()), "area": area, "min": round(mins) if mins is not None else None})
-        self._persist["runs"] = runs[-30:]
+        t0 = run.get("start")
+        if mins is None and t0:
+            mins = (now - t0) / 60
+        if t0 and now - t0 < 60:  # kurzes Antippen ist keine Fahrt
+            return
+        # gutschreiben: besuchte Räume, sonst die geplanten, sonst (Fahrt aus der App) alle Räume der Karte
+        credit = list(dict.fromkeys(run.get("visited") or []))
+        if run.get("rooms"):  # Raumreinigung: Durchfahren anderer Räume zählt nicht
+            credit = [k for k in credit if k in run["rooms"]]
+        if not credit and not run.get("err"):
+            credit = list(run.get("rooms") or []) or [r["key"] for r in self.rooms() if r["map"] == (run.get("map") or self._active_map()) and not r["off"]]
+        last = self._persist.setdefault("last", {})
+        for k in credit:
+            last[k] = round(now)
+        runs = [r for r in self._persist.get("runs") or [] if r.get("t", 0) >= now - 400 * DAY]
+        runs.append({"t0": round(t0) if t0 else None, "t": round(now), "area": area, "min": round(mins) if mins is not None else None,
+                     "rooms": credit, "src": run.get("src") or "app", "err": run.get("err") or ""})
+        self._persist["runs"] = runs[-RUNS_KEEP:]
         self._save()
-        txt = " · ".join(x for x in (f"{area:.0f} m²".replace(".", ",") if area else "", f"{mins:.0f} Min." if mins else "") if x)
+        names = ", ".join(self._room_name(k) for k in credit) if credit and len(credit) <= 6 else (f"{len(credit)} Räume" if credit else "")
+        txt = " · ".join(x for x in (names, f"{area:.0f} m²".replace(".", ",") if area else "", f"{mins:.0f} Min." if mins else "") if x)
         self.haus.notify("pw_done", "vacuum", f"{self._name(self.settings['pw_vacuum'])} fertig", txt or "zurück in der Station")
         self.log.add("info", f"{self._name(self.settings['pw_vacuum'])} fertig", txt, module="putzwerk")
         self._event(f"Fertig{' – ' + txt if txt else ''}")
 
     async def _async_tick(self, _now=None) -> None:
+        if dt_util.utcnow().timestamp() - self._maps_ts >= MAPS_TTL:
+            self.hass.async_create_task(self.async_maps())
+        if self._run is not None and dt_util.utcnow().timestamp() - self._run["start"] > 6 * 3600:
+            self._run = None  # Zustand kam nie zurück
         await self.async_evaluate()
 
     async def async_evaluate(self) -> None:
@@ -327,8 +541,10 @@ class Putzwerk:
         if st.state == "docked":
             if self._docked_since is None:
                 self._docked_since = now
-            if (g and self.settings.get("pw_garage_auto", True) and self._garage_open()
-                    and now - self._docked_since >= float(self.settings.get("pw_garage_close") or 60) and self._busy is None):
+            delay = float(self.settings.get("pw_garage_close") or 60)
+            # frühestens x s nach dem Öffnen und x s nach der Ankunft; nach einem Start hat der Roboter Zeit zum Losfahren
+            if (g and self.settings.get("pw_garage_auto", True) and self._garage_open() and self._busy is None and self._run is None
+                    and now - self._docked_since >= delay and now - self._opened_at >= max(delay, float(self.settings.get("pw_garage_wait") or 25) + 120)):
                 await self._garage(False, "Roboter in der Station")
         else:
             self._docked_since = None
@@ -385,8 +601,20 @@ class Putzwerk:
             if h is not None:
                 cons.append({"key": k, "label": label, "hours": round(h, 1), "pct": max(0, min(100, round(h / life * 100)))})
         runs = self._persist.get("runs") or []
-        week_ago = dt_util.utcnow().timestamp() - 7 * 86400
-        week = [r for r in runs if r["t"] >= week_ago]
+        now = dt_util.utcnow().timestamp()
+        wk = [r for r in runs if r["t"] >= now - 7 * DAY]
+        rooms = self.rooms()
+        rmap = {r["key"]: r["name"] for r in rooms}
+        run = self._run
+        prog = None
+        if run and run.get("rooms"):
+            prog = round(100 * len([x for x in run["visited"] if x in run["rooms"]]) / max(1, len(run["rooms"])))
+        rs = self._st(p.get("room"))
+        active = self._active_map()
+        imgs = self._images()
+        img = next((e for e in imgs if active and e.endswith("_" + _norm(active)) ), None) or next((e for e in imgs if not e.endswith("_custom")), None) or (imgs[0] if imgs else None)
+        off = dt_util.now().utcoffset()
+        due = [r for r in rooms if not r["off"] and r["st"] in ("due", "over")]
         return {
             "configured": True, "entity": vac, "name": self._name(vac), "state": st.state if st is not None else None,
             "state_txt": STATE_TXT.get(st.state if st is not None else "unknown", st.state if st is not None else "–"),
@@ -399,6 +627,23 @@ class Putzwerk:
             "consumables": cons, "selects": sel, "dnd": p.get("dnd"),
             "garage": {"entity": g, "name": self._name(g), "state": gst.state if gst is not None else None, "open": self._garage_open(),
                        "auto": bool(self.settings.get("pw_garage_auto", True))} if g else None,
-            "week": {"runs": len(week), "area": round(sum(r.get("area") or 0 for r in week), 1), "min": round(sum(r.get("min") or 0 for r in week))},
-            "runs": runs[-10:], "events": (self._persist.get("events") or [])[-30:], "parts": p,
+            "week": {"runs": len(wk), "area": round(sum(r.get("area") or 0 for r in wk), 1), "min": round(sum(r.get("min") or 0 for r in wk)),
+                     "err": sum(1 for r in wk if r.get("err")), "days": week(runs + ([{"t0": run["start"]}] if run else []), now, off.total_seconds() if off else 0)},
+            "runs": [{**r, "names": [rmap.get(k, k) for k in r.get("rooms") or []]} for r in runs[-10:]], "events": (self._persist.get("events") or [])[-30:], "parts": p,
+            "rooms": rooms, "maps": [m["name"] for m in self._persist.get("maps") or []], "active_map": active, "days": _f(self.settings.get("pw_days")) or 3,
+            "room_now": rs.state if rs is not None and rs.state not in BAD else None, "room_key": self._room_key(rs.state if rs is not None else None),
+            "run": {"rooms": run.get("rooms") or [], "visited": run.get("visited") or [], "src": run.get("src"), "prog": prog, "start": run.get("start")} if run else None,
+            "map_img": img, "images": imgs, "due": [r["name"] for r in due],
         }
+
+    def _images(self) -> list[str]:
+        """Kartenbilder am Gerät des Roboters (image.*)."""
+        vac = self.settings.get("pw_vacuum")
+        try:
+            reg = er.async_get(self.hass)
+            ent = reg.async_get(vac)
+            if ent is not None and ent.device_id:
+                return sorted(x.entity_id for x in er.async_entries_for_device(reg, ent.device_id) if x.entity_id.startswith("image."))
+        except Exception:  # noqa: BLE001
+            pass
+        return []

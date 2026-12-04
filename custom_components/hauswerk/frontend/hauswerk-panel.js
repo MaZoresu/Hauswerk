@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.147.0";
+const VERSION = "0.148.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -550,7 +550,7 @@ const PW_VIEWS = [
   { id: "vacuum", slug: "saugroboter", name: "Saugroboter", icon: "mdi:robot-vacuum" },
   { id: "vacset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
-const PW_POPS = ["pwvac", "pwgarage"];
+const PW_POPS = ["pwvac", "pwgarage", "pwrooms"];
 const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleaning: "saugt", returning_home: "fährt heim", idle: "bereit", paused: "pausiert", error: "Fehler",
   sleeping: "schläft", zoned_cleaning: "saugt Zone", segment_cleaning: "saugt Räume", spot_cleaning: "Punktreinigung", emptying_the_bin: "entleert den Behälter",
   washing_the_mop: "wäscht den Mopp", going_to_wash_the_mop: "fährt zum Mopp-Waschen", charger_disconnected: "nicht in der Station", locked: "gesperrt",
@@ -3493,7 +3493,7 @@ class HauswerkPanel extends HTMLElement {
       const vs = vst?.state || pws.state;
       const vb = vst?.attributes?.battery_level ?? pws.battery;
       mods.push({ tab: "vacuum", logo: "putzwerk", c: vs === "error" ? "var(--mc-err)" : "var(--mc-clean)", name: "Putzwerk", val: { cleaning: "saugt", docked: "Station", returning: "fährt heim", paused: "Pause", error: "Hilfe!", idle: "bereit" }[vs] || "–",
-        sub: vb != null ? `Akku ${fmt(vb, 0)} %` : "", on: vs === "cleaning" || vs === "returning" });
+        sub: vs === "cleaning" && pws.room_now ? pws.room_now : pws.due?.length ? `${pws.due.length} ${pws.due.length === 1 ? "Raum" : "Räume"} fällig` : vb != null ? `Akku ${fmt(vb, 0)} %` : "", on: vs === "cleaning" || vs === "returning" });
     }
     const mt = this._status?.dienste?.tasks;
     if (mt) {
@@ -7209,7 +7209,7 @@ class HauswerkPanel extends HTMLElement {
   _pwChanged(hass) {
     const ps = this._status?.putzwerk;
     if (!ps?.configured) return false;
-    const ids = [ps.entity, ps.garage?.entity, ...Object.values(ps.parts || {})].filter(Boolean);
+    const ids = [ps.entity, ps.garage?.entity, ps.map_img, ...Object.values(ps.parts || {})].filter(Boolean);
     const sig = ids.map((e) => `${hass.states[e]?.state}|${hass.states[e]?.attributes?.battery_level ?? ""}|${hass.states[e]?.attributes?.fan_speed ?? ""}`).join(",");
     if (sig === this._pwSig) return false;
     this._pwSig = sig;
@@ -7244,7 +7244,10 @@ class HauswerkPanel extends HTMLElement {
     const lastTxt = L.end ? `zuletzt ${when(L.end)}${L.area ? ` · ${fmt(L.area, 0)} m²` : ""}${L.min ? ` · ${fmt(L.min, 0)} Min.` : ""}` : "";
     const g = ps.garage;
     const gOpen = g ? (["open", "opening", "on"].includes(this._hass.states[g.entity]?.state ?? g.state)) : null;
-    const line = [v.status && v.status !== S[0].toLowerCase() ? v.status : "", v.bat != null ? `Akku ${fmt(v.bat, 0)} %` : "", g ? `Garage ${gOpen ? "offen" : "zu"}` : "", lastTxt].filter(Boolean).join(" · ");
+    const rnow = this._hass.states[ps.parts?.room]?.state ?? ps.room_now;
+    const R = ps.run;
+    const line = [v.state === "cleaning" && rnow && !["unknown", "unavailable"].includes(rnow) ? `in ${rnow}` : "", R?.prog != null ? `${R.prog} % der Räume` : "",
+      v.status && v.status !== S[0].toLowerCase() ? v.status : "", v.bat != null ? `Akku ${fmt(v.bat, 0)} %` : "", g ? `Garage ${gOpen ? "offen" : "zu"}` : "", lastTxt].filter(Boolean).join(" · ");
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
     const moving = ["cleaning", "returning"].includes(v.state);
     const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${S[1]}">
@@ -7272,16 +7275,67 @@ class HauswerkPanel extends HTMLElement {
       ${ps.consumables.map((c) => `<div class="mc-mt-cost mc-pw-c"><span>${esc(c.label)}</span><i><i style="width:${c.pct}%;background:${c.hours <= 0 ? "var(--mc-err)" : c.pct < 15 ? "var(--mc-warn)" : "var(--mc-on)"}"></i></i><b style="color:${c.hours <= 0 ? "var(--mc-err)" : "inherit"}">${c.hours <= 0 ? "fällig" : `${fmt(c.hours, 0)} Std.`}</b></div>`).join("")}
       <p class="muted small">Fällige Teile stehen auch unter Wartung; nach dem Wechsel in der Roborock-App zurücksetzen.</p></section>` : "";
     const W = ps.week || {}, TT = ps.totals || {};
-    const runs = [...(ps.runs || [])].reverse().slice(0, 5);
-    const hist = `<section class="card mc-card"><div class="mc-ch"><span>Reinigungen</span><small>${W.runs ? `diese Woche ${W.runs}× · ${fmt(W.area, 0)} m²` : "diese Woche noch keine"}</small></div>
-      ${runs.length ? runs.map((r) => `<div class="mc-wwd"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow">${esc(when(new Date(r.t * 1000).toISOString()))}</span><b>${[r.area ? `${fmt(r.area, 0)} m²` : "", r.min ? `${r.min} Min.` : ""].filter(Boolean).join(" · ")}</b></div>`).join("")
-        : L.end ? `<div class="mc-wwd"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow">${esc(when(L.end))}</span><b>${[L.area ? `${fmt(L.area, 0)} m²` : "", L.min ? `${fmt(L.min, 0)} Min.` : ""].filter(Boolean).join(" · ")}</b></div>` : `<p class="muted small">Noch keine Reinigung erfasst.</p>`}
+    const runs = [...(ps.runs || [])].reverse().slice(0, 6);
+    const runRow = (r) => `<div class="mc-wwd"><ha-icon icon="${r.err ? "mdi:alert-circle-outline" : "mdi:check-circle-outline"}" style="color:${r.err ? "var(--mc-err)" : "var(--mc-on)"}"></ha-icon>
+      <span class="grow"><b>${esc((r.names || []).length ? r.names.join(", ") : "Reinigung")}</b><small>${esc([when(new Date(r.t * 1000).toISOString()), r.src === "hauswerk" ? "von Hauswerk" : r.src === "app" ? "App, Taste oder Zeitplan" : "", r.err || ""].filter(Boolean).join(" · "))}</small></span>
+      <b>${[r.area ? `${fmt(r.area, 0)} m²` : "", r.min ? `${r.min} Min.` : ""].filter(Boolean).join(" · ")}</b></div>`;
+    const hist = `<section class="card mc-card mc-pw-h"><div class="mc-ch"><span>Letzte Fahrten</span><small>jede Fahrt zählt, auch aus der App</small></div>
+      ${runs.length ? runs.map(runRow).join("")
+        : L.end ? `<div class="mc-wwd"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow">${esc(when(L.end))}</span><b>${[L.area ? `${fmt(L.area, 0)} m²` : "", L.min ? `${fmt(L.min, 0)} Min.` : ""].filter(Boolean).join(" · ")}</b></div>` : `<p class="muted small">Noch keine Fahrt erkannt.</p>`}
       ${TT.count ? `<p class="muted small">Insgesamt ${fmt(TT.count, 0)} Reinigungen${TT.area ? ` · ${fmt(TT.area, 0)} m²` : ""}${TT.hours ? ` · ${fmt(TT.hours, 0)} Std.` : ""}</p>` : ""}</section>`;
+    // Woche: Fahrten der letzten 7 Tage als Zeitleiste
+    const days = W.days || [];
+    const kp = (v2, l) => `<div><b>${v2}</b><small>${l}</small></div>`;
+    const weekC = days.length ? `<section class="card mc-card mc-pw-w"><div class="mc-ch"><span>Woche</span><small>letzte 7 Tage</small></div>
+      <div class="mc-pw-kp">${kp(fmt(W.runs || 0, 0), "Fahrten")}${kp(fmt(W.min || 0, 0), "Minuten")}${kp(W.area ? `${fmt(W.area, 0)} m²` : "–", "Fläche")}${kp(fmt(W.err || 0, 0), "mit Fehler")}</div>
+      ${days.map((d, i) => `<div class="mc-pw-day"><span>${i === days.length - 1 ? "heute" : new Date(d.date + "T12:00").toLocaleDateString("de-DE", { weekday: "short" })}</span><i>${d.runs.map((r) => `<i class="${r.err ? "err" : ""} ${r.open ? "open" : ""}" style="left:${(r.h0 / 24 * 100).toFixed(2)}%;width:${Math.max(1.2, (r.h1 - r.h0) / 24 * 100).toFixed(2)}%"></i>`).join("")}</i></div>`).join("")}
+      <div class="mc-pw-day ax"><span></span><i><em style="left:0">0</em><em style="left:25%">6</em><em style="left:50%">12</em><em style="left:75%">18</em><em style="left:100%">24</em></i></div></section>` : "";
+    // Karte vom Roboter
+    const img = ps.map_img ? this._hass.states[ps.map_img] : null;
+    const pic = img?.attributes?.entity_picture;
+    const mapC = pic ? `<section class="card mc-card mc-pw-map"><div class="mc-ch"><span>Karte</span><small>${esc(ps.active_map || "")}${rnow && !["unknown", "unavailable"].includes(rnow) ? ` · 📍 ${esc(rnow)}` : ""}</small></div>
+      <div class="mc-pw-mi" role="button" data-action="more-info" data-entity="${esc(ps.map_img)}"><img src="${esc(pic)}" alt="Karte" loading="lazy"></div></section>` : "";
+    const roomsC = this._pwRooms(ps, v, rnow);
     const hm = (t) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     const evs = [...(ps.events || [])].reverse().slice(0, 6);
     const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div><ol class="mc-ww-tl">${evs.map((e) => `<li style="--c:var(--mc-clean)"><time>${hm(e.t)}</time><i></i><ha-icon icon="mdi:robot-vacuum"></ha-icon><span>${esc(e.x)}</span></li>`).join("")}</ol></section>` : "";
-    if (T) return `<div class="mc-page mc-pw-wall">${head}<div class="mc-ww3">${[robot, garage, cons, hist, evC].filter(Boolean).join("")}</div></div>`;
-    return `<div class="mc-page">${head}${robot}${garage}${hist}${cons}${evC}</div>`;
+    if (T) return `<div class="mc-page mc-pw-wall">${head}<div class="mc-ww3">${[roomsC, robot, mapC, garage, weekC, hist, cons, evC].filter(Boolean).join("")}</div></div>`;
+    return `<div class="mc-page">${head}${roomsC}${robot}${mapC}${garage}${weekC}${hist}${cons}${evC}</div>`;
+  }
+
+  /** Räume: Kacheln mit „zuletzt gereinigt“ und Ampel, antippen = auswählen, dann „Reinigen“. */
+  _pwRooms(ps, v, rnow) {
+    const all = (ps.rooms || []).filter((r) => !r.off);
+    if (!all.length) {
+      return `<section class="card mc-card"><div class="mc-ch"><span>Räume</span></div><p class="muted small">${(ps.rooms || []).length ? "Alle Räume sind ausgeblendet." : "Der Roboter meldet keine Räume an Home Assistant (bei Roborock kommen sie von der Karte)."}</p>
+        ${this._admin ? `<button class="mc-chip" data-action="pw-cmd" data-v="maps"><ha-icon icon="mdi:refresh"></ha-icon><span>Räume neu laden</span></button>` : ""}</section>`;
+    }
+    const maps = [...new Set(all.map((r) => r.map))];
+    const cur = maps.includes(this._pwMap) ? this._pwMap : maps.includes(ps.active_map) ? ps.active_map : maps[0];
+    const A = all.filter((r) => r.map === cur);
+    const sel = this._pwSel || (this._pwSel = new Set());
+    for (const k of [...sel]) if (!A.some((r) => r.key === k)) sel.delete(k);
+    const run = ps.run || {};
+    const live = v.state === "cleaning" ? ps.room_key : null;
+    const C = { ok: "var(--mc-on)", soon: "var(--mc-warn)", due: "var(--mc-warn)", over: "var(--mc-err)", never: "var(--muted)" };
+    const ago = (r) => (r.age_d == null ? "noch nie" : r.age_d < 1 && new Date(r.last * 1000).toDateString() === new Date().toDateString() ? `heute ${new Date(r.last * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`
+      : r.age_d < 2 ? "gestern" : `vor ${Math.floor(r.age_d)} Tagen`);
+    const tile = (r) => `<button class="mc-pw-rt ${sel.has(r.key) ? "sel" : ""} ${live === r.key ? "live" : ""} st-${r.st}" style="--c:${C[r.st]}" data-action="pw-room" data-k="${esc(r.key)}" aria-pressed="${sel.has(r.key)}">
+      <i class="dot"></i><b>${esc(r.name)}</b><small>${live === r.key ? "wird gerade gereinigt" : (run.rooms || []).includes(r.key) ? (run.visited || []).includes(r.key) ? "dran gewesen" : "geplant" : esc(ago(r))}</small>
+      <em>alle ${fmt(r.days, r.days % 1 ? 1 : 0)} ${r.days === 1 ? "Tag" : "Tage"}</em></button>`;
+    const due = A.filter((r) => ["due", "over"].includes(r.st)), never = A.filter((r) => r.st === "never");
+    const lead = live ? `<b>Wird gerade gereinigt: ${esc(rnow || "")}</b>` : due.length ? `<b>${due.length} ${due.length === 1 ? "Raum ist" : "Räume sind"} fällig</b><span>${esc(due.map((r) => r.name).join(", "))}</span>`
+      : never.length === A.length ? `<b>Noch keine Fahrt erkannt</b><span>Nach der nächsten Reinigung siehst du hier je Raum, wann er dran war.</span>` : `<b>Alles sauber</b><span>Kein Raum ist fällig. Tippe Räume an, um sie extra zu reinigen.</span>`;
+    const other = cur !== ps.active_map;
+    const busy = !["docked", "idle"].includes(v.state);
+    const bar = sel.size ? `<div class="mc-pw-bar2"><span>${sel.size} ${sel.size === 1 ? "Raum" : "Räume"} gewählt${other ? ` · Karte wechselt auf ${esc(cur)}` : ""}</span>
+        <button class="mc-chip" data-action="pw-room-clear"><span>Abwählen</span></button>
+        <button class="mc-chip on" data-action="pw-clean" ${other && busy ? "disabled" : ""}><ha-icon icon="mdi:play"></ha-icon><span>Reinigen</span></button></div>`
+      : due.length && !live ? `<div class="mc-pw-bar2"><span class="muted">Tippe Räume an, die gereinigt werden sollen</span><button class="mc-chip" data-action="pw-room-due"><ha-icon icon="mdi:check-all"></ha-icon><span>Fällige wählen</span></button></div>` : "";
+    const tabs = maps.length > 1 ? `<div class="segs small mc-pw-maps">${maps.map((m) => `<button class="seg ${m === cur ? "on" : ""}" data-action="pw-map" data-m="${esc(m)}">${esc(m)}${m === ps.active_map ? " ●" : ""}</button>`).join("")}</div>` : "";
+    return `<section class="card mc-card mc-pw-rooms"><div class="mc-ch"><span>Räume</span><small>${A.length} ${A.length === 1 ? "Raum" : "Räume"}${maps.length > 1 ? ` · Karte ${esc(cur)}` : ""}</small></div>
+      ${tabs}<div class="mc-pw-lead">${lead}</div><div class="mc-pw-grid">${A.map(tile).join("")}</div>${bar}
+      ${other && busy && sel.size ? `<p class="muted small">Die Karte lässt sich nur wechseln, wenn der Roboter in der Station steht.</p>` : ""}</section>`;
   }
 
   _pwRows(p) {
@@ -7289,6 +7343,7 @@ class HauswerkPanel extends HTMLElement {
     return [
       { g: "Gerät", id: "pwvac", icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter", sum: p.pw_vacuum ? this._entityName(p.pw_vacuum) : "nicht gewählt – Putzwerk ist aus", warn: !p.pw_vacuum, words: "saugroboter roborock staubsauger roboter" },
       { g: "Gerät", id: "pwgarage", icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sum: !p.pw_garage ? "keine – Garagen-Steuerung aus" : `${this._entityName(p.pw_garage)} · ${p.pw_garage_auto === false ? "nur von Hand" : `öffnet vor dem Start, schließt ${p.pw_garage_close ?? 60} s nach der Rückkehr`}`, words: "garage aqara e1 rollo antrieb öffnen schließen" },
+      { g: "Reinigen", id: "pwrooms", icon: "mdi:floor-plan", c: "#0891b2", title: "Räume", sum: (ps.rooms || []).length ? `${(ps.rooms || []).filter((r) => !r.off).length} Räume · Ziel alle ${fmt(p.pw_days ?? 3, 0)} Tage` : "noch keine Räume vom Roboter", words: "raum räume karte ziel tage fällig intervall name etage" },
       { g: "Allgemein", id: "notify", icon: "mdi:bell-outline", c: "#64748b", title: "Benachrichtigungen", sum: "Fertig · braucht Hilfe", words: "benachrichtigung nachricht fertig fehler" },
       { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Starts, Garage, Fehler", words: "protokoll" },
     ];
@@ -7297,6 +7352,22 @@ class HauswerkPanel extends HTMLElement {
   _pwPop(id, p, { sw, minutes }) {
     const one = (k, icon, label, hint = "") => `<div class="field"><span><ha-icon icon="${icon}"></ha-icon> ${label}${hint}</span>${this._picker(k, p[k] ? [p[k]] : [])}</div>`;
     const off = (k) => (!p[k] ? ` <em class="ww-off">leer = aus</em>` : "");
+    if (id === "pwrooms") {
+      const ps = this._status?.putzwerk || {};
+      const R = ps.rooms || [], cfg = p.pw_rooms || {};
+      const dOpts = [1, 2, 3, 4, 5, 7, 10, 14, 21, 30];
+      const def = Number(p.pw_days ?? 3);
+      const bySel = (key, val) => `<select data-pw-room-days="${esc(key)}"><option value="" ${val == null ? "selected" : ""}>wie oben (${fmt(def, 0)})</option>${dOpts.map((d) => `<option value="${d}" ${Number(val) === d ? "selected" : ""}>alle ${d} ${d === 1 ? "Tag" : "Tage"}</option>`).join("")}</select>`;
+      const maps = [...new Set(R.map((r) => r.map))];
+      return { icon: "mdi:floor-plan", c: "#0891b2", title: "Räume", sub: "Putzwerk · von der Karte des Roboters",
+        body: `<label class="field"><span><ha-icon icon="mdi:calendar-refresh"></ha-icon> Ziel: jeden Raum reinigen</span><select data-pw-days>${dOpts.map((d) => `<option value="${d}" ${def === d ? "selected" : ""}>alle ${d} ${d === 1 ? "Tag" : "Tage"}</option>`).join("")}</select></label>
+          <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Ein Raum wird gelb, wenn das Ziel erreicht ist, und rot ab dem Doppelten. Jede Fahrt zählt, auch aus der App; welcher Raum dran war, kommt vom Sensor „Aktueller Raum“.</p>
+          ${maps.map((m) => `<h4 class="mc-pw-mh">Karte ${esc(m)}</h4>${R.filter((r) => r.map === m).map((r) => { const c = cfg[r.key] || {};
+            return `<div class="mc-pw-rs ${c.off ? "off" : ""}"><input type="text" data-pw-room-name="${esc(r.key)}" value="${esc(c.name || "")}" placeholder="${esc(r.name)}" maxlength="40" aria-label="Name">
+              ${bySel(r.key, c.days)}<label class="mc-pw-rsw" title="anzeigen"><input type="checkbox" data-pw-room-off="${esc(r.key)}" ${c.off ? "" : "checked"}><span>zeigen</span></label></div>`; }).join("")}`).join("")
+          || `<p class="muted small">Noch keine Räume. Bei Roborock kommen sie von der Karte (roborock.get_maps).</p>`}
+          <button class="mc-chip" data-action="pw-cmd" data-v="maps"><ha-icon icon="mdi:refresh"></ha-icon><span>Räume neu vom Roboter laden</span></button>` };
+    }
     if (id === "pwvac") {
       return { icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter", sub: "Putzwerk",
         body: `${one("pw_vacuum", "mdi:robot-vacuum", "Saugroboter", off("pw_vacuum"))}
@@ -15892,6 +15963,23 @@ class HauswerkPanel extends HTMLElement {
       this._hass.callService("select", "select_option", { entity_id: t.dataset.pwSelect, option: t.value });
       return;
     }
+    if ((t.dataset.pwRoomName !== undefined || t.dataset.pwRoomDays !== undefined || t.dataset.pwRoomOff !== undefined || t.dataset.pwDays !== undefined) && this._settings) {
+      if (t.dataset.pwDays !== undefined) this._settings.pw_days = Number(t.value) || 3;
+      else {
+        const key = t.dataset.pwRoomName ?? t.dataset.pwRoomDays ?? t.dataset.pwRoomOff;
+        const all = { ...(this._settings.pw_rooms || {}) };
+        const c = { ...(all[key] || {}) };
+        if (t.dataset.pwRoomName !== undefined) { if (t.value.trim()) c.name = t.value.slice(0, 40); else delete c.name; }
+        else if (t.dataset.pwRoomDays !== undefined) { if (t.value) c.days = Number(t.value); else delete c.days; }
+        else { if (t.checked) delete c.off; else c.off = true; }
+        if (Object.keys(c).length) all[key] = c;
+        else delete all[key];
+        this._settings.pw_rooms = all;
+      }
+      const bar = this.shadowRoot.getElementById("set-save");
+      if (bar) bar.hidden = !this._settingsDirty();
+      return;
+    }
     if (t.dataset.pwName !== undefined && this._settings) {
       const map = { ...(this._settings.pw_names || {}) };
       if (t.value.trim()) map[t.dataset.pwName] = t.value.slice(0, 60);
@@ -16474,10 +16562,53 @@ class HauswerkPanel extends HTMLElement {
         this._renderMain();
         break;
       }
+      case "pw-room": {
+        const sel = this._pwSel || (this._pwSel = new Set());
+        if (sel.has(el.dataset.k)) sel.delete(el.dataset.k);
+        else sel.add(el.dataset.k);
+        this._renderMain();
+        break;
+      }
+      case "pw-room-clear":
+        this._pwSel = new Set();
+        this._renderMain();
+        break;
+      case "pw-room-due": {
+        const ps = this._status?.putzwerk || {};
+        const maps = [...new Set((ps.rooms || []).filter((r) => !r.off).map((r) => r.map))];
+        const cur = maps.includes(this._pwMap) ? this._pwMap : maps.includes(ps.active_map) ? ps.active_map : maps[0];
+        this._pwSel = new Set((ps.rooms || []).filter((r) => !r.off && r.map === cur && ["due", "over"].includes(r.st)).map((r) => r.key));
+        this._renderMain();
+        break;
+      }
+      case "pw-map":
+        this._pwMap = el.dataset.m;
+        this._pwSel = new Set();
+        this._renderMain();
+        break;
+      case "pw-clean": {
+        const keys = [...(this._pwSel || [])];
+        if (!keys.length) break;
+        try {
+          const r = await this._ws({ type: "hauswerk/putzwerk/cmd", action: "rooms", rooms: keys });
+          if (r?.status) this._status = { ...this._status, putzwerk: r.status };
+          this._pwSel = new Set();
+          this._toast(`${keys.length} ${keys.length === 1 ? "Raum wird" : "Räume werden"} gereinigt`);
+        } catch (e) {
+          this._toast(e?.message || "Ging nicht");
+        }
+        this._renderMain();
+        break;
+      }
       case "pw-cmd": {
         const v = el.dataset.v;
-        await this._ws({ type: "hauswerk/putzwerk/cmd", action: v, ...(v === "fan" ? { fan: el.dataset.fan } : {}) });
-        this._toast({ start: "Startet – Garage öffnet, falls nötig", pause: "Pause", home: "Fährt zur Station", locate: "Roboter piept", garage_open: "Garage öffnet", garage_close: "Garage schließt", fan: "Saugstärke geändert" }[v] || "OK");
+        const res = await this._ws({ type: "hauswerk/putzwerk/cmd", action: v, ...(v === "fan" ? { fan: el.dataset.fan } : {}) });
+        if (v === "maps" && res?.status) {
+          this._status = { ...this._status, putzwerk: res.status };
+          if (this._pop) this._renderPop();
+          else this._renderMain();
+        }
+        this._toast({ maps: "Räume neu geladen", start: "Startet – Garage öffnet, falls nötig", pause: "Pause", home: "Fährt zur Station", locate: "Roboter piept", garage_open: "Garage öffnet", garage_close: "Garage schließt", fan: "Saugstärke geändert" }[v] || "OK");
         break;
       }
       case "pop-open-set":
@@ -18581,6 +18712,27 @@ span.mc-chip { cursor:default; }
 .mc-pw-bar { display:block; height:8px; border-radius:4px; background:var(--line); overflow:hidden; max-width:260px; } .mc-pw-bar > i { display:block; height:100%; border-radius:4px; }
 .mc-pw-seg { flex-wrap:wrap; } .mc-pw-g .mc-ww-li { align-items:center; } .mc-pw-g .mc-ww-li > span { flex:1; }
 .mc-pw-c { grid-template-columns:120px 1fr auto; }
+.mc-pw-lead { display:flex; flex-direction:column; gap:2px; margin:2px 0 10px; } .mc-pw-lead span { color:var(--muted); font-size:13px; }
+.mc-pw-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:8px; }
+.mc-pw-rt { position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:2px; text-align:left; padding:10px 12px 10px 12px; border-radius:14px; border:1.5px solid var(--line); background:var(--card2, var(--card)); color:inherit; font:inherit; cursor:pointer; min-height:72px; }
+.mc-pw-rt b { font-size:14px; padding-right:14px; } .mc-pw-rt small { color:var(--c); font-size:12.5px; font-weight:600; } .mc-pw-rt em { font-style:normal; color:var(--muted); font-size:11.5px; }
+.mc-pw-rt .dot { position:absolute; top:12px; right:12px; width:9px; height:9px; border-radius:50%; background:var(--c); }
+.mc-pw-rt.st-ok small, .mc-pw-rt.st-never small { color:var(--muted); font-weight:500; }
+.mc-pw-rt.sel { border-color:var(--mc-clean); background:color-mix(in srgb, var(--mc-clean) 12%, transparent); }
+.mc-pw-rt.live { border-color:var(--mc-clean); } .mc-pw-rt.live .dot { background:var(--mc-clean); animation:mcpulse 1.4s ease-in-out infinite; } .mc-pw-rt.live small { color:var(--mc-clean); }
+@keyframes mcpulse { 50% { transform:scale(1.6); opacity:.5; } }
+.mc-pw-bar2 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; } .mc-pw-bar2 > span { flex:1; font-size:13px; }
+.mc-pw-maps { margin-bottom:8px; }
+.mc-pw-mi { border-radius:12px; overflow:hidden; background:var(--line); cursor:pointer; } .mc-pw-mi img { display:block; width:100%; height:auto; max-height:420px; object-fit:contain; }
+.mc-pw-kp { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px; } .mc-pw-kp div { display:flex; flex-direction:column; } .mc-pw-kp b { font-size:18px; } .mc-pw-kp small { color:var(--muted); font-size:11.5px; }
+.mc-pw-day { display:grid; grid-template-columns:42px 1fr; align-items:center; gap:8px; margin:3px 0; font-size:12px; color:var(--muted); }
+.mc-pw-day > i { position:relative; display:block; height:12px; border-radius:6px; background:var(--line); }
+.mc-pw-day > i > i { position:absolute; top:0; bottom:0; border-radius:6px; background:var(--mc-clean); } .mc-pw-day > i > i.err { background:var(--mc-err); } .mc-pw-day > i > i.open { opacity:.6; }
+.mc-pw-day.ax > i { background:none; height:14px; } .mc-pw-day.ax em { position:absolute; transform:translateX(-50%); font-style:normal; font-size:10.5px; }
+.mc-pw-h .mc-wwd .grow { display:flex; flex-direction:column; } .mc-pw-h .mc-wwd .grow small { color:var(--muted); font-size:12px; }
+.mc-pw-mh { margin:14px 0 6px; font-size:13px; color:var(--muted); font-weight:600; }
+.mc-pw-rs { display:grid; grid-template-columns:1fr auto auto; gap:6px; align-items:center; margin:4px 0; } .mc-pw-rs.off input[type=text] { opacity:.5; }
+.mc-pw-rs input[type=text], .mc-pw-rs select { min-width:0; } .mc-pw-rsw { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--muted); }
 .ww-off { font-style:normal; font-size:11.5px; color:var(--muted); background:color-mix(in srgb, var(--muted) 14%, transparent); padding:1px 6px; border-radius:6px; margin-left:4px; }
 .ww-gc { border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; display:flex; flex-direction:column; gap:6px; }
 .ww-gc-h { display:flex; align-items:center; gap:8px; } .ww-gc-h > ha-icon { color:#f59e0b; } .ww-gc-h small { color:var(--muted); } .ww-gc .field { margin:0; }
