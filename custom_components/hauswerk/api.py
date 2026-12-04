@@ -595,7 +595,8 @@ def _pw(hass: HomeAssistant):
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/putzwerk/cmd",
                                   vol.Required("action"): vol.In(["start", "pause", "stop", "home", "locate", "fan", "garage_open", "garage_close", "rooms", "maps"]),
                                   vol.Optional("fan"): vol.All(str, vol.Length(max=40)),
-                                  vol.Optional("rooms"): vol.All([vol.All(str, vol.Length(max=80))], vol.Length(max=40))})
+                                  vol.Optional("rooms"): vol.All([vol.All(str, vol.Length(max=80))], vol.Length(max=40)),
+                                  vol.Optional("repeat"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3))})
 @websocket_api.async_response
 async def ws_pw_cmd(hass: HomeAssistant, connection, msg) -> None:
     """Putzwerk: Roboter bedienen (Start öffnet vorher die Garage) bzw. Garage von Hand."""
@@ -614,7 +615,7 @@ async def ws_pw_cmd(hass: HomeAssistant, connection, msg) -> None:
         if rooms[keys[0]]["map"] != pw._active_map() and st is not None and st.state not in ("docked", "idle", "charging"):
             connection.send_error(msg["id"], "invalid_format", f"Karte {rooms[keys[0]]['map']} lässt sich nur in der Station wechseln")
             return
-        hass.async_create_task(pw.async_clean_rooms(keys, by=_who(connection)))
+        hass.async_create_task(pw.async_clean_rooms(keys, by=_who(connection), repeat=msg.get("repeat", 1)))
     else:
         hass.async_create_task(pw.async_cmd(msg["action"], by=_who(connection), data={"fan": msg.get("fan")}))
     connection.send_result(msg["id"], {"status": pw.status()})

@@ -3497,11 +3497,18 @@ def test_putzwerk_seite_und_einstellungen(panel):
     """Putzwerk: Seite mit Kopf, Bedienung, Garage, Reinigungen, Verbrauchsmaterial; Einstellungen mit Saugroboter und Garage."""
     p = panel
     p.js("localStorage.setItem('hauswerk.mc','1')")
-    p.view("vacuum")
+    # Bereiche wie bei Heizwerk: Räume · Roboter · Verlauf
+    p.view("vachist")
     p.wait()
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("In der Station", "Akku 100 %", "Garage offen", "Saugstärke", "Wisch-Intensität", "Letzte Fahrten", "Verbrauchsmaterial", "fällig"):
+    for w in ("In der Station", "Woche", "mit Fehler", "Letzte Fahrten", "von Hauswerk"):
         assert w in page, (w, page)
+    p.view("vacrobot")
+    p.wait()
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("In der Station", "Akku 100 %", "Garage offen", "Saugstärke", "Wisch-Intensität", "Verbrauchsmaterial", "fällig"):
+        assert w in page, (w, page)
+    assert "Karte" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-r').innerText")
     p.click('.mc-hh [data-action="pw-cmd"][data-v="start"]')
     p.wait(200)
     assert any(m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "start" for m in p.sent())
@@ -3512,6 +3519,8 @@ def test_putzwerk_seite_und_einstellungen(panel):
     p.wait(200)
     assert any(m["type"] == "hauswerk/putzwerk/cmd" and m.get("fan") == "turbo" for m in p.sent())
     # Räume: Ampel, Fällige wählen, Reinigen; andere Karte
+    p.view("vacuum")
+    p.wait()
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-rooms').innerText")
     assert "4 Räume sind fällig" in page and "Wohnzimmer" in page and "vor 6 Tagen" in page, page
     assert p.has('.mc-pw-rt.st-over[data-k="EG:20"]') and p.has('.mc-pw-rt.st-ok[data-k="EG:22"]')
@@ -3520,15 +3529,18 @@ def test_putzwerk_seite_und_einstellungen(panel):
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-rt.sel').length") == 4
     p.click('.mc-pw-rt[data-k="EG:22"]')
     p.wait(100)
+    p.click('[data-action="pw-rep"][data-n="2"]')
+    p.wait(100)
+    assert p.has('[data-action="pw-rep"][data-n="2"].on')
     p.click('[data-action="pw-clean"]')
     p.wait(300)
     m = [m for m in p.sent() if m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "rooms"][-1]
-    assert m["rooms"] == ["EG:16", "EG:17", "EG:18", "EG:20", "EG:22"], m
+    assert m["rooms"] == ["EG:16", "EG:17", "EG:18", "EG:20", "EG:22"] and m["repeat"] == 2, m
     p.click('[data-action="pw-map"][data-m="OG"]')
     p.wait(100)
     assert "Raum 16" in p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-grid').innerText")
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    assert "Woche" in page and "Karte" in page and "mit Fehler" in page and "von Hauswerk" in page, page
+    assert "Karte" in page, page
     p.view("start")
     p.wait()
     assert p.has(".mc-mod[data-tab='vacuum']")

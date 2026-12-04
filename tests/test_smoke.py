@@ -4256,14 +4256,18 @@ def test_putzwerk_raeume_wie_strom_und_waerme(hw):
         assert pw._active_map() == "EG" and rooms["EG:18"]["here"] and not rooms["OG:16"]["here"]
         # Raumreinigung: Segmente der aktiven Karte
         hass.calls.clear()
-        assert await pw.async_clean_rooms(["EG:18", "EG:22"], by="Test") is None
-        assert ("vacuum", "send_command", {"entity_id": "vacuum.s7", "command": "app_segment_clean", "params": [{"segments": [18, 22], "repeat": 1}]}) in hass.calls
+        assert await pw.async_clean_rooms(["EG:18", "EG:22"], by="Test", repeat=2) is None
+        assert ("vacuum", "send_command", {"entity_id": "vacuum.s7", "command": "app_segment_clean", "params": [{"segments": [18, 22], "repeat": 2}]}) in hass.calls
         hass.set("vacuum.s7", "cleaning", {"battery_level": 90}, "Robiboter")
         await pw._on_vacuum("docked", "cleaning")
-        assert pw.status()["run"]["src"] == "hauswerk" and pw.status()["run"]["rooms"] == ["EG:18", "EG:22"]
+        assert pw.status()["run"]["src"] == "hauswerk" and pw.status()["run"]["rooms"] == ["EG:18", "EG:22"] and pw.status()["run"]["repeat"] == 2
+        # Windfang nur durchfahren (30 s) – zählt nicht; Esszimmer 2 Min. – zählt
+        NOW[0] += timedelta(seconds=30)
         hass.set("sensor.s7_aktueller_raum", "Esszimmer", {}, "Robiboter Aktueller Raum")
         pw._visit()
-        assert pw.status()["run"]["prog"] == 50 and pw.status()["room_key"] == "EG:18"
+        assert pw.status()["run"]["prog"] == 0 and pw.status()["room_key"] == "EG:18"
+        NOW[0] += timedelta(minutes=2)
+        assert pw.status()["run"]["prog"] == 50 and pw.status()["run"]["visited"] == ["EG:18"]
         NOW[0] += timedelta(minutes=20)
         hass.set("vacuum.s7", "docked", {"battery_level": 80}, "Robiboter")
         await pw._on_vacuum("returning", "docked")
@@ -4281,16 +4285,26 @@ def test_putzwerk_raeume_wie_strom_und_waerme(hw):
         assert rooms["EG:18"]["name"] == "Essen" and rooms["EG:18"]["st"] == "ok" and rooms["EG:16"]["off"]
         await pw.async_save_settings({"pw_rooms": {"EG:18": {"days": 3}}}, by="Test")
         assert {r["key"]: r for r in pw.rooms()}["EG:18"]["st"] == "due"
-        # Fahrt aus der App ohne Raumsensor-Wechsel: ganze Karte zählt (ohne ausgeschaltete Räume)
+        # Fahrt aus der App: mit Raumsensor zählen nur Räume, in denen er wirklich war – nichts geraten
         await pw.async_save_settings({"pw_rooms": {"EG:16": {"off": True}}}, by="Test")
         hass.set("sensor.s7_aktueller_raum", "unknown", {}, "Robiboter Aktueller Raum")
         hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
         await pw._on_vacuum("docked", "cleaning")
         assert pw.status()["run"]["src"] == "app"
-        NOW[0] += timedelta(minutes=30)
+        NOW[0] += timedelta(minutes=10)
+        hass.set("sensor.s7_aktueller_raum", "Küche", {}, "Robiboter Aktueller Raum")
+        pw._visit()
+        NOW[0] += timedelta(minutes=5)
+        # Neustart von Home Assistant mitten in der Fahrt: Fahrt bleibt erhalten
+        pw2 = hw.Putzwerk(hass, log, haus)
+        pw._visit()
+        await pw.async_stop()
+        await pw2.async_load()
+        assert pw2._run and pw2._run["src"] == "app"
         hass.set("vacuum.s7", "docked", {}, "Robiboter")
-        await pw._on_vacuum("returning", "docked")
-        assert sorted(pw.status()["runs"][-1]["rooms"]) == ["EG:18", "EG:22"]
+        await pw2._on_vacuum("returning", "docked")
+        assert pw2.status()["runs"][-1]["rooms"] == ["EG:22"]
+        pw = pw2
         # Raum auf der anderen Karte: erst Karte wechseln, dann reinigen
         hass.calls.clear()
         assert await pw.async_clean_rooms(["OG:16"], by="Test") is None
@@ -4354,7 +4368,8 @@ def test_putzwerk_saugroboter_mit_garage(hw):
         assert sum(1 for c in hass.calls if c[1] == "open_cover") == 1
         # Zurück in der Station -> fertig melden, Garage erst nach 60 s schließen
         hass.set("cover.lumi_lumi_curtain_acn002", "open", {"device_class": "shade"}, "Saugroboter Garage")
-        await pw._on_vacuum("cleaning", "cleaning")
+        await pw._on_vacuum("docked", "cleaning")
+        NOW[0] += timedelta(minutes=20)
         hass.set("vacuum.s7", "docked", {"battery_level": 90}, "Robiboter")
         await pw._on_vacuum("returning", "docked")
         await asyncio.sleep(0)

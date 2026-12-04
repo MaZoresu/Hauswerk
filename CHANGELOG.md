@@ -2,6 +2,26 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.148.2 – 2026-12-04
+
+### Behoben – Putzwerk › Räume
+- **Räume zählten als gereinigt, ohne dass er dort war.**
+  - Kam der Roboter zwischendurch in die Station, zählte Putzwerk alle geplanten Räume bzw. die ganze Karte als gereinigt.
+  - Windfang und Flur zählten schon beim bloßen Durchfahren.
+  - Jetzt zählt ein Raum erst, wenn der Roboter laut Sensor „Aktueller Raum“ mindestens 90 Sekunden darin gesaugt hat. Bei einer Raumreinigung zählen nur die gewählten Räume. Ohne Raumsensor wie bisher: die geplanten Räume, bei einer Fahrt aus der App ab 10 Minuten die ganze Karte.
+- **„Wird gerade gereinigt“ an der falschen Kachel:** Die Kopfzeile nahm den Raum live, die Kachel einen älteren Stand. Jetzt kommen beide live aus Home Assistant. Räume, die in dieser Fahrt schon dran waren, zeigen „gerade gereinigt“.
+- **Neustart von Home Assistant mitten in der Fahrt:** Die Fahrt samt gezählter Räume bleibt erhalten. „Nicht erreichbar“ beendet keine Fahrt mehr. Eine Fahrt, die schon lief, bevor Home Assistant startete, wird erkannt, ohne den Roboter anzuhalten.
+
+### Neu
+- **Putzwerk in Bereiche aufgeteilt wie Heizwerk:**
+  - **Räume:** die Raum-Kacheln mit Reinigen, dazu die Karte.
+  - **Roboter:** Akku, Saugstärke, Wischen, Garage und Verbrauchsmaterial.
+  - **Verlauf:** Woche, letzte Fahrten und Zuletzt.
+  - Die Leiste oben zeigt „4 fällig“, „saugt“ bzw. „Wartung“.
+  - Neue Adressen: `/hauswerk/putzwerk/roboter` und `/hauswerk/putzwerk/verlauf`.
+- **Tablet im Dunkelmodus:** Steht Android bzw. Fully auf dunkel, zeigt Hauswerk bei „Nach Sonnenstand“ auch tagsüber sein dunkles Design. Bisher kam das helle Design, und Android dunkelte es selbst ab (schwarze Karten, weiße Auswahlfelder).
+- **Durchgänge je Raumreinigung:** Neben „Reinigen“ wählst du **1×, 2× oder 3×** – wie in der Roborock-App: die Räume so oft hintereinander, dann zurück zur Station. Die Wahl merkt sich jedes Gerät. Im Kopf der Räume steht „· 2×“.
+
 ## 0.148.1 – 2026-12-04
 
 ### Behoben – Tablet
