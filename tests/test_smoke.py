@@ -179,6 +179,8 @@ class Hass:
             self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": 100})
         if (domain, service) == ("cover", "set_cover_position") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st and getattr(self, "move_covers", False):
             self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": data["position"]})
+        if domain == "vacuum" and service in ("pause", "start") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st:
+            self.set(data["entity_id"], "paused" if service == "pause" else "cleaning", self.st[data["entity_id"]].attributes)
         if (domain, service) == ("roborock", "get_maps"):
             return {data["entity_id"]: {"maps": getattr(self, "maps", [])}}
         if (domain, service) == ("select", "select_option") and data.get("entity_id") in self.st:
@@ -4411,6 +4413,47 @@ def test_live_kacheln(hw):
         await asyncio.sleep(0)
         d = live()[-1][2]["data"]
         assert d["chronometer"] is True and d["when"] == int(NOW[0].timestamp() + 600)
+
+    asyncio.run(run())
+
+
+def test_putzwerk_wischeinstellung_startet_nicht(hw):
+    """Wisch-Einstellung ändern: Der Roboter meldet danach kurz einen anderen Zustand (auch „saugt“), lädt aber weiter –
+    das ist kein Start: kein Anhalten/Weiterfahren, Tor bleibt zu, keine Fahrt im Fahrtenbuch."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("vacuum.s7", "docked", {"battery_level": 97}, "Robiboter")
+        hass.set("binary_sensor.s7_ladestatus", "on", {}, "Ladestatus")
+        hass.set("select.s7_mopp_modus", "standard", {"options": ["standard", "deep"]}, "Mopp-Modus")
+        hass.set("cover.saug_garage", "closed", {}, "Saugroboter Garage")
+        log, haus, ctl = await _setup(hw, hass)
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 0}, by="Test")
+        # über Hauswerk umgestellt: Zustandssprünge danach werden nicht gewertet
+        await pw.async_cmd("select", "Test", {"entity": "select.s7_mopp_modus", "option": "deep"})
+        assert ("select", "select_option", {"entity_id": "select.s7_mopp_modus", "option": "deep"}) in hass.calls
+        hass.calls.clear()
+        hass.set("vacuum.s7", "idle", {}, "Robiboter")
+        await pw._on_vacuum("docked", "idle")
+        hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
+        await pw._on_vacuum("idle", "cleaning")
+        assert not [c for c in hass.calls if c[0] in ("vacuum", "cover")] and pw._run is None
+        # in der Roborock-App umgestellt (kein Ruhefenster): meldet „saugt“, lädt aber weiter → kein Start
+        NOW[0] += timedelta(minutes=5)
+        hass.set("vacuum.s7", "docked", {}, "Robiboter")
+        await pw._on_vacuum("cleaning", "docked")
+        hass.calls.clear()
+        hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
+        await pw._on_vacuum("docked", "cleaning")
+        assert not any(c[0] == "vacuum" or c[1] == "open_cover" for c in hass.calls), hass.calls
+        NOW[0] += timedelta(seconds=70)
+        hass.set("vacuum.s7", "docked", {}, "Robiboter")
+        await pw._on_vacuum("cleaning", "docked")
+        assert not pw.status()["runs"]
 
     asyncio.run(run())
 

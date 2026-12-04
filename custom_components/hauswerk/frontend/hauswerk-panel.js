@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.151.0";
+const VERSION = "0.151.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -800,7 +800,13 @@ class HauswerkPanel extends HTMLElement {
     // Rollläden-Seite: Stellung sofort zeigen, sobald Home Assistant sie meldet
     else if (PW_LIVE.includes(this._tab) && this._data && !this._busy && !this._pop && this._pwChanged(hass)) {
       clearTimeout(this._pwT);
-      this._pwT = setTimeout(() => PW_LIVE.includes(this._tab) && !this._pop && this._renderMain(), 300);
+      const go = () => {
+        if (!PW_LIVE.includes(this._tab) || this._pop) return;
+        const a = this.shadowRoot?.activeElement;
+        if (a && ["SELECT", "INPUT"].includes(a.tagName)) { this._pwT = setTimeout(go, 1500); return; }  // Auswahl offen: nicht unter dem Finger neu aufbauen
+        this._renderMain();
+      };
+      this._pwT = setTimeout(go, 300);
     }
     else if (this._tab === "shutters" && this._data && !this._busy && !this._pop && this._rwChanged(hass)) {
       clearTimeout(this._rwT);
@@ -16042,7 +16048,8 @@ class HauswerkPanel extends HTMLElement {
       return;
     }
     if (t.dataset.pwSelect && isChange) {
-      this._hass.callService("select", "select_option", { entity_id: t.dataset.pwSelect, option: t.value });
+      this._ws({ type: "hauswerk/putzwerk/cmd", action: "select", entity: t.dataset.pwSelect, option: t.value }).catch(() => {});
+      t.blur();
       return;
     }
     if ((t.dataset.pwRoomName !== undefined || t.dataset.pwRoomDays !== undefined || t.dataset.pwRoomOff !== undefined || t.dataset.pwDays !== undefined) && this._settings) {

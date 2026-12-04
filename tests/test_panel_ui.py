@@ -3519,6 +3519,10 @@ def test_putzwerk_seite_und_einstellungen(panel):
     for w in ("In der Station", "Akku 100 %", "Garage offen", "Saugstärke", "Wisch-Intensität", "Verbrauchsmaterial", "fällig"):
         assert w in page, (w, page)
     assert "Karte" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-r').innerText")
+    # Wisch-Einstellung geht über Putzwerk (damit der Zustandssprung danach nicht als Start zählt)
+    p.js(f"""(() => {{ const s={EL}.shadowRoot.querySelector('[data-pw-select="select.s7_mopp_modus"]'); s.value='deep'; s.dispatchEvent(new Event('change',{{bubbles:true}})); }})()""")
+    p.wait(200)
+    assert any(m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "select" and m["entity"] == "select.s7_mopp_modus" and m["option"] == "deep" for m in p.sent())
     p.click('.mc-hh [data-action="pw-cmd"][data-v="out"]')
     p.wait(200)
     assert any(m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "out" for m in p.sent())

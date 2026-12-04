@@ -2,6 +2,18 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.151.1 – 2026-12-04
+
+### Behoben – Putzwerk: Roboter fuhr nach einer Wisch-Einstellung los
+- Nach dem Umstellen von Wisch-Modus, Wisch-Intensität oder Saugstärke meldet der Roborock kurz einen anderen Zustand, zum Teil „saugt“, obwohl er in der Station steht und lädt. Putzwerk hielt das für einen Start aus der App: Es hielt ihn an, öffnete die Garage und ließ ihn „weiterfahren“. Damit fuhr er wirklich los.
+- **Jetzt:**
+  - Einstellungen aus Hauswerk laufen über Putzwerk. 60 Sekunden danach zählt ein Zustandssprung nicht als Start, und das Tor bleibt zu.
+  - Bei einem Start aus der App prüft Putzwerk 3 Sekunden lang, ob er das Ladegerät wirklich verlässt. Lädt er noch, passiert nichts.
+  - Weitergefahren wird nur, wenn Putzwerk ihn tatsächlich angehalten hat.
+  - Kurze Zustandssprünge ohne Raum und Fläche landen nicht mehr als „Fahrt“ im Fahrtenbuch.
+- Unter Verlauf › Zuletzt steht jetzt jeder Zustandswechsel des Roboters, z. B. „In der Station → Bereit“, damit man solche Fälle nachvollziehen kann.
+- **Auswahlfelder:** Solange eine Auswahl auf der Putzwerk-Seite offen ist, baut sich die Seite nicht neu auf.
+
 ## 0.151.0 – 2026-12-04
 
 ### Neu – Live-Kacheln auf dem Sperrbildschirm

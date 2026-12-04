@@ -600,10 +600,12 @@ def _pw(hass: HomeAssistant):
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/putzwerk/cmd",
-                                  vol.Required("action"): vol.In(["start", "pause", "stop", "home", "locate", "fan", "garage_open", "garage_close", "rooms", "maps", "out"]),
+                                  vol.Required("action"): vol.In(["start", "pause", "stop", "home", "locate", "fan", "garage_open", "garage_close", "rooms", "maps", "out", "select"]),
                                   vol.Optional("fan"): vol.All(str, vol.Length(max=40)),
                                   vol.Optional("rooms"): vol.All([vol.All(str, vol.Length(max=80))], vol.Length(max=40)),
-                                  vol.Optional("repeat"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3))})
+                                  vol.Optional("repeat"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
+                                  vol.Optional("entity"): vol.All(str, vol.Match(r"^select\.[a-z0-9_]+$")),
+                                  vol.Optional("option"): vol.All(str, vol.Length(max=40))})
 @websocket_api.async_response
 async def ws_pw_cmd(hass: HomeAssistant, connection, msg) -> None:
     """Putzwerk: Roboter bedienen (Start öffnet vorher die Garage) bzw. Garage von Hand."""
@@ -624,7 +626,7 @@ async def ws_pw_cmd(hass: HomeAssistant, connection, msg) -> None:
             return
         hass.async_create_task(pw.async_clean_rooms(keys, by=_who(connection), repeat=msg.get("repeat", 1)))
     else:
-        hass.async_create_task(pw.async_cmd(msg["action"], by=_who(connection), data={"fan": msg.get("fan")}))
+        hass.async_create_task(pw.async_cmd(msg["action"], by=_who(connection), data={"fan": msg.get("fan"), "entity": msg.get("entity"), "option": msg.get("option")}))
     connection.send_result(msg["id"], {"status": pw.status()})
 
 
