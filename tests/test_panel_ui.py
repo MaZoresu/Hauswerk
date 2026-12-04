@@ -3509,6 +3509,9 @@ def test_putzwerk_seite_und_einstellungen(panel):
     for w in ("In der Station", "Akku 100 %", "Garage offen", "Saugstärke", "Wisch-Intensität", "Verbrauchsmaterial", "fällig"):
         assert w in page, (w, page)
     assert "Karte" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-r').innerText")
+    p.click('.mc-hh [data-action="pw-cmd"][data-v="out"]')
+    p.wait(200)
+    assert any(m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "out" for m in p.sent())
     p.click('.mc-hh [data-action="pw-cmd"][data-v="start"]')
     p.wait(200)
     assert any(m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "start" for m in p.sent())

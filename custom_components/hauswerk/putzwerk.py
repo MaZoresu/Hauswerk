@@ -36,6 +36,7 @@ PW_DEFAULTS: dict[str, Any] = {
     "pw_garage_wait": 25,       # Sekunden warten, bis die Garage offen ist (falls sie keine Rückmeldung gibt)
     "pw_garage_close": 60,      # Sekunden in der Station, bevor die Garage schließt
     "pw_garage_catch": True,    # Start aus der App / nach Zeitplan bei geschlossener Garage: anhalten, öffnen, weiter
+    "pw_out_s": 6,              # „Rausfahren“: so viele Sekunden fährt er aus der Station, dann hält er an (Wischpad nass machen)
     "pw_names": {},             # eigene Bezeichnungen
     "pw_days": 3,               # Ziel: jeden Raum alle … Tage
     "pw_rooms": {},             # je Raum ("EG:16"): eigener Name, eigenes Ziel in Tagen, aus
@@ -133,7 +134,8 @@ class Putzwerk:
         self._active: set[str] = set()
         self._pending: dict[str, Any] | None = None   # Raumreinigung bzw. Start aus Putzwerk
         self._maps_ts = 0.0
-        self._opened_at = 0.0       # letzter Öffnen-Befehl: kein zweites Antippen, Schließen frühestens danach + x s
+        self._opened_at = 0.0
+        self._prep = False          # „Rausfahren“: steht vor der Station und wartet aufs nasse Wischpad       # letzter Öffnen-Befehl: kein zweites Antippen, Schließen frühestens danach + x s
         haus.extra_status["putzwerk"] = self.status
 
     # ------------------------------------------------------------ Speicher
@@ -451,6 +453,9 @@ class Putzwerk:
             self._pending = {"rooms": [], "ts": dt_util.utcnow().timestamp(), "src": "hauswerk"}
             await self.hass.services.async_call("vacuum", "start", {"entity_id": vac}, blocking=False, context=self._ctx)
             self.log.add("info", f"{self._name(vac)} startet", by, module="putzwerk")
+        elif action == "out":
+            await self._drive_out(by)
+            return
         elif action in ("pause", "stop", "locate"):
             await self.hass.services.async_call("vacuum", action, {"entity_id": vac}, blocking=False, context=self._ctx)
             self.log.add("info", f"{self._name(vac)}: {({'pause': 'Pause', 'stop': 'Stopp', 'locate': 'wird gesucht'})[action]}", by, module="putzwerk")
@@ -461,6 +466,35 @@ class Putzwerk:
             self.log.add("info", f"{self._name(vac)} fährt zur Station", by, module="putzwerk")
         elif action == "fan" and data and data.get("fan"):
             await self.hass.services.async_call("vacuum", "set_fan_speed", {"entity_id": vac, "fan_speed": data["fan"]}, blocking=False, context=self._ctx)
+        self.haus_push()
+
+    async def _drive_out(self, by: str | None = None) -> None:
+        """Rausfahren: Garage auf, Roboter fährt ein Stück aus der Station und hält an – Wischpad nass machen, dann „Reinigen“."""
+        vac = self.settings.get("pw_vacuum")
+        st = self._st(vac)
+        if not vac or st is None or st.state not in ("docked", "idle"):
+            return
+        g = self.settings.get("pw_garage")
+        self._busy = "Fährt raus …"
+        self.haus_push()
+        try:
+            if g and self.settings.get("pw_garage_auto", True) and not self._garage_open():
+                await self._garage(True, "Rausfahren")
+                await self._wait_open()
+            self._prep = True
+            self._pending = {"rooms": [], "ts": dt_util.utcnow().timestamp(), "src": "hauswerk"}
+            await self.hass.services.async_call("vacuum", "start", {"entity_id": vac}, blocking=False, context=self._ctx)
+            for _ in range(30):  # warten, bis er losfährt
+                s = self._st(vac)
+                if s is not None and s.state == "cleaning":
+                    break
+                await asyncio.sleep(1)
+            await asyncio.sleep(max(2.0, min(30.0, float(self.settings.get("pw_out_s") or 6))))
+            await self.hass.services.async_call("vacuum", "pause", {"entity_id": vac}, blocking=False, context=self._ctx)
+        finally:
+            self._busy = None
+        self.log.add("info", f"{self._name(vac)} fährt raus", f"Wischpad nass machen, dann Reinigung starten{f' · {by}' if by else ''}", module="putzwerk")
+        self._event("Rausgefahren – Wischpad nass machen")
         self.haus_push()
 
     def haus_push(self) -> None:
@@ -505,6 +539,8 @@ class Putzwerk:
                     await self.hass.services.async_call("vacuum", "start", {"entity_id": vac}, blocking=False, context=self._ctx)
                 else:
                     await self._garage(True, "Start aus der App bzw. Zeitplan")
+        if self._prep and (new == "docked" or (new == "cleaning" and old == "paused")):
+            self._prep = False
         self._visit(now)
         if new == "error" and self._run is not None and not self._run.get("err"):
             self._run["err"] = (self._st(self.settings["pw_vacuum"]).attributes.get("status") if self._st(self.settings["pw_vacuum"]) is not None else None) or "Fehler"
@@ -661,7 +697,7 @@ class Putzwerk:
             "state_txt": STATE_TXT.get(st.state if st is not None else "unknown", st.state if st is not None else "–"),
             "status": val("status"), "battery": num("battery") if num("battery") is not None else _f(a.get("battery_level")),
             "fan": a.get("fan_speed"), "fans": a.get("fan_speed_list") or [], "error": val("error"), "dock_error": val("dock_error"),
-            "busy": self._busy, "mop": val("mop") == "on" if p.get("mop") else None, "water_box": val("water_box") == "on" if p.get("water_box") else None,
+            "busy": self._busy, "prep": bool(self._prep and st is not None and st.state in ("paused", "idle", "cleaning")), "mop": val("mop") == "on" if p.get("mop") else None, "water_box": val("water_box") == "on" if p.get("water_box") else None,
             "water_short": val("water_short") == "on" if p.get("water_short") else None,
             "last": {"start": val("start"), "end": val("end"), "area": num("area"), "min": num("time")},
             "totals": {"count": num("count"), "area": num("total_area"), "hours": num("total_time")},

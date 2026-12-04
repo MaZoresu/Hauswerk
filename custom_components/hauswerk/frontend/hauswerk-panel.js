@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.148.2";
+const VERSION = "0.149.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7272,11 +7272,13 @@ class HauswerkPanel extends HTMLElement {
       v.status && !["cleaning", "docked", "returning"].includes(v.state) ? v.status : "", v.bat != null ? `Akku ${fmt(v.bat, 0)} %` : "", g ? `Garage ${gOpen ? "offen" : "zu"}` : "", lastTxt].filter(Boolean).join(" · ");
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
     const moving = ["cleaning", "returning"].includes(v.state);
+    const prep = !!ps.prep && v.state === "paused";
     const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${S[1]}">
       <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.putzwerk}</span>
-      <b class="mc-v" style="color:${S[1]}">${esc(ps.busy || (err.length ? "Braucht Hilfe" : S[0]))}</b><small>${esc(err.length ? err.join(" · ") : line)}</small>
+      <b class="mc-v" style="color:${S[1]}">${esc(ps.busy || (err.length ? "Braucht Hilfe" : prep ? "Wischpad nass machen" : S[0]))}</b><small>${esc(err.length ? err.join(" · ") : prep ? "steht vor der Station – danach Reinigung starten oder unter Räume welche wählen" : line)}</small>
       <div class="mc-chips">
-        ${v.state === "cleaning" ? chip("mdi:pause", "Pause", "warn", `data-action="pw-cmd" data-v="pause"`) : chip("mdi:play", v.state === "paused" ? "Weiter" : "Saugen", "on", `data-action="pw-cmd" data-v="start"`)}
+        ${v.state === "cleaning" ? chip("mdi:pause", "Pause", "warn", `data-action="pw-cmd" data-v="pause"`) : chip("mdi:play", prep ? "Reinigung starten" : v.state === "paused" ? "Weiter" : "Saugen", "on", `data-action="pw-cmd" data-v="start"`)}
+        ${["docked", "idle"].includes(v.state) && !ps.busy ? chip("mdi:water-outline", "Rausfahren", "", `data-action="pw-cmd" data-v="out" title="Fährt aus der Station und hält an – Wischpad nass machen, dann Reinigung starten"`) : ""}
         ${v.state !== "docked" ? chip("mdi:home-import-outline", "Zur Station", "", `data-action="pw-cmd" data-v="home"`) : ""}
         ${chip("mdi:map-marker-question-outline", "Finden", "", `data-action="pw-cmd" data-v="locate"`)}
         ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="tab" data-tab="vacset"`) : ""}
@@ -7408,6 +7410,8 @@ class HauswerkPanel extends HTMLElement {
       return { icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter", sub: "Putzwerk",
         body: `${one("pw_vacuum", "mdi:robot-vacuum", "Saugroboter", off("pw_vacuum"))}
           ${p.pw_vacuum ? `<label class="field"><span>Bezeichnung</span><input type="text" data-pw-name="${esc(p.pw_vacuum)}" value="${esc((p.pw_names || {})[p.pw_vacuum] || "")}" placeholder="${esc(this._entityName(p.pw_vacuum))}" maxlength="60"></label>` : ""}
+          ${p.pw_vacuum ? `<label class="field narrow"><span><ha-icon icon="mdi:water-outline"></ha-icon> „Rausfahren“: so lange aus der Station fahren</span>${minutes("pw_out_s", 6, 2, 30, 1, "s")}</label>
+          <p class="muted small">„Rausfahren“ öffnet die Garage, lässt den Roboter ein Stück herausfahren und hält ihn an – Wischpad nass machen, dann Reinigung starten oder Räume wählen.</p>` : ""}
           <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Akku, Status, Fehler, Wisch-Einstellungen und Verbrauchsmaterial kommen von den Sensoren am Gerät des Roboters (z. B. Roborock-Integration).</p>` };
     }
     return { icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sub: "Putzwerk · z. B. Aqara Rollo-Antrieb E1",

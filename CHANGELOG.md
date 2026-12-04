@@ -2,6 +2,14 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.149.0 – 2026-12-04
+
+### Neu – Putzwerk › Rausfahren (Wischpad nass machen)
+- **Knopf „Rausfahren“** im Kopf von Putzwerk, solange der Roboter in der Station steht. Putzwerk öffnet die Garage, der Roboter fährt ein Stück aus der Station und hält an.
+- Im Kopf steht dann **„Wischpad nass machen“**. Danach tippst du **„Reinigung starten“** für die ganze Karte. Oder du wählst unter Räume einzelne Räume aus, auf Wunsch mit 2× bzw. 3×.
+- Solange er draußen wartet, bleibt die Garage offen. Die Fahrt zählt als „von Hauswerk“.
+- Wie weit er herausfährt, stellst du unter Einstellungen › Putzwerk › Saugroboter ein (Standard 6 s, 2–30 s).
+
 ## 0.148.2 – 2026-12-04
 
 ### Behoben – Putzwerk › Räume

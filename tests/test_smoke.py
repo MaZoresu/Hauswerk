@@ -4318,6 +4318,40 @@ def test_putzwerk_raeume_wie_strom_und_waerme(hw):
     asyncio.run(run())
 
 
+def test_putzwerk_rausfahren_wischpad(hw):
+    """Rausfahren: Garage auf, Start, nach ein paar Sekunden Pause – Status „prep“; Weiter löscht „prep“, Garage bleibt offen."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 4, 11, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("vacuum.s7", "docked", {"battery_level": 100}, "Robiboter")
+        hass.set("cover.saug_garage", "closed", {}, "Saugroboter Garage")
+        log, haus, ctl = await _setup(hw, hass)
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 0, "pw_out_s": 2}, by="Test")
+        task = asyncio.ensure_future(pw.async_cmd("out", "Test"))
+        await asyncio.sleep(0.05)
+        hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
+        await pw._on_vacuum("docked", "cleaning")
+        await task
+        names = [(c[0], c[1]) for c in hass.calls]
+        assert names.index(("cover", "open_cover")) < names.index(("vacuum", "start")) < names.index(("vacuum", "pause")), names
+        assert sum(1 for c in names if c == ("cover", "open_cover")) == 1
+        hass.set("vacuum.s7", "paused", {}, "Robiboter")
+        await pw._on_vacuum("cleaning", "paused")
+        assert pw.status()["prep"] is True and pw.status()["run"]["src"] == "hauswerk"
+        NOW[0] += timedelta(minutes=10)
+        await pw.async_evaluate()
+        assert not any(c[1] == "close_cover" for c in hass.calls)
+        hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
+        await pw._on_vacuum("paused", "cleaning")
+        assert pw.status()["prep"] is False
+
+    asyncio.run(run())
+
+
 def test_putzwerk_saugroboter_mit_garage(hw):
     """Putzwerk: einmal vorbelegt; Start öffnet zuerst die Garage; Start aus der App bei geschlossener Garage wird abgefangen;
     nach der Rückkehr schließt die Garage; Fertig- und Fehlermeldung; Sensoren am Gerät werden gefunden."""
