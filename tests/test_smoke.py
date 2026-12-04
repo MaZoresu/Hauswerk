@@ -96,7 +96,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "dienste.py", "kw_watch.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -110,6 +110,7 @@ def hw(tmp_path_factory):
         Lichtwerk=importlib.import_module("hw.lichtwerk").Lichtwerk,
         Beetwerk=importlib.import_module("hw.beetwerk").Beetwerk,
         Wachwerk=importlib.import_module("hw.wachwerk").Wachwerk,
+        Putzwerk=importlib.import_module("hw.putzwerk").Putzwerk,
         Dienste=_no_memo(importlib.import_module("hw.dienste")).Dienste,
         kw_watch=importlib.import_module("hw.kw_watch"),
         perf=importlib.import_module("hw.perf"),
@@ -4221,5 +4222,84 @@ def test_wachwerk_feste_zuteilung(hw):
         await ww.async_save_settings({"ww_gates": [], "ww_water": []}, by="Test")
         assert ww._gates() == [] and ww.entities()["water"] == []
         assert "binary_sensor.heizung_uberhitzung" in [p["entity"] for p in ww.status()["more"]["problems_all"]]
+
+    asyncio.run(run())
+
+
+def test_putzwerk_saugroboter_mit_garage(hw):
+    """Putzwerk: einmal vorbelegt; Start öffnet zuerst die Garage; Start aus der App bei geschlossener Garage wird abgefangen;
+    nach der Rückkehr schließt die Garage; Fertig- und Fehlermeldung; Sensoren am Gerät werden gefunden."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 4, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("vacuum.s7", "docked", {"battery_level": 100, "fan_speed": "balanced", "fan_speed_list": ["quiet", "balanced", "turbo"]}, "Robiboter")
+        hass.set("cover.lumi_lumi_curtain_acn002", "closed", {"device_class": "shade"}, "Saugroboter Garage")
+        hass.set("cover.ra_wohnzimmer", "open", {"device_class": "shutter"}, "Wohnzimmer")
+        hass.set("sensor.s7_batterie", "100", {}, "Robiboter Batterie")
+        hass.set("sensor.s7_status", "charging", {}, "Robiboter Status")
+        hass.set("sensor.s7_staubsauger_fehler", "none", {}, "Robiboter Staubsauger-Fehler")
+        hass.set("sensor.s7_reinigungsbereich", "10.8", {}, "Robiboter Reinigungsbereich")
+        hass.set("sensor.s7_gesamter_reinigungsbereich", "7571", {}, "Robiboter Gesamter Reinigungsbereich")
+        hass.set("sensor.s7_reinigungszeit", "20.7", {}, "Robiboter Reinigungszeit")
+        hass.set("sensor.s7_verbleibende_filterzeit", "-35.7", {}, "Robiboter Verbleibende Filterzeit")
+        hass.set("select.s7_wisch_intensitat", "intense", {"options": ["mild", "intense"]}, "Robiboter Wisch-Intensität")
+        hass.set("binary_sensor.s7_wasserknappheit", "off", {}, "Robiboter Wasserknappheit")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        pw._prefill()
+        assert pw.settings["pw_vacuum"] == "vacuum.s7" and pw.settings["pw_garage"] == "cover.lumi_lumi_curtain_acn002"
+        p = pw.parts()
+        assert p["battery"] == "sensor.s7_batterie" and p["area"] == "sensor.s7_reinigungsbereich" and p["total_area"] == "sensor.s7_gesamter_reinigungsbereich"
+        assert p["filter"] == "sensor.s7_verbleibende_filterzeit" and p["mop_intensity"] == "select.s7_wisch_intensitat"
+        st = pw.status()
+        assert st["state"] == "docked" and st["battery"] == 100 and st["garage"]["open"] is False
+        assert st["consumables"][0]["label"] == "Filter" and st["consumables"][0]["hours"] == -35.7
+        # Start über Putzwerk: erst Garage auf (meldet sofort offen), dann starten
+        pw.settings["pw_garage_wait"] = 0
+        await pw.async_cmd("start", "Test")
+        assert ("cover", "open_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}) in hass.calls
+        assert ("vacuum", "start", {"entity_id": "vacuum.s7"}) in hass.calls
+        i_open = hass.calls.index(("cover", "open_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}))
+        assert i_open < hass.calls.index(("vacuum", "start", {"entity_id": "vacuum.s7"}))
+        # Zurück in der Station -> fertig melden, Garage erst nach 60 s schließen
+        hass.set("cover.lumi_lumi_curtain_acn002", "open", {"device_class": "shade"}, "Saugroboter Garage")
+        await pw._on_vacuum("cleaning", "cleaning")
+        hass.set("vacuum.s7", "docked", {"battery_level": 90}, "Robiboter")
+        await pw._on_vacuum("returning", "docked")
+        await asyncio.sleep(0)
+        assert "Robiboter fertig" in hass.sent()
+        assert pw.status()["runs"][-1]["area"] == 10.8
+        assert not any(c == ("cover", "close_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}) for c in hass.calls)
+        NOW[0] += timedelta(seconds=70)
+        await pw.async_evaluate()
+        assert ("cover", "close_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}) in hass.calls
+        # Start aus der App bei geschlossener Garage: anhalten, öffnen, weiter
+        hass.calls.clear()
+        hass.set("cover.lumi_lumi_curtain_acn002", "closed", {"device_class": "shade"}, "Saugroboter Garage")
+        hass.set("vacuum.s7", "cleaning", {"battery_level": 90}, "Robiboter")
+        await pw._on_vacuum("docked", "cleaning")
+        names = [(c[0], c[1]) for c in hass.calls]
+        assert names.index(("vacuum", "pause")) < names.index(("cover", "open_cover")) < names.index(("vacuum", "start")), names
+        # Garage schließt nie, solange der Roboter unterwegs ist
+        hass.set("cover.lumi_lumi_curtain_acn002", "open", {"device_class": "shade"}, "Saugroboter Garage")
+        NOW[0] += timedelta(minutes=5)
+        hass.calls.clear()
+        await pw.async_evaluate()
+        assert not any(c[1] == "close_cover" for c in hass.calls)
+        # Fehler
+        hass.set("vacuum.s7", "error", {"status": "Steckt fest"}, "Robiboter")
+        await pw.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Robiboter braucht Hilfe" in hass.sent()
+        # Garage leer = keine Garagen-Steuerung
+        await pw.async_save_settings({"pw_garage": None}, by="Test")
+        hass.calls.clear()
+        hass.set("vacuum.s7", "docked", {"battery_level": 90}, "Robiboter")
+        await pw.async_cmd("start", "Test")
+        assert not any(c[0] == "cover" for c in hass.calls) and ("vacuum", "start", {"entity_id": "vacuum.s7"}) in hass.calls
 
     asyncio.run(run())

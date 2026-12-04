@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.146.0";
+const VERSION = "0.147.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -111,7 +111,7 @@ const LEGEND = [
 const NK_EMOJI_WORDS = [[["regen"], "🌧️"], [["sturm"], "💨"], [["winterpause", "frost"], "❄️"], [["saison starten"], "🌱"], [["bleibt kalt"], "🌡️"], [["batterie", "akku"], "🪫"],
   [["nicht erreichbar"], "📡"], [["fenster"], "🪟"], [["lüften"], "🌬️"], [["braucht hilfe"], "🆘"], [["fährt heim"], "🧒"], [["nachts"], "🌙"], [["messer", "wartung"], "🔧"],
   [["mähroboter", "mäher"], "🤖"], [["licht", "leuchte"], "💡"], [["müll"], "🗑️"], [["waschmaschine"], "🧺"], [["trockner"], "👕"], [["spül", "geschirr"], "🍽️"], [["meldungen"], "📬"], [[" fertig"], "✅"], [["testnachricht", "hauswerk"], "👋"]];
-const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", power: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
+const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", outage: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", vacuum: "🧹", vacuum_alarm: "🆘", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
 const nkEmoji = (title, kind) => {
   const low = ` ${String(title).toLowerCase()}`;
   const hit = NK_EMOJI_WORDS.find(([w]) => w.some((x) => low.includes(x)));
@@ -143,11 +143,13 @@ const NK_KINDS = [
   { k: "warn", g: "Wachwerk", icon: "mdi:alert-outline", c: "#f59e0b", title: "Amtliche Warnung", def: "normal", ex: ["Amtliche Warnung vor Sturmböen", "Böen bis 70 km/h"], text: "Neue Warnung von NINA bzw. DWD, mit Überschrift und Text – einmal je Warnung." },
   { k: "intruder", g: "Wachwerk", icon: "mdi:cctv", c: "#ef4444", title: "Person im Garten", def: "important", ex: ["Person – Garten", "niemand zu Hause · Licht an"], text: "Die Kamera erkennt eine Person oder ein Fahrzeug, während die Garten-Wache aktiv ist – mit Bild und Knopf „Sirene“." },
   { k: "net", g: "Wachwerk", icon: "mdi:web-off", c: "#64748b", title: "Internet & WLAN", def: "normal", ex: ["Internet war 12 Min. weg", "von 03:10 bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an"], text: "Nach einem Internet-Ausfall bzw. wenn ein Repeater 10 Min. offline ist." },
-  { k: "power", g: "Wachwerk", icon: "mdi:power-plug-off-outline", c: "#f59e0b", title: "Stromausfall", def: "important", ex: ["Home Assistant war 23 Min. aus", "seit 02:14 Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen."], text: "Home Assistant war länger aus bzw. Smart Meter, Solarbank und CCU gehen zugleich offline." },
+  { k: "outage", g: "Wachwerk", icon: "mdi:power-plug-off-outline", c: "#f59e0b", title: "Stromausfall", def: "important", ex: ["Home Assistant war 23 Min. aus", "seit 02:14 Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen."], text: "Home Assistant war länger aus bzw. Smart Meter, Solarbank und CCU gehen zugleich offline." },
   { k: "problem", g: "Wachwerk", icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Gerät meldet ein Problem", def: "normal", ex: ["Heizung Temperatur Überhitzung", "meldet ein Problem"], text: "Ein Problem-Sensor (Heizung, Drucker, Mäher, Zigbee, Backup …) meldet seit 2 Min. ein Problem." },
   { k: "fridge", g: "Wachwerk", icon: "mdi:fridge-alert-outline", c: "#0ea5e9", title: "Kühlschrank", def: "important", ex: ["Kühlschrank läuft durch", "seit 2,0 Std. ohne Pause – Tür offen oder Dichtung undicht?"], text: "Kühlschrank stundenlang ohne Strom bzw. ohne Pause." },
   { k: "frostout", g: "Wachwerk", icon: "mdi:snowflake-alert", c: "#38bdf8", title: "Frost heute Nacht", def: "normal", ex: ["Frost heute Nacht (−3 °C)", "tiefster Wert gegen 05:00 Uhr – Außenwasserhahn zu, Gartenschlauch und Gartenleitung leer, Kübelpflanzen rein?"], text: "Abends (Oktober–April), wenn in der Nacht Frost kommt." },
   { k: "uv", g: "Wachwerk", icon: "mdi:weather-sunny-alert", c: "#f59e0b", title: "UV & Hitze", def: "normal", ex: ["Heute UV-Index bis 7 · bis 31 °C", "Sonnenschutz, mittags Schatten – viel trinken, Rollläden auf der Sonnenseite runter"], text: "Morgens, wenn UV-Index bzw. Temperatur die Grenze erreichen." },
+  { k: "vacuum", g: "Putzwerk", icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter fertig", def: "normal", ex: ["Robiboter fertig", "11 m² · 21 Min."], text: "Wenn der Saugroboter nach einer Reinigung wieder in der Station steht." },
+  { k: "vacuum_alarm", g: "Putzwerk", icon: "mdi:robot-vacuum-alert", c: "#ef4444", title: "Saugroboter braucht Hilfe", def: "important", ex: ["Robiboter braucht Hilfe", "steckt fest"], text: "Fehler am Roboter oder an der Station, Wassertank leer." },
   { k: "pollen", g: "Wachwerk", icon: "mdi:flower-pollen", c: "#84cc16", title: "Pollenflug", def: "normal", ex: ["Pollenflug: Birke mittel bis hoch", "Heute Birke mittel bis hoch · morgen Birke hoch – Fenster tagsüber zu, lüften am besten spät abends oder nach Regen"], text: "Einmal am Tag, wenn eine gewählte Pollenart die Stufe erreicht (Wachwerk › Pollenflug)." },
   { k: "detector", g: "Wachwerk", icon: "mdi:smoke-detector-variant-off", c: "#f59e0b", title: "Melder stumm", def: "normal", ex: ["Melder meldet sich nicht", "Rauchmelder Flur seit 26 Std. – Batterie bzw. Funk prüfen"], text: "Ein Rauch-, CO- oder Wassermelder hat sich lange nicht gemeldet (Wachwerk › Melder)." },
   { k: "door", g: "Wachwerk", icon: "mdi:door-open", c: "#f59e0b", title: "Tür lange offen", def: "normal", ex: ["Garagentor offen", "seit 30 Min."], text: "Eine Tür oder ein Tor steht so lange offen (Wachwerk › Türen & Tore)." },
@@ -163,7 +165,7 @@ const NK_BTNS = {
   storm: ["In 30 Min.", "Gesehen"], door: ["Schließen (Tor)", "In 30 Min.", "Gesehen"], mower_guard: ["Garten frei", "2 Std. belegt"], mower: ["Gesehen"],
   maint: ["Erledigt", "In 1 Woche"], curve: ["Gesehen"], weekly: ["Hauswerk öffnen"], power: ["Gesehen"], bell: ["Wachwerk öffnen"], waste: ["Erledigt"], battery: ["Gesehen"],
 };
-const NK_GROUPS = { Heizwerk: ["#f97316", "logo:heizen"], "Lüften": ["#22d3ee", "mdi:weather-windy"], Rollwerk: ["#0ea5e9", "logo:rollwerk"], Kraftwerk: ["#eab308", "logo:kraftwerk"], Lichtwerk: ["#6366f1", "logo:lichtwerk"], Beetwerk: ["#16a34a", "logo:beetwerk"], Wachwerk: ["#dc2626", "logo:wachwerk"], Hauswerk: ["#14b8a6", "mdi:home-outline"] };
+const NK_GROUPS = { Putzwerk: ["#0891b2", "logo:putzwerk"], Heizwerk: ["#f97316", "logo:heizen"], "Lüften": ["#22d3ee", "mdi:weather-windy"], Rollwerk: ["#0ea5e9", "logo:rollwerk"], Kraftwerk: ["#eab308", "logo:kraftwerk"], Lichtwerk: ["#6366f1", "logo:lichtwerk"], Beetwerk: ["#16a34a", "logo:beetwerk"], Wachwerk: ["#dc2626", "logo:wachwerk"], Hauswerk: ["#14b8a6", "mdi:home-outline"] };
 const NK_GICON = { App: "mdi:cellphone", Pushover: "mdi:message-badge-outline", Telegram: "mdi:send-circle-outline", "E-Mail": "mdi:email-outline", Sprachausgabe: "mdi:account-voice", Bildschirm: "mdi:tablet", Weitere: "mdi:bell-outline", "Home Assistant": "mdi:home-assistant" };
 /** Kanäle eines Kraftwerk-Geräts (alte Einträge: nur Dienstname, notify_ha). */
 const appChannels = (a) => [...new Set([...(a.notify || []).map((x) => (x.includes(":") || x === "ha" ? x : `svc:${x}`)), ...(a.notify_ha ? ["ha"] : [])])];
@@ -263,6 +265,8 @@ const PICKERS = {
   ww_camera: { scope: "settings", multi: false, domains: ["camera"] },
   ww_guard_sensors: { scope: "settings", multi: true, domains: ["binary_sensor"] },
   ww_gates: { scope: "settings", multi: true, domains: ["binary_sensor", "cover"], noCards: true },
+  pw_vacuum: { scope: "settings", multi: false, domains: ["vacuum"] },
+  pw_garage: { scope: "settings", multi: false, domains: ["cover", "switch", "input_boolean"] },
   ww_pollen_entities: { scope: "settings", multi: true, domains: ["sensor"] },
   ww_guard_lights: { scope: "settings", multi: true, domains: ["light", "switch"] },
   ww_guard_siren: { scope: "settings", multi: false, domains: ["siren", "switch"] },
@@ -542,6 +546,15 @@ const WW_VIEWS = [
   { id: "security", slug: "sicherheit", name: "Sicherheit", icon: "mdi:shield-home-outline" },
   { id: "secset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
+const PW_VIEWS = [
+  { id: "vacuum", slug: "saugroboter", name: "Saugroboter", icon: "mdi:robot-vacuum" },
+  { id: "vacset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
+];
+const PW_POPS = ["pwvac", "pwgarage"];
+const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleaning: "saugt", returning_home: "fährt heim", idle: "bereit", paused: "pausiert", error: "Fehler",
+  sleeping: "schläft", zoned_cleaning: "saugt Zone", segment_cleaning: "saugt Räume", spot_cleaning: "Punktreinigung", emptying_the_bin: "entleert den Behälter",
+  washing_the_mop: "wäscht den Mopp", going_to_wash_the_mop: "fährt zum Mopp-Waschen", charger_disconnected: "nicht in der Station", locked: "gesperrt",
+  manual_mode: "von Hand", remote_control_active: "Fernsteuerung", shutting_down: "schaltet ab", updating: "Update", docking: "dockt an", air_drying_stopping: "trocknet" };
 const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbellq", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
 const POLLEN = { hasel: "Hasel", erle: "Erle", esche: "Esche", birke: "Birke", graeser: "Gräser", roggen: "Roggen", beifuss: "Beifuß", ambrosia: "Ambrosia" };
 const POLLEN_LVL = { 0.5: "keine–gering", 1: "gering", 1.5: "gering–mittel", 2: "mittel", 2.5: "mittel–hoch", 3: "hoch" };
@@ -605,7 +618,7 @@ const KW_VIEWS = [
   { id: "kwset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 // Einstellungsseiten der Module: nur noch über Einstellungen (Zahnrad) erreichbar, nicht in der Unterleiste der Module
-const SET_VIEWS = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "plans"];
+const SET_VIEWS = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "plans"];
 const MODULES = [
   { id: "heizen", no: 1, name: "Heizwerk", icon: "mdi:radiator", logo: "heizen", views: HEAT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "rollwerk", no: 2, name: "Rollwerk", icon: "mdi:window-shutter", logo: "rollwerk", views: SHUT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
@@ -613,8 +626,9 @@ const MODULES = [
   { id: "lichtwerk", no: 4, name: "Lichtwerk", icon: "mdi:lightbulb-outline", logo: "lichtwerk", views: LW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "beetwerk", no: 5, name: "Beetwerk", icon: "mdi:flower-outline", logo: "beetwerk", views: BW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "wachwerk", no: 6, name: "Wachwerk", icon: "mdi:shield-home-outline", logo: "wachwerk", views: WW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
+  { id: "putzwerk", no: 7, name: "Putzwerk", icon: "mdi:robot-vacuum", logo: "putzwerk", views: PW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
 ];
-const SUB_VIEWS = [...HEAT_VIEWS, ...SHUT_VIEWS, ...KW_VIEWS, ...LW_VIEWS, ...BW_VIEWS, ...WW_VIEWS];
+const SUB_VIEWS = [...HEAT_VIEWS, ...SHUT_VIEWS, ...KW_VIEWS, ...LW_VIEWS, ...BW_VIEWS, ...WW_VIEWS, ...PW_VIEWS];
 // Symbol eines Verbrauchers nach seinem Namen (erster Treffer zählt)
 const KW_ICONS = [
   [/w(ä|ae)rmepumpe|heat ?pump|\bwp\b/, "mdi:heat-pump-outline"], [/wallbox|e-?auto|\bev\b|lades(ä|ae)ule|laden|charger|auto/, "mdi:ev-station"],
@@ -640,7 +654,7 @@ const COMING = [];
 const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint: "wartung", agenda: "termine", ...Object.fromEntries(HEAT_VIEWS.map((v) => [v.id, `heizen/${v.slug}`])),
   ...Object.fromEntries(SHUT_VIEWS.map((v) => [v.id, `rollwerk/${v.slug}`])), ...Object.fromEntries(KW_VIEWS.map((v) => [v.id, `kraftwerk/${v.slug}`])),
   ...Object.fromEntries(LW_VIEWS.map((v) => [v.id, `lichtwerk/${v.slug}`])), ...Object.fromEntries(BW_VIEWS.map((v) => [v.id, `beetwerk/${v.slug}`])),
-  ...Object.fromEntries(WW_VIEWS.map((v) => [v.id, `wachwerk/${v.slug}`])) };
+  ...Object.fromEntries(WW_VIEWS.map((v) => [v.id, `wachwerk/${v.slug}`])), ...Object.fromEntries(PW_VIEWS.map((v) => [v.id, `putzwerk/${v.slug}`])) };
 // Pop-ups von Rollwerk (Einstellungen unter Rollwerk › Einstellungen)
 const WIZ_USES = [
   { id: "wohnen", label: "Wohnzimmer", icon: "mdi:sofa-outline", comfort: 21, eco: 18, plan: "berufstaetig", match: /wohn|living|stube/ },
@@ -781,6 +795,10 @@ class HauswerkPanel extends HTMLElement {
       this._renderMain();
     }
     // Rollläden-Seite: Stellung sofort zeigen, sobald Home Assistant sie meldet
+    else if (this._tab === "vacuum" && this._data && !this._busy && !this._pop && this._pwChanged(hass)) {
+      clearTimeout(this._pwT);
+      this._pwT = setTimeout(() => this._tab === "vacuum" && !this._pop && this._renderMain(), 300);
+    }
     else if (this._tab === "shutters" && this._data && !this._busy && !this._pop && this._rwChanged(hass)) {
       clearTimeout(this._rwT);
       this._rwT = setTimeout(() => this._tab === "shutters" && !this._pop && this._renderMain(), 150);
@@ -1148,7 +1166,7 @@ class HauswerkPanel extends HTMLElement {
       (status) => {
         this._perfMsg("meldung.heizwerk", status);
         this._status = status;
-        if (["start", "overview", "security"].includes(this._tab) && !this._busy) this._renderMain();
+        if (["start", "overview", "security", "vacuum"].includes(this._tab) && !this._busy) this._renderMain();
         else if (this._tab === "kwdev" && !this._busy && !this._pop) this._renderMain();
         else this._renderChrome();
         if (this._pop?.id === "presq" || this._pop?.id?.startsWith?.("kwrun:")) this._renderPop();
@@ -1786,7 +1804,7 @@ class HauswerkPanel extends HTMLElement {
       shutters: this._viewShutters, shutset: () => this._settingsPage("rw"),
       kwflow: this._viewKwFlow, kwdev: this._viewKwDev, kwrep: this._viewKwRep, kwset: () => this._settingsPage("kw"),
       lights: this._viewLights, lwrep: this._viewLwRep, lightset: () => this._settingsPage("lw"),
-      garden: this._viewGarden, gardenset: () => this._settingsPage("bw"), security: this._viewSecurity, secset: () => this._settingsPage("ww") }[this._tab] || this._viewStart;
+      garden: this._viewGarden, gardenset: () => this._settingsPage("bw"), security: this._viewSecurity, secset: () => this._settingsPage("ww"), vacuum: this._viewVacuum, vacset: () => this._settingsPage("pw") }[this._tab] || this._viewStart;
     let html;
     try {
       html = view.call(this);
@@ -2070,7 +2088,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || (["report", "kwrep", "lwrep"].includes(tab) && this._mc);
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "vacuum", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || (["report", "kwrep", "lwrep"].includes(tab) && this._mc);
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       Object.assign(tin.style, { zoom: f, width: "", height: "", columnWidth: "", columnGap: "", transform: "", clipPath: "" });
@@ -2083,7 +2101,7 @@ class HauswerkPanel extends HTMLElement {
       if (dots) dots.innerHTML = "";
       return;
     }
-    const onePage = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "house"].includes(tab);
+    const onePage = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "house"].includes(tab);
     const ZOOMS = [1.4, 1.3, 1.2, 1.1, 1, 0.92, 0.85, 0.78, 0.72, 0.66, ...(onePage ? [0.6, 0.55] : [])].map((z) => Math.round(z * f * 100) / 100);
     const maxZ = Math.max(f, Math.min(1.4 * f, (W / 820) * f));
     const zs = ZOOMS.filter((z) => z <= maxZ + 0.001);
@@ -3468,6 +3486,14 @@ class HauswerkPanel extends HTMLElement {
       const mv = bs.entities?.mower ? this._bwMowerState(bs) : null;
       const bat = bs.entities?.battery ? this._bwNum(bs.entities.battery) : null;
       mods.push({ tab: "garden", logo: "beetwerk", c: "var(--mc-garden)", name: "Beetwerk", val: mv ? mv.label : `${bs.zones.length} Zonen`, sub: bat != null ? `Akku ${fmt(bat, 0)} %` : "", on: !!(mv && /mäht|gießt/i.test(mv.label)) });
+    }
+    const pws = st.putzwerk;
+    if (pws?.configured) {
+      const vst = this._hass.states[pws.entity];
+      const vs = vst?.state || pws.state;
+      const vb = vst?.attributes?.battery_level ?? pws.battery;
+      mods.push({ tab: "vacuum", logo: "putzwerk", c: vs === "error" ? "var(--mc-err)" : "var(--mc-clean)", name: "Putzwerk", val: { cleaning: "saugt", docked: "Station", returning: "fährt heim", paused: "Pause", error: "Hilfe!", idle: "bereit" }[vs] || "–",
+        sub: vb != null ? `Akku ${fmt(vb, 0)} %` : "", on: vs === "cleaning" || vs === "returning" });
     }
     const mt = this._status?.dienste?.tasks;
     if (mt) {
@@ -7177,6 +7203,112 @@ class HauswerkPanel extends HTMLElement {
     const outC = this._wwOut(mo.outside, S);
     if (T) return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3">${[secDet, secDoor, warn, techC, guardC, alarmC, bell, outC, pollC, todayC, leave].filter(Boolean).join("")}</div></div>`;
     return `<div class="mc-page">${head}${warn}${techC}${secDet}${secDoor}${guardC}${alarmC}${bell}${outC}${pollC}${todayC}${leave}</div>`;
+  }
+
+  // ------------------------------------------------------------ Putzwerk (Saugroboter)
+  _pwChanged(hass) {
+    const ps = this._status?.putzwerk;
+    if (!ps?.configured) return false;
+    const ids = [ps.entity, ps.garage?.entity, ...Object.values(ps.parts || {})].filter(Boolean);
+    const sig = ids.map((e) => `${hass.states[e]?.state}|${hass.states[e]?.attributes?.battery_level ?? ""}|${hass.states[e]?.attributes?.fan_speed ?? ""}`).join(",");
+    if (sig === this._pwSig) return false;
+    this._pwSig = sig;
+    return true;
+  }
+
+  _pwState(ps) {
+    const st = this._hass.states[ps.entity];
+    const val = (k) => (ps.parts?.[k] ? this._hass.states[ps.parts[k]]?.state : null);
+    const state = st?.state || ps.state || "unknown";
+    const bat = Number(val("battery") ?? st?.attributes?.battery_level ?? ps.battery);
+    const raw = val("status") || ps.status || "";
+    return { st, state, bat: isFinite(bat) ? bat : null, status: PW_STATUS[raw] || (raw ? raw.replace(/_/g, " ") : ""), fan: st?.attributes?.fan_speed ?? ps.fan,
+      fans: st?.attributes?.fan_speed_list || ps.fans || [] };
+  }
+
+  _viewVacuum() {
+    const ps = this._status?.putzwerk;
+    if (!ps?.configured) {
+      return `<div class="mc-page"><section class="card mc-card mc-mt-ok"><ha-icon icon="mdi:robot-vacuum"></ha-icon><span><b>Putzwerk</b><small>Saugroboter wählen – Putzwerk zeigt Akku, Status, Reinigungen und Verbrauchsmaterial und öffnet die Garage vor dem Start.</small></span>
+        ${this._admin ? `<button class="mc-chip on" data-action="pop-open-set" data-pop="pwvac"><ha-icon icon="mdi:plus"></ha-icon><span>Saugroboter wählen</span></button>` : ""}</section></div>`;
+    }
+    const T = this._tablet;
+    const v = this._pwState(ps);
+    const S = { cleaning: ["Saugt", "var(--mc-clean)"], returning: ["Fährt zur Station", "var(--mc-clean)"], docked: ["In der Station", "var(--mc-on)"], idle: ["Bereit", "var(--mc-on)"],
+      paused: ["Pausiert", "var(--mc-warn)"], error: ["Braucht Hilfe", "var(--mc-err)"], unavailable: ["Nicht erreichbar", "var(--muted)"] }[v.state] || [v.state, "var(--muted)"];
+    const err = [v.state === "error" ? v.status || "Fehler" : "", ps.error && !["none", "ok"].includes(String(ps.error).toLowerCase()) ? String(ps.error).replace(/_/g, " ") : "",
+      ps.dock_error && !["ok", "none"].includes(String(ps.dock_error).toLowerCase()) ? `Station: ${String(ps.dock_error).replace(/_/g, " ")}` : "", ps.water_short ? "Wassertank leer" : ""].filter(Boolean);
+    const when = (iso) => { if (!iso) return ""; const d = new Date(iso); if (isNaN(d)) return ""; const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+      return `${days === 0 ? "heute" : days === 1 ? "gestern" : d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`; };
+    const L = ps.last || {};
+    const lastTxt = L.end ? `zuletzt ${when(L.end)}${L.area ? ` · ${fmt(L.area, 0)} m²` : ""}${L.min ? ` · ${fmt(L.min, 0)} Min.` : ""}` : "";
+    const g = ps.garage;
+    const gOpen = g ? (["open", "opening", "on"].includes(this._hass.states[g.entity]?.state ?? g.state)) : null;
+    const line = [v.status && v.status !== S[0].toLowerCase() ? v.status : "", v.bat != null ? `Akku ${fmt(v.bat, 0)} %` : "", g ? `Garage ${gOpen ? "offen" : "zu"}` : "", lastTxt].filter(Boolean).join(" · ");
+    const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    const moving = ["cleaning", "returning"].includes(v.state);
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${S[1]}">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.putzwerk}</span>
+      <b class="mc-v" style="color:${S[1]}">${esc(ps.busy || (err.length ? "Braucht Hilfe" : S[0]))}</b><small>${esc(err.length ? err.join(" · ") : line)}</small>
+      <div class="mc-chips">
+        ${v.state === "cleaning" ? chip("mdi:pause", "Pause", "warn", `data-action="pw-cmd" data-v="pause"`) : chip("mdi:play", v.state === "paused" ? "Weiter" : "Saugen", "on", `data-action="pw-cmd" data-v="start"`)}
+        ${v.state !== "docked" ? chip("mdi:home-import-outline", "Zur Station", "", `data-action="pw-cmd" data-v="home"`) : ""}
+        ${chip("mdi:map-marker-question-outline", "Finden", "", `data-action="pw-cmd" data-v="locate"`)}
+        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="tab" data-tab="vacset"`) : ""}
+      </div></section>`;
+    // Roboter: Akku, Saugstärke, Wisch-Einstellungen
+    const fans = v.fans.length ? `<div class="field"><span>Saugstärke</span><div class="segs small mc-pw-seg">${v.fans.map((x) => `<button class="seg ${x === v.fan ? "on" : ""}" data-action="pw-cmd" data-v="fan" data-fan="${esc(x)}">${esc(({ quiet: "leise", balanced: "normal", turbo: "stark", max: "max", max_plus: "max+", gentle: "sanft", off: "aus", custom: "eigen" })[x] || x)}</button>`).join("")}</div></div>` : "";
+    const sels = (ps.selects || []).map((x) => { const cur = this._hass.states[x.entity]?.state ?? x.state; const opts = this._hass.states[x.entity]?.attributes?.options || x.options || [];
+      return `<label class="field"><span>${esc(x.label)}</span><select data-pw-select="${esc(x.entity)}">${opts.map((o) => `<option value="${esc(o)}" ${o === cur ? "selected" : ""}>${esc(({ standard: "Standard", deep: "gründlich", deep_plus: "sehr gründlich", fast: "schnell", custom: "eigen", off: "aus", mild: "sanft", moderate: "mittel", intense: "stark", low: "wenig", medium: "mittel", high: "viel" })[o] || o)}</option>`).join("")}</select></label>`; }).join("");
+    const att = [ps.mop != null ? `Mopp ${ps.mop ? "dran" : "ab"}` : "", ps.water_box != null ? `Wassertank ${ps.water_box ? "drin" : "fehlt"}` : ""].filter(Boolean).join(" · ");
+    const robot = `<section class="card mc-card mc-pw-r"><div class="mc-ch"><span>${esc(ps.name)}</span><small>${esc(v.status || S[0])}</small></div>
+      <div class="mc-pw-bat"><ha-icon icon="${moving ? "mdi:robot-vacuum" : v.state === "docked" ? "mdi:robot-vacuum-variant" : "mdi:robot-vacuum-off"}" style="color:${S[1]}"></ha-icon>
+        <span class="grow"><b>${v.bat != null ? `${fmt(v.bat, 0)} %` : "–"}</b><i class="mc-pw-bar"><i style="width:${v.bat ?? 0}%;background:${(v.bat ?? 100) < 20 ? "var(--mc-err)" : "var(--mc-on)"}"></i></i><small>${esc(att)}</small></span></div>
+      ${fans}${sels}</section>`;
+    const garage = g ? `<section class="card mc-card mc-ww-c mc-pw-g"><div class="mc-ch"><span>Garage</span><small>${g.auto ? "öffnet vor dem Start · schließt nach der Rückkehr" : "nur von Hand"}</small></div>
+      <div class="mc-ww-li ${gOpen ? "" : "ok"}"><ha-icon icon="${gOpen ? "mdi:garage-open-variant" : "mdi:garage-variant"}"></ha-icon><span><b>${esc(g.name)} ${gOpen ? "offen" : "zu"}</b><small>${esc(this._hass.states[g.entity]?.state === "opening" ? "öffnet gerade" : this._hass.states[g.entity]?.state === "closing" ? "schließt gerade" : "")}</small></span>
+        ${gOpen ? chip("mdi:arrow-down", "Schließen", "", `data-action="pw-cmd" data-v="garage_close" ${v.state !== "docked" && moving ? "disabled" : ""}`) : chip("mdi:arrow-up", "Öffnen", "", `data-action="pw-cmd" data-v="garage_open"`)}</div></section>` : "";
+    const cons = (ps.consumables || []).length ? `<section class="card mc-card"><div class="mc-ch"><span>Verbrauchsmaterial</span><small>Restzeit</small></div>
+      ${ps.consumables.map((c) => `<div class="mc-mt-cost mc-pw-c"><span>${esc(c.label)}</span><i><i style="width:${c.pct}%;background:${c.hours <= 0 ? "var(--mc-err)" : c.pct < 15 ? "var(--mc-warn)" : "var(--mc-on)"}"></i></i><b style="color:${c.hours <= 0 ? "var(--mc-err)" : "inherit"}">${c.hours <= 0 ? "fällig" : `${fmt(c.hours, 0)} Std.`}</b></div>`).join("")}
+      <p class="muted small">Fällige Teile stehen auch unter Wartung; nach dem Wechsel in der Roborock-App zurücksetzen.</p></section>` : "";
+    const W = ps.week || {}, TT = ps.totals || {};
+    const runs = [...(ps.runs || [])].reverse().slice(0, 5);
+    const hist = `<section class="card mc-card"><div class="mc-ch"><span>Reinigungen</span><small>${W.runs ? `diese Woche ${W.runs}× · ${fmt(W.area, 0)} m²` : "diese Woche noch keine"}</small></div>
+      ${runs.length ? runs.map((r) => `<div class="mc-wwd"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow">${esc(when(new Date(r.t * 1000).toISOString()))}</span><b>${[r.area ? `${fmt(r.area, 0)} m²` : "", r.min ? `${r.min} Min.` : ""].filter(Boolean).join(" · ")}</b></div>`).join("")
+        : L.end ? `<div class="mc-wwd"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow">${esc(when(L.end))}</span><b>${[L.area ? `${fmt(L.area, 0)} m²` : "", L.min ? `${fmt(L.min, 0)} Min.` : ""].filter(Boolean).join(" · ")}</b></div>` : `<p class="muted small">Noch keine Reinigung erfasst.</p>`}
+      ${TT.count ? `<p class="muted small">Insgesamt ${fmt(TT.count, 0)} Reinigungen${TT.area ? ` · ${fmt(TT.area, 0)} m²` : ""}${TT.hours ? ` · ${fmt(TT.hours, 0)} Std.` : ""}</p>` : ""}</section>`;
+    const hm = (t) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const evs = [...(ps.events || [])].reverse().slice(0, 6);
+    const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div><ol class="mc-ww-tl">${evs.map((e) => `<li style="--c:var(--mc-clean)"><time>${hm(e.t)}</time><i></i><ha-icon icon="mdi:robot-vacuum"></ha-icon><span>${esc(e.x)}</span></li>`).join("")}</ol></section>` : "";
+    if (T) return `<div class="mc-page mc-pw-wall">${head}<div class="mc-ww3">${[robot, garage, cons, hist, evC].filter(Boolean).join("")}</div></div>`;
+    return `<div class="mc-page">${head}${robot}${garage}${hist}${cons}${evC}</div>`;
+  }
+
+  _pwRows(p) {
+    const ps = this._status?.putzwerk || {};
+    return [
+      { g: "Gerät", id: "pwvac", icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter", sum: p.pw_vacuum ? this._entityName(p.pw_vacuum) : "nicht gewählt – Putzwerk ist aus", warn: !p.pw_vacuum, words: "saugroboter roborock staubsauger roboter" },
+      { g: "Gerät", id: "pwgarage", icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sum: !p.pw_garage ? "keine – Garagen-Steuerung aus" : `${this._entityName(p.pw_garage)} · ${p.pw_garage_auto === false ? "nur von Hand" : `öffnet vor dem Start, schließt ${p.pw_garage_close ?? 60} s nach der Rückkehr`}`, words: "garage aqara e1 rollo antrieb öffnen schließen" },
+      { g: "Allgemein", id: "notify", icon: "mdi:bell-outline", c: "#64748b", title: "Benachrichtigungen", sum: "Fertig · braucht Hilfe", words: "benachrichtigung nachricht fertig fehler" },
+      { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Starts, Garage, Fehler", words: "protokoll" },
+    ];
+  }
+
+  _pwPop(id, p, { sw, minutes }) {
+    const one = (k, icon, label, hint = "") => `<div class="field"><span><ha-icon icon="${icon}"></ha-icon> ${label}${hint}</span>${this._picker(k, p[k] ? [p[k]] : [])}</div>`;
+    const off = (k) => (!p[k] ? ` <em class="ww-off">leer = aus</em>` : "");
+    if (id === "pwvac") {
+      return { icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter", sub: "Putzwerk",
+        body: `${one("pw_vacuum", "mdi:robot-vacuum", "Saugroboter", off("pw_vacuum"))}
+          ${p.pw_vacuum ? `<label class="field"><span>Bezeichnung</span><input type="text" data-pw-name="${esc(p.pw_vacuum)}" value="${esc((p.pw_names || {})[p.pw_vacuum] || "")}" placeholder="${esc(this._entityName(p.pw_vacuum))}" maxlength="60"></label>` : ""}
+          <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Akku, Status, Fehler, Wisch-Einstellungen und Verbrauchsmaterial kommen von den Sensoren am Gerät des Roboters (z. B. Roborock-Integration).</p>` };
+    }
+    return { icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sub: "Putzwerk · z. B. Aqara Rollo-Antrieb E1",
+      body: `${one("pw_garage", "mdi:garage-variant", "Garage (Abdeckung oder Schalter)", off("pw_garage"))}
+        <div class="wxrows">${this._setRow("pwga", "Öffnen und schließen", "vor dem Start auf, nach der Rückkehr zu", sw("pw_garage_auto"), "Startest du über Putzwerk, öffnet erst die Garage, dann fährt der Roboter los. Steht er wieder in der Station, schließt sie nach der eingestellten Zeit. Geschlossen wird nur, wenn der Roboter in der Station steht.")}
+          ${this._setRow("pwgc", "Start aus der App abfangen", "bei geschlossener Garage kurz anhalten", sw("pw_garage_catch"), "Startet der Roboter aus der Roborock-App oder nach Zeitplan, während die Garage zu ist, hält Putzwerk ihn sofort an, öffnet die Garage und lässt ihn dann weiterfahren.")}</div>
+        <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Öffnen dauert höchstens</span>${minutes("pw_garage_wait", 25, 0, 120, 5, "s")}</label>
+        <label class="field narrow"><span><ha-icon icon="mdi:timer-outline"></ha-icon> Schließen nach</span>${minutes("pw_garage_close", 60, 0, 900, 15, "s")}</label></div>` };
   }
 
   /** Garten-Wache: Kamerabild, ob die Wache gerade aktiv ist, heutige Erkennungen, Sirene. */
@@ -12505,6 +12637,7 @@ class HauswerkPanel extends HTMLElement {
     if (scope === "lw") return this._lwRows(p);
     if (scope === "bw") return this._bwRows(p);
     if (scope === "ww") return this._wwRows(p);
+    if (scope === "pw") return this._pwRows(p);
     if (scope === "house" || scope === "sys") {
       const vac = {
         off: "Nur von Hand",
@@ -12717,7 +12850,7 @@ class HauswerkPanel extends HTMLElement {
           <div class="grow"><h2>Protokoll</h2><small>Was wann warum entschieden wurde · ${L.days || 14} Tage</small></div>
           <span class="lg-live ${L.live ? "on" : ""}" id="lg-live">${this._logLiveHtml()}</span>
         </div>
-        <div class="lg-chips">${[["", "Alles", "mdi:home-outline", "#94a3b8"], ["heizwerk", "Heizwerk & Haus", "logo:heizen", "#fb923c"], ["rollwerk", "Rollwerk", "logo:rollwerk", "#0ea5e9"], ["kraftwerk", "Kraftwerk", "logo:kraftwerk", "#f59e0b"], ["beetwerk", "Beetwerk", "logo:beetwerk", "#16a34a"], ["lichtwerk", "Lichtwerk", "logo:lichtwerk", "#6366f1"], ["wachwerk", "Wachwerk", "logo:wachwerk", "#dc2626"]]
+        <div class="lg-chips">${[["", "Alles", "mdi:home-outline", "#94a3b8"], ["heizwerk", "Heizwerk & Haus", "logo:heizen", "#fb923c"], ["rollwerk", "Rollwerk", "logo:rollwerk", "#0ea5e9"], ["kraftwerk", "Kraftwerk", "logo:kraftwerk", "#f59e0b"], ["beetwerk", "Beetwerk", "logo:beetwerk", "#16a34a"], ["lichtwerk", "Lichtwerk", "logo:lichtwerk", "#6366f1"], ["wachwerk", "Wachwerk", "logo:wachwerk", "#dc2626"], ["putzwerk", "Putzwerk", "logo:putzwerk", "#0891b2"]]
           .map(([id, name, icon, c]) => `<button class="lg-cat lg-mod ${(this._logMod || "") === id ? "on" : ""}" style="--c:${c}" data-action="log-mod" data-id="${id}">${String(icon).startsWith("logo:") ? `<span class="lg-logo">${modIcon(icon)}</span>` : `<ha-icon icon="${icon}"></ha-icon>`}${name}</button>`)
           .join("")}</div>
         <div class="lg-chips">${[["", "Alle Räume", "#94a3b8"], ...rooms.map((r) => [r.id, r.name, this._roomColor(r.id)])]
@@ -12762,8 +12895,8 @@ class HauswerkPanel extends HTMLElement {
       const e = L.entries[i];
       if (!cats.has(e.cat) && LOG_CATS[e.cat]) continue;
       if (room && e.room !== room) continue;
-      if (["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk"].includes(this._logMod) && e.mod !== this._logMod) continue;
-      if (this._logMod === "heizwerk" && ["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk"].includes(e.mod)) continue;
+      if (["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk"].includes(this._logMod) && e.mod !== this._logMod) continue;
+      if (this._logMod === "heizwerk" && ["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk"].includes(e.mod)) continue;
       if (q && !`${e.title} ${e.why || ""} ${roomName(e)} ${LOG_CATS[e.cat]?.name || ""}`.toLowerCase().includes(q)) continue;
       hits.push(e);
     }
@@ -12828,7 +12961,7 @@ class HauswerkPanel extends HTMLElement {
   /** Minimal Control: Kopf je Einstellungsbereich – Logo, „2 prüfen“ bzw. „Alles eingerichtet“, Experte und Sprung zur Seite des Moduls. */
   _mcSetHead(scope) {
     const M = { house: ["Hauswerk", "hauswerk", "start"], sys: ["System", "hauswerk", "log"], heat: ["Heizwerk", "heizen", "overview"], rw: ["Rollwerk", "rollwerk", "shutters"],
-      kw: ["Kraftwerk", "kraftwerk", "kwflow"], lw: ["Lichtwerk", "lichtwerk", "lights"], bw: ["Beetwerk", "beetwerk", "garden"], ww: ["Wachwerk", "wachwerk", "security"] }[scope] || ["Hauswerk", "hauswerk", "start"];
+      kw: ["Kraftwerk", "kraftwerk", "kwflow"], lw: ["Lichtwerk", "lichtwerk", "lights"], bw: ["Beetwerk", "beetwerk", "garden"], pw: ["Putzwerk", "putzwerk", "vacuum"], ww: ["Wachwerk", "wachwerk", "security"] }[scope] || ["Hauswerk", "hauswerk", "start"];
     const mod = EXPERT_MOD[scope];
     const xon = mod && this._expertOn(mod);
     let rows = [], todo = [];
@@ -12859,7 +12992,7 @@ class HauswerkPanel extends HTMLElement {
   /** Ein Einstieg für alle Einstellungen: Reiter Haus · Heizwerk · Rollwerk · Kraftwerk · Lichtwerk · System. */
   _setNav(scope) {
     const items = [["house", "Haus", "logo:hauswerk", "house"], ["heat", "Heizwerk", "logo:heizen", "settings"], ["rw", "Rollwerk", "logo:rollwerk", "shutset"],
-      ["kw", "Kraftwerk", "logo:kraftwerk", "kwset"], ["lw", "Lichtwerk", "logo:lichtwerk", "lightset"], ["bw", "Beetwerk", "logo:beetwerk", "gardenset"], ["ww", "Wachwerk", "logo:wachwerk", "secset"], ["sys", "System", "mdi:cog-outline", "house"]];
+      ["kw", "Kraftwerk", "logo:kraftwerk", "kwset"], ["lw", "Lichtwerk", "logo:lichtwerk", "lightset"], ["bw", "Beetwerk", "logo:beetwerk", "gardenset"], ["ww", "Wachwerk", "logo:wachwerk", "secset"], ["pw", "Putzwerk", "logo:putzwerk", "vacset"], ["sys", "System", "mdi:cog-outline", "house"]];
     return `<div class="setnav" role="tablist" aria-label="Einstellungen">${items.map(([k, l, i, tab]) => `<button class="sn ${scope === k ? "on" : ""}" role="tab" aria-selected="${scope === k}" data-action="set-nav" data-tab="${tab}" data-sys="${k === "sys" ? 1 : 0}"><span class="sn-ic">${modIcon(i)}</span><span>${l}</span></button>`).join("")}</div>`;
   }
 
@@ -12876,7 +13009,7 @@ class HauswerkPanel extends HTMLElement {
       <ha-icon class="xc-ic" icon="mdi:school-outline"></ha-icon></button>`;
   }
 
-  _settingsList(scope = this._tab === "house" ? (this._setSys ? "sys" : "house") : this._tab === "shutset" ? "rw" : this._tab === "kwset" ? "kw" : this._tab === "lightset" ? "lw" : this._tab === "gardenset" ? "bw" : this._tab === "secset" ? "ww" : "heat") {
+  _settingsList(scope = this._tab === "house" ? (this._setSys ? "sys" : "house") : this._tab === "shutset" ? "rw" : this._tab === "kwset" ? "kw" : this._tab === "lightset" ? "lw" : this._tab === "gardenset" ? "bw" : this._tab === "secset" ? "ww" : this._tab === "vacset" ? "pw" : "heat") {
     const q = (this._setQuery || "").toLowerCase().trim();
     const ex = this._expertOn(EXPERT_MOD[scope] || "haus");
     const all = this._settingRows(scope).filter((r) => !r.x || ex);
@@ -13389,7 +13522,7 @@ class HauswerkPanel extends HTMLElement {
 
   // ------------------------------------------------------------ Pop-ups
   _openPop(id, draft = {}) {
-    if (this._setQuery && ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset"].includes(this._tab)) this._setHit = this._setQuery.trim();
+    if (this._setQuery && ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset"].includes(this._tab)) this._setHit = this._setQuery.trim();
     this._settings = clone(this._data.settings);
     this._pop = { id, draft };
     this._renderPop();
@@ -13472,7 +13605,7 @@ class HauswerkPanel extends HTMLElement {
   _popEnhance(host, body) {
     const sheet = host.querySelector(".sheet");
     if (!sheet || !body) return;
-    const setTab = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset"].includes(this._tab);
+    const setTab = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset"].includes(this._tab);
     const dock = setTab && window.innerWidth >= 1100 && !/^(search|setup|errtext|cwiz|rwiz)$/.test(this._pop.id);
     this.toggleAttribute("setdock", !!dock);
     host.querySelector(".backdrop")?.classList.toggle("dock", !!dock);
@@ -13657,6 +13790,7 @@ class HauswerkPanel extends HTMLElement {
     const s = this._status || {};
     const { minutes, segs, sw, head, dis } = this._setHelpers(p);
     if (WW_POPS.includes(id)) return this._wwPop(id, p, { sw, minutes, head });
+    if (PW_POPS.includes(id)) return this._pwPop(id, p, { sw, minutes });
     const BWA = { bwzones: ["bwwater", "zones"], bwprice: ["bwwater", "plan"], bwtake: ["bwwater", "take"], bwheat: ["bwwatch", "heat"], bwseason: ["bwwatch", "season"], bwplanw: ["bwplan", "weather"], bwplanx: ["bwplan", "dev"] };
     if (BWA[id] && this._pop?.draft) { if (!this._pop.draft.t) this._pop.draft.t = BWA[id][1]; id = BWA[id][0]; }
     const bwTabs = (list) => { const t = this._pop?.draft?.t || list[0][0]; return `<nav class="segs small rwc-tabs">${list.map(([v, l, i]) => `<button class="seg ${t === v ? "on" : ""}" data-action="bw-tab" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</nav>`; };
@@ -15754,6 +15888,19 @@ class HauswerkPanel extends HTMLElement {
       else this._applyLook(this._settings);
       return;
     }
+    if (t.dataset.pwSelect && isChange) {
+      this._hass.callService("select", "select_option", { entity_id: t.dataset.pwSelect, option: t.value });
+      return;
+    }
+    if (t.dataset.pwName !== undefined && this._settings) {
+      const map = { ...(this._settings.pw_names || {}) };
+      if (t.value.trim()) map[t.dataset.pwName] = t.value.slice(0, 60);
+      else delete map[t.dataset.pwName];
+      this._settings.pw_names = map;
+      const bar = this.shadowRoot.getElementById("set-save");
+      if (bar) bar.hidden = !this._settingsDirty();
+      return;
+    }
     if ((t.dataset.wwName !== undefined || t.dataset.wwClose !== undefined) && this._settings) {
       const isName = t.dataset.wwName !== undefined;
       const key = isName ? "ww_names" : "ww_gate_closes";
@@ -16327,6 +16474,16 @@ class HauswerkPanel extends HTMLElement {
         this._renderMain();
         break;
       }
+      case "pw-cmd": {
+        const v = el.dataset.v;
+        await this._ws({ type: "hauswerk/putzwerk/cmd", action: v, ...(v === "fan" ? { fan: el.dataset.fan } : {}) });
+        this._toast({ start: "Startet – Garage öffnet, falls nötig", pause: "Pause", home: "Fährt zur Station", locate: "Roboter piept", garage_open: "Garage öffnet", garage_close: "Garage schließt", fan: "Saugstärke geändert" }[v] || "OK");
+        break;
+      }
+      case "pop-open-set":
+        this._setView("vacset");
+        setTimeout(() => this._openPop(el.dataset.pop), 50);
+        break;
       case "more-info":
         this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: el.dataset.entity }, bubbles: true, composed: true }));
         break;
@@ -16962,7 +17119,7 @@ class HauswerkPanel extends HTMLElement {
       }
       case "settings-go":
         // zentrale Pop-ups unter Hauswerk-Einstellungen, alle anderen unter Heizwerk › Einstellungen
-        this._setView(HOUSE_POPS.includes(el.dataset.sub) ? "house" : LW_POPS.includes(el.dataset.sub) ? "lightset" : BW_POPS.includes(el.dataset.sub) ? "gardenset" : WW_POPS.includes(el.dataset.sub) ? "secset" : RW_POPS.includes(el.dataset.sub) || el.dataset.sub?.startsWith("rwc:") || el.dataset.sub?.startsWith("rwp:") ? "shutset" : "settings");
+        this._setView(PW_POPS.includes(el.dataset.sub) ? "vacset" : HOUSE_POPS.includes(el.dataset.sub) ? "house" : LW_POPS.includes(el.dataset.sub) ? "lightset" : BW_POPS.includes(el.dataset.sub) ? "gardenset" : WW_POPS.includes(el.dataset.sub) ? "secset" : RW_POPS.includes(el.dataset.sub) || el.dataset.sub?.startsWith("rwc:") || el.dataset.sub?.startsWith("rwp:") ? "shutset" : "settings");
         if (el.dataset.sub) this._openPop(el.dataset.sub);
         break;
       case "person-new":
@@ -18016,6 +18173,15 @@ MODULE_LOGOS.wachwerk = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <path d="M24 21.6l5.2 2v4c0 3.1-2.2 5.4-5.2 6.4-3-1-5.2-3.3-5.2-6.4v-4z" fill="#fff"/>
   <path d="M21.8 27.6l1.6 1.6 3-3.2" fill="none" stroke="#b91c1c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
+MODULE_LOGOS.putzwerk = `<svg viewBox="0 0 48 48" aria-hidden="true">
+  <defs><linearGradient id="pwlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#67e8f9"/><stop offset="1" stop-color="#0e7490"/></linearGradient></defs>
+  <rect width="48" height="48" rx="13" fill="url(#pwlg)"/>
+  <path d="M10.5 23.5 24 11.5l13.5 12" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M14.8 21.8V34.2a2.8 2.8 0 0 0 2.8 2.8h12.8a2.8 2.8 0 0 0 2.8-2.8V21.8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24" cy="29" r="6.4" fill="#fff"/>
+  <circle cx="24" cy="29" r="2.2" fill="#0e7490"/>
+  <path d="M19.6 25.2h8.8" stroke="#0e7490" stroke-width="1.6" stroke-linecap="round"/>
+</svg>`;
 /** ha-icon oder – bei „logo:<modul>“ – das eigene Symbol des Moduls. */
 // Jede Kopie bekommt eigene IDs für den Farbverlauf: sonst bleibt sie leer, wenn die erste Kopie verborgen ist.
 let logoNo = 0;
@@ -18118,6 +18284,7 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .rw-pc small { white-space:normal; }
 .rw-pbar { display:block; margin:4px 0; }
 /* ---------- Minimal Control (Test): Design-Tokens ---------- */
+:host([mc]) { --mc-clean:#0E7C93; } :host([mc][dark]) { --mc-clean:#5BC8DE; }
 :host([mc]) { --mc-heat:#C76C26; --mc-power:#148876; --mc-shutter:#287ABD; --mc-on:#21865B; --mc-warn:#B86D17; --mc-err:#CB4545; --mc-light:#5B5BD6; --mc-garden:#3B7D3A; --mc-lamp:#C9A100; --mc-hand:#7C5CD6; }
 :host([mc][dark]) { --mc-heat:#F0A15B; --mc-power:#58D6B2; --mc-shutter:#75BAF4; --mc-on:#65D6A0; --mc-warn:#F3BE65; --mc-err:#F07878; --mc-light:#A5A8F7; --mc-garden:#8BD48A; --mc-lamp:#FACC15; --mc-hand:#B39DF5; }
 /* Startseite: Wetter und Anwesenheit stehen im eigenen Kopf – oben schlanker */
@@ -18409,6 +18576,11 @@ span.mc-chip { cursor:default; }
 .mc-gd-r { display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px; color:var(--muted); }
 .mc-tc .mc-ww-li { align-items:center; } .mc-tc .mc-ww-li > span { flex:1; min-width:0; } .mc-tc-v { font-style:normal; font-size:12.5px; font-weight:600; white-space:nowrap; }
 .mc-tc .mc-ww-dots2 { margin-left:auto; display:flex; flex-direction:row; flex-wrap:wrap; gap:4px; max-width:80px; justify-content:flex-end; }
+.mc-pw-bat { display:flex; align-items:center; gap:12px; margin-bottom:10px; } .mc-pw-bat > ha-icon { --mdc-icon-size:44px; }
+.mc-pw-bat b { font-size:22px; font-weight:700; } .mc-pw-bat .grow { display:flex; flex-direction:column; gap:4px; } .mc-pw-bat small { color:var(--muted); font-size:12.5px; }
+.mc-pw-bar { display:block; height:8px; border-radius:4px; background:var(--line); overflow:hidden; max-width:260px; } .mc-pw-bar > i { display:block; height:100%; border-radius:4px; }
+.mc-pw-seg { flex-wrap:wrap; } .mc-pw-g .mc-ww-li { align-items:center; } .mc-pw-g .mc-ww-li > span { flex:1; }
+.mc-pw-c { grid-template-columns:120px 1fr auto; }
 .ww-off { font-style:normal; font-size:11.5px; color:var(--muted); background:color-mix(in srgb, var(--muted) 14%, transparent); padding:1px 6px; border-radius:6px; margin-left:4px; }
 .ww-gc { border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; display:flex; flex-direction:column; gap:6px; }
 .ww-gc-h { display:flex; align-items:center; gap:8px; } .ww-gc-h > ha-icon { color:#f59e0b; } .ww-gc-h small { color:var(--muted); } .ww-gc .field { margin:0; }

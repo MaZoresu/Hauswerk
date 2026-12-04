@@ -2,6 +2,21 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.147.0 – 2026-12-04
+
+### Neu – Modul Putzwerk (Saugroboter)
+- **Eigenes Modul** mit türkisem Logo in der Leiste, Seite **Saugroboter** (`/hauswerk/putzwerk/saugroboter`) und Reiter **Putzwerk** unter Einstellungen. Gedacht für den Roborock, geht mit jedem Saugroboter in Home Assistant.
+- **Seite:** Kopf mit Zustand groß („In der Station“, „Saugt“, „Braucht Hilfe“), darunter Status, Akku, Garage und letzte Reinigung; Knöpfe **Saugen** bzw. **Pause**, **Zur Station**, **Finden**. Karten für den Roboter (Akku, Mopp und Wassertank, **Saugstärke**, **Wisch-Modus** und **Wisch-Intensität** zum Umstellen), **Garage** (offen/zu, Öffnen/Schließen), **Reinigungen** (diese Woche, die letzten Durchläufe, insgesamt), **Verbrauchsmaterial** (Haupt- und Seitenbürste, Filter, Sensoren – fällig in Rot) und **Zuletzt**. Am Tablet dreispaltig. Kachel auch auf der Startseite (Minimal Control).
+- **Garage (z. B. Aqara Rollo-Antrieb E1):**
+  - **Start über Putzwerk:** erst öffnet die Garage, dann fährt der Roboter los (wartet, bis sie offen meldet, höchstens 25 s).
+  - **Start aus der Roborock-App oder nach Zeitplan** bei geschlossener Garage: Putzwerk hält den Roboter sofort an, öffnet die Garage und lässt ihn weiterfahren (abschaltbar).
+  - **Rückkehr:** Fährt er zur Station und die Garage ist zu, öffnet sie. Steht er in der Station, schließt sie nach 60 s (einstellbar) – nie, solange er unterwegs ist.
+- **Meldungen:** „Robiboter fertig – 11 m² · 21 Min.“ und „Robiboter braucht Hilfe“ (Fehler am Roboter oder an der Station, Wassertank leer) – neue Anlässe unter Benachrichtigungen › Putzwerk. Starts, Garage und Fehler stehen im Protokoll (Filter Putzwerk).
+- **Einrichtung:** Beim ersten Start sind dein Roborock („Robiboter“) und die Abdeckung „Saugroboter Garage“ eingetragen; änderbar unter Einstellungen › Putzwerk. Ohne Garage entfällt die Garagen-Steuerung, ohne Saugroboter ist Putzwerk aus.
+
+### Behoben
+- **Benachrichtigungen:** Der Wachwerk-Anlass „Stromausfall“ (0.144.0) teilte sich intern den Namen mit „Auffälliger Stromverbrauch & Störungen“ aus Kraftwerk – die Einstellung des einen galt für den anderen. Jetzt getrennt.
+
 ## 0.146.0 – 2026-12-04
 
 ### Geändert – Wachwerk: Geräte nur nach Zuteilung

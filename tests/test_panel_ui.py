@@ -1885,7 +1885,7 @@ def test_einstellungen_neu_geordnet(panel):
     p.view("house")
     p.wait()
     tabs = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.setnav .sn')].map((b) => b.textContent.trim())")
-    assert tabs == ["Haus", "Heizwerk", "Rollwerk", "Kraftwerk", "Lichtwerk", "Beetwerk", "Wachwerk", "System"], tabs
+    assert tabs == ["Haus", "Heizwerk", "Rollwerk", "Kraftwerk", "Lichtwerk", "Beetwerk", "Wachwerk", "Putzwerk", "System"], tabs
     txt = p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText")
     assert "OFT GEBRAUCHT" in txt.upper() and "Dieses Tablet" not in txt and "Als Tablet verwenden" in txt and "Funk-Auslastung" not in txt
     assert p.has(".srow .sr-v")
@@ -3491,3 +3491,35 @@ def test_wachwerk_feste_zuteilung_panel(panel):
     p.wait(300)
     assert "Pollenflug-Sensoren" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"() => {{ {EL}._settings.ww_explicit = false; {EL}._closePop(); }}")
+
+
+def test_putzwerk_seite_und_einstellungen(panel):
+    """Putzwerk: Seite mit Kopf, Bedienung, Garage, Reinigungen, Verbrauchsmaterial; Einstellungen mit Saugroboter und Garage."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("vacuum")
+    p.wait()
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("In der Station", "Akku 100 %", "Garage offen", "Saugstärke", "Wisch-Intensität", "Reinigungen", "Verbrauchsmaterial", "fällig"):
+        assert w in page, (w, page)
+    p.click('.mc-hh [data-action="pw-cmd"][data-v="start"]')
+    p.wait(200)
+    assert any(m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "start" for m in p.sent())
+    p.click('.mc-pw-g [data-action="pw-cmd"][data-v="garage_close"]')
+    p.wait(200)
+    assert any(m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "garage_close" for m in p.sent())
+    p.click('[data-action="pw-cmd"][data-v="fan"][data-fan="turbo"]')
+    p.wait(200)
+    assert any(m["type"] == "hauswerk/putzwerk/cmd" and m.get("fan") == "turbo" for m in p.sent())
+    p.view("start")
+    p.wait()
+    assert p.has(".mc-mod[data-tab='vacuum']")
+    p.js("localStorage.removeItem('hauswerk.mc')")
+    p.view("vacset")
+    p.wait()
+    assert p.has('[data-pop="pwvac"]') and p.has('[data-pop="pwgarage"]')
+    p.js(f"{EL}._openPop('pwgarage')")
+    p.wait(300)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Öffnen und schließen" in txt and "Start aus der App abfangen" in txt and "Schließen nach" in txt, txt
+    p.js(f"{EL}._closePop()")

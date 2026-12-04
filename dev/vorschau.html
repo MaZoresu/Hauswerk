@@ -110,6 +110,7 @@ const states = {
   "sun.sun": st("below_horizon", { elevation: -30, rising: false, next_rising: new Date(Date.now() + 10 * 3600e3).toISOString(), next_setting: new Date(Date.now() + 22 * 3600e3).toISOString() }),
 };
 const settings = {
+  pw_vacuum: "vacuum.s7", pw_garage: "cover.lumi_lumi_curtain_acn002", pw_garage_auto: true, pw_garage_close: 60, pw_garage_wait: 25, pw_garage_catch: true,
   ww_gates: ["cover.garagentor", "binary_sensor.garage_hinten"], ww_names: { "binary_sensor.garage_hinten": "Garage hinten" }, ww_gate_closes: { "binary_sensor.garage_hinten": "button.garage_hinten_impuls" },
   ww_pollen: true, ww_pollen_types: ["birke"], ww_pollen_level: 2, ww_pollen_tomorrow: true,
   lw_lights: ["light.wohnzimmer", "light.flur_og", "light.eingang", "light.kuche"], lw_away_min: 30, lw_lux_sensor: null,
@@ -170,6 +171,16 @@ const status = {
   waste: (() => { const d = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.toLocaleDateString("sv-SE"); };
     return [{ date: d(1), type: "Restabfall", cal: "calendar.muell" }, { date: d(1), type: "Bioabfall", cal: "calendar.muell" }, { date: d(5), type: "Papier", cal: "calendar.muell" }, { date: d(8), type: "Gelbe Tonne", cal: "calendar.muell" }]; })(),
   waste_due: { date: (() => { const x = new Date(); x.setDate(x.getDate() + 1); return x.toLocaleDateString("sv-SE"); })(), when: "morgen", types: ["Restabfall", "Bioabfall"] },
+    putzwerk: { configured: true, entity: "vacuum.s7", name: "Robiboter", state: "docked", state_txt: "In der Station", status: "charging", battery: 100, fan: "balanced", fans: ["off", "quiet", "balanced", "turbo", "max"],
+      error: "none", dock_error: "ok", busy: null, mop: true, water_box: true, water_short: false,
+      last: { start: new Date(Date.now() - 26 * 3600000).toISOString(), end: new Date(Date.now() - 25.6 * 3600000).toISOString(), area: 10.8, min: 21 },
+      totals: { count: 679, area: 7571, hours: 186 },
+      consumables: [{ key: "main_brush", label: "Hauptbürste", hours: 218, pct: 73 }, { key: "side_brush", label: "Seitenbürste", hours: 118, pct: 59 }, { key: "filter", label: "Filter", hours: -35.7, pct: 0 }, { key: "sensor", label: "Sensoren reinigen", hours: -5.5, pct: 0 }],
+      selects: [{ key: "mop_mode", entity: "select.s7_mopp_modus", label: "Wisch-Modus", state: "standard", options: ["standard", "deep", "deep_plus", "fast"] }, { key: "mop_intensity", entity: "select.s7_wisch_intensitat", label: "Wisch-Intensität", state: "intense", options: ["off", "mild", "moderate", "intense"] }],
+      garage: { entity: "cover.lumi_lumi_curtain_acn002", name: "Saugroboter Garage", state: "open", open: true, auto: true },
+      week: { runs: 2, area: 21.4, min: 43 }, runs: [{ t: Math.floor(Date.now() / 1000) - 3 * 86400, area: 10.6, min: 22 }, { t: Math.floor(Date.now() / 1000) - 92000, area: 10.8, min: 21 }],
+      events: [{ t: Math.floor(Date.now() / 1000) - 93000, x: "Reinigung gestartet" }, { t: Math.floor(Date.now() / 1000) - 92000, x: "Fertig – 11 m² · 21 Min." }, { t: Math.floor(Date.now() / 1000) - 91900, x: "Garage schließt – Roboter in der Station" }],
+      parts: {} },
   wachwerk: { configured: true, entities: { smoke: ["binary_sensor.rauchmelder_wohnzimmer", "binary_sensor.rauchmelder_flur"], co: ["binary_sensor.co_melder"], water: ["binary_sensor.wassermelder_hwr"],
       warn: ["binary_sensor.leipzig_warnung_1"], doors: ["binary_sensor.kuche_tur", "cover.garagentor"], alarm: "alarm_control_panel.alarmo", bell: "event.klingel", camera: "camera.garten" },
     smoke: [{ entity: "binary_sensor.rauchmelder_wohnzimmer", name: "Rauchmelder Wohnzimmer", state: "off", on: false }, { entity: "binary_sensor.rauchmelder_flur", name: "Rauchmelder Flur OG", state: "off", on: false, silent_h: 31, area: "Flur OG" }],
@@ -383,6 +394,7 @@ const hass = {
       panels: { "Tablet · Android · Fully": { at: Date.now() / 1000 - 40, device: "Tablet · Android · Fully", load: { script_ms: 2400, script_kb: 0, cached: true, start_ms: 5200 },
         long: { n: 30, ms: 4100, per_min: 2 }, heap_mb: 62, dom: 2400, sizes: { "meldung.heizwerk": 186000 }, pts: { "zeichnen.seite": { per_min: 6, avg: 120, p95: 260, max: 400, load: 1.2 } } } } };
     if (msg.type === "hauswerk/dienste/photo") return { data: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#14b8a6"/><text x="200" y="160" font-size="40" text-anchor="middle" fill="#fff">1,6 bar</text></svg>') };
+    if (msg.type === "hauswerk/putzwerk/cmd") return { status: status.putzwerk };
     if (msg.type === "hauswerk/dienste/task_snooze") return { status: status.dienste };
     if (msg.type === "hauswerk/dienste/task_done") { const t = status.dienste.tasks.find((x) => x.id === msg.task); if (t) t.left = t.days; return { status: status.dienste }; }
     if (msg.type === "hauswerk/dienste/weekly") return { title: "Wochenbericht", text: "", lines: ["🔥 Heizwerk: 84 Std. geheizt, Ø 20.6 °C, 23× Fenster geöffnet", "⚡ Kraftwerk: 41 kWh Solar, 96 kWh Netzbezug", "💡 Lichtwerk: 46 Std. Licht", "🛡️ Wachwerk: 4× geklingelt", "🔧 Wartung: Rauchmelder testen"],

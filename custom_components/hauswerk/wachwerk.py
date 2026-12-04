@@ -853,7 +853,7 @@ class Wachwerk:
         if hb and self.settings.get("ww_power", True) and now - hb > 600:
             mins = round((now - hb) / 60)
             self._persist["power_last"] = {"at": hb, "min": mins, "how": "Home Assistant war aus"}
-            self.haus.notify("ww_power_boot", "power", f"Home Assistant war {self._dur(mins)} aus",
+            self.haus.notify("ww_power_boot", "outage", f"Home Assistant war {self._dur(mins)} aus",
                              f"seit {dt_util.as_local(dt_util.utc_from_timestamp(hb)).strftime('%H:%M')} Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen.")
             self.log.add("security", f"Home Assistant war {self._dur(mins)} aus", "vermutlich Stromausfall", module="wachwerk")
             self._event("power", f"Home Assistant war {self._dur(mins)} aus")
@@ -907,7 +907,7 @@ class Wachwerk:
         if together and not down:
             self._persist["power_down"] = min(t for _, t in offs)
             names = ", ".join(self._name(w) for w, _ in offs)
-            self.haus.notify("ww_power", "power", "Stromausfall?", f"{names} sind zugleich offline – vermutlich ist der Strom weg")
+            self.haus.notify("ww_power", "outage", "Stromausfall?", f"{names} sind zugleich offline – vermutlich ist der Strom weg")
             self.log.add("security", "Stromausfall?", names, module="wachwerk")
             self._event("power", "Strom weg? – " + names)
             self._save()
@@ -916,7 +916,7 @@ class Wachwerk:
             self._persist["power_down"] = None
             self._persist["power_last"] = {"at": down, "min": round(mins), "how": "Geräte offline"}
             self.haus.clear("ww_power")
-            self.haus.notify("ww_power_back", "power", "Strom wieder da", f"war etwa {self._dur(mins)} weg – Uhren und Geräte prüfen")
+            self.haus.notify("ww_power_back", "outage", "Strom wieder da", f"war etwa {self._dur(mins)} weg – Uhren und Geräte prüfen")
             self.log.add("security", "Strom wieder da", f"etwa {self._dur(mins)}", module="wachwerk")
             self._event("power", f"Strom wieder da – etwa {self._dur(mins)} weg")
             self._save()

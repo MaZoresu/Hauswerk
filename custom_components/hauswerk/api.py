@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er
 
 import logging
 
-from .const import MODE_ACTIONS, MODULE_SECURITY, MODULE_SERVICES
+from .const import MODE_ACTIONS, MODULE_CLEAN, MODULE_SECURITY, MODULE_SERVICES
 from .const import DOMAIN, HOUSE_KEYS, LOG_DAYS, MODULE_GARDEN, MODULE_HEATING, MODULE_HOUSE, MODULE_LIGHT, MODULE_LOG, MODULE_POWER, MODULE_SHUTTER
 from .logic import MODES, TYPE_DEFAULTS, TYPE_FLOOR, TYPE_RADIATOR, block_conflicts, parse_hm
 
@@ -263,11 +263,21 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_pollen"): NOTIFY_MODE,
         vol.Optional("notify_intruder"): NOTIFY_MODE,
         vol.Optional("notify_net"): NOTIFY_MODE,
-        vol.Optional("notify_power"): NOTIFY_MODE,
+        vol.Optional("notify_outage"): NOTIFY_MODE,
         vol.Optional("notify_problem"): NOTIFY_MODE,
         vol.Optional("notify_fridge"): NOTIFY_MODE,
         vol.Optional("notify_frostout"): NOTIFY_MODE,
         vol.Optional("notify_uv"): NOTIFY_MODE,
+        vol.Optional("notify_vacuum"): NOTIFY_MODE,
+        vol.Optional("notify_vacuum_alarm"): NOTIFY_MODE,
+        # Putzwerk
+        vol.Optional("pw_vacuum"): _opt(vol.All(str, vol.Match(r"^vacuum\.[a-z0-9_]+$"))),
+        vol.Optional("pw_garage"): _opt(vol.All(str, vol.Match(r"^(cover|switch|input_boolean)\.[a-z0-9_]+$"))),
+        vol.Optional("pw_garage_auto"): bool,
+        vol.Optional("pw_garage_wait"): vol.All(vol.Coerce(int), vol.Range(min=0, max=120)),
+        vol.Optional("pw_garage_close"): vol.All(vol.Coerce(int), vol.Range(min=0, max=900)),
+        vol.Optional("pw_garage_catch"): bool,
+        vol.Optional("pw_names"): vol.All({vol.Match(r"^[a-z_]+\.[a-z0-9_]+$"): vol.All(str, vol.Length(max=60))}),
         vol.Optional("notify_leave"): NOTIFY_MODE,
         vol.Optional("notify_bell"): NOTIFY_MODE,
         vol.Optional("notify_maint"): NOTIFY_MODE,
@@ -573,6 +583,23 @@ def _ww(hass: HomeAssistant):
     return (hass.data.get(DOMAIN) or {}).get(MODULE_SECURITY)
 
 
+def _pw(hass: HomeAssistant):
+    return (hass.data.get(DOMAIN) or {}).get(MODULE_CLEAN)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/putzwerk/cmd",
+                                  vol.Required("action"): vol.In(["start", "pause", "stop", "home", "locate", "fan", "garage_open", "garage_close"]),
+                                  vol.Optional("fan"): vol.All(str, vol.Length(max=40))})
+@websocket_api.async_response
+async def ws_pw_cmd(hass: HomeAssistant, connection, msg) -> None:
+    """Putzwerk: Roboter bedienen (Start öffnet vorher die Garage) bzw. Garage von Hand."""
+    pw = _pw(hass)
+    if pw is None:
+        return _not_ready(connection, msg)
+    hass.async_create_task(pw.async_cmd(msg["action"], by=_who(connection), data={"fan": msg.get("fan")}))
+    connection.send_result(msg["id"], {"status": pw.status()})
+
+
 def _hd(hass: HomeAssistant):
     return (hass.data.get(DOMAIN) or {}).get(MODULE_SERVICES)
 
@@ -619,7 +646,7 @@ def _settings(hass: HomeAssistant) -> dict:
     haus, ctl, rw, kw, lw = _haus(hass), _ctl(hass), _rw(hass), _kw(hass), _lw(hass)
     return {**(haus.settings if haus else {}), **(ctl.settings if ctl else {}), **(rw.settings if rw else {}),
             **(kw.settings if kw else {}), **(lw.settings if lw else {}), **(_bw(hass).settings if _bw(hass) else {}),
-            **(_ww(hass).settings if _ww(hass) else {}), **(_hd(hass).settings if _hd(hass) else {})}
+            **(_ww(hass).settings if _ww(hass) else {}), **(_pw(hass).settings if _pw(hass) else {}), **(_hd(hass).settings if _hd(hass) else {})}
 
 
 def _log(hass: HomeAssistant):
@@ -890,10 +917,13 @@ async def ws_settings_save(hass: HomeAssistant, connection, msg) -> None:
     light = {k: v for k, v in settings.items() if k.startswith("lw_")}
     garden = {k: v for k, v in settings.items() if k.startswith("bw_")}
     security = {k: v for k, v in settings.items() if k.startswith("ww_")}
+    clean = {k: v for k, v in settings.items() if k.startswith("pw_")}
     services = {k: v for k, v in settings.items() if k.startswith("hd_")}
-    heat = {k: v for k, v in settings.items() if k not in HOUSE_KEYS and not k.startswith(("rw_", "kw_", "lw_", "bw_", "ww_", "hd_"))}
+    heat = {k: v for k, v in settings.items() if k not in HOUSE_KEYS and not k.startswith(("rw_", "kw_", "lw_", "bw_", "ww_", "pw_", "hd_"))}
     if security and _ww(hass):
         await _ww(hass).async_save_settings(security, by=_who(connection))
+    if clean and _pw(hass):
+        await _pw(hass).async_save_settings(clean, by=_who(connection))
     if services and _hd(hass):
         await _hd(hass).async_save_settings(services, by=_who(connection))
     if garden and _bw(hass):
@@ -1499,6 +1529,7 @@ async def ws_curve(hass: HomeAssistant, connection, msg) -> None:
 
 COMMANDS = (
     ws_get,
+    ws_pw_cmd,
     ws_subscribe,
     ws_room_save,
     ws_room_delete,
