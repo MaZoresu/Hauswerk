@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.151.1";
+const VERSION = "0.151.2";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -18613,7 +18613,7 @@ span.mc-chip { cursor:default; }
 :host([mc]:not([xmas])) { background-image:radial-gradient(900px 520px at 8% -8%, color-mix(in srgb, var(--mc-shutter) 9%, transparent), transparent 70%), radial-gradient(800px 500px at 100% 0%, color-mix(in srgb, var(--mc-on) 7%, transparent), transparent 70%), radial-gradient(1000px 700px at 50% 110%, color-mix(in srgb, var(--mc-heat) 5%, transparent), transparent 70%) !important; background-attachment:fixed; }
 .hint-fold { all:unset; cursor:pointer; box-sizing:border-box; width:100%; display:flex; align-items:center; gap:8px; margin-top:14px; padding:10px 4px; border-top:1px solid var(--line); color:var(--muted); }
 .hint-fold b { color:var(--text); font-size:14px; } .hint-fold ha-icon { transition:transform .2s; } .hint-fold.open ha-icon { transform:rotate(180deg); }
-:host([tablet]) .mc-start.mc-wall { display:grid; grid-template-columns:320px minmax(0, 1fr); gap:24px; align-items:start; }
+:host([tablet]) .mc-start.mc-wall { display:grid; grid-template-columns:clamp(360px, 32vw, 460px) minmax(0, 1fr); gap:24px; align-items:start; }
 .mc-wall .mc-side { display:flex; flex-direction:column; gap:14px; }
 .mc-clock.big { align-items:center; text-align:center; } .mc-clock.big b { font-size:72px; } .mc-clock.big small { font-size:16px; }
 .mc-wxc { padding:14px 16px; }

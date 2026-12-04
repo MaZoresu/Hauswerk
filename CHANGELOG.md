@@ -2,6 +2,11 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.151.2 – 2026-12-04
+
+### Geändert – Tablet-Startseite
+- **Linke Spalte breiter:** Uhr, Wetter mit Stundenvorhersage und „Jetzt wichtig“ haben jetzt etwa ein Drittel der Breite (360–460 px statt fest 320 px). Die Stundenvorhersage wird nicht mehr abgeschnitten, Hinweise brechen seltener um.
+
 ## 0.151.1 – 2026-12-04
 
 ### Behoben – Putzwerk: Roboter fuhr nach einer Wisch-Einstellung los
