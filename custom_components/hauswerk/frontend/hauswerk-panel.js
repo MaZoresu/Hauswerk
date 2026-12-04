@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.144.0";
+const VERSION = "0.145.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -262,6 +262,7 @@ const PICKERS = {
   ww_bell: { scope: "settings", multi: false, domains: ["event", "binary_sensor", "switch", "input_boolean", "input_button", "button"] },
   ww_camera: { scope: "settings", multi: false, domains: ["camera"] },
   ww_guard_sensors: { scope: "settings", multi: true, domains: ["binary_sensor"] },
+  ww_gates: { scope: "settings", multi: true, domains: ["binary_sensor", "cover"], noCards: true },
   ww_guard_lights: { scope: "settings", multi: true, domains: ["light", "switch"] },
   ww_guard_siren: { scope: "settings", multi: false, domains: ["siren", "switch"] },
   ww_net_internet: { scope: "settings", multi: false, domains: ["binary_sensor"] },
@@ -7091,7 +7092,9 @@ class HauswerkPanel extends HTMLElement {
     const lv = this._wwLevel(ws);
     const bad = (x) => ["unavailable", "unknown", null].includes(x.state);
     const det = [...(ws.smoke || []).map((x) => ["smoke", x]), ...(ws.co || []).map((x) => ["co", x]), ...(ws.water || []).map((x) => ["water", x])];
-    const doors = ws.doors || [], open = doors.filter((d) => d.on), off = det.filter(([, x]) => bad(x));
+    const gatesL = ws.gates || [];
+    const doors = [...(ws.doors || []), ...gatesL.filter((g) => !(ws.doors || []).some((d) => d.entity === g.entity)).map((g) => ({ entity: g.entity, name: g.name, on: g.open, state: g.state, since: null }))],
+      open = doors.filter((d) => d.on), off = det.filter(([, x]) => bad(x));
     let col = lv.tone === "ok" ? "var(--mc-on)" : lv.tone === "warn" ? "var(--mc-err)" : "var(--mc-warn)";
     if (lv.tone === "ok" && ((ws.more?.problems || []).length || ws.more?.net?.online === false || ws.more?.power?.down || (ws.more?.fridge && ws.more.fridge.state !== "ok"))) col = "var(--mc-warn)";
     const alarm = ws.alarm ? this._wwAlarmInfo(ws.alarm) : null;
@@ -7139,14 +7142,15 @@ class HauswerkPanel extends HTMLElement {
         ${[...al, ...na].map((x) => `<small class="${x.on ? "err" : ""}">${esc(x.name)}${x.area && !x.name.includes(x.area) ? ` (${esc(x.area)})` : ""} – ${x.on && !bad(x) ? "löst aus" : bad(x) ? "nicht erreichbar" : `seit ${x.silent_h} Std. still`}</small>`).join("")}</span><b class="mc-ww-v">${esc(val)}</b></div>`;
     }).join("");
     const secDet = det.length ? `<section class="card mc-card mc-ww-c" role="button" data-action="pop-open" data-pop="wwdet"><div class="mc-ch"><span>Melder</span><small>alle ›</small></div>${detRows}${fireNote}</section>` : "";
-    const gate = ws.gate;
+    const gateOf = (e) => gatesL.find((g) => g.entity === e);
     const closeBtn = (d) => {
-      if (!gate || gate.entity !== d.entity || !d.on || !gate.close) return "";
+      const gate = gateOf(d.entity);
+      if (!gate || !d.on || !gate.close) return "";
       const dom = gate.close.split(".")[0];
       const svc = dom === "cover" ? "close_cover" : dom.endsWith("button") ? "press" : "turn_on";
       return `<button class="mc-chip warn mc-ww-gbtn" data-action="bw-svc" data-d="${dom}" data-s="${svc}" data-e="${esc(gate.close)}" data-l="${esc(d.name)} schließen"><ha-icon icon="mdi:garage-variant-lock"></ha-icon><span>Schließen</span></button>`;
     };
-    const doorRows = doors.map((d) => `<div class="mc-wwd ${d.on ? "on" : ""} ${bad(d) ? "dim" : ""}"><ha-icon icon="${gate?.entity === d.entity ? (d.on ? "mdi:garage-open-variant" : "mdi:garage-variant") : d.on ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon><span class="grow">${esc(d.name)}</span><b>${bad(d) ? "–" : d.on ? `offen · ${esc(this._wwAgo(d.since).replace(/^vor /, ""))}` : "zu"}</b>${closeBtn(d)}</div>`).join("");
+    const doorRows = doors.map((d) => `<div class="mc-wwd ${d.on ? "on" : ""} ${bad(d) ? "dim" : ""}"><ha-icon icon="${gateOf(d.entity) ? (d.on ? "mdi:garage-open-variant" : "mdi:garage-variant") : d.on ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon><span class="grow">${esc(d.name)}</span><b>${bad(d) ? "–" : d.on ? `offen · ${esc(this._wwAgo(d.since).replace(/^vor /, ""))}` : "zu"}</b>${closeBtn(d)}</div>`).join("");
     const secDoor = doors.length ? `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Türen & Tore</span><small>${open.length ? `${open.length} offen` : "alle zu"}</small></div>${doorRows}</section>` : "";
     const hm = (ts) => new Date(ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     const warn = (ws.warnings || []).length || (ws.entities?.warn || []).length || ws.wx?.threat || ws.wx?.active
@@ -7366,7 +7370,7 @@ class HauswerkPanel extends HTMLElement {
         sum: p.ww_wx === false ? "aus" : [p.ww_wx_awnings !== false ? `Markisen ein${(ws.wx?.awnings || []).length ? ` (${ws.wx.awnings.length})` : ""}` : "", p.ww_wx_covers !== false ? "Rollläden bei Sturm" : "", p.ww_wx_mower !== false ? "Mäher heim" : "", p.ww_wx_windows !== false ? `offene Fenster ${p.ww_wx_hours ?? 3} Std. vorher` : ""].filter(Boolean).join(" · "),
         val: ws.wx?.active ? "aktiv" : "", words: "unwetter sturm gewitter hagel markise markisen rollladen mäher fenster schutz" },
       { g: "Melder", id: "wwwater", icon: "mdi:pipe-valve", c: "#0ea5e9", title: "Bei Wasser", sum: [p.ww_water_valve ? `${this._entityName(p.ww_water_valve)} zu` : "", n(p.ww_water_off) ? `${n(p.ww_water_off)} Steckdose${n(p.ww_water_off) > 1 ? "n" : ""} aus` : ""].filter(Boolean).join(" · ") || "nur Nachricht mit Raum", words: "wasser leck ventil hauptwasser absperren waschmaschine steckdose raum" },
-      { g: "Haus", id: "wwgate", icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentor am Abend", sum: !ws.gate ? "kein Garagentor gefunden" : p.ww_gate_remind === false ? "aus" : `Erinnerung ab Dunkelheit, spätestens ${p.ww_gate_time || "22:00"} Uhr${p.ww_gate_auto ? " · schließt nach 15 Min. selbst" : ""}`, words: "garage garagentor tor abends nacht schließen erinnerung" },
+      { g: "Haus", id: "wwgate", icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentore", sum: !(ws.gates || []).length ? "kein Garagentor gefunden" : `${ws.gates.map((g) => g.name).join(", ")} · ` + (p.ww_gate_remind === false ? "Erinnerung aus" : `Erinnerung ab Dunkelheit, spätestens ${p.ww_gate_time || "22:00"} Uhr${p.ww_gate_auto ? " · schließt nach 15 Min. selbst" : ""}`), words: "garage garagentor tor abends nacht schließen erinnerung" },
       { g: "Haus", id: "wwdoors", t: "oft", icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sum: `${list("ww_doors", E.doors)} · Hinweis nach ${p.ww_door_min ?? 30} Min.${p.ww_leave_check !== false ? " · Check beim Gehen" : ""}`, words: "haustür garage tor terrasse offen verlassen" },
       { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage, Klingel & Kamera", sum: [E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", E.bell ? `Klingel ${this._entityName(E.bell)}` : "keine Klingel", E.camera ? `Kamera ${this._entityName(E.camera)}` : ""].filter(Boolean).join(" · "), words: "alarmo alarmanlage klingel türklingel kamera bild" },
       { g: "Haus", id: "wwguard", icon: "mdi:cctv", c: "#ef4444", title: "Garten-Wache", sum: p.ww_guard === false ? "aus" : !mo.guard ? "keine Kamera mit Personen-Erkennung gefunden" : `${{ away_night: "niemand zu Hause oder nachts", away: "niemand zu Hause", night: "nachts", always: "immer" }[p.ww_guard_when || "away_night"]}${(p.ww_guard_lights || []).length ? " · Licht an" : ""}${p.ww_guard_siren ? (p.ww_guard_siren_auto ? " · Sirene" : " · Sirene per Knopf") : ""}`, words: "kamera garten person fahrzeug einbruch wache sirene reolink" },
@@ -7419,13 +7423,26 @@ class HauswerkPanel extends HTMLElement {
             <div class="field"><span><ha-icon icon="mdi:power-plug-off-outline"></ha-icon> Diese Steckdosen ausschalten (z. B. Waschmaschine, Spülmaschine)</span>${this._picker("ww_water_off", p.ww_water_off || [])}</div>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Meldet ein Wassermelder Wasser, schließt Wachwerk sofort das Ventil (bei einem Schalter: ausschalten = zu) und schaltet die Steckdosen aus. Die Nachricht nennt den Raum aus Home Assistant. Wieder öffnen bzw. einschalten machst du selbst, wenn alles trocken ist.</p>` };
       case "wwgate": {
-        const g = this._status?.wachwerk?.gate;
-        return { icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentor am Abend", sub: "Wachwerk",
+        const W = this._status?.wachwerk || {};
+        const gates = W.gates || [];
+        if (!(p.ww_gates || []).length && gates.length) p.ww_gates = gates.map((x) => x.entity); // automatisch gefundene übernehmen
+        const opts = W.gate_close_options || [];
+        const names = p.ww_names || {}, closes = p.ww_gate_closes || {};
+        const gateCard = (e) => { const x = gates.find((y) => y.entity === e) || { entity: e, ha_name: this._entityName(e) };
+          const cur = closes[e] || "";
+          const list = [...opts, ...(cur && !opts.some((o) => o.entity === cur) ? [{ entity: cur, name: this._entityName(cur) }] : [])];
+          return `<div class="ww-gc"><div class="ww-gc-h"><ha-icon icon="${x.open ? "mdi:garage-open-variant" : "mdi:garage-variant"}"></ha-icon><span class="grow"><small>${esc(this._entityName(e))} · ${x.open ? "offen" : "zu"}</small></span>
+              ${this._admin ? `<button class="pk-x" data-action="pick-remove" data-field="ww_gates" data-id="${esc(e)}" title="Entfernen" aria-label="Entfernen"><ha-icon icon="mdi:close"></ha-icon></button>` : ""}</div>
+            <label class="field"><span>Bezeichnung</span><input type="text" data-ww-name="${esc(e)}" value="${esc(names[e] || "")}" placeholder="${esc(x.ha_name || this._entityName(e))}" maxlength="60" ${this._admin ? "" : "disabled"}></label>
+            <label class="field"><span>Zum Schließen</span><select data-ww-close="${esc(e)}" ${this._admin ? "" : "disabled"}><option value="">${e.startsWith("cover.") ? "das Tor selbst" : "– nichts (nur Erinnerung)"}</option>${list.map((o) => `<option value="${esc(o.entity)}" ${o.entity === cur ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label></div>`; };
+        return { icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentore", sub: "Wachwerk · Erinnerung am Abend",
           body: `<div class="wxrows">${this._setRow("wwgr", "Erinnern, wenn noch offen", "ab Sonnenuntergang bzw. zur Uhrzeit", sw("ww_gate_remind"), "Einmal am Abend: Nachricht mit „Schließen“ und „Offen lassen“.")}
             ${this._setRow("wwga", "Danach selbst schließen", "15 Min. nach der Erinnerung, außer „Offen lassen“", sw("ww_gate_auto"), "Nur mit Abdeckung oder Knopf zum Schließen. Achtung: Wachwerk sieht nicht, ob etwas im Tor steht – nutze das nur mit Lichtschranke am Antrieb.")}</div>
             <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Spätestens um</span><input type="time" data-set="ww_gate_time" value="${esc(p.ww_gate_time || "22:00")}"></label>
-            <div class="field"><span><ha-icon icon="mdi:garage-variant"></ha-icon> Garagentor${!p.ww_gate && g?.entity ? ` (leer = automatisch: ${esc(this._entityName(g.entity))})` : " (leer = automatisch)"}</span>${this._picker("ww_gate", p.ww_gate ? [p.ww_gate] : [])}</div>
-            <div class="field"><span><ha-icon icon="mdi:gesture-tap-button"></ha-icon> Zum Schließen${!p.ww_gate_close && g?.close ? ` (leer = ${esc(this._entityName(g.close))})` : " (Abdeckung, Knopf oder Impuls-Schalter)"}</span>${this._picker("ww_gate_close", p.ww_gate_close ? [p.ww_gate_close] : [])}</div>` };
+            <div class="field"><span><ha-icon icon="mdi:garage-variant"></ha-icon> Garagentore</span>
+              ${(p.ww_gates || []).map(gateCard).join("") || `<p class="muted small">Kein Garagentor gefunden – unten hinzufügen.</p>`}
+              ${this._picker("ww_gates", p.ww_gates || [])}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Die Bezeichnung gilt überall in Wachwerk – Türen & Tore, Nachrichten, Zeitleiste. Leer = Name aus Home Assistant. Zum Schließen eignet sich die Abdeckung des Tors, ein Knopf oder ein Impuls-Schalter.</p>` };
       }
       case "wwguard": {
         const g = this._status?.wachwerk?.more?.guard;
@@ -15734,6 +15751,19 @@ class HauswerkPanel extends HTMLElement {
       else this._applyLook(this._settings);
       return;
     }
+    if ((t.dataset.wwName !== undefined || t.dataset.wwClose !== undefined) && this._settings) {
+      const isName = t.dataset.wwName !== undefined;
+      const key = isName ? "ww_names" : "ww_gate_closes";
+      const ent = isName ? t.dataset.wwName : t.dataset.wwClose;
+      const map = { ...(this._settings[key] || {}) };
+      if (t.value.trim()) map[ent] = isName ? t.value.slice(0, 60) : t.value;
+      else delete map[ent];
+      this._settings[key] = map;
+      if (isChange && !isName) this._instantSave(key);
+      const bar = this.shadowRoot.getElementById("set-save");
+      if (bar) bar.hidden = !this._settingsDirty();
+      return;
+    }
     if (t.dataset.set && this._settings) {
       const key = t.dataset.set;
       if (t.type === "checkbox") this._settings[key] = t.checked;
@@ -18369,6 +18399,8 @@ span.mc-chip { cursor:default; }
 .mc-gd-r { display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px; color:var(--muted); }
 .mc-tc .mc-ww-li { align-items:center; } .mc-tc .mc-ww-li > span { flex:1; min-width:0; } .mc-tc-v { font-style:normal; font-size:12.5px; font-weight:600; white-space:nowrap; }
 .mc-tc .mc-ww-dots2 { margin-left:auto; display:flex; flex-direction:row; flex-wrap:wrap; gap:4px; max-width:80px; justify-content:flex-end; }
+.ww-gc { border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; display:flex; flex-direction:column; gap:6px; }
+.ww-gc-h { display:flex; align-items:center; gap:8px; } .ww-gc-h > ha-icon { color:#f59e0b; } .ww-gc-h small { color:var(--muted); } .ww-gc .field { margin:0; }
 .mc-pl-r { display:grid; grid-template-columns:minmax(80px, 1.2fr) repeat(3, minmax(0, 1fr)) 92px; gap:8px; align-items:center; padding:5px 0; font-size:13.5px; }
 .mc-pl-h small { font-size:11px; color:var(--muted); text-align:center; } .mc-pl-r > small:last-child { color:var(--muted); font-size:12px; text-align:right; }
 .mc-pl-n { display:flex; align-items:center; gap:4px; font-weight:500; min-width:0; } .mc-pl-n ha-icon { --mdc-icon-size:14px; color:var(--mc-warn); }

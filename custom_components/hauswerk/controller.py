@@ -2473,6 +2473,8 @@ class Heizen:
         key = f"cold:{room_id}"
         if cold and getattr(self.haus, "held", lambda k: 0)(key):
             cold = None  # „Entlüftet“ bzw. „Später“ – ruht bis dahin, auch wenn der Raum zwischendurch warm war
+            result["cold_radiator"] = None  # auch kein Hinweis unter „Jetzt wichtig“, an der Kachel und unter der Glocke
+            result["cold_held"] = True
         if cold:
             name = room.get("name") or room_id
             text = (f"{name}: Ventil {cold['valve']:.0f} % offen seit {cold['minutes']} Min., Raum nur +{self._t(cold['rise'])} °C – "

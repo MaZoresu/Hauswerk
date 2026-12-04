@@ -110,6 +110,7 @@ const states = {
   "sun.sun": st("below_horizon", { elevation: -30, rising: false, next_rising: new Date(Date.now() + 10 * 3600e3).toISOString(), next_setting: new Date(Date.now() + 22 * 3600e3).toISOString() }),
 };
 const settings = {
+  ww_gates: ["cover.garagentor", "binary_sensor.garage_hinten"], ww_names: { "binary_sensor.garage_hinten": "Garage hinten" }, ww_gate_closes: { "binary_sensor.garage_hinten": "button.garage_hinten_impuls" },
   ww_pollen: true, ww_pollen_types: ["birke"], ww_pollen_level: 2, ww_pollen_tomorrow: true,
   lw_lights: ["light.wohnzimmer", "light.flur_og", "light.eingang", "light.kuche"], lw_away_min: 30, lw_lux_sensor: null,
   frost_temp: 7, away_temp: 17, away_delay: 10, vacation_temp: 15, vacation: false, persons: ["person.jens", "person.julia"], arrive_delay: 0,
@@ -177,6 +178,9 @@ const status = {
     warnings: [{ entity: "binary_sensor.leipzig_warnung_1", title: "Amtliche Warnung vor Sturmböen", text: "Es treten Sturmböen bis 70 km/h auf." }],
     alarm: { entity: "alarm_control_panel.alarmo", state: "disarmed", code: false }, bell: { entity: "event.klingel", last: new Date(Date.now() - 3 * 3600e3).toISOString(), week: 4 },
     gate: { entity: "cover.garagentor", close: "cover.garagentor", open: true }, bell_quiet: false,
+    gates: [{ entity: "cover.garagentor", close: "cover.garagentor", name: "Garagentor", ha_name: "Garagentor", open: true, state: "open" },
+      { entity: "binary_sensor.garage_hinten", close: "button.garage_hinten_impuls", name: "Garage hinten", ha_name: "Kontakt Garage 2", open: false, state: "off" }],
+    gate_close_options: [{ entity: "cover.garagentor", name: "Garagentor" }, { entity: "button.garage_hinten_impuls", name: "Garage 2 Impuls" }],
     more: (() => { const n = Math.floor(Date.now() / 1000); const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = Math.floor(d0 / 1000);
       return {
         guard: { sensors: [{ entity: "binary_sensor.garten_person", name: "Garten Person", on: false }, { entity: "binary_sensor.garten_fahrzeug", name: "Garten Fahrzeug", on: false }],

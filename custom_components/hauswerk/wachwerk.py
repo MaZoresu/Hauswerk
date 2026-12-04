@@ -69,8 +69,11 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_water_valve": None,  # bei Wasser: Hauptwasser-Ventil schließen (valve bzw. Schalter: aus = zu)
     "ww_water_off": [],      # bei Wasser: diese Steckdosen ausschalten (z. B. Waschmaschine)
     "ww_silent_h": 24,       # Melder meldet sich so viele Stunden nicht -> Hinweis (0 = aus)
-    "ww_gate": None,         # Garagentor (Kontakt bzw. Abdeckung; leer = automatisch)
-    "ww_gate_close": None,   # zum Schließen: cover, Knopf oder Impuls-Schalter (leer = das Tor selbst, wenn es eine Abdeckung ist)
+    "ww_gate": None,         # (alt) ein Garagentor – wird in ww_gates übernommen
+    "ww_gate_close": None,   # (alt)
+    "ww_gates": [],          # Garagentore (Kontakt bzw. Abdeckung); leer = automatisch
+    "ww_gate_closes": {},    # je Tor: zum Schließen cover, Knopf oder Impuls-Schalter (leer = das Tor selbst, wenn es eine Abdeckung ist)
+    "ww_names": {},          # eigene Bezeichnung je Gerät in Wachwerk (z. B. „Garage links“)
     "ww_gate_remind": True,  # abends erinnern, wenn das Tor noch offen ist
     "ww_gate_time": "22:00", # … spätestens um (und ab Sonnenuntergang)
     "ww_gate_auto": False,   # … und 15 Min. nach der Erinnerung selbst schließen, außer „Offen lassen“
@@ -157,11 +160,13 @@ class Wachwerk:
 
     async def _act_gate_keep(self, data: dict, by: str) -> None:
         """Knopf „Offen lassen“: heute Abend nicht selbst schließen."""
-        rem = self._persist.get("gate_remind") or {}
+        g = data.get("gate") or self._gate()[0]
+        rems = self._persist.setdefault("gate_reminds", {})
+        rem = rems.get(g) or {}
         rem["keep"] = True
-        self._persist["gate_remind"] = rem
-        self.haus.clear("ww_gate")
-        self.log.add("security", f"{self._name(self._gate()[0])} bleibt offen", by, module="wachwerk")
+        rems[g] = rem
+        self.haus.clear(f"ww_gate:{g}")
+        self.log.add("security", f"{self._name(g)} bleibt offen", by, module="wachwerk")
         self._save()
 
     async def async_start(self) -> None:
@@ -207,8 +212,26 @@ class Wachwerk:
         return sorted(ids(domain)) if ids else []
 
     def _name(self, entity_id: str | None) -> str:
+        """Name in Wachwerk: eigene Bezeichnung (Einstellungen), sonst der Name aus Home Assistant."""
+        own = (self.settings.get("ww_names") or {}).get(entity_id or "")
+        return own.strip() if isinstance(own, str) and own.strip() else self._ha_name(entity_id)
+
+    def _ha_name(self, entity_id: str | None) -> str:
         st = self.hass.states.get(entity_id) if entity_id else None
         return (st.name if st is not None and getattr(st, "name", None) else None) or (entity_id or "–")
+
+    def _gate_close_options(self) -> list[dict[str, str]]:
+        """Was sich zum Schließen eines Tors eignet: Abdeckungen, Knöpfe und Schalter mit Garage/Tor im Namen."""
+        out = []
+        for dom in ("cover", "button", "input_button", "switch", "input_boolean"):
+            for eid in self._ids(dom):
+                st = self.hass.states.get(eid)
+                hay = f"{eid} {getattr(st, 'name', '') or ''}".lower()
+                if dom == "cover" and st is not None and st.attributes.get("device_class") in ("garage", "gate"):
+                    out.append({"entity": eid, "name": self._ha_name(eid)})
+                elif any(w in hay for w in ("garage", "tor", "gate")) and not any(w in hay for w in ("motor", "monitor", "rotor", "sensor")):
+                    out.append({"entity": eid, "name": self._ha_name(eid)})
+        return out[:40]
 
     def _scan(self, domain: str, test) -> list[str]:
         out = []
@@ -250,7 +273,7 @@ class Wachwerk:
             self._state_unsub()
         e = self.entities()
         x = self.more()
-        ids = [*e["smoke"], *e["co"], *e["water"], *e["warn"], *e["doors"], *(x for x in (e["alarm"], e["bell"], self._gate()[0]) if x),
+        ids = [*e["smoke"], *e["co"], *e["water"], *e["warn"], *e["doors"], *(x for x in (e["alarm"], e["bell"]) if x), *(g for g, _c in self._gates()),
                *x["guard"], *x["problems"]]
         self._state_unsub = async_track_state_change_event(self.hass, ids, self._on_state) if ids else None
 
@@ -266,7 +289,7 @@ class Wachwerk:
             self.hass.async_create_task(self._async_guard(new.entity_id))
         if new is not None and old is not None and old.state not in BAD and new.state not in BAD and new.state != old.state:
             eid = new.entity_id
-            if eid in e["doors"] or eid == self._gate()[0]:
+            if eid in e["doors"] or eid in [g for g, _c in self._gates()]:
                 opened = new.state in WINDOW_OPEN or new.state in ("on", "opening")
                 self._event("door_open" if opened else "door_close", f"{self._name(eid)} {'geöffnet' if opened else 'geschlossen'}")
             elif eid == e.get("alarm"):
@@ -622,33 +645,47 @@ class Wachwerk:
         else:
             self.haus.clear("ww_silent")
 
+    def _gates(self) -> list[tuple[str, str | None]]:
+        """Garagentore: je Tor Kontakt bzw. Abdeckung und was zum Schließen gedrückt wird. Gewählt oder automatisch."""
+        gates = [g for g in self.settings.get("ww_gates") or [] if g]
+        if not gates and self.settings.get("ww_gate"):
+            gates = [self.settings["ww_gate"]]  # alte Einstellung (ein Tor)
+        if not gates:
+            gates = [x for x in self.entities()["doors"] if ((st := self.hass.states.get(x)) is not None and st.attributes.get("device_class") in ("garage_door", "garage", "gate"))
+                     or any(w in x for w in ("garage", "tor"))]
+        closes = dict(self.settings.get("ww_gate_closes") or {})
+        if self.settings.get("ww_gate") and self.settings.get("ww_gate_close"):
+            closes.setdefault(self.settings["ww_gate"], self.settings["ww_gate_close"])
+        return [(g, closes.get(g) or (g if g.startswith("cover.") else None)) for g in gates]
+
     def _gate(self) -> tuple[str | None, str | None]:
-        """Garagentor: Kontakt bzw. Abdeckung und was zum Schließen gedrückt wird."""
-        g = self.settings.get("ww_gate")
-        if not g:
-            g = next((x for x in self.entities()["doors"] if ((st := self.hass.states.get(x)) is not None and st.attributes.get("device_class") in ("garage_door", "garage", "gate"))
-                      or any(w in x for w in ("garage", "tor"))), None)
-        close = self.settings.get("ww_gate_close") or (g if g and g.startswith("cover.") else None)
-        return g, close
+        """Erstes Garagentor (für ältere Aufrufe)."""
+        gs = self._gates()
+        return gs[0] if gs else (None, None)
 
     def _gate_open(self, g: str | None) -> bool:
         st = self.hass.states.get(g) if g else None
         return st is not None and st.state in ("on", "open", "opening")
 
     async def _async_gate(self, now: float) -> None:
-        """Garagentor abends noch offen: Erinnerung mit „Schließen“ / „Offen lassen“; auf Wunsch nach 15 Min. selbst schließen."""
-        g, close = self._gate()
-        if not g or not self.settings.get("ww_gate_remind", True):
-            self.haus.clear("ww_gate")
+        """Garagentore abends noch offen: je Tor Erinnerung mit „Schließen“ / „Offen lassen“; auf Wunsch nach 15 Min. selbst schließen."""
+        for g, close in self._gates():
+            await self._async_gate_one(g, close, now)
+
+    async def _async_gate_one(self, g: str, close: str | None, now: float) -> None:
+        key = f"ww_gate:{g}"
+        if not self.settings.get("ww_gate_remind", True):
+            self.haus.clear(key)
             return
         local = dt_util.now()
         today = local.date().isoformat()
-        rem = self._persist.get("gate_remind") or {}
+        rems = self._persist.setdefault("gate_reminds", {})
+        rem = rems.get(g) or {}
         if not self._gate_open(g):
             if rem.get("day") == today and not rem.get("closed"):
                 rem["closed"] = True
-                self._persist["gate_remind"] = rem
-            self.haus.clear("ww_gate")
+                rems[g] = rem
+            self.haus.clear(key)
             return
         h, m = (int(x) for x in str(self.settings.get("ww_gate_time") or "22:00").split(":")[:2])
         sun = self.hass.states.get("sun.sun")
@@ -658,10 +695,10 @@ class Wachwerk:
             return
         if rem.get("day") != today and local.hour >= 15:
             rem = {"day": today, "at": now, "keep": False}
-            self._persist["gate_remind"] = rem
-            acts = ([{"title": "Schließen", "do": "ww_close", "data": {"eid": close, "gate": g}}] if close else []) + [{"title": "Offen lassen", "do": "ww_gate_keep"}]
+            rems[g] = rem
+            acts = ([{"title": "Schließen", "do": "ww_close", "data": {"eid": close, "gate": g}}] if close else []) + [{"title": "Offen lassen", "do": "ww_gate_keep", "data": {"gate": g}}]
             auto = self.settings.get("ww_gate_auto") and close
-            self.haus.notify("ww_gate", "door", f"{self._name(g)} noch offen",
+            self.haus.notify(key, "door", f"{self._name(g)} noch offen",
                              ("es ist dunkel" if dark else f"es ist {h:02d}:{m:02d} Uhr") + (" – schließt in 15 Min. von selbst" if auto else ""), actions=acts)
             self.log.add("security", f"{self._name(g)} abends noch offen", "Erinnerung", module="wachwerk")
             self._event("gate", f"{self._name(g)} abends noch offen – Erinnerung")
@@ -669,10 +706,10 @@ class Wachwerk:
             return
         if rem.get("day") == today and self.settings.get("ww_gate_auto") and close and not rem.get("keep") and not rem.get("auto_done") and now - rem.get("at", now) >= 900:
             rem["auto_done"] = True
-            self._persist["gate_remind"] = rem
+            rems[g] = rem
             await self._act_close({"eid": close, "gate": g}, "automatisch nach 15 Min.")
-            self.haus.clear("ww_gate")
-            self.haus.notify("ww_gate_auto", "door", f"{self._name(g)} wird geschlossen", "war abends noch offen – Wachwerk schließt es")
+            self.haus.clear(key)
+            self.haus.notify(f"ww_gate_auto:{g}", "door", f"{self._name(g)} wird geschlossen", "war abends noch offen – Wachwerk schließt es")
 
     # ------------------------------------------------------------ Mehr überwachen: Garten, Internet, Strom, Geräte, Kühlschrank, Frost, UV
     def more(self) -> dict[str, Any]:
@@ -1148,6 +1185,9 @@ class Wachwerk:
             "pollen": self.pollen() if self.settings.get("ww_pollen", True) else [],
             "more": self.more_status(),
             "gate": {"entity": self._gate()[0], "close": self._gate()[1], "open": self._gate_open(self._gate()[0])} if self._gate()[0] else None,
+            "gates": [{"entity": g, "close": c, "name": self._name(g), "ha_name": self._ha_name(g), "open": self._gate_open(g),
+                       "state": (st.state if (st := self.hass.states.get(g)) is not None else None)} for g, c in self._gates()],
+            "gate_close_options": self._gate_close_options(),
             "bell_quiet": self._quiet_now(),
         }
 

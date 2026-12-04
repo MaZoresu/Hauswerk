@@ -2,6 +2,17 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.145.0 – 2026-12-04
+
+### Neu – Wachwerk › Mehrere Garagentore
+- **Mehrere Tore wählbar** (Wachwerk › Einstellungen › Garagentore): je Tor eine Karte mit **eigener Bezeichnung** (z. B. „Garage hinten“ statt „Kontakt Garage 2“) und **„Zum Schließen“** – die Abdeckung des Tors, ein Knopf oder ein Impuls-Schalter aus einer Liste passender Geräte. Weitere Tore hinzufügen, einzelne entfernen; ohne Auswahl werden die Tore wie bisher automatisch gefunden.
+- **Je Tor eigene Erinnerung am Abend** mit „Schließen“ und „Offen lassen“; „Offen lassen“ gilt nur für dieses Tor, selbst schließen nach 15 Min. ebenso.
+- **Die Bezeichnung gilt überall in Wachwerk:** Türen & Tore (jedes offene Tor mit eigenem Knopf „Schließen“), Nachrichten, Zeitleiste „Heute“ und Protokoll.
+- Die bisherige Auswahl (ein Tor) wird übernommen.
+
+### Behoben – „Heizkörper bleibt kalt“ trotz „Später“
+- Nach „Später“ bzw. „Entlüftet“ ruhte zwar die Nachricht, unter „Jetzt wichtig“ (Startseite, Tablet), an der Raumkachel und unter der Glocke stand „Heizkörper bleibt kalt“ aber weiter. Jetzt ruht auch der Hinweis bis dahin.
+
 ## 0.144.0 – 2026-12-03
 
 Wachwerk überwacht mehr – alles wird automatisch erkannt und ist einzeln abschaltbar (Wachwerk › Einstellungen).

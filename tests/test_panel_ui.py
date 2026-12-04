@@ -3442,3 +3442,26 @@ def test_wachwerk_mehr_ueberwachen_panel(panel):
             p.wait(200)
             assert "binary_sensor.heizung_uberhitzung" in p.js(f"{EL}._settings.ww_problem_ignore")
         p.js(f"{EL}._closePop()")
+
+
+def test_wachwerk_garagentore_panel(panel):
+    """Wachwerk › Garagentore: mehrere Tore mit Bezeichnung und „Zum Schließen“; Türen & Tore zeigt beide mit eigenem Namen."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("security")
+    p.wait()
+    doors = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-wwd')].map((e) => e.innerText.replace(/\\s+/g, ' '))")
+    assert any("Garage hinten" in d for d in doors) and any("Garagentor" in d and "Schließen" in d for d in doors), doors
+    p.js("localStorage.removeItem('hauswerk.mc')")
+    p.js(f"{EL}._openPop('wwgate')")
+    p.wait(300)
+    assert len(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('#pop .ww-gc')].map((e) => e.innerText)")) == 2
+    p.js(f"() => {{ const i = {EL}.shadowRoot.querySelector('#pop input[data-ww-name=\"cover.garagentor\"]'); i.value = 'Garage vorne'; i.dispatchEvent(new Event('input', {{ bubbles: true }})); }}")
+    assert p.js(f"{EL}._settings.ww_names['cover.garagentor']") == "Garage vorne"
+    p.js(f"() => {{ const s = {EL}.shadowRoot.querySelector('#pop select[data-ww-close=\"binary_sensor.garage_hinten\"]'); s.value = ''; s.dispatchEvent(new Event('change', {{ bubbles: true }})); }}")
+    p.wait(200)
+    assert "binary_sensor.garage_hinten" not in p.js(f"{EL}._settings.ww_gate_closes")
+    p.click('#pop .ww-gc [data-action="pick-remove"][data-id="binary_sensor.garage_hinten"]')
+    p.wait(300)
+    assert p.js(f"{EL}._settings.ww_gates") == ["cover.garagentor"]
+    p.js(f"{EL}._closePop()")

@@ -4126,3 +4126,61 @@ def test_wachwerk_mehr_ueberwachen(hw):
         assert "Home Assistant war 40 Min. aus" in hass.sent()
 
     asyncio.run(run())
+
+
+def test_wachwerk_mehrere_garagentore_und_namen(hw):
+    """Mehrere Garagentore je mit eigener Erinnerung und Schließen; eigene Bezeichnung gilt in Wachwerk; alte Einstellung (ein Tor) wird übernommen."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 3, 11, 0, tzinfo=timezone.utc)  # Mittag – noch keine Erinnerung
+        hass = Hass()
+        hass.set("cover.garagentor", "open", {"device_class": "garage"}, "Garagentor")
+        hass.set("binary_sensor.kontakt_garage_2", "on", {"device_class": "garage_door"}, "Kontakt Garage 2")
+        hass.set("button.garage_2_impuls", "unknown", {}, "Garage 2 Impuls")
+        hass.set("sun.sun", "below_horizon", {"elevation": -10})
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        hass.data["hauswerk"] = {"heizen": ctl, "wachwerk": ww}
+        # alte Einstellung: ein Tor mit eigenem Schließen
+        await ww.async_save_settings({"ww_gate": "binary_sensor.kontakt_garage_2", "ww_gate_close": "button.garage_2_impuls"}, by="Test")
+        assert ww._gates() == [("binary_sensor.kontakt_garage_2", "button.garage_2_impuls")]
+        await ww.async_save_settings({"ww_gates": ["cover.garagentor", "binary_sensor.kontakt_garage_2"],
+                                      "ww_gate_closes": {"binary_sensor.kontakt_garage_2": "button.garage_2_impuls"},
+                                      "ww_names": {"binary_sensor.kontakt_garage_2": "Garage hinten"}, "ww_gate_auto": True}, by="Test")
+        assert ww._gates() == [("cover.garagentor", "cover.garagentor"), ("binary_sensor.kontakt_garage_2", "button.garage_2_impuls")]
+        assert [g["name"] for g in ww.status()["gates"]] == ["Garagentor", "Garage hinten"] and ww.status()["gates"][1]["ha_name"] == "Kontakt Garage 2"
+        assert any(o["entity"] == "button.garage_2_impuls" for o in ww.status()["gate_close_options"])
+        NOW[0] = datetime(2026, 12, 3, 17, 0, tzinfo=timezone.utc)  # 18 Uhr, dunkel
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert "Garagentor noch offen" in hass.sent() and "Garage hinten noch offen" in hass.sent()
+        # „Offen lassen“ nur für Garage hinten
+        await ww._act_gate_keep({"gate": "binary_sensor.kontakt_garage_2"}, "Test")
+        NOW[0] += timedelta(minutes=16)
+        await ww.async_evaluate()
+        assert ("cover", "close_cover", {"entity_id": "cover.garagentor"}) in hass.calls
+        assert not any(c[0] == "button" for c in hass.calls)
+        assert any("Garage hinten" in e["x"] for e in ww.today())
+
+    asyncio.run(run())
+
+
+def test_heizwerk_kalter_heizkoerper_spaeter_auch_kein_hinweis(hw):
+    """„Später“ bzw. „Entlüftet“: solange auch kein „Heizkörper bleibt kalt“ unter „Jetzt wichtig“ (Raum-Status ohne cold_radiator)."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        res = {"cold_radiator": {"minutes": 70, "valve": 100, "rise": 0.1}}
+        haus.hold("cold:k", 1440)
+        ctl._cold_notice("k", {"name": "Küche"}, res)
+        assert res["cold_radiator"] is None and res.get("cold_held")
+        res2 = {"cold_radiator": {"minutes": 70, "valve": 100, "rise": 0.1}}
+        ctl._cold_notice("b", {"name": "Bad"}, res2)
+        assert res2["cold_radiator"]
+
+    asyncio.run(run())
