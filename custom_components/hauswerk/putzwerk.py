@@ -36,6 +36,9 @@ PW_DEFAULTS: dict[str, Any] = {
     "pw_garage_wait": 25,       # Sekunden warten, bis die Garage offen ist (falls sie keine Rückmeldung gibt)
     "pw_garage_close": 60,      # Sekunden in der Station, bevor die Garage schließt
     "pw_garage_catch": True,    # Start aus der App / nach Zeitplan bei geschlossener Garage: anhalten, öffnen, weiter
+    "pw_garage_close_out": True,  # nach dem Ausfahren wieder schließen, zur Rückfahrt öffnen
+    "pw_garage_out_delay": 60,  # … so viele Sekunden nach dem Losfahren
+    "pw_garage_power": True,    # Station ohne Strom bzw. Roboter verlässt die Station: Garage öffnen
     "pw_out_s": 6,              # „Rausfahren“: so viele Sekunden fährt er aus der Station, dann hält er an (Wischpad nass machen)
     "pw_names": {},             # eigene Bezeichnungen
     "pw_days": 3,               # Ziel: jeden Raum alle … Tage
@@ -75,6 +78,7 @@ PARTS = {
     "map": (("selected_map",), r"_(ausgewahlte_karte|selected_map)$"),
     "dnd": (("dnd_switch",), r"_(bitte_nicht_storen|dnd_switch)$"),
     "room": (("current_room",), r"_(aktueller_raum|current_room)$"),
+    "charging": (("charging",), r"_(ladestatus|charging)$"),
 }
 CONSUMABLES = [("main_brush", "Hauptbürste", 300), ("side_brush", "Seitenbürste", 200), ("filter", "Filter", 150), ("sensor", "Sensoren reinigen", 30)]
 
@@ -135,6 +139,8 @@ class Putzwerk:
         self._pending: dict[str, Any] | None = None   # Raumreinigung bzw. Start aus Putzwerk
         self._maps_ts = 0.0
         self._opened_at = 0.0
+        self._cleaning_since: float | None = None   # seit wann er (wieder) unterwegs saugt
+        self._nopower_since: float | None = None    # Station meldet keinen Strom
         self._prep = False          # „Rausfahren“: steht vor der Station und wartet aufs nasse Wischpad       # letzter Öffnen-Befehl: kein zweites Antippen, Schließen frühestens danach + x s
         haus.extra_status["putzwerk"] = self.status
 
@@ -164,6 +170,8 @@ class Putzwerk:
         # nach einem Neustart: läuft gerade eine Fahrt, die wir nicht kennen – bzw. ist eine gemerkte schon vorbei?
         st = self._st(self.settings.get("pw_vacuum"))
         if st is not None and st.state not in BAD:
+            if st.state == "cleaning":
+                self._cleaning_since = dt_util.utcnow().timestamp()
             if st.state in ("cleaning", "returning", "paused") and self._run is None:
                 self._start_run("app")
             elif st.state in ("docked", "idle") and self._run is not None:
@@ -544,8 +552,16 @@ class Putzwerk:
         self._visit(now)
         if new == "error" and self._run is not None and not self._run.get("err"):
             self._run["err"] = (self._st(self.settings["pw_vacuum"]).attributes.get("status") if self._st(self.settings["pw_vacuum"]) is not None else None) or "Fehler"
+        if new != "cleaning":
+            self._cleaning_since = None
+        elif old != "cleaning" or self._cleaning_since is None:
+            self._cleaning_since = now
         if new == "returning" and auto and self._garage_open() is False:
             await self._garage(True, "Rückfahrt")
+        # verlässt die Station ohne Start (z. B. Station ohne Strom): Tor sofort auf
+        if (old == "docked" and new not in ("docked", "cleaning") and auto and self.settings.get("pw_garage_power", True)
+                and self._garage_open() is False):
+            await self._garage(True, "Roboter verlässt die Station")
         if new == "docked":
             self._docked_since = now
             if self._run:
@@ -622,8 +638,36 @@ class Putzwerk:
             if (g and self.settings.get("pw_garage_auto", True) and self._garage_open() and self._busy is None and self._run is None
                     and now - self._docked_since >= delay and now - self._opened_at >= max(delay, float(self.settings.get("pw_garage_wait") or 25) + 120)):
                 await self._garage(False, "Roboter in der Station")
+            # Station ohne Strom: der Roboter fährt gleich von selbst heraus – Tor vorher öffnen
+            p0 = self.parts()
+            stat = self._st(p0.get("status"))
+            chg = self._st(p0.get("charging"))
+            bat = _f(self._st(p0.get("battery")).state) if self._st(p0.get("battery")) is not None else _f(st.attributes.get("battery_level"))
+            nopower = (stat is not None and stat.state in ("charger_disconnected", "charging_problem")) or (
+                chg is not None and chg.state == "off" and bat is not None and bat < 100)
+            if nopower:
+                self._nopower_since = self._nopower_since or now
+                if (now - self._nopower_since >= 20 and g and self.settings.get("pw_garage_auto", True) and self.settings.get("pw_garage_power", True)
+                        and self._garage_open() is False and "nopower" not in self._active):
+                    self._active.add("nopower")
+                    await self._garage(True, "Station ohne Strom – Roboter fährt gleich heraus")
+                    self.haus.notify("pw_power", "vacuum_alarm", "Saugroboter-Station ohne Strom", f"{self._name(g)} ist offen, damit {self._name(vac)} herausfahren kann")
+            else:
+                self._nopower_since = None
+                if "nopower" in self._active:
+                    self._active.discard("nopower")
+                    self.haus.clear("pw_power")
         else:
             self._docked_since = None
+            self._nopower_since = None
+            # nach dem Ausfahren wieder schließen (zur Rückfahrt öffnet es wieder)
+            od = float(self.settings.get("pw_garage_out_delay") or 60)
+            gst = self._st(g)
+            if (st.state == "cleaning" and g and self.settings.get("pw_garage_auto", True) and self.settings.get("pw_garage_close_out", True)
+                    and not self._prep and self._busy is None and self._cleaning_since is not None
+                    and now - self._cleaning_since >= od and now - self._opened_at >= od
+                    and gst is not None and gst.state in ("open", "on")):
+                await self._garage(False, "Roboter ist ausgefahren – öffnet zur Rückfahrt")
         # Fehler melden
         p = self.parts()
         errs = []
@@ -703,7 +747,8 @@ class Putzwerk:
             "totals": {"count": num("count"), "area": num("total_area"), "hours": num("total_time")},
             "consumables": cons, "selects": sel, "dnd": p.get("dnd"),
             "garage": {"entity": g, "name": self._name(g), "state": gst.state if gst is not None else None, "open": self._garage_open(),
-                       "auto": bool(self.settings.get("pw_garage_auto", True))} if g else None,
+                       "auto": bool(self.settings.get("pw_garage_auto", True)),
+                       "close_out": bool(self.settings.get("pw_garage_close_out", True))} if g else None,
             "week": {"runs": len(wk), "area": round(sum(r.get("area") or 0 for r in wk), 1), "min": round(sum(r.get("min") or 0 for r in wk)),
                      "err": sum(1 for r in wk if r.get("err")), "days": week(runs + ([{"t0": run["start"]}] if run else []), now, off.total_seconds() if off else 0)},
             "runs": [{**r, "names": [rmap.get(k, k) for k in r.get("rooms") or []]} for r in runs[-10:]], "events": (self._persist.get("events") or [])[-30:], "parts": p,

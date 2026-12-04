@@ -4318,6 +4318,46 @@ def test_putzwerk_raeume_wie_strom_und_waerme(hw):
     asyncio.run(run())
 
 
+def test_putzwerk_station_ohne_strom(hw):
+    """Station ohne Strom: Ladestatus aus bei < 100 % in der Station → nach 20 s Tor auf und Meldung; verlässt der Roboter
+    die Station ohne Start, öffnet das Tor sofort."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 4, 11, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("vacuum.s7", "docked", {"battery_level": 90}, "Robiboter")
+        hass.set("binary_sensor.s7_ladestatus", "on", {"device_class": "battery_charging"}, "Robiboter Ladestatus")
+        hass.set("sensor.s7_batterie", "90", {}, "Robiboter Batterie")
+        hass.set("cover.saug_garage", "closed", {}, "Saugroboter Garage")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage"}, by="Test")
+        assert pw.parts()["charging"] == "binary_sensor.s7_ladestatus"
+        hass.calls.clear()
+        await pw.async_evaluate()
+        assert not any(c[0] == "cover" for c in hass.calls)
+        hass.set("binary_sensor.s7_ladestatus", "off", {"device_class": "battery_charging"}, "Robiboter Ladestatus")
+        await pw.async_evaluate()
+        assert not any(c[0] == "cover" for c in hass.calls)  # erst nach 20 s
+        NOW[0] += timedelta(seconds=25)
+        await pw.async_evaluate()
+        await asyncio.sleep(0)
+        assert ("cover", "open_cover", {"entity_id": "cover.saug_garage"}) in hass.calls
+        assert "Saugroboter-Station ohne Strom" in hass.sent()
+        # verlässt die Station ohne Start
+        hass.set("cover.saug_garage", "closed", {}, "Saugroboter Garage")
+        NOW[0] += timedelta(minutes=5)
+        hass.calls.clear()
+        hass.set("vacuum.s7", "idle", {"battery_level": 89}, "Robiboter")
+        await pw._on_vacuum("docked", "idle")
+        assert ("cover", "open_cover", {"entity_id": "cover.saug_garage"}) in hass.calls
+
+    asyncio.run(run())
+
+
 def test_putzwerk_rausfahren_wischpad(hw):
     """Rausfahren: Garage auf, Start, nach ein paar Sekunden Pause – Status „prep“; Weiter löscht „prep“, Garage bleibt offen."""
     async def run():
@@ -4420,9 +4460,24 @@ def test_putzwerk_saugroboter_mit_garage(hw):
         await pw._on_vacuum("docked", "cleaning")
         names = [(c[0], c[1]) for c in hass.calls]
         assert names.index(("vacuum", "pause")) < names.index(("cover", "open_cover")) < names.index(("vacuum", "start")), names
-        # Garage schließt nie, solange der Roboter unterwegs ist
+        # unterwegs: nach dem Ausfahren schließt das Tor (Standard), zur Rückfahrt öffnet es wieder
         hass.set("cover.lumi_lumi_curtain_acn002", "open", {"device_class": "shade"}, "Saugroboter Garage")
+        NOW[0] += timedelta(seconds=30)
+        hass.calls.clear()
+        await pw.async_evaluate()
+        assert not any(c[1] == "close_cover" for c in hass.calls)  # noch zu früh
         NOW[0] += timedelta(minutes=5)
+        await pw.async_evaluate()
+        assert ("cover", "close_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}) in hass.calls
+        hass.calls.clear()
+        hass.set("vacuum.s7", "returning", {"battery_level": 60}, "Robiboter")
+        await pw._on_vacuum("cleaning", "returning")
+        assert ("cover", "open_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}) in hass.calls
+        # abschaltbar: dann bleibt es während der Fahrt offen
+        await pw.async_save_settings({"pw_garage_close_out": False}, by="Test")
+        hass.set("vacuum.s7", "cleaning", {"battery_level": 60}, "Robiboter")
+        await pw._on_vacuum("returning", "cleaning")
+        NOW[0] += timedelta(minutes=10)
         hass.calls.clear()
         await pw.async_evaluate()
         assert not any(c[1] == "close_cover" for c in hass.calls)

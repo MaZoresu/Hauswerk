@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.149.0";
+const VERSION = "0.150.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7292,7 +7292,7 @@ class HauswerkPanel extends HTMLElement {
       <div class="mc-pw-bat"><ha-icon icon="${moving ? "mdi:robot-vacuum" : v.state === "docked" ? "mdi:robot-vacuum-variant" : "mdi:robot-vacuum-off"}" style="color:${S[1]}"></ha-icon>
         <span class="grow"><b>${v.bat != null ? `${fmt(v.bat, 0)} %` : "–"}</b><i class="mc-pw-bar"><i style="width:${v.bat ?? 0}%;background:${(v.bat ?? 100) < 20 ? "var(--mc-err)" : "var(--mc-on)"}"></i></i><small>${esc(att)}</small></span></div>
       ${fans}${sels}</section>`;
-    const garage = g ? `<section class="card mc-card mc-ww-c mc-pw-g"><div class="mc-ch"><span>Garage</span><small>${g.auto ? "öffnet vor dem Start · schließt nach der Rückkehr" : "nur von Hand"}</small></div>
+    const garage = g ? `<section class="card mc-card mc-ww-c mc-pw-g"><div class="mc-ch"><span>Garage</span><small>${g.auto ? g.close_out ? "öffnet zum Aus- und Einfahren, sonst zu" : "öffnet vor dem Start · schließt nach der Rückkehr" : "nur von Hand"}</small></div>
       <div class="mc-ww-li ${gOpen ? "" : "ok"}"><ha-icon icon="${gOpen ? "mdi:garage-open-variant" : "mdi:garage-variant"}"></ha-icon><span><b>${esc(g.name)} ${gOpen ? "offen" : "zu"}</b><small>${esc(this._hass.states[g.entity]?.state === "opening" ? "öffnet gerade" : this._hass.states[g.entity]?.state === "closing" ? "schließt gerade" : "")}</small></span>
         ${gOpen ? chip("mdi:arrow-down", "Schließen", "", `data-action="pw-cmd" data-v="garage_close" ${v.state !== "docked" && moving ? "disabled" : ""}`) : chip("mdi:arrow-up", "Öffnen", "", `data-action="pw-cmd" data-v="garage_open"`)}</div></section>` : "";
     const cons = (ps.consumables || []).length ? `<section class="card mc-card"><div class="mc-ch"><span>Verbrauchsmaterial</span><small>Restzeit</small></div>
@@ -7380,7 +7380,7 @@ class HauswerkPanel extends HTMLElement {
     const ps = this._status?.putzwerk || {};
     return [
       { g: "Gerät", id: "pwvac", icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter", sum: p.pw_vacuum ? this._entityName(p.pw_vacuum) : "nicht gewählt – Putzwerk ist aus", warn: !p.pw_vacuum, words: "saugroboter roborock staubsauger roboter" },
-      { g: "Gerät", id: "pwgarage", icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sum: !p.pw_garage ? "keine – Garagen-Steuerung aus" : `${this._entityName(p.pw_garage)} · ${p.pw_garage_auto === false ? "nur von Hand" : `öffnet vor dem Start, schließt ${p.pw_garage_close ?? 60} s nach der Rückkehr`}`, words: "garage aqara e1 rollo antrieb öffnen schließen" },
+      { g: "Gerät", id: "pwgarage", icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sum: !p.pw_garage ? "keine – Garagen-Steuerung aus" : `${this._entityName(p.pw_garage)} · ${p.pw_garage_auto === false ? "nur von Hand" : `öffnet vor dem Start${p.pw_garage_close_out !== false ? ", zu während der Fahrt" : ""}, schließt ${p.pw_garage_close ?? 60} s nach der Rückkehr`}`, words: "garage aqara e1 rollo antrieb öffnen schließen" },
       { g: "Reinigen", id: "pwrooms", icon: "mdi:floor-plan", c: "#0891b2", title: "Räume", sum: (ps.rooms || []).length ? `${(ps.rooms || []).filter((r) => !r.off).length} Räume · Ziel alle ${fmt(p.pw_days ?? 3, 0)} Tage` : "noch keine Räume vom Roboter", words: "raum räume karte ziel tage fällig intervall name etage" },
       { g: "Allgemein", id: "notify", icon: "mdi:bell-outline", c: "#64748b", title: "Benachrichtigungen", sum: "Fertig · braucht Hilfe", words: "benachrichtigung nachricht fertig fehler" },
       { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Starts, Garage, Fehler", words: "protokoll" },
@@ -7417,9 +7417,12 @@ class HauswerkPanel extends HTMLElement {
     return { icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sub: "Putzwerk · z. B. Aqara Rollo-Antrieb E1",
       body: `${one("pw_garage", "mdi:garage-variant", "Garage (Abdeckung oder Schalter)", off("pw_garage"))}
         <div class="wxrows">${this._setRow("pwga", "Öffnen und schließen", "vor dem Start auf, nach der Rückkehr zu", sw("pw_garage_auto"), "Startest du über Putzwerk, öffnet erst die Garage, dann fährt der Roboter los. Steht er wieder in der Station, schließt sie nach der eingestellten Zeit. Geschlossen wird nur, wenn der Roboter in der Station steht.")}
+          ${this._setRow("pwgo", "Nach dem Ausfahren schließen", "zur Rückfahrt öffnet es wieder", sw("pw_garage_close_out"), "Ist der Roboter losgefahren, schließt das Tor nach der eingestellten Zeit wieder. Fährt er zurück zur Station (fertig, Akku leer, Behälter voll), öffnet es rechtzeitig. Solange er nach „Rausfahren“ vor der Station wartet, bleibt es offen.")}
+          ${this._setRow("pwgp", "Station ohne Strom", "Tor öffnen, damit er herauskommt", sw("pw_garage_power"), "Verliert die Station den Strom, fährt der Roboter von selbst heraus. Putzwerk erkennt das am Ladestatus bzw. Status des Roboters und öffnet das Tor vorher – ebenso, wenn er die Station ohne Start verlässt. Dazu kommt die Meldung „Saugroboter-Station ohne Strom“.")}
           ${this._setRow("pwgc", "Start aus der App abfangen", "bei geschlossener Garage kurz anhalten", sw("pw_garage_catch"), "Startet der Roboter aus der Roborock-App oder nach Zeitplan, während die Garage zu ist, hält Putzwerk ihn sofort an, öffnet die Garage und lässt ihn dann weiterfahren.")}</div>
         <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Öffnen dauert höchstens</span>${minutes("pw_garage_wait", 25, 0, 120, 5, "s")}</label>
-        <label class="field narrow"><span><ha-icon icon="mdi:timer-outline"></ha-icon> Schließen nach</span>${minutes("pw_garage_close", 60, 0, 900, 15, "s")}</label></div>` };
+        <label class="field narrow"><span><ha-icon icon="mdi:timer-outline"></ha-icon> Schließen nach</span>${minutes("pw_garage_close", 60, 0, 900, 15, "s")}</label></div>
+        ${p.pw_garage_close_out !== false ? `<label class="field narrow"><span><ha-icon icon="mdi:arrow-collapse-down"></ha-icon> Nach dem Ausfahren schließen nach</span>${minutes("pw_garage_out_delay", 60, 15, 600, 15, "s")}</label>` : ""}` };
   }
 
   /** Tablet: Karten in Spalten verteilen (je Karte in die gerade kürzeste Spalte) – keine Lücken unter kurzen Karten. */

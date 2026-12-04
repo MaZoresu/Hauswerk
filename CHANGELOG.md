@@ -2,6 +2,16 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.150.0 – 2026-12-04
+
+### Neu – Putzwerk › Garage
+- **Tor während der Fahrt zu:** Ist der Roboter losgefahren, schließt die Garage nach 60 s wieder (einstellbar 15–600 s). Fährt er zurück zur Station, öffnet sie rechtzeitig: wenn er fertig ist, der Akku leer ist oder er zwischendurch absaugen bzw. laden fährt. Danach schließt sie wie bisher, wenn er in der Station steht. Solange er nach „Rausfahren“ vor der Station wartet, bleibt sie offen. Standard: an, abschaltbar unter Einstellungen › Putzwerk › Garage › „Nach dem Ausfahren schließen“.
+- **Station ohne Strom:** Ohne Strom fährt der Roboter von selbst aus der Station.
+  - Putzwerk erkennt das am Ladestatus (lädt nicht, obwohl der Akku nicht voll ist) bzw. am Status „Ladegerät getrennt“ und öffnet das Tor nach 20 s – bevor er losfährt.
+  - Dazu kommt die Meldung „Saugroboter-Station ohne Strom“ (Anlass „Saugroboter braucht Hilfe“).
+  - Verlässt der Roboter die Station ohne Start, öffnet das Tor sofort.
+  - Standard: an, abschaltbar unter „Station ohne Strom“.
+
 ## 0.149.0 – 2026-12-04
 
 ### Neu – Putzwerk › Rausfahren (Wischpad nass machen)
