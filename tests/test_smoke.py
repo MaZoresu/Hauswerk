@@ -3939,6 +3939,8 @@ def test_wachwerk_wasser_melder_tor_klingel_hagel(hw):
         # Hagel: Flag in severe, bei Sturm nicht
         hass.set("sensor.dwd_current_warning_level", "2", {"warning_count": 1, "warning_1_name": "GEWITTER mit HAGEL", "warning_1_level": 2,
                                                             "warning_1_description": "Hagel bis 2 cm"}, "DWD Warnstufe")
+        assert ww.settings["ww_explicit"] and ww.severe() is None  # neue Warnquelle erst nach Zuteilung
+        await ww.async_save_settings({"ww_warn": [*ww.settings["ww_warn"], "sensor.dwd_current_warning_level"]}, by="Test")
         sev = ww.severe()
         assert sev and sev["kind"] == "thunder" and sev["hail"] is True
         await ww.async_save_settings({"ww_wx_hail": False}, by="Test")
@@ -4182,5 +4184,42 @@ def test_heizwerk_kalter_heizkoerper_spaeter_auch_kein_hinweis(hw):
         res2 = {"cold_radiator": {"minutes": 70, "valve": 100, "rise": 0.1}}
         ctl._cold_notice("b", {"name": "Bad"}, res2)
         assert res2["cold_radiator"]
+
+    asyncio.run(run())
+
+
+
+def test_wachwerk_feste_zuteilung(hw):
+    """Wachwerk: einmalig werden die automatisch gefundenen Geräte fest zugeteilt; danach kommt nichts mehr automatisch dazu, leer = aus."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 4, 10, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("binary_sensor.rauch_flur", "off", {"device_class": "smoke"}, "Rauchmelder Flur")
+        hass.set("binary_sensor.wasser_hwr", "off", {"device_class": "moisture"}, "Wassermelder HWR")
+        hass.set("cover.garagentor", "closed", {"device_class": "garage"}, "Garagentor")
+        hass.set("binary_sensor.heizung_uberhitzung", "off", {"device_class": "problem"}, "Heizung Überhitzung")
+        hass.set("sensor.pollenflug_birke_81", "1", {"state_tomorrow": 1}, "Pollenflug Birke")
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        hass.data["hauswerk"] = {"heizen": ctl, "wachwerk": ww}
+        await ww.async_evaluate()
+        assert not ww.settings.get("ww_explicit")  # erst nach 3 Min.
+        NOW[0] += timedelta(minutes=4)
+        await ww.async_evaluate()
+        s = ww.settings
+        assert s["ww_explicit"] and s["ww_smoke"] == ["binary_sensor.rauch_flur"] and s["ww_water"] == ["binary_sensor.wasser_hwr"]
+        assert s["ww_gates"] == ["cover.garagentor"] and s["ww_problem_list"] == ["binary_sensor.heizung_uberhitzung"]
+        assert s["ww_pollen_entities"] == ["sensor.pollenflug_birke_81"]
+        assert any("fest zugeteilt" in str(e) for e in log.entries)
+        # neue Geräte kommen nicht mehr automatisch dazu
+        hass.set("binary_sensor.rauch_kueche", "off", {"device_class": "smoke"}, "Rauchmelder Küche")
+        assert ww.entities()["smoke"] == ["binary_sensor.rauch_flur"]
+        # leer = Funktion aus
+        await ww.async_save_settings({"ww_gates": [], "ww_water": []}, by="Test")
+        assert ww._gates() == [] and ww.entities()["water"] == []
+        assert "binary_sensor.heizung_uberhitzung" in [p["entity"] for p in ww.status()["more"]["problems_all"]]
 
     asyncio.run(run())

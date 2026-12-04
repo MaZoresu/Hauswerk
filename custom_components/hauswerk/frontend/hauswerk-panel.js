@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.145.0";
+const VERSION = "0.146.0";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -263,6 +263,7 @@ const PICKERS = {
   ww_camera: { scope: "settings", multi: false, domains: ["camera"] },
   ww_guard_sensors: { scope: "settings", multi: true, domains: ["binary_sensor"] },
   ww_gates: { scope: "settings", multi: true, domains: ["binary_sensor", "cover"], noCards: true },
+  ww_pollen_entities: { scope: "settings", multi: true, domains: ["sensor"] },
   ww_guard_lights: { scope: "settings", multi: true, domains: ["light", "switch"] },
   ww_guard_siren: { scope: "settings", multi: false, domains: ["siren", "switch"] },
   ww_net_internet: { scope: "settings", multi: false, domains: ["binary_sensor"] },
@@ -7361,7 +7362,7 @@ class HauswerkPanel extends HTMLElement {
     const ws = this._status?.wachwerk || {};
     const E = ws.entities || {};
     const n = (l) => (l || []).length;
-    const list = (key, found) => (n(p[key]) ? `${n(p[key])} gewählt` : n(found) ? `automatisch: ${n(found)} gefunden` : "keine gefunden");
+    const list = (key, found) => (n(p[key]) ? `${n(p[key])} gewählt` : p.ww_explicit ? "aus" : n(found) ? `automatisch: ${n(found)} gefunden` : "keine gefunden");
     return [
       { g: "Melder", id: "wwdetect", t: "oft", icon: "mdi:smoke-detector-variant", c: C.alert, title: "Rauch-, CO- & Wassermelder", sum: `Rauch ${list("ww_smoke", E.smoke)} · CO ${list("ww_co", E.co)} · Wasser ${list("ww_water", E.water)}`, val: String(n(E.smoke) + n(E.co) + n(E.water)), words: "rauchmelder co gas wassermelder leck x-sense melder" },
       { g: "Melder", id: "wwfire", t: "oft", icon: "mdi:fire-alert", c: C.alert, title: "Bei Rauch oder CO", sum: [p.ww_fire_covers !== false ? "Rollläden hoch" : "", p.ww_fire_lights !== false ? "Licht an" : ""].filter(Boolean).join(" · ") || "nur Nachricht", words: "feuer brand fluchtweg rollläden licht" },
@@ -7386,7 +7387,8 @@ class HauswerkPanel extends HTMLElement {
 
   _wwPop(id, p, { sw, minutes, head }) {
     const E = this._status?.wachwerk?.entities || {};
-    const pk = (key, label, icon, found) => `<div class="field"><span><ha-icon icon="${icon}"></ha-icon> ${label}${!(p[key] || []).length && (Array.isArray(found) ? found.length : found) ? ` (leer = automatisch: ${esc((Array.isArray(found) ? found : [found]).map((x) => this._entityName(x)).join(", "))})` : " (leer = automatisch)"}</span>${this._picker(key, p[key] || [])}</div>`;
+    const pk = (key, label, icon, found) => `<div class="field"><span><ha-icon icon="${icon}"></ha-icon> ${label}${p.ww_explicit ? (!(Array.isArray(p[key]) ? p[key] : p[key] ? [p[key]] : []).length ? ` <em class="ww-off">leer = aus</em>` : "") : !(p[key] || []).length && (Array.isArray(found) ? found.length : found) ? ` (leer = automatisch: ${esc((Array.isArray(found) ? found : [found]).map((x) => this._entityName(x)).join(", "))})` : " (leer = automatisch)"}</span>${this._picker(key, p[key] || [])}</div>`;
+    const lz = (key, auto) => p.ww_explicit ? (!(Array.isArray(p[key]) ? p[key] : p[key] ? [p[key]] : []).length ? ` <em class="ww-off">leer = aus</em>` : "") : ` (leer = automatisch${auto ? `: ${auto}` : ""})`;
     switch (id) {
       case "wwdetect":
         return { icon: "mdi:smoke-detector-variant", c: C.alert, title: "Melder", sub: "Wachwerk",
@@ -7414,7 +7416,7 @@ class HauswerkPanel extends HTMLElement {
             ${this._setRow("wwxm", "Mähroboter in die Station", "Pause „Unwetterwarnung“ in Beetwerk", sw("ww_wx_mower"), "Danach mäht er weiter wie nach Regen.")}
             ${this._setRow("wwxw", "Offene Fenster melden", `bei Warnung bzw. Gewitter oder Sturmböen in den nächsten ${hours} Std. laut Vorhersage`, sw("ww_wx_windows"), "Fenster aus Heizwerk – z. B. „Gewitter ab 18:00 Uhr – 2 Fenster offen“.")}`}</div>
             ${off ? "" : `<label class="field narrow"><span><ha-icon icon="mdi:clock-alert-outline"></ha-icon> Vorwarnzeit aus der Vorhersage</span><select data-set="ww_wx_hours">${[1, 2, 3, 4, 6].map((h) => `<option value="${h}" ${Number(hours) === h ? "selected" : ""}>${h} Std.</option>`).join("")}</select></label>
-            <div class="field"><span><ha-icon icon="mdi:storefront-outline"></ha-icon> Markisen (leer = automatisch: Geräteklasse „Markise“ bzw. „Markise“ im Namen)</span>${this._picker("ww_awnings", p.ww_awnings || [])}</div>`}
+            <div class="field"><span><ha-icon icon="mdi:storefront-outline"></ha-icon> Markisen${lz("ww_awnings", "Geräteklasse „Markise“ bzw. „Markise“ im Namen")}</span>${this._picker("ww_awnings", p.ww_awnings || [])}</div>`}
             ${wx.threat ? `<p class="muted small"><ha-icon icon="mdi:weather-lightning"></ha-icon>Vorhersage: ${esc(wx.threat.what)} ab ${new Date(wx.threat.ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr.</p>` : ""}` };
       }
       case "wwwater":
@@ -7425,7 +7427,7 @@ class HauswerkPanel extends HTMLElement {
       case "wwgate": {
         const W = this._status?.wachwerk || {};
         const gates = W.gates || [];
-        if (!(p.ww_gates || []).length && gates.length) p.ww_gates = gates.map((x) => x.entity); // automatisch gefundene übernehmen
+        if (!p.ww_explicit && !(p.ww_gates || []).length && gates.length) p.ww_gates = gates.map((x) => x.entity); // automatisch gefundene übernehmen
         const opts = W.gate_close_options || [];
         const names = p.ww_names || {}, closes = p.ww_gate_closes || {};
         const gateCard = (e) => { const x = gates.find((y) => y.entity === e) || { entity: e, ha_name: this._entityName(e) };
@@ -7452,7 +7454,7 @@ class HauswerkPanel extends HTMLElement {
             <div class="field"><span><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon> Dabei einschalten</span>${this._picker("ww_guard_lights", p.ww_guard_lights || [])}</div>
             <div class="field"><span><ha-icon icon="mdi:alarm-light-outline"></ha-icon> Sirene (nur mit Knopf „Sirene“ in der Nachricht)</span>${this._picker("ww_guard_siren", p.ww_guard_siren ? [p.ww_guard_siren] : [])}</div>
             <div class="wxrows">${this._setRow("wwgs", "Sirene selbst auslösen", "30 Sek., ohne zu fragen", sw("ww_guard_siren_auto"), "Vorsicht: auch bei Fehlerkennung (Schatten, Nachbar, Paketbote). Sonst nur über den Knopf in der Nachricht.")}</div>
-            <div class="field"><span><ha-icon icon="mdi:motion-sensor"></ha-icon> Melder (leer = automatisch „Person“ und „Fahrzeug“)</span>${this._picker("ww_guard_sensors", p.ww_guard_sensors || [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:motion-sensor"></ha-icon> Melder${lz("ww_guard_sensors", "„Person“ und „Fahrzeug“")}</span>${this._picker("ww_guard_sensors", p.ww_guard_sensors || [])}</div>
             <div class="field"><span><ha-icon icon="mdi:cctv"></ha-icon> Kamera für das Bild</span>${this._picker("ww_camera", p.ww_camera ? [p.ww_camera] : [])}</div>` };
       }
       case "wwnet": {
@@ -7460,9 +7462,9 @@ class HauswerkPanel extends HTMLElement {
         return { icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sub: "Wachwerk · Haus-Technik",
           body: `<div class="wxrows">${this._setRow("wwn", "Internet & Repeater", "Ausfall merken und melden", sw("ww_net"), "Ist das Internet weg, kommt die Nachricht, sobald es wieder da ist („Internet war 12 Min. weg“). Repeater melden sich nach 10 Min. offline.")}
             ${this._setRow("wwp", "Stromausfall erkennen", "Home Assistant war aus bzw. Geräte zugleich offline", sw("ww_power"), "War Home Assistant länger als 10 Min. aus, kommt nach dem Start „Home Assistant war 23 Min. aus“. Gehen mindestens zwei Strom-Zeugen zugleich offline, kommt „Stromausfall?“ – sofern Internet und Handy noch Strom haben.")}</div>
-            <div class="field"><span><ha-icon icon="mdi:web"></ha-icon> Internet (leer = automatisch: ${esc(mo.net?.internet ? this._entityName(mo.net.internet) : "–")})</span>${this._picker("ww_net_internet", p.ww_net_internet ? [p.ww_net_internet] : [])}</div>
-            <div class="field"><span><ha-icon icon="mdi:access-point-network"></ha-icon> Repeater (leer = automatisch)</span>${this._picker("ww_net_devices", p.ww_net_devices || [])}</div>
-            <div class="field"><span><ha-icon icon="mdi:power-plug-outline"></ha-icon> Strom-Zeugen (leer = automatisch Smart Meter, Solarbank, CCU)</span>${this._picker("ww_power_watch", p.ww_power_watch || [])}</div>` };
+            <div class="field"><span><ha-icon icon="mdi:web"></ha-icon> Internet${lz("ww_net_internet", esc(mo.net?.internet ? this._entityName(mo.net.internet) : "–"))}</span>${this._picker("ww_net_internet", p.ww_net_internet ? [p.ww_net_internet] : [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:access-point-network"></ha-icon> Repeater${lz("ww_net_devices")}</span>${this._picker("ww_net_devices", p.ww_net_devices || [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:power-plug-outline"></ha-icon> Strom-Zeugen${lz("ww_power_watch", "Smart Meter, Solarbank, CCU")}</span>${this._picker("ww_power_watch", p.ww_power_watch || [])}</div>` };
       }
       case "wwprob": {
         const all = this._status?.wachwerk?.more?.problems_all || [];
@@ -7470,12 +7472,12 @@ class HauswerkPanel extends HTMLElement {
         return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Geräte-Probleme", sub: "Wachwerk · Problem-Sensoren",
           body: `<div class="wxrows">${this._setRow("wwpr", "Geräte-Probleme melden", "ab 2 Min. „Problem“", sw("ww_problems"), "Alle Sensoren der Art „Problem“ bzw. „Sicherheit“ aus Home Assistant – z. B. Heizungs-Fehler, Drucker, Mäher, Zigbee, Backup. Abwählen blendet einen Sensor aus.")}</div>
             <div class="evlist">${all.map((x) => `<label class="ev mc-pr-i"><ha-icon icon="${x.on ? "mdi:alert-circle" : "mdi:check-circle-outline"}" style="color:${x.on ? "#f59e0b" : "#16a34a"}"></ha-icon><span class="grow"><b>${esc(x.name)}</b><small>${x.on ? "meldet ein Problem" : "ok"}</small></span>
-              <span class="switch"><input type="checkbox" data-action="ww-prob-tog" data-e="${esc(x.entity)}" ${ign.includes(x.entity) ? "" : "checked"} ${this._admin ? "" : "disabled"}><span></span></span></label>`).join("") || `<p class="muted">Keine Problem-Sensoren gefunden.</p>`}</div>` };
+              <span class="switch"><input type="checkbox" data-action="ww-prob-tog" data-e="${esc(x.entity)}" ${(p.ww_explicit ? (p.ww_problem_list || []).includes(x.entity) && !ign.includes(x.entity) : !ign.includes(x.entity)) ? "checked" : ""} ${this._admin ? "" : "disabled"}><span></span></span></label>`).join("") || `<p class="muted">Keine Problem-Sensoren gefunden.</p>`}</div>` };
       }
       case "wwfridge": {
         const fr = this._status?.wachwerk?.more?.fridge;
         return { icon: "mdi:fridge-outline", c: "#0ea5e9", title: "Kühlschrank", sub: fr ? `${fr.name} · jetzt ${Math.round(fr.w)} W` : "Wachwerk",
-          body: `<div class="field"><span><ha-icon icon="mdi:flash"></ha-icon> Leistung der Messsteckdose (leer = automatisch)</span>${this._picker("ww_fridge", p.ww_fridge ? [p.ww_fridge] : [])}</div>
+          body: `<div class="field"><span><ha-icon icon="mdi:flash"></ha-icon> Leistung der Messsteckdose${lz("ww_fridge")}</span>${this._picker("ww_fridge", p.ww_fridge ? [p.ww_fridge] : [])}</div>
             <label class="field narrow"><span><ha-icon icon="mdi:power-plug-off-outline"></ha-icon> „Aus?“ nach so vielen Std. ohne Strom (0 = aus)</span>${minutes("ww_fridge_off_h", 3, 0, 24, 0.5, "Std.")}</label>
             <label class="field narrow"><span><ha-icon icon="mdi:fridge-alert-outline"></ha-icon> „Läuft durch“ nach so vielen Std. ohne Pause (0 = aus)</span>${minutes("ww_fridge_run_h", 2, 0, 24, 0.5, "Std.")}</label>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Ein Kühlschrank kühlt in Abständen und macht dazwischen Pause. Bleibt er stundenlang ohne Strom (Stecker, Sicherung), ist er aus. Läuft er ohne Pause durch, steht meist die Tür offen oder die Dichtung ist undicht.</p>` };
@@ -7502,6 +7504,7 @@ class HauswerkPanel extends HTMLElement {
                 return `<button class="pchip ${on ? "on" : ""}" data-action="ww-pollen-tog" data-t="${t}" aria-pressed="${on}" ${this._admin ? "" : "disabled"} ${!c && list.length ? `title="kein Sensor für ${POLLEN[t]}"` : ""}><i></i>${POLLEN[t]}${c && (c.today || 0) > 0 ? ` · ${esc(POLLEN_LVL[Math.round(c.today * 2) / 2] || "")}` : ""}</button>`; }).join("")}</div></div>
             <div class="field"><span><ha-icon icon="mdi:stairs-up"></ha-icon> Ab Stufe</span>
               <div class="segs small mc-pl-seg">${[1, 1.5, 2, 2.5, 3].map((v) => `<button class="seg ${lv === v ? "on" : ""}" data-action="ww-pollen-lvl" data-v="${v}" ${this._admin ? "" : "disabled"}>${POLLEN_LVL[v]}</button>`).join("")}</div></div>
+            <div class="field"><span><ha-icon icon="mdi:flower-pollen"></ha-icon> Pollenflug-Sensoren${lz("ww_pollen_entities", "sensor.pollenflug_…")}</span>${this._picker("ww_pollen_entities", p.ww_pollen_entities || [])}</div>
             <div class="wxrows">${this._setRow("wwplt", "Auch Vorschau für morgen", "wenn es erst morgen so weit ist", sw("ww_pollen_tomorrow"), "Die Nachricht kommt dann schon am Vortag, z. B. „morgen Birke hoch“.")}</div>
             <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Nachricht um</span><input type="time" data-set="ww_pollen_time" value="${esc(p.ww_pollen_time || "07:00")}"></label>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Einmal am Tag, nur wenn eine gewählte Pollenart die Stufe erreicht – mit dem Tipp, tagsüber die Fenster zu lassen. Ohne Auswahl wird nur angezeigt. Der DWD aktualisiert täglich gegen 11 Uhr.</p>` };
@@ -7520,10 +7523,10 @@ class HauswerkPanel extends HTMLElement {
             <div class="wxrows">${this._setRow("wwlc", "Check beim Gehen", "wenn niemand mehr zu Hause ist", sw("ww_leave_check"), "Verlässt der Letzte das Haus, prüft Wachwerk Türen, Fenster (Heizwerk) und Lichter (Lichtwerk) und meldet, was noch offen bzw. an ist.")}</div>` };
       case "wwalarm":
         return { icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage, Klingel & Kamera", sub: "Wachwerk",
-          body: `<div class="field"><span><ha-icon icon="mdi:shield-home-outline"></ha-icon> Alarmanlage${!p.ww_alarm && E.alarm ? ` (leer = automatisch: ${esc(this._entityName(E.alarm))})` : ""}</span>${this._picker("ww_alarm", p.ww_alarm ? [p.ww_alarm] : [])}</div>
-            <div class="field"><span><ha-icon icon="mdi:doorbell"></ha-icon> Klingel${!p.ww_bell && E.bell ? ` (leer = automatisch: ${esc(this._entityName(E.bell))})` : ""}</span>${this._picker("ww_bell", p.ww_bell ? [p.ww_bell] : [])}</div>
+          body: `<div class="field"><span><ha-icon icon="mdi:shield-home-outline"></ha-icon> Alarmanlage${p.ww_explicit ? lz("ww_alarm") : !p.ww_alarm && E.alarm ? ` (leer = automatisch: ${esc(this._entityName(E.alarm))})` : ""}</span>${this._picker("ww_alarm", p.ww_alarm ? [p.ww_alarm] : [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:doorbell"></ha-icon> Klingel${p.ww_explicit ? lz("ww_bell") : !p.ww_bell && E.bell ? ` (leer = automatisch: ${esc(this._entityName(E.bell))})` : ""}</span>${this._picker("ww_bell", p.ww_bell ? [p.ww_bell] : [])}</div>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Als Klingel geht ein Ereignis (z. B. Türklingel-Taster), ein Schalter, Binärsensor oder Helfer (klingelt beim Einschalten) oder ein Knopf (klingelt beim Drücken).</p>
-            <div class="field"><span><ha-icon icon="mdi:cctv"></ha-icon> Kamera fürs Bild${!p.ww_camera && E.camera ? ` (leer = automatisch: ${esc(this._entityName(E.camera))})` : ""}</span>${this._picker("ww_camera", p.ww_camera ? [p.ww_camera] : [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:cctv"></ha-icon> Kamera fürs Bild${p.ww_explicit ? lz("ww_camera") : !p.ww_camera && E.camera ? ` (leer = automatisch: ${esc(this._entityName(E.camera))})` : ""}</span>${this._picker("ww_camera", p.ww_camera ? [p.ww_camera] : [])}</div>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Scharf und unscharf schaltet Wachwerk nur Alarmanlagen ohne Code (z. B. Alarmo). Die Hausmodi „Wir gehen“ und „Wir sind da“ können das mit erledigen.</p>` };
       default:
         return null;
@@ -16333,6 +16336,13 @@ class HauswerkPanel extends HTMLElement {
         else ign.add(el.dataset.e);
         this._settings.ww_problem_ignore = [...ign];
         this._instantSave("ww_problem_ignore");
+        if (this._settings.ww_explicit) {
+          const lst = new Set(this._settings.ww_problem_list || []);
+          if (el.checked) lst.add(el.dataset.e);
+          else lst.delete(el.dataset.e);
+          this._settings.ww_problem_list = [...lst];
+          this._instantSave("ww_problem_list");
+        }
         break;
       }
       case "ww-pollen-tog": {
@@ -18399,6 +18409,7 @@ span.mc-chip { cursor:default; }
 .mc-gd-r { display:flex; align-items:center; gap:8px; justify-content:space-between; font-size:13px; color:var(--muted); }
 .mc-tc .mc-ww-li { align-items:center; } .mc-tc .mc-ww-li > span { flex:1; min-width:0; } .mc-tc-v { font-style:normal; font-size:12.5px; font-weight:600; white-space:nowrap; }
 .mc-tc .mc-ww-dots2 { margin-left:auto; display:flex; flex-direction:row; flex-wrap:wrap; gap:4px; max-width:80px; justify-content:flex-end; }
+.ww-off { font-style:normal; font-size:11.5px; color:var(--muted); background:color-mix(in srgb, var(--muted) 14%, transparent); padding:1px 6px; border-radius:6px; margin-left:4px; }
 .ww-gc { border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:8px; display:flex; flex-direction:column; gap:6px; }
 .ww-gc-h { display:flex; align-items:center; gap:8px; } .ww-gc-h > ha-icon { color:#f59e0b; } .ww-gc-h small { color:var(--muted); } .ww-gc .field { margin:0; }
 .mc-pl-r { display:grid; grid-template-columns:minmax(80px, 1.2fr) repeat(3, minmax(0, 1fr)) 92px; gap:8px; align-items:center; padding:5px 0; font-size:13.5px; }

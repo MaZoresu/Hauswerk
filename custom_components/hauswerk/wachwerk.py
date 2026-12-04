@@ -74,6 +74,9 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_gates": [],          # Garagentore (Kontakt bzw. Abdeckung); leer = automatisch
     "ww_gate_closes": {},    # je Tor: zum Schließen cover, Knopf oder Impuls-Schalter (leer = das Tor selbst, wenn es eine Abdeckung ist)
     "ww_names": {},          # eigene Bezeichnung je Gerät in Wachwerk (z. B. „Garage links“)
+    "ww_explicit": False,    # Geräte nur noch nach Zuteilung (nach der einmaligen Übernahme); leer = Funktion aus
+    "ww_problem_list": [],   # überwachte Problem-Sensoren
+    "ww_pollen_entities": [],  # Pollenflug-Sensoren
     "ww_gate_remind": True,  # abends erinnern, wenn das Tor noch offen ist
     "ww_gate_time": "22:00", # … spätestens um (und ab Sonnenuntergang)
     "ww_gate_auto": False,   # … und 15 Min. nach der Erinnerung selbst schließen, außer „Offen lassen“
@@ -140,6 +143,7 @@ class Wachwerk:
         stored = await self._store.async_load() or {}
         self.settings.update({k: v for k, v in (stored.get("settings") or {}).items() if k in WW_KEYS})
         self._persist = stored.get("persist") or {}
+        self._loaded_at = dt_util.utcnow().timestamp()
 
     async def _act_close(self, data: dict, by: str) -> None:
         """Knopf „Schließen“ (Garagentor u. Ä.): Abdeckung schließen, Knopf drücken bzw. Impuls-Schalter einschalten."""
@@ -249,8 +253,10 @@ class Wachwerk:
         s = self.settings
         skip = ("batter", "mute", "life", "duty", "sabotage", "tamper", "rssi")
 
+        ex = s.get("ww_explicit")
+
         def pick(key: str, auto) -> list[str]:
-            return [e for e in s.get(key) or [] if e] or auto()
+            return [e for e in s.get(key) or [] if e] or ([] if ex else auto())
 
         smoke = pick("ww_smoke", lambda: self._scan("binary_sensor", lambda h, dc: (dc == "smoke" or (dc is None and (h.split(" ")[0].endswith(("_rauch", "_smoke")))))
                                                     and not any(w in h for w in skip)))
@@ -262,8 +268,8 @@ class Wachwerk:
         doors = pick("ww_doors", lambda: self._scan("binary_sensor", lambda h, dc: dc in ("door", "garage_door") and not any(
             w in h for w in ("geschirr", "spül", "dishwasher", "wasch", "trockner", "kühl", "fridge", "oven", "ofen", *skip)))
             + self._scan("cover", lambda h, dc: dc in ("garage", "gate")))
-        alarm = s.get("ww_alarm") or next(iter(self._ids("alarm_control_panel")), None)
-        bells = self._scan("event", lambda h, dc: dc == "doorbell" or "klingel" in h or "doorbell" in h)
+        alarm = s.get("ww_alarm") or (None if ex else next(iter(self._ids("alarm_control_panel")), None))
+        bells = [] if ex else self._scan("event", lambda h, dc: dc == "doorbell" or "klingel" in h or "doorbell" in h)
         bell = s.get("ww_bell") or next((b for b in bells if "taster" in b or "doorbell" in b), bells[0] if bells else None)
         return {"smoke": smoke, "co": co, "water": water, "warn": warn, "doors": doors, "alarm": alarm, "bell": bell,
                 "camera": s.get("ww_camera"), "sirens": self._ids("siren")}
@@ -354,9 +360,38 @@ class Wachwerk:
             return (_f(st.attributes.get("warning_count")) or _f(st.state) or 0) > 0
         return st is not None and st.state in ("on", "open", "opening", "detected")
 
+    def _explicit_migrate(self, now: float) -> None:
+        """Einmalig: was Wachwerk bisher automatisch gefunden hat, fest zuteilen. Danach gilt nur noch die Zuteilung – leer = Funktion aus."""
+        if self.settings.get("ww_explicit"):
+            return
+        state = getattr(self.hass, "state", None)
+        if state is not None and str(state) not in ("running", "CoreState.running"):
+            return
+        if now - getattr(self, "_loaded_at", now) < 180:
+            return  # Integrationen nach dem Start erst laden lassen
+        e, x = self.entities(), self.more()
+        s = self.settings
+        new = {
+            "ww_smoke": e["smoke"], "ww_co": e["co"], "ww_water": e["water"], "ww_warn": e["warn"], "ww_doors": e["doors"],
+            "ww_alarm": e["alarm"], "ww_bell": e["bell"], "ww_awnings": self.awnings(), "ww_gates": [g for g, _c in self._gates()],
+            "ww_guard_sensors": x["guard"] if s.get("ww_guard", True) else [], "ww_camera": s.get("ww_camera") or x.get("camera"),
+            "ww_net_internet": x.get("internet"), "ww_net_devices": x.get("devices") or [], "ww_power_watch": x.get("witness") or [],
+            "ww_problem_list": x.get("problems") or [], "ww_fridge": x.get("fridge"),
+            "ww_pollen_entities": [p["entity"] for p in self.pollen()],
+        }
+        taken = {k: v for k, v in new.items() if v and not s.get(k)}
+        s.update(taken)
+        s["ww_explicit"] = True
+        self._save()
+        self._track()
+        n = sum(len(v) if isinstance(v, list) else 1 for v in taken.values())
+        self.log.add("security", "Wachwerk: Geräte fest zugeteilt",
+                     f"{n} bisher automatisch gefundene Geräte übernommen – ab jetzt nur nach Zuteilung, leer = aus", module="wachwerk")
+
     async def async_evaluate(self) -> None:
-        e = self.entities()
         now = dt_util.utcnow().timestamp()
+        self._explicit_migrate(now)
+        e = self.entities()
         # Rauch / CO: Ernstfall
         fire = [x for x in e["smoke"] + e["co"] if self._on(x)]
         if fire and "fire" not in self._active:
@@ -429,7 +464,7 @@ class Wachwerk:
     # ------------------------------------------------------------ Wetter-Schutz
     def awnings(self) -> list[str]:
         chosen = [x for x in self.settings.get("ww_awnings") or [] if x]
-        if chosen:
+        if chosen or self.settings.get("ww_explicit"):
             return chosen
         out = []
         for eid in self._ids("cover"):
@@ -650,7 +685,7 @@ class Wachwerk:
         gates = [g for g in self.settings.get("ww_gates") or [] if g]
         if not gates and self.settings.get("ww_gate"):
             gates = [self.settings["ww_gate"]]  # alte Einstellung (ein Tor)
-        if not gates:
+        if not gates and not self.settings.get("ww_explicit"):
             gates = [x for x in self.entities()["doors"] if ((st := self.hass.states.get(x)) is not None and st.attributes.get("device_class") in ("garage_door", "garage", "gate"))
                      or any(w in x for w in ("garage", "tor"))]
         closes = dict(self.settings.get("ww_gate_closes") or {})
@@ -716,30 +751,33 @@ class Wachwerk:
         """Geräte für Garten-Wache, Internet, Strom, Probleme und Kühlschrank: gewählt oder automatisch gefunden."""
         s = self.settings
         warn = set(self.entities()["warn"])
+        ex = s.get("ww_explicit")
 
         def pick(key, auto):
             v = s.get(key)
-            return [x for x in v if x] if isinstance(v, list) and v else auto()
+            return [x for x in v if x] if isinstance(v, list) and v else ([] if ex else auto())
 
         guard = pick("ww_guard_sensors", lambda: self._scan("binary_sensor", lambda h, dc: dc in ("motion", "occupancy", None) and any(
             w in h.split(" ")[0] for w in ("person", "fahrzeug", "vehicle", "_car")) and not any(w in h for w in ("tier", "animal", "pet"))))
         cam = s.get("ww_camera")
-        if not cam and guard:
+        if not cam and guard and not ex:
             word = (self._name(guard[0]).split(" ") or [""])[0].lower()
             cam = next((c for c in self._ids("camera") if word and word in f"{c} {self._name(c)}".lower() and "schnapp" not in c), None)
-        internet = s.get("ww_net_internet") or next(iter(self._scan("binary_sensor", lambda h, dc: dc == "connectivity" and "internet" in h)), None)
+        internet = s.get("ww_net_internet") or None if ex else s.get("ww_net_internet") or next(iter(self._scan("binary_sensor", lambda h, dc: dc == "connectivity" and "internet" in h)), None)
         devices = pick("ww_net_devices", lambda: self._scan("binary_sensor", lambda h, dc: dc == "connectivity" and "repeater" in h))
         witness = pick("ww_power_watch", lambda: self._scan("binary_sensor", lambda h, dc: dc == "connectivity" and any(
             w in h.split(" ")[0] for w in ("smart_meter", "solarbank", "ccu"))))
         ign = set(s.get("ww_problem_ignore") or [])
-        problems = self._scan("binary_sensor", lambda h, dc: dc in ("problem", "safety")) if s.get("ww_problems", True) else []
-        problems = [p for p in problems if p not in warn and p not in ign and not any(w in p for w in ("warnung", "warning", "nina"))]
-        fridge = s.get("ww_fridge") or next(iter(self._scan("sensor", lambda h, dc: dc == "power" and any(
+        cand = [p for p in self._scan("binary_sensor", lambda h, dc: dc in ("problem", "safety")) if p not in warn and not any(w in p for w in ("warnung", "warning", "nina"))]
+        if ex:
+            problems = [p for p in s.get("ww_problem_list") or [] if p and p not in ign] if s.get("ww_problems", True) else []
+        else:
+            problems = [p for p in cand if p not in ign] if s.get("ww_problems", True) else []
+        fridge = s.get("ww_fridge") or None if ex else s.get("ww_fridge") or next(iter(self._scan("sensor", lambda h, dc: dc == "power" and any(
             w in h for w in ("kühlschrank", "kuehlschrank", "kuhlschrank", "fridge", "gefrier", "freezer")))), None)
         return {"guard": guard if s.get("ww_guard", True) else [], "camera": cam, "internet": internet if s.get("ww_net", True) else None,
                 "devices": devices if s.get("ww_net", True) else [], "witness": witness if s.get("ww_power", True) else [],
-                "problems": problems, "problems_all": [p for p in self._scan("binary_sensor", lambda h, dc: dc in ("problem", "safety"))
-                                                       if p not in warn and not any(w in p for w in ("warnung", "warning", "nina"))],
+                "problems": problems, "problems_all": sorted(set(cand) | set(problems)),
                 "fridge": fridge}
 
     def _guard_armed(self) -> tuple[bool, str]:
@@ -1011,7 +1049,7 @@ class Wachwerk:
                       "down": self._persist.get("power_down"), "last": self._persist.get("power_last")} if self.settings.get("ww_power", True) else None,
             "problems": [{"entity": p, "name": self._name(p), "since": self._since(p)} for p in x["problems"] if st(p) == "on" and now - (self._since(p) or now) >= 120],
             "problems_n": len(x["problems"]),
-            "problems_all": [{"entity": p, "name": self._name(p), "on": st(p) == "on", "ignored": p in (self.settings.get("ww_problem_ignore") or [])}
+            "problems_all": [{"entity": p, "name": self._name(p), "on": st(p) == "on", "ignored": p not in x["problems"]}
                              for p in x["problems_all"]],
             "fridge": getattr(self, "_fridge_state", None),
             "outside": self.outside(),
@@ -1022,7 +1060,9 @@ class Wachwerk:
     def pollen(self) -> list[dict[str, Any]]:
         """DWD-Pollenflug je Pollenart: heute, morgen, übermorgen (0–3). Sensoren wie sensor.pollenflug_birke_81."""
         found: dict[str, dict[str, Any]] = {}
-        for st in self.hass.states.async_all("sensor"):
+        chosen = [x for x in self.settings.get("ww_pollen_entities") or [] if x]
+        states = [self.hass.states.get(x) for x in chosen] if self.settings.get("ww_explicit") else self.hass.states.async_all("sensor")
+        for st in [x for x in states if x is not None]:
             m = re.match(r"sensor\.pollenflug_([a-z]+?)(?:_\d+)?$", st.entity_id)
             if not m or m.group(1) not in POLLEN_NAMES or m.group(1) in found:
                 continue

@@ -3465,3 +3465,29 @@ def test_wachwerk_garagentore_panel(panel):
     p.wait(300)
     assert p.js(f"{EL}._settings.ww_gates") == ["cover.garagentor"]
     p.js(f"{EL}._closePop()")
+
+
+def test_wachwerk_feste_zuteilung_panel(panel):
+    """Nach der Übernahme: leere Felder zeigen „leer = aus“ statt „leer = automatisch“; Problem-Sensoren werden über die Liste zugeteilt."""
+    p = panel
+    p.js(f"{EL}._openPop('wwdetect')")
+    p.wait(300)
+    p.js(f"() => {{ {EL}._settings.ww_explicit = true; {EL}._settings.ww_water = []; {EL}._settings.ww_problem_list = ['binary_sensor.zigbee_hub_problem']; {EL}._renderPop(); }}")
+    p.wait(200)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "leer = aus" in txt and "leer = automatisch" not in txt, txt
+    p.js(f"{EL}._closePop()")
+    p.js(f"{EL}._openPop('wwprob')")
+    p.wait(300)
+    p.js(f"() => {{ {EL}._settings.ww_explicit = true; {EL}._settings.ww_problem_list = ['binary_sensor.zigbee_hub_problem']; {EL}._settings.ww_problem_ignore = []; {EL}._renderPop(); }}")
+    p.wait(200)
+    assert p.js(f"{EL}.shadowRoot.querySelector('#pop [data-e=\"binary_sensor.zigbee_hub_problem\"]').checked")
+    assert not p.js(f"{EL}.shadowRoot.querySelector('#pop [data-e=\"binary_sensor.heizung_uberhitzung\"]').checked")
+    p.click('#pop [data-action="ww-prob-tog"][data-e="binary_sensor.heizung_uberhitzung"]')
+    p.wait(200)
+    assert "binary_sensor.heizung_uberhitzung" in p.js(f"{EL}._settings.ww_problem_list")
+    p.js(f"{EL}._closePop()")
+    p.js(f"{EL}._openPop('wwpollen')")
+    p.wait(300)
+    assert "Pollenflug-Sensoren" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"() => {{ {EL}._settings.ww_explicit = false; {EL}._closePop(); }}")

@@ -2,6 +2,14 @@
 
 Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 0.146.0 – 2026-12-04
+
+### Geändert – Wachwerk: Geräte nur nach Zuteilung
+- **Keine automatische Vergabe mehr:** Wachwerk nimmt nur noch die Geräte, die unter Wachwerk › Einstellungen zugeteilt sind. Neue Geräte in Home Assistant kommen nicht mehr von selbst dazu. **Ist ein Feld leer, ist die Funktion aus** – das Feld zeigt dann „leer = aus“.
+- **Einmalige Übernahme:** Beim ersten Durchlauf nach dem Update (3 Min. nach dem Start von Home Assistant, damit alle Integrationen geladen sind) werden alle bisher automatisch gefundenen Geräte fest eingetragen: Rauch-, CO- und Wassermelder, Warnquellen, Türen & Tore, Garagentore, Alarmanlage, Klingel, Kamera, Markisen, Garten-Wache, Internet, Repeater, Strom-Zeugen, Problem-Sensoren, Kühlschrank und Pollenflug-Sensoren. Es ändert sich also nichts, bis du etwas entfernst. Im Protokoll steht „Wachwerk: Geräte fest zugeteilt“.
+- **Geräte-Probleme:** Die Schalter in der Liste teilen einen Problem-Sensor zu bzw. nehmen ihn heraus; neue Problem-Sensoren erscheinen dort ausgeschaltet.
+- **Pollenflug:** Die Sensoren sind jetzt unter Pollenflug wählbar.
+
 ## 0.145.0 – 2026-12-04
 
 ### Neu – Wachwerk › Mehrere Garagentore
