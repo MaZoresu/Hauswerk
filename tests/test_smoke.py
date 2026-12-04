@@ -2372,6 +2372,14 @@ def test_beetwerk_maehpause_fehler_wartung(hw):
         # Regen beim Mähen -> zur Station
         await bw.async_evaluate()
         assert ("lawn_mower", "dock", {"entity_id": "lawn_mower.robonect"}) in hass.calls
+        await asyncio.sleep(0)
+        lv = [c[2] for c in hass.calls if c[0] == "notify" and (c[2].get("data") or {}).get("tag") == "hw_bw_mower"]
+        assert lv and lv[0]["title"] == "Automower" and lv[0]["message"].startswith("mäht seit") and lv[0]["data"]["critical_text"] == "80 %", lv
+        hass.set("lawn_mower.robonect", "docked", {}, "Automower")
+        await bw.async_evaluate()
+        await asyncio.sleep(0)
+        assert any(c[2] == {"message": "clear_notification", "data": {"tag": "hw_bw_mower"}} for c in hass.calls if c[0] == "notify")
+        hass.set("lawn_mower.robonect", "mowing", {}, "Automower")
         st = haus.status()["beetwerk"]
         assert st["paused"]["why"] == "es regnet" and st["reasons"][0]["k"] == "rain"
         # Regen vorbei, Mäher in der Station: nach 60 Min. weiter

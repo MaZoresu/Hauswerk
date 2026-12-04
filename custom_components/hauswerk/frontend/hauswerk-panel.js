@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "0.151.2";
+const VERSION = "2026.12.04.1";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -10754,7 +10754,7 @@ class HauswerkPanel extends HTMLElement {
   /** Benachrichtigungen › Empfänger: Live-Kacheln (iPhone-Sperrbildschirm / Dynamic Island, Android Live Update). */
   _liveBlock(p, used, dis, sw) {
     const apps = used.filter((c) => c.startsWith("svc:mobile_app_"));
-    const K = [["vacuum", "Saugroboter", "Raum, Fortschritt, Akku"], ["appliance", "Waschmaschine & Co.", "zählt bis „fertig“ herunter"],
+    const K = [["vacuum", "Saugroboter", "Raum, Fortschritt, Akku"], ["mower", "Mähroboter", "mäht seit …, fährt heim, Akku"], ["appliance", "Waschmaschine & Co.", "zählt bis „fertig“ herunter"],
       ["water", "Bewässerung", "Zone und Restzeit"], ["vent", "Lüften", "bis „Fenster schließen“"]];
     const kinds = p.live_kinds || K.map((k) => k[0]);
     const chs = p.live_channels || [];
@@ -16662,7 +16662,7 @@ class HauswerkPanel extends HTMLElement {
       case "live-ch": {
         const k = el.dataset.action === "live-kind" ? "live_kinds" : "live_channels";
         const v = el.dataset.action === "live-kind" ? el.dataset.k : el.dataset.ch;
-        const cur = new Set(this._settings[k] || (k === "live_kinds" ? ["vacuum", "appliance", "water", "vent"] : []));
+        const cur = new Set(this._settings[k] || (k === "live_kinds" ? ["vacuum", "mower", "appliance", "water", "vent"] : []));
         if (cur.has(v)) cur.delete(v);
         else cur.add(v);
         this._settings[k] = [...cur];

@@ -1,6 +1,15 @@
 # Änderungen
 
-Neueste Version oben. Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
+Neueste Version oben. Versionen heißen ab 4. Dezember 2026 **JJJJ.MM.TT.Nr** – Datum der Veröffentlichung und laufende Nummer am Tag (z. B. 2026.12.04.1, 2026.12.04.2, am nächsten Tag 2026.12.05.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
+
+## 2026.12.04.1 – 2026-12-04
+
+### Geändert – neue Versionsnummern
+- Hauswerk zählt Versionen jetzt nach Datum: **JJJJ.MM.TT.Nr**, also Tag der Veröffentlichung und laufende Nummer am Tag. Diese Version ist 2026.12.04.1, die nächste heute wäre 2026.12.04.2, morgen 2026.12.05.1. Die bisherige Zählung endet mit 0.151.2. HACS erkennt die neuen Nummern als neuer und bietet Updates wie gewohnt an.
+
+### Neu – Live-Kachel für den Mähroboter
+- Solange der Mähroboter unterwegs ist, zeigt das iPhone eine Live-Kachel: „mäht seit 14:05“, „fährt heim – Regen“ (mit dem Grund der Mähpause), „pausiert“ oder „braucht Hilfe: …“. Dazu der Akku als Balken und in Prozent. Steht er in der Station oder ist Winterpause, verschwindet sie.
+- Ein- und ausschalten unter Benachrichtigungen › Empfänger › Live-Kacheln › Für „Mähroboter“.
 
 ## 0.151.2 – 2026-12-04
 

@@ -1194,7 +1194,7 @@ def test_benachrichtigungskanaele(panel):
     assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('#pop [data-action=live-ch]')].map(b => b.dataset.ch)") == ["svc:mobile_app_pixel_8"]
     p.click('#pop [data-action="live-kind"][data-k="vent"]')
     p.wait(200)
-    assert p.js(f"{EL}._settings.live_kinds") == ["vacuum", "appliance", "water"]
+    assert p.js(f"{EL}._settings.live_kinds") == ["vacuum", "mower", "appliance", "water"]
     p.click('#pop [data-action="live-test"]')
     p.wait(200)
     assert any(m["type"] == "hauswerk/notify/live_test" for m in p.sent())

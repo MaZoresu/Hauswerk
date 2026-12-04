@@ -196,7 +196,7 @@ HOUSE_DEFAULTS = {
     "notify_icons": True,         # Modul-Logo in der Mitteilung (App, Mitteilung in Home Assistant)
     "notify_emoji": True,         # dezent ein Emoji vor dem Titel (nicht bei Ansagen)
     "live_on": True,              # Live-Kacheln (iPhone: Live-Aktivität auf dem Sperrbildschirm, Android: Live Update)
-    "live_kinds": ["vacuum", "appliance", "water", "vent"],  # wofür
+    "live_kinds": ["vacuum", "mower", "appliance", "water", "vent"],  # wofür
     "live_channels": [],          # an welche Apps (leer = alle Home-Assistant-Apps unter Benachrichtigungen)
     "notify_bundle": [],          # Kanäle, an die Meldungen binnen 5 Min. gebündelt gehen
     "notify_off": [],             # Empfänger pausiert: bekommen nichts, Einstellungen bleiben (Testnachricht geht trotzdem)

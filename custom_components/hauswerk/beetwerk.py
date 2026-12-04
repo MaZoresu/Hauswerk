@@ -582,6 +582,29 @@ class Beetwerk:
                 self.haus.clear(f"bw_wear_{key}")
         self._season(ent, winter)
         self._watch(ent, mower, state, winter, now)
+        self._live_mower(ent, mower, st, err, winter)
+
+    def _live_mower(self, ent: dict, mower: str | None, st, err: str | None, winter: bool) -> None:
+        """Live-Kachel auf dem iPhone, solange der Mähroboter unterwegs ist: mäht seit …, fährt heim (mit Grund), Akku."""
+        if getattr(self.haus, "live", None) is None:
+            return
+        if not mower or st is None or winter or st.state not in ("mowing", "returning", "paused", "error"):
+            self.haus.live_end("bw_mower")
+            return
+        since = dt_util.as_local(st.last_changed).strftime("%H:%M")
+        paused = self._persist.get("paused") or {}
+        if err or st.state == "error":
+            msg = f"braucht Hilfe: {err}" if err else "braucht Hilfe"
+        elif st.state == "mowing":
+            msg = f"mäht seit {since}"
+        elif st.state == "returning":
+            msg = f"fährt heim – {paused['why']}" if paused.get("why") else "fährt in die Station"
+        else:
+            msg = f"pausiert seit {since}"
+        bat = _num(self.hass.states.get(ent["battery"])) if ent.get("battery") else _num_attr(st, "battery_level")
+        self.haus.live("bw_mower", "mower", self._name(mower), msg, progress=round(bat) if bat is not None else None,
+                       progress_max=100 if bat is not None else None, critical=f"{bat:.0f} %" if bat is not None else None,
+                       icon="mdi:robot-mower", color="#16a34a", url="/hauswerk/beetwerk/garten", gap=600)
 
     async def _async_pause(self, ent: dict, mower: str | None, state: str | None, reasons: list[str],
                            paused: dict | None, winter: bool, now: float, today: str) -> None:
