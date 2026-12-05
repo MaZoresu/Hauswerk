@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.21";
+const VERSION = "2026.12.22";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -224,35 +224,6 @@ const WEATHER = {
   windy: ["mdi:weather-windy", "Windig"],
   "windy-variant": ["mdi:weather-windy-variant", "Windig, bewölkt"],
 };
-/** Widgets der Startseite: Name, Symbol, Farbe, Beschreibung; go = Ansicht öffnen, pop = Einstellung, config = Entitäten wählen. */
-const WIDGETS = {
-  heat: { name: "Heizwerk", icon: "mdi:radiator", c: "#fb923c", text: "Ø-Temperatur, Kurzurteil, heizende Räume, offene Fenster und Heizstunden heute", go: "overview" },
-  presence: { name: "Anwesenheit", icon: "mdi:home-account", c: "#34d399", text: "Zu Hause, Abwesend, Urlaub sowie Gäste, Party und Eco mit einem Tipp umschalten", pop: "presence" },
-  weather: { name: "Wetter", icon: "mdi:weather-partly-cloudy", c: "#60a5fa", text: "Wetterlage, Außentemperatur, Wind und Luftfeuchte", pop: "weather" },
-  rooms: { name: "Räume", icon: "mdi:floor-plan", c: "#2dd4bf", text: "Alle Räume als kleine Kacheln mit Temperatur und Betriebsart", size: "l", go: "overview" },
-  shortcuts: { name: "Shortcuts", icon: "mdi:gesture-tap-button", c: "#a78bfa", text: "Eigene Knöpfe für Szenen, Skripte, Schalter oder Lichter", config: true },
-  windows: { name: "Fenster", icon: "mdi:window-open-variant", c: "#22d3ee", text: "Welche Fenster gerade offen sind und seit wann" },
-  schedule: { name: "Komfortzeiten", icon: "mdi:calendar-clock", c: "#f59e0b", text: "Wann welcher Raum als Nächstes warm wird oder absenkt" },
-  report: { name: "Heizdauer", icon: "mdi:chart-bar", c: "#a78bfa", text: "Geheizte Stunden der letzten 7 Tage als Balken", go: "report" },
-  values: { name: "Werte", icon: "mdi:gauge", c: "#94a3b8", text: "Beliebige Sensoren, z. B. Gaszähler, Strompreis oder Vorlauftemperatur", config: true },
-  hints: { name: "Hinweise", icon: "mdi:bell-outline", c: "#f59e0b", text: "Was zu beheben ist – Thermostate, Batterien, Fenster, Kalender – mit Sprung zur Stelle" },
-  power: { name: "Heizleistung", icon: "mdi:radiator", c: "#ef4444", text: "Räume, in denen die Heizung nicht reicht, knapp ist oder die Messung nicht stimmt (aus dem Bericht)", go: "report" },
-  shutters: { name: "Rollläden", icon: "mdi:window-shutter", c: "#0ea5e9", text: "Wie viele offen, zu oder beschattet sind, Alle hoch/runter und von Hand verstellte Rollläden", go: "shutters" },
-  energy: { name: "Energie", icon: "mdi:solar-power-variant", c: "#f59e0b", text: "Solar, Netz, Hausverbrauch und Batterie jetzt; groß mit Energiefluss und Tageswerten", go: "kwflow" },
-  rwnext: { name: "Nächste Fahrten", icon: "mdi:clock-outline", c: "#38bdf8", text: "Die nächsten Fahrten heute mit Uhrzeit und die Tagesleiste", go: "shutters" },
-  forecast: { name: "Wetterprognose", icon: "mdi:weather-cloudy-clock", c: "#60a5fa", text: "Die nächsten Stunden oder Tage mit Tiefst- und Höchstwerten, Regen und Frost-Hinweis", size: "l", forecast: true },
-};
-Object.assign(WIDGETS, {
-  lage: { name: "Lage", icon: "mdi:view-dashboard-outline", c: "#2dd4bf", text: "Der Stand aller Module in je einem Satz – Heizwerk, Rollwerk, Kraftwerk – mit Sprung zum Modul" },
-  events: { name: "Nächste Ereignisse", icon: "mdi:timeline-clock-outline", c: "#38bdf8", text: "Zeitleiste: Heizwechsel, Rollladen-Fahrten und Termine (Kalender wählbar)", config: true, cal: true },
-  calendar: { name: "Termine", icon: "mdi:calendar-month-outline", c: "#f472b6", text: "Termine heute und morgen, z. B. Müllabfuhr – mit Symbol je Müllart", config: true, cal: true , open: "agenda" },
-  vent: { name: "Lüften", icon: "mdi:weather-windy", c: "#22d3ee", text: "Wo jetzt gelüftet werden sollte (mit Dauer), laufende Lüftungen mit Countdown, Schimmelgefahr", go: "vent" },
-  mower: { name: "Mähroboter", icon: "mdi:robot-mower-outline", c: "#16a34a", text: "Zustand mit Bild, Akku, Mähen und Zur Station; groß mit Mähstunden der Woche und nächstem Start", go: "garden" },
-  maint: { name: "Wartung", icon: "mdi:wrench-clock", c: "#14b8a6", text: "Was im Haus fällig ist – Batterien, Filter, Rauchmelder, Mähermesser – mit Erledigt", go: "maint" },
-  light: { name: "Licht", icon: "mdi:lightbulb-outline", c: "#6366f1", text: "Wie viele Lichter an sind, nächste Schaltung, Alle aus; groß mit allen Lichtern zum Schalten", go: "lights" },
-});
-const DEFAULT_WIDGETS = [{ type: "heat", size: "m" }, { type: "weather", size: "s" }, { type: "windows", size: "s" }, { type: "presence", size: "l" }, { type: "rooms", size: "l" }];
-const SC_ICONS = { light: "mdi:lightbulb-outline", switch: "mdi:toggle-switch-outline", input_boolean: "mdi:toggle-switch-outline", script: "mdi:script-text-play-outline", scene: "mdi:palette-outline", button: "mdi:gesture-tap-button", input_button: "mdi:gesture-tap-button", fan: "mdi:fan", cover: "mdi:window-shutter", lock: "mdi:lock-outline", media_player: "mdi:speaker" };
 const ROOM_COLORS = ["#2dd4bf", "#f59e0b", "#a78bfa", "#f472b6", "#60a5fa", "#a3e635", "#f87171", "#22d3ee", "#facc15", "#c084fc"];
 const PICKERS = {
   ww_smoke: { scope: "settings", multi: true, domains: ["binary_sensor"] },
@@ -682,16 +653,11 @@ const RW_SHADE_SUGGEST = {
 const RW_TIME_DEFAULTS = { up_early: "06:00", up_late: "08:00", up_early_we: "07:00", up_late_we: "08:00", down_early: "16:00", down_late: "22:00",
   down_early_we: "16:00", down_late_we: "22:00", stage1_time: "18:00", reset_time: "00:01" };
 const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery", "rwcal", "rwlock"];
-const RW_FEATURES = [["up", "Morgens öffnen"], ["down", "Abends schließen"], ["time", "Zeitsteuerung"], ["brightness", "Helligkeit"], ["sun", "Sonnenhöhe"], ["ventilate", "Lüften"], ["shading", "Beschattung"]];
 const RW_SECTIONS = [
   ["tag", "Tagesablauf", "mdi:weather-sunset", "#f59e0b"], ["shade", "Sonnenschutz", "mdi:sun-thermometer-outline", "#f97316", "shading"],
   ["vent", "Fenster & Lüften", "mdi:window-open-variant", "#22c55e"], ["exc", "Ausnahmen", "mdi:account-clock-outline", "#a78bfa"],
   ["fine", "Feinheiten", "mdi:tune-variant", "#64748b"],
 ];
-const RW_WORDS = { fn: "funktionen automatik öffnen schließen", pos: "stellung position prozent fahrzeit toleranz", time: "uhrzeit früh spät werktag wochenende kalender",
-  bright: "helligkeit lux sensor", sun: "sonnenhöhe elevation dämmerung", vent: "lüften fenster gekippt aussperrschutz",
-  shade: "beschattung hitze sonne azimut temperatur vorhersage", res: "bewohner schlafen schlafzimmer", man: "manuell hand übersteuerung zurücksetzen",
-  delay: "verzögerung zufall", force: "erzwingen pause schalter", beh: "verhalten einmal am tag" };
 const RW_SHADE_CONDS = [["azimuth", "Richtung"], ["elevation", "Sonnenhöhe"], ["brightness", "Helligkeit"], ["temp1", "Temp. innen"], ["temp2", "Temp. außen"], ["forecast_temp", "Vorhersage"], ["forecast_weather", "Wetterlage"], ["custom", "Eigene"]];
 const RW_WEATHER = [["sunny", "Sonnig"], ["partlycloudy", "Teils bewölkt"], ["cloudy", "Bewölkt"], ["fog", "Nebel"], ["rainy", "Regen"], ["windy", "Windig"], ["exceptional", "Extrem"]];
 const RW_VENT = [["ventilation_start_no_delay", "Beim Kippen ohne Verzögerung fahren"], ["ventilation_if_lower_enabled", "Auch herunterfahren auf Lüftungsstellung, wenn der Rollladen höher steht"],
@@ -708,7 +674,6 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
   ["prevent_shading_end_if_closed", "Beschattung nicht beenden, wenn der Rollladen schon zu ist"], ["prevent_opening_after_shading_end", "Nach der Beschattung nicht öffnen"],
   ["prevent_opening_after_ventilation_end", "Nach dem Lüften nicht öffnen"], ["prevent_opening_multiple_times", "Nur einmal am Tag öffnen"],
   ["prevent_closing_multiple_times", "Nur einmal am Tag schließen"], ["prevent_shading_multiple_times", "Nur einmal am Tag beschatten"]];
-const FACADE_NAMES = { N: "Nord", NO: "Nordost", O: "Ost", SO: "Südost", S: "Süd", SW: "Südwest", W: "West", NW: "Nordwest" };
 // Pop-ups, die zu den zentralen Hauswerk-Einstellungen gehören (alle anderen gehören zu Heizwerk)
 const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "modes", "maint", "weekly"];
 // Akzentfarben der Darstellung: [gespeicherter Wert (null = Standard), Name, Anzeigefarbe]
@@ -829,7 +794,7 @@ class HauswerkPanel extends HTMLElement {
     }
     // Startseite mit Shortcuts, Werten, Wetter oder Fenstern: Änderungen in HA zeigen (höchstens alle 3 s)
     else if (this._tab === "start" && this._data && !this._busy && !this._pop && Date.now() - (this._hassAt || 0) > (this._tablet ? 10000 : 3000) &&
-      (this._mc || this._widgets().some((w) => ["shortcuts", "values", "weather", "windows", "energy"].includes(w.type)))) {
+      this._mc) {
       this._hassAt = Date.now();
       this._renderMain();
     }
@@ -1354,7 +1319,6 @@ class HauswerkPanel extends HTMLElement {
       this._listening = true;
       const root = this.shadowRoot;
       root.addEventListener("click", (e) => this._onClick(e));
-      root.addEventListener("pointerdown", (e) => this._wDragStart(e));
       root.addEventListener("pointerdown", (e) => this._rwWinDrag(e));
       root.addEventListener("pointerdown", (e) => this._lwDimStart(e));
       root.addEventListener("toggle", (e) => { if (e.target?.dataset?.vok !== undefined) this._ventOkOpen = e.target.open; }, true);
@@ -1395,9 +1359,6 @@ class HauswerkPanel extends HTMLElement {
     }
   }
 
-  _markTab() {
-    this._renderChrome();
-  }
 
   // ------------------------------------------------------------ Navigation (eigene Adresse je Modul)
   get _base() {
@@ -3039,152 +3000,16 @@ class HauswerkPanel extends HTMLElement {
     };
   }
 
-  _w_vent(w, z) {
-    const st = this._status?.rooms || {};
-    const list = this._rooms().map((r) => [r, st[r.id] || {}]).map(([r, s]) => [r, s, this._ventChip(s)]).filter(([, , c]) => c);
-    if (!list.length) return `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Gerade muss nirgends gelüftet werden</div>`;
-    return `<div class="wlist">${list.slice(0, z === "s" ? 2 : z === "m" ? 4 : 8).map(([r, s, c]) => `<button class="wl-row" data-action="tab" data-tab="vent"><ha-icon icon="${c[0]}" style="color:${c[2]}"></ha-icon><span class="grow"><b>${esc(r.name)}</b>${z !== "s" ? `<small>${esc(c[3])}</small>` : ""}</span><em style="color:${c[2]}">${esc(c[1])}</em></button>`).join("")}</div>`;
-  }
 
-  // ------------------------------------------------------------ neue Widgets
-  _w_lage(w, z) {
-    const items = [];
-    if (this._rooms().length) items.push(["heizen", "overview", this._briefParts(this._heatBriefHtml())]);
-    if (this._data.rollwerk && this._rwCovers().length) items.push(["rollwerk", "shutters", this._briefParts(this._rwBriefHtml())]);
-    if (this._kwConfigured(this._data.settings)) {
-      const fl = this._kwFlow();
-      items.push(["kraftwerk", "kwflow", this._briefParts(this._kwBrief(fl, this._kwPrefs()?.ok ? this._kwStats("today") : null))]);
-    }
-    if (this._data.lichtwerk && this._lwLights().length) items.push(["lichtwerk", "lights", this._briefParts(this._lwBriefHtml())]);
-    const list = items.filter(([, , b]) => b);
-    if (!list.length) return `<p class="muted small">Noch kein Modul eingerichtet.</p>`;
-    return `<div class="wlage ${z}">${list.map(([m, tab, b]) => `
-      <button class="wl" data-action="tab" data-tab="${tab}" style="--c:${b.color}">
-        <span class="wl-logo">${MODULE_LOGOS[m] || ""}</span>
-        <span class="grow"><b>${esc(b.title)}</b>${z !== "s" && b.lines[0] ? `<small>${esc(b.lines[0])}${z === "l" && b.lines[1] ? ` · ${esc(b.lines[1])}` : ""}</small>` : ""}</span>
-        <ha-icon class="wl-go" icon="mdi:chevron-right"></ha-icon>
-      </button>`).join("")}</div>`;
-  }
 
-  /** Ereignisse der nächsten Stunden: Heizwechsel, Rollladen-Fahrten, Termine. */
-  _events(w) {
-    const now = new Date();
-    const out = [];
-    // Heizwerk: nächster Wechsel je Raum, gleiche Zeit zusammengefasst
-    const st = this._status?.rooms || {};
-    if (!this._status?.summer && !this._status?.vacation) {
-      const heat = new Map();
-      for (const r of this._rooms()) {
-        if (r.enabled === false) continue;
-        const info = this._schedInfo(r, st[r.id] || {});
-        const mins = info.blocks && info.blocks.length ? this._nextSwitch(info.blocks, r, info.comfort) : st[r.id]?.next_change;
-        if (mins == null || mins > 30 * 60) continue;
-        const at = new Date(now.getTime() + Math.round(mins) * 60000);
-        at.setSeconds(0, 0);
-        const key = `${at.getTime()}|${info.comfort}`;
-        if (!heat.has(key)) heat.set(key, { at, icon: info.comfort ? "mdi:leaf" : "mdi:sofa-outline", c: info.comfort ? "#60a5fa" : "#f59e0b", text: info.comfort ? "Eco" : "Komfort", names: [], go: "overview" });
-        heat.get(key).names.push(r.name);
-      }
-      out.push(...heat.values());
-    }
-    // Rollwerk: „16:50 schließt“ je Rollladen
-    const rw = new Map();
-    for (const c of this._data.rollwerk ? this._rwCovers() : []) {
-      const m = /(\d{1,2}):(\d{2}) (.+)$/.exec(c.rs?.next || "");
-      if (!m) continue;
-      const at = new Date(now);
-      at.setHours(Number(m[1]), Number(m[2]), 0, 0);
-      if (at < now) at.setDate(at.getDate() + 1);
-      const key = `${at.getTime()}|${m[3]}`;
-      const down = /schließt|Stufe/.test(m[3]);
-      if (!rw.has(key)) rw.set(key, { at, icon: down ? "mdi:arrow-down-bold" : /öffnet/.test(m[3]) ? "mdi:arrow-up-bold" : "mdi:sun-thermometer-outline", c: "#0ea5e9", text: `Rollläden: ${m[3]}`, names: [], go: "shutters" });
-      rw.get(key).names.push(this._entityName(c.id));
-    }
-    out.push(...rw.values());
-    // Termine
-    const cals = (w.entities || []).length ? w.entities : this._allCals();
-    for (const e of this._calFetch(cals, 2)) {
-      const at = new Date(e.start);
-      if (!e.allDay && at < now - 30 * 60000) continue;
-      const [icon, c] = this._calIcon(e.title);
-      out.push({ at, allDay: e.allDay, icon, c, text: e.title, names: [] });
-    }
-    return out.sort((a, b) => a.at - b.at);
-  }
 
-  _w_events(w, z) {
-    const list = this._events(w).slice(0, { s: 3, m: 5, l: 9 }[z] || 5);
-    if (!list.length) return `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Heute steht nichts mehr an</div>`;
-    const when = (e) => {
-      const day = this._dayName(e.at);
-      if (e.allDay) return day === "Heute" ? "heute" : day.toLowerCase();
-      const hm = e.at.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-      return day === "Heute" ? hm : `${day === "Morgen" ? "morgen" : day.slice(0, 2)} ${hm}`;
-    };
-    return `<div class="wev">${list.map((e) => `
-      <${e.go ? "button" : "div"} class="we" ${e.go ? `data-action="tab" data-tab="${e.go}"` : ""}>
-        <span class="we-t">${when(e)}</span><ha-icon icon="${e.icon}" style="color:${e.c}"></ha-icon>
-        <span class="grow"><b>${esc(e.text)}</b>${z !== "s" && e.names.length ? `<small>${esc(e.names.length > 3 ? `${e.names.slice(0, 3).join(", ")} +${e.names.length - 3}` : e.names.join(", "))}</small>` : ""}</span>
-      </${e.go ? "button" : "div"}>`).join("")}</div>`;
-  }
 
-  _w_calendar(w, z) {
-    const cals = (w.entities || []).length ? w.entities : this._allCals();
-    if (!cals.length) return this._wSetup(w, "Noch kein Kalender gewählt.");
-    const days = z === "l" ? 7 : 2;
-    const list = this._calFetch(cals, days).filter((e) => e.allDay || new Date(e.start) > Date.now() - 30 * 60000);
-    if (!list.length) return `<div class="wok"><ha-icon icon="mdi:calendar-check-outline"></ha-icon>${days === 2 ? "Heute und morgen keine Termine" : "Diese Woche keine Termine"}</div>`;
-    const groups = new Map();
-    for (const e of list.slice(0, { s: 3, m: 6, l: 14 }[z] || 6)) {
-      const d = this._dayName(e.start);
-      if (!groups.has(d)) groups.set(d, []);
-      groups.get(d).push(e);
-    }
-    return `<div class="wcal">${[...groups.entries()].map(([d, es]) => `
-      <div class="wc-d">${d}</div>${es.map((e) => { const [icon, c] = this._calIcon(e.title); return `
-        <div class="wc-e"><span class="wc-i" style="--c:${c}"><ha-icon icon="${icon}"></ha-icon></span><b>${esc(e.title)}</b>
-        <small>${e.allDay ? "ganztägig" : new Date(e.start).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</small></div>`; }).join("")}`).join("")}</div>`;
-  }
 
-  /** Vorschläge für ein leeres Werte- bzw. Shortcut-Widget, mit einem Tipp übernehmen. */
-  _wSuggestIds(kind) {
-    const S = this._hass.states;
-    const set = this._data.settings;
-    const out = [];
-    const add = (id) => id && S[id] && !out.includes(id) && out.push(id);
-    if (kind === "values") {
-      add(set.outside_sensor);
-      add(set.kw_home || set.kw_grid);
-      add((set.kw_solar || [])[0]);
-      const hum = this._rooms().map((r) => r.humidity_sensor).find(Boolean);
-      add(hum);
-      for (const [id, st] of Object.entries(S)) {
-        if (out.length >= 4) break;
-        const dc = st.attributes?.device_class;
-        if (id.startsWith("sensor.") && ["gas", "energy", "monetary", "temperature"].includes(dc) && /gas|preis|price|vorlauf|zähler|zaehler|verbrauch/i.test(id + (st.attributes.friendly_name || ""))) add(id);
-      }
-    } else {
-      for (const d of ["scene", "script"]) for (const id of Object.keys(S).filter((e) => e.startsWith(`${d}.`)).sort()) if (out.length < 4) add(id);
-      if (out.length < 4) for (const id of Object.keys(S).filter((e) => e.startsWith("light.")).sort()) if (out.length < 4) add(id);
-    }
-    return out.slice(0, 4);
-  }
 
-  _wSuggest(w, z, kind) {
-    const ids = this._wSuggestIds(kind);
-    const i = this._widgets().indexOf(w);
-    const what = kind === "values" ? "Noch keine Werte." : "Noch keine Knöpfe.";
-    if (!ids.length || !this._admin || i < 0) return this._wSetup(w, what);
-    return this._wSetup(w, `${what} Vorschlag:`, `<div class="wsug">${ids.slice(0, z === "s" ? 2 : 4).map((id) => `<span><ha-icon icon="${this._hass.states[id]?.attributes?.icon || SC_ICONS[id.split(".")[0]] || "mdi:gauge"}"></ha-icon>${esc(this._entityName(id))}</span>`).join("")}</div>
-<!--btn--><button class="primary small" data-action="w-sugg" data-i="${i}" data-ids="${esc(ids.join(","))}"><ha-icon icon="mdi:check"></ha-icon>Übernehmen</button>`);
-  }
+
 
   /** Leeres Widget: kurzer Satz und „Einrichten“ (öffnet die Einstellungen des Widgets). */
-  _wSetup(w, text, extra = "") {
-    const i = this._widgets().indexOf(w);
-    const [chips, go] = extra.split("<!--btn-->");
-    return `<div class="wsetup"><p class="muted small">${text}</p>${chips || ""}<div class="wsetup-b">${go || ""}${this._admin && i >= 0 ? `<button class="secondary small" data-action="w-conf" data-i="${i}"><ha-icon icon="mdi:cog-outline"></ha-icon>${go ? "Selbst wählen" : "Einrichten"}</button>` : ""}</div></div>`;
-  }
+
 
   /** Kalender-Termine für den Bildschirmschoner (heute und morgen), höchstens alle 15 Minuten neu. */
   async _calLoad(force = false) {
@@ -3373,89 +3198,6 @@ class HauswerkPanel extends HTMLElement {
       ${open.slice(0, 3).map(row).join("")}</section>`;
   }
 
-  /** Tablet: Wand-Startseite – links Uhr, Wetter und „Jetzt wichtig“, rechts je Modul eine große Kachel. Eine Seite, kein Scrollen. */
-  _wallStart() {
-    const now = new Date();
-    const w = this._weather();
-    const f = this._facts();
-    const st = this._status?.rooms || {};
-    const set = this._data.settings || {};
-    const warn = this._hints().filter((h) => h.lvl === "warn");
-    const tiles = [];
-    const go = (tab) => `data-action="tab" data-tab="${tab}"`;
-    const logo = (id) => `<span class="wt-ic logo">${MODULE_LOGOS[id] || ""}</span>`;
-    if (f.rooms.length) {
-      const temps = f.rooms.map((r) => st[r.id]?.room_temp).filter((t) => t != null);
-      const avg = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null;
-      tiles.push(this._wallTile({ act: go("overview"), color: f.open ? C.air : f.heating ? "#f97316" : C.ok, ic: logo("heizen"), name: "Heizwerk",
-        value: fmt(avg), unit: "°C Ø", status: `<span>${f.heating ? `<ha-icon icon="mdi:fire" style="color:#f97316"></ha-icon>${f.heating} heizen` : "alles warm"}</span>${f.open ? `<span style="color:${C.air}"><ha-icon icon="mdi:window-open-variant"></ha-icon>${f.open} offen</span>` : ""}` }));
-    }
-    const covers = this._data.rollwerk ? this._rwCovers() : [];
-    if (covers.length) {
-      const pos = covers.map((c) => this._rwPos(c.st)).filter((v) => v != null);
-      const open = pos.filter((v) => v >= 95).length, shut = pos.filter((v) => v <= 5).length;
-      const nx = covers.map((c) => (c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "")).find(Boolean);
-      tiles.push(this._wallTile({ act: go("shutters"), color: "#3b82f6", ic: logo("rollwerk"), name: "Rollwerk", value: String(open), unit: `offen · ${shut} zu`,
-        status: nx ? `<span class="wt-dim">als Nächstes ${nx}</span>` : "" }));
-    }
-    if ((set.kw_solar || []).length || set.kw_grid) {
-      const fl = this._kwFlow();
-      const imp = (fl.grid ?? 0) > 0;
-      tiles.push(this._wallTile({ act: go("kwflow"), color: "#eab308", ic: logo("kraftwerk"), name: "Kraftwerk", value: fl.solar != null ? this._kwFmt(fl.solar).replace(/ (k?W)$/, "") : "–", unit: fl.solar != null ? `${(this._kwFmt(fl.solar).match(/k?W$/) || ["W"])[0]} Solar` : "",
-        status: fl.grid != null ? `<span><ha-icon icon="${imp ? "mdi:transmission-tower-import" : "mdi:transmission-tower-export"}"></ha-icon>${imp ? "Bezug" : "Einspeisung"} ${this._kwFmt(Math.abs(fl.grid))}</span>` : "" }));
-    }
-    if (this._data.lichtwerk && this._lwLights().length) {
-      const ls = this._lwLights();
-      const on = ls.filter((l) => l.st?.state === "on").length;
-      tiles.push(this._wallTile({ act: go("lights"), color: on ? "#facc15" : C.rest, ic: logo("lichtwerk"), name: "Lichtwerk", value: String(on), unit: `/ ${ls.length} an`,
-        status: on ? `<span class="wt-dim">${esc(ls.filter((l) => l.st?.state === "on").map((l) => this._lwNameRoom(l)).slice(0, 3).join(", "))}</span>` : "" }));
-    }
-    const wws = this._status?.wachwerk;
-    if (wws?.configured) {
-      const lv = this._wwLevel(wws);
-      tiles.push(this._wallTile({ act: go("security"), color: lv.c, ic: logo("wachwerk"), name: "Wachwerk", value: lv.tone === "ok" ? "ruhig" : lv.tone === "warn" ? "ALARM" : "Hinweis",
-        status: `<span class="${lv.tone === "ok" ? "wt-dim" : ""}">${esc(lv.title)}</span>`, cls: lv.tone === "warn" ? "bad" : "" }));
-    }
-    // Termine (Müll zuerst)
-    this._calLoad?.();
-    const waste = this._status?.waste_due;
-    const ev = this._calFetch(this._allCals(), 2).filter((e) => e.allDay || new Date(e.end || e.start) > now).slice(0, 2);
-    tiles.push(this._wallTile({ act: `data-action="pop-open" data-pop="agenda"`, color: waste ? "#22c55e" : "#64748b", ic: `<span class="wt-ic"><ha-icon icon="${waste ? "mdi:trash-can-outline" : "mdi:calendar-month-outline"}"></ha-icon></span>`, name: "Termine",
-      value: waste ? (waste.when === "heute" ? "Heute" : "Morgen") : String(ev.length), unit: waste ? "Müll" : "heute/morgen",
-      status: waste ? `<span>${esc((waste.types || []).join(", "))}</span>` : ev.map((e) => `<span class="wt-dim">${esc(e.title)}</span>`).join("") }));
-    // Wartung (Anwesenheit steht oben in der Kopfzeile)
-    const mt = this._status?.dienste?.tasks || [];
-    const mdue = mt.filter((t) => t.left != null && t.left <= 0);
-    const msoon = mt.filter((t) => !mdue.includes(t) && ((t.left != null && t.left <= 14) || t.book));
-    const mc = mdue.some((t) => t.left < -14) ? "#ef4444" : mdue.length ? "#f59e0b" : msoon.length ? "#14b8a6" : C.ok;
-    tiles.push(this._wallTile({ act: go("maint"), color: mc, ic: `<span class="wt-ic"><ha-icon icon="${mdue.length ? "mdi:wrench-clock" : "mdi:wrench-check-outline"}"></ha-icon></span>`, name: "Wartung",
-      value: String(mdue.length || msoon.length), unit: mdue.length ? "fällig" : msoon.length ? "in 14 Tagen" : "fällig",
-      status: (mdue.length ? mdue : msoon).length ? `<span class="${mdue.length ? "" : "wt-dim"}">${esc((mdue.length ? mdue : msoon).slice(0, 2).map((t) => t.name).join(", "))}</span>`
-        : `<span class="wt-dim">${mt.length ? "Alles erledigt" : "Noch keine Aufgaben"}</span>` }));
-    return `<div class="wstart">
-      <div class="ws-l">
-        <div class="ws-time" data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</div>
-        <div class="ws-date">${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</div>
-        ${w ? (() => {
-          // Wetter am Tablet: Satz, 5 Tage und was es fürs Haus heißt – Antippen öffnet die Details
-          const x = this._wxData();
-          const sent = this._wxSentence(x);
-          const days = (x?.daily || []).slice(0, 5);
-          const dn = (d) => { const dt = new Date(d); return dt.toDateString() === new Date().toDateString() ? "Heute" : dt.toLocaleDateString("de-DE", { weekday: "short" }); };
-          const house = this._wxHouse(x).filter((h) => h.icon !== "mdi:alert").slice(0, 2);
-          return `<button class="ws-wxb" data-action="pop-open" data-pop="wx" title="Wetter im Detail">
-            <div class="ws-wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b><span>${esc(w.label)}</span><ha-icon class="wxchev" icon="mdi:chevron-right"></ha-icon></div>
-            ${sent ? `<div class="ws-wxs">${esc(sent)}</div>` : ""}
-            ${days.length ? `<div class="ws-days">${days.map((d) => `<span><small>${dn(d.datetime)}</small><ha-icon icon="${(WEATHER[d.condition] || ["mdi:weather-partly-cloudy"])[0]}"></ha-icon><b style="color:${tint(tempColor(d.temperature))}">${fmt(d.temperature, 0)}°</b><em>${d.templow != null ? `${fmt(d.templow, 0)}°` : ""}</em>${(d.precipitation_probability ?? 0) >= 40 || (d.precipitation ?? 0) >= 1 ? `<i>${d.precipitation_probability != null ? `${fmt(d.precipitation_probability, 0)} %` : `${fmt(d.precipitation, 1)} mm`}</i>` : "<i>&nbsp;</i>"}</span>`).join("")}</div>` : ""}
-            ${house.map((h) => `<div class="ws-wxh" style="--c:${h.c}"><ha-icon icon="${h.icon}"></ha-icon>${esc(h.text)}</div>`).join("")}
-          </button>`;
-        })() : ""}
-        ${this._nowBox(warn, true) || `<div class="ws-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles in Ordnung</div>`}
-        ${this._modesBar()}
-      </div>
-      <div class="ws-r" style="--n:${tiles.length}">${tiles.join("")}</div>
-    </div>`;
-  }
 
   // ------------------------------------------------------------ Minimal Control (Standard)
   /** Minimal Control ist das Design von Hauswerk. Das frühere Layout gibt es nur noch für die automatischen Tests
@@ -3596,7 +3338,7 @@ class HauswerkPanel extends HTMLElement {
     const floors = [...new Set(rooms.map((x) => x.fl.floor))];
     const roomHtml = floors.map((fl) => `${floors.length > 1 ? `<div class="mc-sub">${FL[fl] ?? `Ebene ${fl}`}</div>` : ""}<div class="mc-grid">${rooms.filter((x) => x.fl.floor === fl).map(roomTile).join("")}</div>`).join("");
     const nLoose = loose.reduce((n, x) => n + x.lights.length + x.covers.length, 0);
-    const main = `${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
+    const main = `${this._setupCard()}${this._modesBar()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
       ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}
       ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
     if (this._tablet) {
@@ -3604,9 +3346,35 @@ class HauswerkPanel extends HTMLElement {
       const side = `<div class="mc-clock big"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
         ${this._mcWeather()}
         ${this._nowBox(warn, true) || `<div class="ws-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles in Ordnung</div>`}`;
-      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main"><div class="mc-grid">${modHtml}</div></div></div>`;
+      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main">${this._setupCard()}${this._modesBar()}<div class="mc-grid">${modHtml}</div></div></div>`;
     }
     return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
+  }
+
+  /** Hausmodi als Knopfleiste (Startseite und Tablet). */
+  _modesBar() {
+    const hd = this._status?.dienste;
+    if (!hd?.modes || !this._data?.settings?.hd_modes_show) return "";
+    const last = hd.last_mode && Date.now() - new Date(hd.last_mode.at) < 12 * 3600000 ? hd.last_mode.mode : null;
+    return `<div class="hmodes">${Object.entries(hd.modes).map(([k, m]) => `<button class="hmode ${last === k ? "on" : ""}" data-action="house-mode" data-mode="${k}" title="${esc((m.actions || []).map((a) => hd.actions?.[a] || a).join(" · "))}"><ha-icon icon="${m.icon}"></ha-icon><span>${esc(m.name)}</span></button>`).join("")}
+      ${this._admin ? `<button class="hmode set" data-action="settings-go" data-sub="modes" title="Hausmodi einstellen"><ha-icon icon="mdi:tune-variant"></ha-icon></button>` : ""}</div>`;
+  }
+  /** Hinweis „Hauswerk einrichten“, solange Pflichtschritte fehlen (ausblendbar). */
+  _setupCard() {
+    if (!this._admin) return "";
+    let off = false;
+    try {
+      off = localStorage.getItem("hauswerk.einrichtung.aus") === "1";
+    } catch (err) {
+      /* ohne Speicher */
+    }
+    const st = this._setupSteps().slice(1, -1);
+    const done = st.filter((x) => x.done).length;
+    if (off || st.filter((x) => !x.optional).every((x) => x.done)) return "";
+    return `<section class="card setup-card"><span class="sr-ic" style="--c:#2dd4bf"><ha-icon icon="mdi:rocket-launch-outline"></ha-icon></span>
+      <div class="grow"><b>Hauswerk einrichten</b><small>${done} von ${st.length} Schritten erledigt – Personen, Wetter, Räume, Rollläden, Energie</small>
+      <div class="setup-prog"><i style="width:${Math.round((done / st.length) * 100)}%"></i></div></div>
+      <button class="primary small" data-action="setup-open">Weiter</button><button class="icon tiny" data-action="setup-hide" title="Ausblenden"><ha-icon icon="mdi:close"></ha-icon></button></section>`;
   }
 
   /** Wetter für Minimal Control: jetzt, ein Satz, Stundenvorhersage; Warnsymbol bei amtlicher Warnung (DWD/NINA). */
@@ -3686,194 +3454,28 @@ class HauswerkPanel extends HTMLElement {
 
   // ------------------------------------------------------------ Start (Zuhause mit Modul-Kacheln)
   _viewStart() {
-    if (this._mc && this._data) return this._mcStart();  // Widgets gibt es nicht mehr – die Startseite ist fest
-    if (this._tablet && this._tabletOpt("tstart", "wall") === "wall" && this._data && !this._wEdit) return this._wallStart();
-    const f = this._facts();
-    const n = f.rooms.length;
-    const warn = this._hints().filter((h) => h.lvl === "warn");
-    const list = this._widgets();
-    const edit = this._wEdit && this._admin;
-    return `
-      ${this._nowBox(warn)}
-      ${this._modesBar()}
-
-      ${(() => {
-        if (!this._admin) return "";
-        let off = false;
-        try {
-          off = localStorage.getItem("hauswerk.einrichtung.aus") === "1";
-        } catch (err) {
-          /* ohne Speicher */
-        }
-        const st = this._setupSteps().slice(1, -1);
-        const done = st.filter((x) => x.done).length;
-        if (off || st.filter((x) => !x.optional).every((x) => x.done)) return "";
-        return `<section class="card setup-card"><span class="sr-ic" style="--c:#2dd4bf"><ha-icon icon="mdi:rocket-launch-outline"></ha-icon></span>
-          <div class="grow"><b>Hauswerk einrichten</b><small>${done} von ${st.length} Schritten erledigt – Personen, Wetter, Räume, Rollläden, Energie</small>
-          <div class="setup-prog"><i style="width:${Math.round((done / st.length) * 100)}%"></i></div></div>
-          <button class="primary small" data-action="setup-open">Weiter</button><button class="icon tiny" data-action="setup-hide" title="Ausblenden"><ha-icon icon="mdi:close"></ha-icon></button></section>`;
-      })()}
-      <div class="shead outer">
-        <ha-icon icon="mdi:widgets-outline"></ha-icon><h3>Übersicht</h3><span class="grow"></span>
-        ${this._admin ? `
-          ${edit ? `<button class="link" data-action="w-add-open"><ha-icon icon="mdi:plus"></ha-icon>Widget</button>` : ""}
-          <button class="link" data-action="w-edit"><ha-icon icon="${edit ? "mdi:check" : "mdi:pencil-outline"}"></ha-icon>${edit ? "Fertig" : "Anpassen"}</button>` : ""}
-      </div>
-      ${list.length
-        ? `${edit && this._tablet ? `<div class="tstart"><ha-icon icon="mdi:tablet-dashboard"></ha-icon><span class="grow"><b>Startseite im Tabletmodus</b><small>${this._tabletOwn() ? "Eigene Auswahl fürs Tablet – Handy und PC bleiben unverändert." : "Wie auf Handy und PC – Änderungen gelten überall."}</small></span>
-          <div class="segs small"><button class="seg ${this._tabletOwn() ? "" : "on"}" data-action="tstart" data-v="same">Wie am Handy</button><button class="seg ${this._tabletOwn() ? "on" : ""}" data-action="tstart" data-v="own">Eigene</button></div></div>` : ""}${edit ? `<p class="muted small whint"><ha-icon icon="mdi:drag"></ha-icon>Am Griff ziehen, um Widgets zu verschieben.</p>` : ""}<div class="wgrid">${list.map((w, i) => this._widget(w, i, edit, list.length)).join("")}</div>`
-        : `<section class="card empty small"><p>Keine Widgets.${this._admin ? ` <button class="link inline" data-action="w-add-open">Widget hinzufügen</button>` : ""}</p></section>`}
-      ${n ? "" : `
-      <section class="card empty">
-        <ha-icon icon="mdi:home-plus-outline"></ha-icon><h2>Noch keine Räume</h2>
-        <p>Lege einen Raum an und ordne Thermostate, Fensterkontakte und einen Raumsensor zu.</p>
-        ${this._admin ? `<button class="primary" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon>Raum anlegen</button>` : ""}
-      </section>`}`;
+    // Die Startseite ist fest (Minimal Control); Widgets gibt es nicht mehr
+    return this._data ? this._mcStart() : "";
   }
 
   // ------------------------------------------------------------ Widgets der Startseite
   /** Widgets aus den Einstellungen (für alle Benutzer gleich), sonst eine Grundauswahl. */
   /** Hat das Tablet eine eigene Startseite? */
-  _tabletOwn() {
-    return !!this._tablet && Array.isArray(this._data?.settings?.start_widgets_tablet);
-  }
 
-  _widgets() {
-    const list = this._tabletOwn() ? this._data.settings.start_widgets_tablet : this._data.settings.start_widgets;
-    return Array.isArray(list) ? list : DEFAULT_WIDGETS.map((w, i) => ({ id: `d${i}`, title: null, entities: [], ...w }));
-  }
+
+
 
   /** Größe eines Widgets: s = klein, m = mittel, l = groß (alte Angabe „w“ = groß). */
-  _wSize(w) {
-    return w.size === "w" ? "l" : ["s", "m", "l"].includes(w.size) ? w.size : "m";
-  }
+
 
   /** Widgets der Startseite ziehen (Maus und Finger): die Karte wandert mit, losgelassen wird gespeichert. */
-  _wDragStart(e) {
-    const handle = e.composedPath().find((n) => n.dataset?.drag !== undefined);
-    if (!handle || !this._wEdit) return;
-    const card = handle.closest(".wdg");
-    const grid = card?.parentElement;
-    if (!card || !grid) return;
-    e.preventDefault();
-    const from = Number(card.dataset.wi);
-    card.classList.add("dragging");
-    let last = { x: e.clientX, y: e.clientY };
-    let raf = 0;
-    const scroller = () => {
-      // am Rand des Bildschirms mitscrollen
-      const edge = 70, h = window.innerHeight;
-      const dy = last.y < edge ? -12 : last.y > h - edge - 60 ? 12 : 0;
-      if (dy) {
-        window.scrollBy(0, dy);
-        this.shadowRoot.querySelector(".main, #main")?.scrollBy?.(0, dy);
-      }
-      raf = requestAnimationFrame(scroller);
-    };
-    raf = requestAnimationFrame(scroller);
-    const move = (ev) => {
-      last = { x: ev.clientX, y: ev.clientY };
-      card.style.pointerEvents = "none";
-      const over = this.shadowRoot.elementFromPoint(ev.clientX, ev.clientY)?.closest?.(".wdg");
-      card.style.pointerEvents = "";
-      if (!over || over === card || over.parentElement !== grid) return;
-      const r = over.getBoundingClientRect();
-      const after = ev.clientY > r.top + r.height / 2 || (Math.abs(ev.clientY - (r.top + r.height / 2)) < r.height / 4 && ev.clientX > r.left + r.width / 2);
-      grid.insertBefore(card, after ? over.nextSibling : over);
-    };
-    const up = async () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      card.classList.remove("dragging");
-      const order = [...grid.querySelectorAll(".wdg")].map((c) => Number(c.dataset.wi));
-      if (order.every((v, k) => v === k)) return;
-      const list = this._widgets();
-      await this._saveWidgets(order.map((k) => clone(list[k])));
-      this._toast("Reihenfolge gespeichert");
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-    void from;
-  }
 
-  async _saveWidgets(list) {
-    const key = this._tabletOwn() ? "start_widgets_tablet" : "start_widgets";
-    this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { [key]: list } });
-    this._renderMain();
-  }
 
-  _widget(w, i, edit, count) {
-    const def = WIDGETS[w.type];
-    if (!def) return "";
-    const z = this._wSize(w);
-    let body;
-    try {
-      body = this[`_w_${w.type}`](w, z);
-    } catch (err) {
-      body = this._failCard(`Widget „${def.name}“`, err, true);
-    }
-    const tools = edit
-      ? `<span class="wtools">
-          <button class="icon tiny wdrag" data-drag="${i}" title="Ziehen zum Verschieben" aria-label="Verschieben"><ha-icon icon="mdi:drag"></ha-icon></button>
-          <button class="icon tiny wmv" data-action="w-move" data-i="${i}" data-d="-1" title="Nach vorne" ${i === 0 ? "disabled" : ""}><ha-icon icon="mdi:chevron-left"></ha-icon></button>
-          <button class="icon tiny wmv" data-action="w-move" data-i="${i}" data-d="1" title="Nach hinten" ${i === count - 1 ? "disabled" : ""}><ha-icon icon="mdi:chevron-right"></ha-icon></button>
-          <button class="icon tiny" data-action="w-conf" data-i="${i}" title="Einstellen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>
-          <button class="icon tiny danger-t" data-action="w-del" data-i="${i}" title="Entfernen"><ha-icon icon="mdi:close"></ha-icon></button>
-        </span>`
-      : def.open
-        ? `<button class="link tiny" data-action="pop-open" data-pop="${def.open}" title="Alle Termine"><span>Alle</span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`
-        : def.go
-        ? `<button class="link tiny" data-action="tab" data-tab="${def.go}" title="Öffnen"><span>Öffnen</span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`
-        : def.pop && this._admin && z !== "s"
-          ? `<button class="icon tiny" data-action="settings-go" data-sub="${def.pop}" title="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>`
-          : "";
-    return `
-      <section class="card wdg sz-${z} ${edit ? "edit" : ""}" data-wi="${i}" style="--c:${def.c}">
-        <div class="wh"><span class="wic"><ha-icon icon="${def.icon}"></ha-icon></span><b>${esc(w.title || def.name)}</b><span class="grow"></span>${tools}</div>
-        <div class="wb">${body}</div>
-      </section>`;
-  }
 
-  /** Kennzahlen fürs Heizen-Widget. */
-  _heatFacts() {
-    const f = this._facts();
-    const st = this._status?.rooms || {};
-    const temps = f.rooms.map((r) => st[r.id]?.room_temp).filter((t) => t != null);
-    const avg = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null;
-    const below = f.rooms.filter((r) => {
-      const x = st[r.id] || {};
-      return x.room_temp != null && x.target != null && !["aus", "fenster", "sommer", "warm", "entkalken"].includes(x.mode) && x.target - x.room_temp >= 0.5;
-    }).length;
-    const rep = this._report(14);
-    const today = rep ? this._sumDay(rep, 13) : null;
-    const v = this._status?.summer
-      ? ["mdi:weather-sunny", "Sommerpause", "#facc15"]
-      : f.open
-        ? ["mdi:window-open-variant", `${f.open} Fenster offen`, "#22d3ee"]
-        : below
-          ? ["mdi:thermometer-chevron-up", `${below} unter Soll`, "#fb923c"]
-          : ["mdi:check-circle-outline", "Alle im Soll", "#34d399"];
-    return { f, st, avg, today, v };
-  }
 
-  _w_heat(w, z) {
-    const { f, avg, today } = this._heatFacts();
-    const b = this._briefParts(this._heatBriefHtml()) || { title: "", icon: "mdi:radiator", color: "#94a3b8", lines: [] };
-    const head = `<div class="wbig"><span>${fmt(avg)}<small>°C</small></span></div>
-      <div class="wline wlage-t" style="--c:${b.color}"><ha-icon icon="${b.icon}"></ha-icon><span>${esc(b.title)}</span></div>`;
-    if (z === "s") return head;
-    const mini = (icon, val, cap) => `<div class="wmini"><ha-icon icon="${icon}"></ha-icon><b>${val}</b><small>${cap}</small></div>`;
-    const minis = `<div class="wminis">
-        ${mini(f.heating ? "mdi:fire" : "mdi:fire-off", `${f.heating}/${f.rooms.length}`, "heizen")}
-        ${mini(f.open ? "mdi:window-open-variant" : "mdi:window-closed-variant", f.open || "0", "offen")}
-        ${mini("mdi:timer-outline", today ? fmt(today.heat / 60) : "–", "h heute")}
-      </div>`;
-    const lines = b.lines.slice(0, z === "l" ? 3 : 1).map((l) => `<div class="wline wl-sub"><ha-icon icon="mdi:circle-small"></ha-icon><span>${esc(l)}</span></div>`).join("");
-    return z === "l" ? `<div class="wsplit"><div>${head}${minis}</div><div>${lines}</div></div>` : head + lines + minis;
-  }
+
+
+
 
   /** Bekannte Personen mit Ort und Entfernung zu Hause (GPS der Person, sonst Entfernungs-Sensor). */
   _people(idsArg = null, zoneArg = null) {
@@ -3939,108 +3541,11 @@ class HauswerkPanel extends HTMLElement {
         : `<p class="muted small" style="margin:8px 0 0">Keine Personen bekannt – unter Einstellungen › Anwesenheit wählen.</p>`}`;
   }
 
-  _peopleHtml(z) {
-    const people = this._people();
-    if (!people.length) return z === "s" ? "" : `<p class="muted small" style="margin-top:10px">Keine Personen bekannt – unter Einstellungen › Anwesenheit wählen.</p>`;
-    const av = (p) => (p.pic ? `<img src="${esc(p.pic)}" alt="">` : `<span>${esc(p.name.trim().slice(0, 1).toUpperCase())}</span>`);
-    if (z === "s")
-      return `<div class="ppl-s">${people.map((p) => `<span class="pav ${p.home ? "home" : ""}" title="${esc(p.name)}: ${esc(p.where)}${p.distTxt ? ` · ${p.distTxt}` : ""}">${av(p)}<em>${p.home ? "⌂" : esc(p.distTxt || "–")}</em></span>`).join("")}</div>`;
-    return `<div class="ppl">${people
-      .map(
-        (p) => `
-        <div class="prow ${p.home ? "home" : ""}">
-          <span class="pav">${av(p)}</span>
-          <span class="grow"><b>${esc(p.name)}</b><small><ha-icon icon="${p.home ? "mdi:home" : p.where === "unterwegs" ? "mdi:map-marker-distance" : "mdi:map-marker-outline"}"></ha-icon>${esc(p.where)}</small></span>
-          <em>${p.home ? "" : esc(p.distTxt || "–")}</em>
-        </div>`
-      )
-      .join("")}</div>`;
-  }
 
-  /** Anwesenheit in einer Zeile (Handy): Modus, wer zu Hause ist, aktive Schalter – Antippen öffnet die Auswahl. */
-  _presenceLine() {
-    const s = this._status || {};
-    const set = this._data.settings;
-    const mode = s.vacation ? "urlaub" : s.away ? "abwesend" : "home";
-    const [icon, label, c] = { home: ["mdi:home-heart", "Zu Hause", C.ok], abwesend: ["mdi:home-export-outline", "Abwesend", "#94a3b8"], urlaub: ["mdi:palm-tree", "Urlaub", "#f59e0b"] }[mode];
-    const people = this._people();
-    const home = people.filter((p) => p.home), away = people.filter((p) => !p.home);
-    const who = [home.map((p) => p.name).join(", "), away.map((p) => `${p.name} (${p.distTxt || p.where})`).join(", ")].filter(Boolean).join(" · ");
-    const chips = [["guest", "mdi:account-group-outline", "Gäste"], ["party", "mdi:party-popper", "Party"], ["eco_force", "mdi:leaf", "Eco"]]
-      .filter(([k]) => set[k]).map(([, i, l]) => `<span class="pl-chip"><ha-icon icon="${i}"></ha-icon>${l}</span>`).join("");
-    return `<button class="pline" data-action="pop-open" data-pop="presq" style="--c:${c}"><ha-icon class="pl-ic" icon="${icon}"></ha-icon>
-      <span class="grow"><b>${label}</b>${who ? `<small>${esc(who)}</small>` : ""}</span>${chips}<ha-icon class="pl-go" icon="mdi:chevron-right"></ha-icon></button>`;
-  }
 
-  _w_presence(w, z) {
-    if (z !== "s" && this._phone()) return this._presenceLine();
-    if (z !== "s") return this._presenceCompact(z);
-    // klein: nur der aktuelle Zustand und drei Knöpfe
-    const s = this._status || {};
-    const mode = s.vacation ? "urlaub" : s.away ? "abwesend" : "home";
-    const dis = this._operate ? "" : "disabled";
-    const b = (id, icon, label) => `<button class="pq ${mode === id ? "on" : ""}" data-action="presence" data-mode="${id}" title="${label}" ${dis}><ha-icon icon="${icon}"></ha-icon></button>`;
-    const label = { home: "Zu Hause", abwesend: "Abwesend", urlaub: "Urlaub" }[mode];
-    return `<div class="wstate">${label}${this._data.settings.guest ? " · Gäste" : ""}${this._data.settings.party ? " · Party" : ""}</div>
-      <div class="pqs">${b("home", "mdi:home-heart", "Zu Hause")}${b("abwesend", "mdi:home-export-outline", "Abwesend")}${b("urlaub", "mdi:palm-tree", "Urlaub")}</div>
-      ${this._peopleHtml("s")}`;
-  }
 
-  _w_weather(w, z) {
-    const wx = this._weather();
-    if (!wx) return `<p class="muted small">Keine Wetter-Entität gefunden. Unter Einstellungen › Wetter auswählen.</p>`;
-    // Antippen öffnet das Wetter im Detail (24 Stunden, 7 Tage, fürs Haus)
-    const head = `<button class="wwx wxopen" data-action="pop-open" data-pop="wx" title="Wetter im Detail"><ha-icon icon="${wx.icon}"></ha-icon><div><b>${fmt(wx.temp)} °C</b><span>${esc(wx.label)}</span></div><ha-icon class="wxchev" icon="mdi:chevron-right"></ha-icon></button>`;
-    const rain = this._rainHint();
-    const rainLine = rain ? `<div class="wline" style="--c:#3b82f6"><ha-icon icon="mdi:weather-pouring"></ha-icon>${esc(rain)}</div>` : "";
-    if (z === "s") return head + rainLine;
-    const extra = wx.extra ? `<p class="muted small" style="margin:8px 0 0">${wx.extra}</p>` : "";
-    // Fürs Haus: eine Zeile, nur wenn es etwas gibt
-    const hs = this._wxHouse();
-    const house = hs.length ? `<div class="wline wxh" style="--c:${hs[0].c}"><ha-icon icon="${hs[0].icon}"></ha-icon>${esc(hs[0].text)}</div>` : "";
-    if (z === "m") return head + rainLine + extra + house;
-    // groß: dazu die nächsten Stunden (mit Regen)
-    return `<div class="wsplit"><div>${head}${rainLine}${extra}${house}</div><div>${this._w_forecast({ mode: "hourly", entities: [] }, "s", true)}</div></div>`;
-  }
 
-  _w_rooms(w, z) {
-    const st = this._status?.rooms || {};
-    const rooms = this._rooms();
-    if (!rooms.length) return `<p class="muted small">Noch keine Räume.</p>`;
-    if (z === "s") {
-      const heating = rooms.filter((r) => st[r.id]?.heating).length;
-      return `<div class="wbig"><span>${heating}<small>von ${rooms.length} heizen</small></span></div>
-        <div class="wdots">${rooms.map((r) => `<i title="${esc(r.name)}: ${fmt(st[r.id]?.room_temp)} °C" style="background:${(MODE[st[r.id]?.mode] || MODE.aus).c}"></i>`).join("")}</div>`;
-    }
-    return `<div class="gmini ${z === "m" ? "two" : ""}">${rooms
-      .map((r) => {
-        const rs = st[r.id] || {};
-        const m = MODE[rs.mode] || MODE.aus;
-        return `<button class="gm" style="--acc:${this._roomColor(r.id)}; --c:${m.c}" data-action="room-open" data-id="${r.id}">
-          <span class="gh"><ha-icon icon="${esc(roomIcon(r))}"></ha-icon><span class="gn">${esc(r.name)}</span>${rs.heating ? `<ha-icon class="gf" icon="mdi:fire"></ha-icon>` : ""}</span>
-          <span class="gt">${fmt(rs.room_temp)}<small>°C</small></span>
-          ${z === "l" ? `<span class="gl"><ha-icon icon="${m.i}"></ha-icon>${esc(rs.mode_label || "Automatik aus")}${rs.target != null && rs.mode !== "aus" ? ` · ${fmt(rs.target)} °C` : ""}</span>` : ""}
-        </button>`;
-      })
-      .join("")}</div>`;
-  }
 
-  _w_shortcuts(w, z) {
-    const ids = w.entities || [];
-    if (!ids.length) return this._wSuggest(w, z, "shortcuts");
-    return `<div class="wsc ${z}">${ids
-      .map((id) => {
-        const s = this._hass.states[id];
-        const d = id.split(".")[0];
-        const on = s && ["on", "open", "unlocked", "playing", "heat"].includes(s.state);
-        const icon = s?.attributes?.icon || SC_ICONS[d] || "mdi:gesture-tap";
-        const name = s?.attributes?.friendly_name || id;
-        const stateTxt = ["script", "scene", "button", "input_button"].includes(d) ? "" : `<small>${s ? (on ? "an" : "aus") : "fehlt"}</small>`;
-        return `<button class="sc ${on ? "on" : ""} ${s ? "" : "missing"}" data-action="w-sc" data-e="${esc(id)}" title="${esc(name)}">
-          <ha-icon icon="${esc(icon)}"></ha-icon>${z === "s" ? "" : `<span>${esc(name)}</span>${z === "l" ? stateTxt : ""}`}</button>`;
-      })
-      .join("")}</div>`;
-  }
 
   _openWindows() {
     const open = [];
@@ -4053,40 +3558,7 @@ class HauswerkPanel extends HTMLElement {
     return open;
   }
 
-  _w_windows(w, z) {
-    const open = this._openWindows();
-    if (z === "s")
-      return `<div class="wbig"><span style="color:${open.length ? tint("#22d3ee") : "inherit"}">${open.length}<small>offen</small></span></div>
-        <div class="wline" style="--c:${open.length ? "#22d3ee" : "#34d399"}"><ha-icon icon="${open.length ? "mdi:window-open-variant" : "mdi:check"}"></ha-icon>${open.length ? esc(open.map((o) => o.room.name).join(", ")) : "alles zu"}</div>`;
-    if (!open.length) return `<div class="wok"><ha-icon icon="mdi:window-closed-variant"></ha-icon>Alle Fenster und Türen zu</div>`;
-    return `<div class="wlist">${open
-      .map(({ room, s, id }) => {
-        const mins = s.last_changed ? Math.max(0, Math.round((Date.now() - new Date(s.last_changed)) / 60000)) : null;
-        const rs = this._status?.rooms?.[room.id] || {};
-        return `<div class="wrow"><ha-icon icon="mdi:window-open-variant" style="color:#22d3ee"></ha-icon><span class="grow"><b>${esc(room.name)}</b><small>${esc(this._entityName(id))}${z === "l" ? ` · ${rs.mode === "fenster" ? "Heizung pausiert" : rs.window_pending ? "Pause beginnt gleich" : "heizt weiter"}` : ""}</small></span><em>${mins == null ? "" : mins < 60 ? `${mins} Min.` : `${fmt(mins / 60)} h`}</em></div>`;
-      })
-      .join("")}</div>`;
-  }
 
-  _w_schedule(w, z) {
-    const st = this._status?.rooms || {};
-    const rows = this._rooms()
-      .filter((r) => r.enabled !== false)
-      .map((r) => ({ r, i: this._schedInfo(r, st[r.id] || {}) }));
-    if (!rows.length) return `<p class="muted small">Noch keine Räume.</p>`;
-    if (z === "s") {
-      // klein: der Raum, der als Nächstes warm wird
-      const next = rows.filter((x) => !x.i.comfort && st[x.r.id]?.next_change != null).sort((a, b) => st[a.r.id].next_change - st[b.r.id].next_change)[0] || rows.find((x) => !x.i.comfort);
-      const on = rows.filter((x) => x.i.comfort).length;
-      return `<div class="wbig"><span>${on}<small>in Komfort</small></span></div>
-        ${next ? `<div class="wline" style="--c:#f59e0b"><ha-icon icon="mdi:clock-outline"></ha-icon>${esc(next.r.name)}: ${esc(next.i.text.replace("Komfort ", ""))}</div>` : ""}`;
-    }
-    const day = this._planDay(0);
-    return `<div class="wlist">${rows
-      .map(({ r, i }) => `<div class="wrow ${z === "l" ? "tall" : ""}"><ha-icon icon="${esc(roomIcon(r))}"></ha-icon>
-        <span class="grow"><b>${esc(r.name)}</b><small>${esc(i.src)}</small>${z === "l" && i.blocks ? this._dayBar(i.blocks, r, day, true) : ""}</span><em class="${i.comfort ? "hot" : ""}">${esc(i.text)}</em></div>`)
-      .join("")}</div>`;
-  }
 
   /** Eine Zeile der Hinweise (Glocke und Widget). */
   _hintRow(x) {
@@ -4098,19 +3570,6 @@ class HauswerkPanel extends HTMLElement {
       ${can ? `<ha-icon class="sr-go" icon="mdi:chevron-right"></ha-icon>` : ""}</button>`;
   }
 
-  /** Widget „Wartung“: fällig zuerst, mit Erledigt. */
-  _w_maint(w, z) {
-    const tasks = this._status?.dienste?.tasks || [];
-    const due = tasks.filter((t) => t.left != null && t.left <= 0);
-    const soon = tasks.filter((t) => t.left != null && t.left > 0 && t.left <= 14);
-    if (z === "s")
-      return `<div class="wbig"><span style="color:${due.length ? tint("#f59e0b") : "inherit"}">${due.length}<small>fällig</small></span></div>
-        <div class="wline" style="--c:#14b8a6"><ha-icon icon="mdi:calendar-clock"></ha-icon>${soon.length ? `${soon.length} in den nächsten 14 Tagen` : "nichts in Sicht"}</div>`;
-    if (!due.length && !soon.length) return `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Nichts fällig${tasks.length ? ` · nächste: ${esc(tasks.find((t) => t.left != null)?.name || "")}` : ""}</div>`;
-    const max = z === "l" ? 8 : 3;
-    return `<div class="mlist">${[...due, ...soon].slice(0, max).map((t) => this._maintRow(t, true)).join("")}</div>
-      ${due.length + soon.length > max ? `<button class="link tiny wmore" data-action="tab" data-tab="maint">Alle ${due.length + soon.length}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : ""}`;
-  }
 
   _maintWhen(t) {
     if (t.dev && t.left > 0) return `${t.note || ""} · etwa in ${t.left} Tagen`.replace(/^ · /, "");
@@ -4581,13 +4040,6 @@ class HauswerkPanel extends HTMLElement {
     return m ? `${m[1]}-${m[2]}` : null;
   }
 
-  _mdParse(txt) {
-    const m = /^\s*(\d{1,2})\.(\d{1,2})\.?\s*$/.exec(txt || "");
-    if (!m) return null;
-    const d = Number(m[1]), mo = Number(m[2]);
-    if (mo < 1 || mo > 12 || d < 1 || d > new Date(2024, mo, 0).getDate()) return null;
-    return `${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-  }
 
   _mtCollect() {
     const d = this._mtDraft;
@@ -4612,145 +4064,10 @@ class HauswerkPanel extends HTMLElement {
     if (this._pop) this._renderPop();
   }
 
-  _w_hints(w, z) {
-    const h = this._hints();
-    const warn = h.filter((x) => x.lvl === "warn").length;
-    if (!h.length) return `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Keine Hinweise – alles läuft.</div>`;
-    if (z === "s")
-      return `<div class="wbig"><span style="color:${warn ? tint("#f59e0b") : "inherit"}">${h.length}<small>Hinweis${h.length > 1 ? "e" : ""}</small></span></div>
-        <button class="wline wlink" data-action="hints-open" style="--c:${warn ? "#f59e0b" : "#60a5fa"}"><ha-icon icon="${warn ? "mdi:alert-circle-outline" : "mdi:information-outline"}"></ha-icon>${warn ? `${warn} zu beheben` : "nur zur Info"}</button>`;
-    const max = z === "l" ? 8 : 2;
-    return `<div class="hints">${h.slice(0, max).map((x) => this._hintRow(x)).join("")}</div>
-      ${h.length > max ? `<button class="link tiny wmore" data-action="hints-open">Alle ${h.length} Hinweise<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : ""}`;
-  }
 
-  /** Heizleistung je Raum aus dem Bericht (14 Tage). */
-  _w_power(w, z) {
-    const rep = this._report(14);
-    if (!rep) return `<div class="chart-empty"><div class="spinner"></div></div>`;
-    const an = this._analysis?.[14] || {};
-    const V = { weak: ["Zu schwach", "#ef4444", "mdi:fire-alert"], sensor: ["Thermostat prüfen", "#f97316", "mdi:thermometer-alert"], tight: ["Knapp", "#f59e0b", "mdi:alert-circle-outline"],
-      good: ["Passt", "#22c55e", "mdi:check-circle-outline"], reserve: ["Passt · Reserve", "#0ea5e9", "mdi:arrow-down-bold-circle-outline"], nodata: ["Zu wenig Daten", "#94a3b8", "mdi:timer-sand"] };
-    const order = ["weak", "sensor", "tight", "good", "reserve", "nodata"];
-    const list = this._rooms().map((r) => ({ r, a: an[r.id] })).filter((x) => x.a).sort((x, y) => order.indexOf(x.a.verdict) - order.indexOf(y.a.verdict));
-    if (!list.length || list.every((x) => x.a.verdict === "nodata"))
-      return `<div class="wok" style="--c:#94a3b8"><ha-icon icon="mdi:timer-sand"></ha-icon>Noch zu wenig Daten – die Einschätzung kommt nach einigen Tagen.</div>`;
-    const need = list.filter((x) => ["weak", "sensor", "tight"].includes(x.a.verdict));
-    const bad = need.filter((x) => x.a.verdict !== "tight").length;
-    if (z === "s") {
-      const k = bad ? "#ef4444" : need.length ? "#f59e0b" : "#22c55e";
-      return `<div class="wbig"><span style="color:${need.length ? tint(k) : "inherit"}">${need.length}<small>${need.length === 1 ? "Raum" : "Räume"}</small></span></div>
-        <div class="wline" style="--c:${k}"><ha-icon icon="${need.length ? V[need[0].a.verdict][2] : "mdi:check"}"></ha-icon>${need.length ? esc(need.map((x) => x.r.name).join(", ")) : "alle werden warm"}</div>`;
-    }
-    const rows = z === "l" ? list : need;
-    if (!rows.length) return `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alle Räume werden gut warm.</div>`;
-    return `<div class="wlist">${rows
-      .map(({ r, a }) => {
-        const [vl, vc, vi] = V[a.verdict] || V.nodata;
-        const f = a.facts || {};
-        const top = (a.findings || []).find((x) => x.level === "warn") || (a.findings || [])[0];
-        return `<div class="wrow"><span class="rdot" style="background:${this._roomColor(r.id)}"></span>
-          <span class="grow"><b>${esc(r.name)}</b><small>${f.ok_pct != null ? `warm genug ${f.ok_pct} %` : ""}${f.valve != null ? ` · Ventil Ø ${f.valve} %` : ""}${z === "l" && top ? ` · ${esc(top.title)}` : ""}</small></span>
-          <em class="wverd" style="--c:${vc}"><ha-icon icon="${vi}"></ha-icon>${vl}</em></div>`;
-      })
-      .join("")}</div>`;
-  }
 
-  _w_shutters(w, z) {
-    if (!this._data.rollwerk) return `<p class="muted small">Rollwerk ist nicht geladen.</p>`;
-    const covers = this._rwCovers();
-    if (!covers.length)
-      return `<div class="wok" style="--c:#94a3b8"><ha-icon icon="mdi:window-shutter"></ha-icon>Noch keine Rollläden</div>
-        ${this._admin ? `<button class="link tiny wmore" data-action="cwiz-open"><ha-icon icon="mdi:plus"></ha-icon>Rollladen hinzufügen</button>` : ""}`;
-    const pos = covers.map((c) => this._rwPos(c.st));
-    const nOpen = pos.filter((x) => x != null && x >= 95).length;
-    const nClosed = pos.filter((x) => x != null && x <= 5).length;
-    const nShade = covers.filter((c) => c.rs.cat === "shading" || c.rs.shading).length;
-    const manual = covers.filter((c) => c.rs.manual);
-    const storm = this._rwStatus?.storm;
-    const line = storm
-      ? `<div class="wline" style="--c:#ef4444"><ha-icon icon="mdi:weather-windy-variant"></ha-icon>Sturm – alle hoch</div>`
-      : manual.length
-        ? `<div class="wline" style="--c:#8b5cf6"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>${manual.length} von Hand</div>`
-        : nShade
-          ? `<div class="wline" style="--c:#f97316"><ha-icon icon="mdi:sun-thermometer-outline"></ha-icon>${nShade} beschattet</div>`
-          : `<div class="wline"><ha-icon icon="mdi:window-shutter"></ha-icon>${nClosed} zu</div>`;
-    // nächste Fahrt
-    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
-    const nx = covers.map((c) => /(\d{1,2}):(\d{2}) (.+)$/.exec(c.rs?.next || "")).filter(Boolean)
-      .map((m) => ({ at: Number(m[1]) * 60 + Number(m[2]), hm: `${m[1].padStart(2, "0")}:${m[2]}`, what: m[3] })).filter((m) => m.at > nowMin).sort((a, b) => a.at - b.at)[0];
-    const nextLine = nx ? `<div class="wline" style="--c:#0ea5e9"><ha-icon icon="mdi:clock-outline"></ha-icon>${nx.hm} ${esc(nx.what)}</div>` : "";
-    if (z === "s") return `<div class="wbig"><span>${nOpen}<small>von ${covers.length} offen</small></span></div>${storm || manual.length ? line : nextLine || line}`;
-    const all = covers.map((c) => c.id).join(",");
-    // je Raum kleine Fenster mit Stellung – Tipp öffnet „Höhe einstellen“
-    const areas = new Map();
-    for (const c of covers) {
-      const a2 = c.rs.area || "Ohne Raum";
-      if (!areas.has(a2)) areas.set(a2, []);
-      areas.get(a2).push(c);
-    }
-    const win = (c) => {
-      const p = this._rwPos(c.st);
-      const flag = c.rs.manual ? "#8b5cf6" : c.rs.cat === "shading" ? "#f97316" : c.rs.contact_open ? "#f59e0b" : "";
-      return `<button class="wsh" data-action="pop-open" data-pop="rwpos:${esc(c.id)}" title="${esc(this._entityName(c.id))}: ${p == null ? "–" : `${fmt(p, 0)} %`}" ${flag ? `style="--f:${flag}"` : ""}><span class="rwm-win" style="--v:${p ?? 0}"><i></i></span><small>${p == null ? "–" : `${fmt(p, 0)}`}</small></button>`;
-    };
-    const rooms = `<div class="wshr">${[...areas.entries()].sort((a3, b3) => a3[0].localeCompare(b3[0], "de")).map(([a3, cs]) => `<div class="wsha"><span>${esc(a3)}</span><div>${cs.map(win).join("")}</div></div>`).join("")}</div>`;
-    const btns = `<div class="wbtns"><button class="secondary small" data-action="rw-cmd" data-ids="${all}" data-a="open"><ha-icon icon="mdi:arrow-up"></ha-icon>Alle hoch</button><button class="secondary small" data-action="rw-cmd" data-ids="${all}" data-a="close"><ha-icon icon="mdi:arrow-down"></ha-icon>Alle runter</button></div>`;
-    return `${storm || manual.length ? line : ""}${nextLine}${rooms}${z === "l" ? btns : ""}`;
-  }
 
-  _w_rwnext(w, z) {
-    if (!this._data.rollwerk) return `<p class="muted small">Rollwerk ist nicht geladen.</p>`;
-    const covers = this._rwCovers().filter((c) => c.cfg.auto !== false);
-    if (!covers.length) return `<div class="wok" style="--c:#94a3b8"><ha-icon icon="mdi:window-shutter"></ha-icon>Keine Rollläden mit Automatik</div>`;
-    // gleiche Fahrten zusammenfassen: „19:42 Stufe 1 auf 50 %“ → Wohnzimmer, Küche
-    const ev = new Map();
-    for (const c of covers) {
-      if (!c.rs.next) continue;
-      if (!ev.has(c.rs.next)) ev.set(c.rs.next, []);
-      ev.get(c.rs.next).push(this._entityName(c.id));
-    }
-    const key = (t) => (t.match(/(\d\d):(\d\d)/) || []).slice(1).join("");
-    const list = [...ev.entries()].sort((a, b) => key(a[0]).localeCompare(key(b[0])));
-    const split = (t) => { const m = t.match(/^(ca\. )?(\d\d:\d\d) (.*)$/); return m ? [(m[1] ? "~" : "") + m[2], m[3]] : ["", t]; };
-    const tls = this._rwStatus?.timelines || {};
-    const pids = [...new Set(covers.map((c) => c.cfg.profile || "standard"))].filter((p) => tls[p]);
-    if (z === "s") {
-      if (!list.length) return `<div class="wok" style="--c:#94a3b8"><ha-icon icon="mdi:weather-night"></ha-icon>Heute nichts mehr</div>`;
-      const [t, what] = split(list[0][0]);
-      return `<div class="wbig"><span>${esc(t)}</span></div><div class="wline" style="--c:#38bdf8"><ha-icon icon="mdi:clock-outline"></ha-icon>${esc(what)} · ${esc(list[0][1].length === 1 ? list[0][1][0] : `${list[0][1].length} Rollläden`)}</div>`;
-    }
-    const rows = list.slice(0, z === "l" ? 8 : 4).map(([text, names]) => {
-      const [t, what] = split(text);
-      return `<div class="wrow"><em class="wtime">${esc(t)}</em><span class="grow"><b>${esc(what)}</b><small>${esc(names.join(", "))}</small></span></div>`;
-    }).join("");
-    const bars = (z === "l" ? pids : pids.slice(0, 1)).map((p) => `<div class="wtl">${pids.length > 1 || z === "l" ? `<small>${esc(this._rwProfName(p))}</small>` : ""}${this._rwDayBar(tls[p], z !== "l", Object.values(this._rwStatus?.covers || {}).some((rs) => (rs.profile || "standard") === p && rs.shade_likely !== false))}</div>`).join("");
-    return `${bars}${list.length ? `<div class="wlist">${rows}</div>` : `<div class="wok" style="--c:#94a3b8"><ha-icon icon="mdi:weather-night"></ha-icon>Heute keine Fahrten mehr</div>`}`;
-  }
 
-  _w_report(w, z) {
-    const rep = this._report(7);
-    if (!rep) return `<div class="chart-empty"><div class="spinner"></div></div>`;
-    const days = Array.from({ length: 7 }, (_, i) => this._sumDay(rep, i).heat / 60);
-    const sum = days.reduce((a, b) => a + b, 0);
-    if (z === "s") return `<div class="wbig"><span>${fmt(sum)}<small>h</small></span></div><div class="wline"><ha-icon icon="mdi:calendar-week"></ha-icon>7 Tage · Ø ${fmt(sum / 7)} h</div>`;
-    const max = Math.max(1, ...days);
-    const dates = (rep[this._rooms()[0]?.id] || []).map((x) => x.date);
-    const bars = `
-      <div class="wbars">${days
-        .map((h, i) => `<div class="wbar" title="${fmt(h)} h">${z === "l" ? `<em>${fmt(h)}</em>` : ""}<i style="height:${Math.max(3, (h / max) * 100)}%"></i><small>${i === 6 ? "heute" : dates[i] ? DAYS[(new Date(dates[i]).getDay() + 6) % 7] : ""}</small></div>`)
-        .join("")}</div>`;
-    const foot = `<p class="muted small" style="margin:8px 0 0">${fmt(sum)} h in 7 Tagen · Ø ${fmt(sum / 7)} h am Tag</p>`;
-    if (z === "m") return bars + foot;
-    // groß: dazu die Räume mit den meisten Stunden
-    const per = this._rooms()
-      .map((r) => ({ r, h: (rep[r.id] || []).reduce((a, x) => a + (x.heat_min || 0), 0) / 60 }))
-      .sort((a, b) => b.h - a.h);
-    const top = Math.max(1, ...per.map((x) => x.h));
-    return `<div class="wsplit"><div>${bars}${foot}</div><div class="wlist">${per
-      .map(({ r, h }) => `<div class="wrow"><span class="rdot" style="background:${this._roomColor(r.id)}"></span><span class="grow"><b>${esc(r.name)}</b><span class="hbar"><i style="width:${(h / top) * 100}%; background:${this._roomColor(r.id)}"></i></span></span><em>${fmt(h)} h</em></div>`)
-      .join("")}</div></div>`;
-  }
 
   /** Kälteeinbruch und Sturm aus der Vorhersage (Grenzen unter Hauswerk › Einstellungen › Wetter). */
   _wxAlerts() {
@@ -4811,90 +4128,7 @@ class HauswerkPanel extends HTMLElement {
     return this._fc[key];
   }
 
-  _w_forecast(w, z, embedded = false) {
-    const id = (w.entities || [])[0] || this._data.settings.weather_entity || Object.keys(this._hass.states).find((e) => e.startsWith("weather."));
-    const st = id && this._hass.states[id];
-    if (!st) return `<p class="muted small">Keine Wetter-Entität gefunden.${this._admin ? " Unter Einstellungen › Haus › Wetter eine wählen." : ""}</p>`;
-    // Was kann die Entität? 1 = täglich, 2 = stündlich, 4 = zweimal täglich
-    const feat = Number(st.attributes.supported_features || 0);
-    let type = w.mode || "hourly";
-    if (type === "hourly" && !(feat & 2) && feat & 1) type = "daily";
-    if (type === "daily" && !(feat & 1) && feat & 2) type = "hourly";
-    const fc = this._forecast(id, type);
-    if (!fc) return `<div class="chart-empty"><div class="spinner"></div></div>`;
-    if (fc.error) return `<p class="muted small">${esc(fc.error)}</p>`;
-    const hourly = type === "hourly";
-    // Je Größe mehr Spalten: klein 4, mittel 6 (Stunden) bzw. 4 (Tage), groß 12 bzw. 7
-    const count = embedded ? 6 : z === "s" ? (hourly ? 4 : 3) : z === "m" ? (hourly ? 6 : 4) : hourly ? 12 : 7;
-    const items = fc.list.slice(0, count);
-    if (!items.length) return `<p class="muted small">Keine Prognose verfügbar.</p>`;
-    const temps = items.flatMap((x) => [x.temperature, x.templow]).filter((t) => t != null);
-    const lo = Math.min(...temps), hi = Math.max(...temps);
-    const unit = st.attributes.temperature_unit || "°C";
-    // Hinweis für die Heizung: tiefster Wert der nächsten 24 h
-    const next24 = hourly ? fc.list.filter((x) => new Date(x.datetime) - Date.now() < 24 * 3600e3) : fc.list.slice(0, 2);
-    const lows = next24.map((x) => ({ t: x.templow ?? x.temperature, at: x.datetime })).filter((x) => x.t != null);
-    const min = lows.length ? lows.reduce((a, b) => (b.t < a.t ? b : a)) : null;
-    const set = this._data.settings;
-    let hint = "";
-    if (z === "s" || embedded) hint = "";
-    else if (min && min.t <= 0) hint = `<span class="fchint" style="--c:#38bdf8"><ha-icon icon="mdi:snowflake-alert"></ha-icon>Frost: bis ${fmt(min.t)} ${unit}${hourly ? ` um ${new Date(min.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : ""}</span>`;
-    else if (set.summer_mode === "auto" && min && min.t >= (set.summer_temp ?? 16)) hint = `<span class="fchint" style="--c:#facc15"><ha-icon icon="mdi:weather-sunny"></ha-icon>Mild: Sommerpause ab ${fmt(set.summer_temp ?? 16)} °C möglich</span>`;
-    else if (min) hint = `<span class="fchint"><ha-icon icon="mdi:thermometer-low"></ha-icon>Tiefstwert ${hourly ? "24 h" : "bis morgen"}: ${fmt(min.t)} ${unit}</span>`;
-    const label = (x, i) => {
-      const d = new Date(x.datetime);
-      if (hourly) return i === 0 ? "jetzt" : String(d.getHours()).padStart(2, "0") + (z === "s" || embedded ? "" : " Uhr");
-      if (d.toDateString() === new Date().toDateString()) return "heute";
-      return d.toLocaleDateString("de-DE", { weekday: "short" });
-    };
-    const pos = (t) => (hi > lo ? ((t - lo) / (hi - lo)) * 100 : 50);
-    const detail = z === "l" && !embedded;
-    // „jetzt“ zeigt den gemessenen Wert (wie oben in der Kachel), nicht die Vorhersage dieser Stunde
-    const measured = this._weather()?.temp;
-    const nowT = (x, i) => (hourly && i === 0 && measured != null ? measured : x.temperature);
-    return `
-      ${hint ? `<div class="fchints">${hint}</div>` : ""}
-      <div class="fc ${hourly ? "hourly" : "daily"} ${z === "s" || embedded ? "tight" : ""}">${items
-        .map((x, i) => {
-          const [icon, text] = WEATHER[x.condition] || ["mdi:weather-partly-cloudy", x.condition || ""];
-          const rain = x.precipitation_probability ?? null;
-          return `
-          <div class="fci" title="${esc(text)}">
-            <small>${label(x, i)}</small>
-            <ha-icon icon="${icon}"></ha-icon>
-            <b style="color:${tint(tempColor(nowT(x, i)))}">${fmt(nowT(x, i), 0)}°</b>
-            ${embedded && hourly ? `<span class="fcrb" title="Regen ${rain != null ? `${fmt(rain, 0)} %` : x.precipitation ? `${fmt(x.precipitation, 1)} mm` : "–"}"><i style="height:${Math.min(100, rain ?? (x.precipitation ? x.precipitation * 40 : 0))}%"></i></span><small class="fcrp">${rain != null && rain >= 30 ? `${fmt(rain, 0)} %` : x.precipitation >= 0.2 ? `${fmt(x.precipitation, 1)}` : "&nbsp;"}</small>` : ""}
-            ${!hourly && x.templow != null ? `
-              ${detail ? `<span class="fcr"><i style="bottom:${pos(x.templow)}%; height:${Math.max(6, pos(x.temperature) - pos(x.templow))}%"></i></span>` : ""}
-              <em>${fmt(x.templow, 0)}°</em>` : ""}
-            ${z !== "s" && !embedded ? `<small class="fcp ${rain >= 50 ? "wet" : ""}">${rain != null ? `<ha-icon icon="mdi:water-outline"></ha-icon>${fmt(rain, 0)} %` : x.precipitation ? `${fmt(x.precipitation)} mm` : "&nbsp;"}</small>` : ""}
-          </div>`;
-        })
-        .join("")}</div>`;
-  }
 
-  _w_values(w, z) {
-    const ids = w.entities || [];
-    if (!ids.length) return this._wSuggest(w, z, "values");
-    const val = (id) => {
-      const s = this._hass.states[id];
-      const unit = s?.attributes?.unit_of_measurement || "";
-      const num = s && !isNaN(parseFloat(s.state)) && isFinite(s.state);
-      return { s, txt: s ? `${num ? Number(s.state).toLocaleString("de-DE", { maximumFractionDigits: 2 }) : esc(s.state)}${unit ? ` ${esc(unit)}` : ""}` : "fehlt" };
-    };
-    if (z === "s") {
-      // klein: der erste Wert groß, weitere als Zeile
-      const a = val(ids[0]);
-      return `<div class="wval"><b>${a.txt}</b><small>${esc(a.s?.attributes?.friendly_name || ids[0])}</small></div>
-        ${ids[1] ? `<div class="wline"><ha-icon icon="mdi:plus"></ha-icon>${ids.length - 1} weitere</div>` : ""}`;
-    }
-    return `<div class="wlist ${z === "l" ? "cols" : ""}">${ids
-      .map((id) => {
-        const { s, txt } = val(id);
-        return `<div class="wrow"><ha-icon icon="${esc(s?.attributes?.icon || "mdi:gauge")}"></ha-icon><span class="grow"><b>${esc(s?.attributes?.friendly_name || id)}</b>${z === "l" && s?.last_changed ? `<small>seit ${new Date(s.last_changed).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</small>` : ""}</span><em>${txt}</em></div>`;
-      })
-      .join("")}</div>`;
-  }
   // ------------------------------------------------------------ Modul 1: Räume
   _viewOverview() {
     if (this._mc && this._data) return this._mcHeat();
@@ -5060,26 +4294,7 @@ class HauswerkPanel extends HTMLElement {
     return this._heatBrief({ rooms, st, s, set, f, avg, below, today, hum, w: this._weather() });
   }
 
-  _rwBriefHtml() {
-    const covers = this._rwCovers();
-    if (!this._data.rollwerk || !covers.length) return "";
-    const s = this._rwStatus || {};
-    const pos = covers.map((c) => this._rwPos(c.st)).filter((x) => x != null);
-    const all = covers.map((c) => c.id).join(",");
-    const first = (covers.find((c) => (c.cfg.profile || "standard") === "standard") || covers[0])?.rs || {};
-    return this._rwBrief({ covers, s, all, first, nOpen: pos.filter((x) => x >= 95).length, nClosed: pos.filter((x) => x <= 5).length, pos });
-  }
 
-  /** Stand aus einer Kopfkachel lesen: Zustand, Satz, Symbol, erste Zeile. */
-  _briefParts(html) {
-    if (!html) return null;
-    const t = document.createElement("template");
-    t.innerHTML = html;
-    const b = t.content.querySelector(".brief");
-    if (!b) return null;
-    return { tone: b.dataset.tone, color: b.style.getPropertyValue("--tone"), title: b.querySelector(".br-h span")?.textContent || "",
-      icon: b.querySelector(".br-h ha-icon")?.getAttribute("icon") || "mdi:information-outline", lines: [...b.querySelectorAll(".br-l .grow")].map((x) => x.textContent) };
-  }
 
   /** Heizwerk-Lage: Stand, Gründe, Nächstes. */
   _heatBrief(ctx) {
@@ -5359,28 +4574,6 @@ class HauswerkPanel extends HTMLElement {
     const [icon, label] = WEATHER[w.state] || ["mdi:weather-partly-cloudy", w.state];
     const extra = [a.wind_speed != null ? `Wind ${fmt(a.wind_speed, 0)} ${a.wind_speed_unit || "km/h"}` : "", a.humidity != null ? `${fmt(a.humidity, 0)} % Feuchte` : ""].filter(Boolean).join(" · ");
     return { icon, label, temp: this._status?.outside_temp ?? a.temperature, extra, name: a.friendly_name || id };
-  }
-  _gauge(avg, target) {
-    // Eigener Ring: Bogen 135°…405°, Skala 14–26 °C
-    const pct = (t) => Math.min(1, Math.max(0, ((t ?? 14) - 14) / 12));
-    const R = 62, C = 2 * Math.PI * R, arc = 0.75 * C;
-    const val = pct(avg) * arc;
-    const tAng = 135 + pct(target) * 270;
-    const tx = 80 + R * Math.cos((tAng * Math.PI) / 180);
-    const ty = 80 + R * Math.sin((tAng * Math.PI) / 180);
-    return `
-      <div class="gauge" aria-hidden="true">
-        <svg viewBox="0 0 160 160">
-          <defs><linearGradient id="g" x1="0" x2="1" y1="1" y2="0"><stop offset="0" stop-color="#5eead4"/><stop offset=".6" stop-color="#fde047"/><stop offset="1" stop-color="#fb923c"/></linearGradient></defs>
-          <circle cx="80" cy="80" r="${R}" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="12" stroke-linecap="round"
-            stroke-dasharray="${arc} ${C}" transform="rotate(135 80 80)"/>
-          <circle cx="80" cy="80" r="${R}" fill="none" stroke="url(#g)" stroke-width="12" stroke-linecap="round"
-            stroke-dasharray="${val} ${C}" transform="rotate(135 80 80)"/>
-          ${target != null ? `<circle cx="${tx}" cy="${ty}" r="7" fill="#fff" stroke="rgba(0,0,0,.25)" stroke-width="2"/>` : ""}
-          <text x="80" y="76" text-anchor="middle" class="g-small">Soll Ø</text>
-          <text x="80" y="100" text-anchor="middle" class="g-big">${fmt(target)}°</text>
-        </svg>
-      </div>`;
   }
 
   _presenceCard(inline = false) {
@@ -5865,10 +5058,6 @@ class HauswerkPanel extends HTMLElement {
       </div>`;
   }
 
-  /** Kompakte Raumkachel: Temperatur, Soll, Betriebsart und der heutige Plan. */
-  _wrapInd(html) {
-    return html.trim() ? `<div class="rm-ind">${html}</div>` : "";
-  }
 
   // ------------------------------------------------------------ Tablet: Wand-Kacheln (groß, eine Statuszeile, Rest beim Antippen)
   _wallTile({ act, color, ic, area, name, flags = "", value, unit = "", status = "", ctl = "", cls = "" }) {
@@ -6305,42 +5494,7 @@ class HauswerkPanel extends HTMLElement {
     window.addEventListener("pointercancel", cancel);
   }
 
-  _lightAreaWall(area, list) {
-    if (list.length === 1) return this._lightWall(list[0], area);
-    const ok = list.filter((l) => l.st && !["unavailable", "unknown"].includes(l.st.state));
-    const on = ok.filter((l) => l.st.state === "on");
-    const mot = list.some((l) => this._lwMotion(l));
-    const t = on.map((l) => l.ls.off?.at).filter(Boolean).sort()[0];
-    const lead = on[0] || list[0];
-    return this._wallTile({
-      act: `data-action="pop-open" data-pop="lwarea:${esc(area)}"`, color: on.length ? this._lwColor(lead) : C.rest,
-      ic: `<button class="wt-bulb ${on.length ? "on" : ""}" data-action="lw-cmd" data-ids="${esc((on.length ? on : ok).map((l) => l.id).join(","))}" data-a="${on.length ? "off" : "on"}" ${ok.length ? "" : "disabled"} title="${on.length ? "Alle aus" : "Alle an"}" style="--lc:${this._lwColor(lead)}"><ha-icon icon="${on.length ? "mdi:lightbulb-group" : "mdi:lightbulb-group-outline"}"></ha-icon>${mot ? `<span class="lw-mot"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : ""}</button>`,
-      name: area, value: String(on.length), unit: `von ${list.length} an`,
-      status: t ? `<span style="color:${C.ok}"><ha-icon icon="mdi:timer-outline"></ha-icon><span data-lw-until="${esc(t)}">${this._lwLeft(t)}</span></span>`
-        : on.length ? `<span class="wt-dim">${esc(on.map((l) => this._lwName(l)).join(", "))}</span>` : "",
-      cls: on.length ? "on" : "",
-    });
-  }
 
-  _lightWall(l, area) {
-    const bad = !l.st || ["unavailable", "unknown"].includes(l.st.state);
-    const on = l.st?.state === "on";
-    const pct = this._lwPct(l);
-    const mot = this._lwMotion(l);
-    const dim = l.id.startsWith("light.") && (l.ls.modes || []).some((m) => m !== "onoff");
-    const st = bad ? "nicht erreichbar"
-      : l.ls.ccu ? `<span style="color:#0ea5e9"><ha-icon icon="mdi:link-variant"></ha-icon>HmIP</span>`
-      : l.ls.manual && l.cfg.auto !== false ? `<span style="color:${C.hand}"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>von Hand</span>`
-      : l.cfg.auto !== false && l.ls.cause ? `<span class="wt-dim">${esc(l.ls.cause)}</span>` : "";
-    const timer = on && l.ls.off?.at ? `<span style="color:${C.ok}"><ha-icon icon="mdi:timer-outline"></ha-icon><span data-lw-until="${esc(l.ls.off.at)}">${this._lwLeft(l.ls.off.at)}</span></span>` : "";
-    return this._wallTile({
-      act: `data-action="pop-open" data-pop="lwbri:${esc(l.id)}"`, color: on ? this._lwColor(l) : C.rest,
-      ic: `<button class="wt-bulb ${on ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${on ? "off" : "on"}" ${bad ? "disabled" : ""} title="${on ? "Aus" : "An"}" style="--lc:${this._lwColor(l)}"><ha-icon icon="${this._lwIco(l, on, bad)}"></ha-icon>${mot ? `<span class="lw-mot"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : ""}</button>`,
-      area: area !== this._lwName(l) ? area : "", name: this._lwName(l),
-      value: bad ? "–" : on ? (dim && pct != null ? fmt(pct, 0) : "an") : "aus", unit: !bad && on && dim && pct != null ? "%" : "",
-      status: timer || st, cls: `${on ? "on" : ""} ${bad ? "bad lwbad" : ""}`,
-    });
-  }
 
   _roomMini(room) {
     if (!(room.climates || []).length) return this._roomSetup(room, true);
@@ -6952,10 +6106,6 @@ class HauswerkPanel extends HTMLElement {
     return this._brief({ cls: "card br-mod-lw", tone, icon, label: `<ha-icon icon="mdi:lightbulb-outline"></ha-icon>Lichtwerk · jetzt`, big: `${on.length}<span>/${lights.length} an</span>`, title, side, lines, chips });
   }
 
-  _lwBriefHtml() {
-    const lights = this._lwLights();
-    return this._data.lichtwerk && lights.length ? this._lwBrief(lights) : "";
-  }
 
   _viewLights() {
     if (!this._data.lichtwerk) return `<section class="card empty"><ha-icon icon="mdi:lightbulb-alert-outline"></ha-icon><h2>Lichtwerk nicht geladen</h2><p>Bitte Home Assistant neu starten.</p></section>`;
@@ -7883,15 +7033,6 @@ class HauswerkPanel extends HTMLElement {
     }
   }
 
-  // ------------------------------------------------------------ Hausdienste: Hausmodi, Wartung, Wochenbericht
-  /** Hausmodi als Knopfleiste (Startseite und Tablet). */
-  _modesBar() {
-    const hd = this._status?.dienste;
-    if (!hd?.modes || !this._data?.settings?.hd_modes_show) return "";
-    const last = hd.last_mode && Date.now() - new Date(hd.last_mode.at) < 12 * 3600000 ? hd.last_mode.mode : null;
-    return `<div class="hmodes">${Object.entries(hd.modes).map(([k, m]) => `<button class="hmode ${last === k ? "on" : ""}" data-action="house-mode" data-mode="${k}" title="${esc((m.actions || []).map((a) => hd.actions?.[a] || a).join(" · "))}"><ha-icon icon="${m.icon}"></ha-icon><span>${esc(m.name)}</span></button>`).join("")}
-      ${this._admin ? `<button class="hmode set" data-action="settings-go" data-sub="modes" title="Hausmodi einstellen"><ha-icon icon="mdi:tune-variant"></ha-icon></button>` : ""}</div>`;
-  }
 
   /** Stand der Hausdienste neu holen (Wartung nach Ändern) und das Fenster neu zeichnen. */
   async _hdReload() {
@@ -8528,19 +7669,6 @@ class HauswerkPanel extends HTMLElement {
     </div>`;
   }
 
-  _w_mower(w, z) {
-    const bs = this._status?.beetwerk || {};
-    const E = bs.entities || {};
-    if (!E.mower) return `<p class="muted small">Kein Mähroboter gefunden.</p>`;
-    const mv = this._bwMowerState(bs);
-    const bat = this._bwNum(E.battery);
-    const why = (bs.reasons || []).map((r) => r.text);
-    const btn = (sv, l, i, cls = "") => `<button class="qbtn ${cls}" data-action="bw-svc" data-d="lawn_mower" data-s="${sv}" data-e="${esc(E.mower)}" data-l="${l}"><ha-icon icon="${i}"></ha-icon>${l}</button>`;
-    return `<div class="bw-w">${this._bwArt(mv, z === "s" ? "sm" : "")}<div class="bw-w-t"><b style="color:${mv.c}">${esc(mv.label)}</b>${bat != null ? `<small>Akku ${fmt(bat, 0)} %</small>` : ""}</div></div>
-      ${z !== "s" && why.length ? `<p class="muted small">Gerade nicht mähen: ${esc(why.join(", "))}</p>` : ""}
-      ${z !== "s" ? `<div class="bw-act">${mv.k === "mowing" ? btn("dock", "Zur Station", "mdi:home-import-outline") : btn("start_mowing", "Mähen", "mdi:play", "hot")}</div>` : ""}
-      ${z === "l" && bs.stats ? `<div class="vt-f"><span><b>${fmt(bs.stats.week_hours, 1)} Std.</b><small>gemäht · 7 Tage</small></span>${bs.next_start ? `<span><b>${new Date(bs.next_start).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</b><small>nächster Start</small></span>` : ""}</div>` : ""}`;
-  }
 
   _bwTimerPop(n) {
     const t = (this._status?.beetwerk?.timers || []).find((x) => x.id === n) || { id: n, on: false, start: "09:00", end: "13:00", days: [] };
@@ -9103,22 +8231,6 @@ class HauswerkPanel extends HTMLElement {
     return aid ? this._hass?.areas?.[aid]?.name || aid : null;
   }
 
-  /** Widget „Licht“. */
-  _w_light(w, z) {
-    const lights = this._lwLights();
-    if (!lights.length) return `<p class="muted small">Noch keine Lichter in Lichtwerk.</p>`;
-    const on = lights.filter((l) => l.st?.state === "on");
-    const nx = this._lwStatus?.next;
-    const head = `<div class="wbig"><span style="color:${on.length ? tint("#facc15") : "inherit"}">${on.length}<small>von ${lights.length} an</small></span></div>
-      ${nx ? `<small class="muted wnext">${nx.action === "on" ? "an" : "aus"} ${this._lwWhen(nx)} · ${esc(nx.reason)}</small>` : ""}`;
-    if (z === "s") return `${head}${on.length ? `<button class="secondary small" data-action="lw-cmd" data-ids="${on.map((l) => l.id).join(",")}" data-a="off"><ha-icon icon="mdi:lightbulb-off-outline"></ha-icon>Alle aus</button>` : ""}`;
-    const list = (z === "l" ? lights : on.length ? on : lights.slice(0, 4)).slice(0, z === "l" ? 12 : 5);
-    return `${head}<div class="wlist">${list.map((l) => {
-      const o = l.st?.state === "on";
-      const pct = this._lwPct(l);
-      return `<div class="wrow"><ha-icon icon="${this._lwIco(l, o)}" style="color:${this._lwColor(l)}"></ha-icon><span class="grow"><b>${esc(this._lwName(l))}</b><small>${esc(l.ls.cause || "")}</small></span><button class="sbtn" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${o ? "off" : "on"}" title="${o ? "Aus" : "An"}">${o ? (pct != null && pct < 100 ? `${pct} %` : "an") : "aus"}</button></div>`;
-    }).join("")}</div>`;
-  }
 
   // ------------------------------------------------------------ Kraftwerk
   /** Leistung eines Sensors in Watt (W, kW, MW), sonst null. */
@@ -10681,45 +9793,6 @@ class HauswerkPanel extends HTMLElement {
     return { icon: "mdi:help", c: "#94a3b8", title: id, body: "" };
   }
 
-  // ---- Widget
-  _w_energy(w, z) {
-    const p = this._data.settings;
-    if (!this._kwConfigured(p))
-      return `<div class="wok" style="--c:#94a3b8"><ha-icon icon="mdi:solar-power-variant"></ha-icon>Kraftwerk noch nicht eingerichtet</div>
-        ${this._admin ? `<button class="link tiny wmore" data-action="tab" data-tab="kwflow">Einrichten<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : ""}`;
-    const fl = this._kwFlow(p);
-    const v = this._kwView(fl);
-    const P = this._kwPrefs();
-    const t = P?.ok ? this._kwStats("today")?.total : null;
-    if (z === "s") {
-      const main = fl.has.solar ? [fl.solar, "Solar"] : [fl.home, "Haus"];
-      return `<div class="wbig"><span>${esc(this._kwFmt(main[0]).replace(/ (k?W)$/, ""))}<small>${/kW$/.test(this._kwFmt(main[0])) ? "kW" : "W"} ${main[1]}</small></span></div>
-        <div class="wline" style="--c:${fl.grid > 5 ? "#8b5cf6" : "#10b981"}"><ha-icon icon="${fl.grid > 5 ? "mdi:transmission-tower-import" : "mdi:transmission-tower-export"}"></ha-icon>${fl.grid == null ? "–" : `${v.text["grid-s"]} ${v.text.grid}`}</div>`;
-    }
-    if (z === "m") {
-      // Mini-Fluss: Solar → Haus → Netz (bzw. Netz → Haus), Akku darunter
-      const node = (icon, val, cap, c) => `<span class="wfn" style="--c:${c}"><ha-icon icon="${icon}"></ha-icon><b>${esc(val)}</b><small>${esc(cap)}</small></span>`;
-      const arrow = (on, dir = "→") => `<span class="wfa ${on ? "on" : ""}">${dir}</span>`;
-      const exp = fl.grid != null && fl.grid < -5;
-      return `<div class="wflow">
-        ${fl.has.solar ? node("mdi:solar-power-variant", v.text.solar, "Solar", "#f59e0b") + arrow((fl.solar || 0) > 5) : ""}
-        ${node("mdi:home-lightning-bolt-outline", v.text.home, "Haus", "#0ea5e9")}
-        ${fl.has.grid ? (exp ? arrow(true) : arrow((fl.grid || 0) > 5, "←")) + node(exp ? "mdi:transmission-tower-export" : "mdi:transmission-tower-import", v.text.grid, exp ? "Einspeisung" : "Bezug", exp ? "#10b981" : "#8b5cf6") : ""}
-      </div>
-      ${fl.has.batt ? `<div class="wline" style="--c:#ec4899"><ha-icon icon="mdi:home-battery-outline"></ha-icon>Akku ${fl.soc != null ? `${fmt(fl.soc, 0)} %` : ""}${fl.batt > 5 ? ` · entlädt ${esc(v.text.batt)}` : fl.batt < -5 ? ` · lädt ${esc(v.text.batt)}` : ""}</div>` : ""}
-      ${t ? `<div class="wline" style="--c:#10b981"><ha-icon icon="mdi:calendar-today"></ha-icon>Heute ${t.solar ? `${this._kwKwh(t.solar)} erzeugt · ` : ""}${t.autark != null ? `${fmt(t.autark, 0)} % selbst` : ""}</div>` : ""}`;
-    }
-    if (z === "m-alt") {
-      const mini = (icon, val, cap, c) => `<div class="wmini" style="--c:${c}"><ha-icon icon="${icon}" style="color:${c}"></ha-icon><b>${esc(val)}</b><small>${esc(cap)}</small></div>`;
-      return `<div class="wminis four">
-        ${fl.has.solar ? mini("mdi:solar-power-variant", v.text.solar, "Solar", "#f59e0b") : ""}
-        ${fl.has.grid ? mini(fl.grid > 5 ? "mdi:transmission-tower-import" : "mdi:transmission-tower-export", v.text.grid, v.text["grid-s"], fl.grid > 5 ? "#8b5cf6" : "#10b981") : ""}
-        ${mini("mdi:home-lightning-bolt-outline", v.text.home, "Haus", "#0ea5e9")}
-        ${fl.has.batt ? mini("mdi:home-battery-outline", fl.soc != null ? `${fmt(fl.soc, 0)} %` : v.text.batt, fl.batt > 5 ? "entlädt" : fl.batt < -5 ? "lädt" : "Batterie", "#ec4899") : ""}
-      </div>${t ? `<div class="wline" style="--c:#10b981"><ha-icon icon="mdi:calendar-today"></ha-icon>Heute ${t.solar ? `${this._kwKwh(t.solar)} erzeugt · ` : ""}${t.autark != null ? `${fmt(t.autark, 0)} % autark` : `${this._kwKwh(t.use)} verbraucht`}</div>` : ""}`;
-    }
-    return `<div class="wsplit"><div>${this._kwDiagram(fl, true)}</div><div>${t ? this._kwKpis(t, P) : `<p class="muted small">Tageswerte kommen aus dem Energie-Dashboard von Home Assistant.</p>`}</div></div>`;
-  }
 
   // ------------------------------------------------------------ Rollwerk
   _rwCovers() {
@@ -13041,7 +12114,6 @@ class HauswerkPanel extends HTMLElement {
         period: p.vacation_from && p.vacation_to ? `${d(p.vacation_from)} – ${d(p.vacation_to)}` : "Zeitraum – keiner eingetragen",
         calendar: p.vacation_calendar ? `Kalender ${this._entityName(p.vacation_calendar)}` : "Kalender – keiner gewählt",
       }[p.vacation_source || "period"];
-      const n = this._widgets().length;
       const su = this._setupSteps(p).slice(1, -1);
       const themeName = { auto: "Wie HA", sun: "Sonne", light: "Hell", dark: "Dunkel", xmas: "Weihnachten" }[p.look_theme || "auto"];
       const nch = (p.notify_channels || []).length;
@@ -13393,18 +12465,6 @@ class HauswerkPanel extends HTMLElement {
     return `<div class="setnav" role="tablist" aria-label="Einstellungen">${items.map(([k, l, i, tab]) => `<button class="sn ${scope === k ? "on" : ""}" role="tab" aria-selected="${scope === k}" data-action="set-nav" data-tab="${tab}" data-sys="${k === "sys" ? 1 : 0}"><span class="sn-ic">${modIcon(i)}</span><span>${l}</span></button>`).join("")}</div>`;
   }
 
-  /** Haken „Experteneinstellungen“ oben in den Einstellungen jedes Moduls. */
-  _expertCard(scope) {
-    const mod = EXPERT_MOD[scope];
-    if (!mod) return "";
-    const on = this._expertOn(mod);
-    const name = { haus: "Hauswerk", heizen: "Heizwerk", rollwerk: "Rollwerk", kraftwerk: "Kraftwerk" }[mod];
-    const what = { haus: "Funk-Auslastung", heizen: "Wärmeanforderung, Kalibrierung und im Raum: Regelung im Detail, Fenster-Feinheiten", rollwerk: "Nach Neustart und im Profil alle Einstellungen der Cover Control Automation", kraftwerk: "getrennte Einspeisung und Vorzeichen umdrehen" }[mod];
-    return `<button class="xcard ${on ? "on" : ""}" data-action="expert-mod" data-mod="${mod}" role="switch" aria-checked="${on}">
-      <span class="xc-box" aria-hidden="true">${on ? "✓" : ""}</span>
-      <span class="grow"><b>Experteneinstellungen</b><small>${on ? `Alle Einstellungen von ${name} sichtbar` : `Blendet ein: ${what}`}</small></span>
-      <ha-icon class="xc-ic" icon="mdi:school-outline"></ha-icon></button>`;
-  }
 
   _settingsList(scope = this._tab === "house" ? (this._setSys ? "sys" : "house") : this._tab === "shutset" ? "rw" : this._tab === "kwset" ? "kw" : this._tab === "lightset" ? "lw" : this._tab === "gardenset" ? "bw" : this._tab === "secset" ? "ww" : this._tab === "vacset" ? "pw" : "heat") {
     const q = (this._setQuery || "").toLowerCase().trim();
@@ -14734,61 +13794,6 @@ class HauswerkPanel extends HTMLElement {
         };
       }
 
-      case "widget-add": {
-        const have = new Set(this._widgets().map((w) => w.type));
-        const dr = this._pop.draft || {};
-        const preview = (k, d) => {
-          const size = dr.size || d.size || "m";
-          return `<div class="wprev">
-            <div class="segs small">${[["s", "Klein"], ["m", "Mittel"], ["l", "Groß"]].map(([v, l]) => `<button class="seg ${size === v ? "on" : ""}" data-action="w-pick-size" data-v="${v}">${l}</button>`).join("")}</div>
-            <div class="wgrid wprev-g">${this._widget({ id: "vorschau", type: k, size, title: null, entities: [] }, -1, false, 0)}</div>
-            ${d.config ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nach dem Hinzufügen wählst du, was es zeigen soll.</p>` : ""}
-            <button class="primary" data-action="w-add" data-type="${k}" data-size="${size}"><ha-icon icon="mdi:plus"></ha-icon>${have.has(k) ? "Noch einmal hinzufügen" : "Hinzufügen"}</button>
-          </div>`;
-        };
-        return {
-          icon: "mdi:widgets-outline", c: "#2dd4bf", title: "Widget hinzufügen", sub: "Antippen für eine Vorschau mit deinen Daten",
-          body: `<div class="wcat">${Object.entries(WIDGETS)
-            .map(([k, d]) => `
-              <button class="wcat-i ${dr.sel === k ? "on" : ""}" data-action="w-pick" data-type="${k}" style="--c:${d.c}" aria-expanded="${dr.sel === k}">
-                <span class="sr-ic"><ha-icon icon="${d.icon}"></ha-icon></span>
-                <span class="sr-t"><b>${d.name}${have.has(k) ? ` <em class="badge">SCHON DA</em>` : ""}</b><small class="wrap">${d.text}</small></span>
-                <ha-icon class="sr-go" icon="${dr.sel === k ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon>
-              </button>${dr.sel === k ? preview(k, d) : ""}`)
-            .join("")}</div>`,
-          foot: `<button class="secondary" data-action="pop-close">Schließen</button>`,
-        };
-      }
-
-      case "widget": {
-        const dr = this._pop.draft;
-        const w = this._widgets()[dr.i] || {};
-        const def = WIDGETS[w.type] || {};
-        return {
-          icon: def.icon || "mdi:widgets-outline", c: def.c || "#2dd4bf", title: `Widget „${def.name || ""}“`,
-          body: `
-            <label class="field"><span>Titel (leer = „${def.name || ""}“)</span><input type="text" maxlength="40" data-pop="title" value="${esc(dr.title)}" placeholder="${esc(def.name || "")}"></label>
-            <div class="field"><span>Größe</span>
-              <div class="segs small">${[["s", "Klein", "mdi:square-small"], ["m", "Mittel", "mdi:square-outline"], ["l", "Groß", "mdi:rectangle-outline"]]
-                .map(([v, l, i]) => `<button class="seg ${dr.size === v ? "on" : ""}" data-action="w-size" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`)
-                .join("")}</div>
-              <small class="muted">${{ s: "Klein: nur das Wichtigste auf einen Blick.", m: "Mittel: mit Kennzahlen bzw. Liste.", l: "Groß: volle Breite mit allen Einzelheiten." }[dr.size] || ""}</small></div>
-            ${def.forecast ? `
-            <div class="field"><span>Zeitraum</span>
-              <div class="segs small">${[["hourly", "Nächste Stunden", "mdi:clock-outline"], ["daily", "Nächste Tage", "mdi:calendar-week"]]
-                .map(([v, l, i]) => `<button class="seg ${(dr.mode || "hourly") === v ? "on" : ""}" data-action="w-mode" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`)
-                .join("")}</div></div>
-            <div class="field"><span>Wetter-Entität (leer = wie unter Einstellungen › Wetter)</span>${this._picker("w_weather", dr.w_weather ? [dr.w_weather] : [])}</div>
-            <p class="muted small">Kann die Entität keine Stunden-Prognose, zeigt das Widget die Tage (und umgekehrt).</p>` : ""}
-            ${def.cal ? `
-            <div class="field"><span>Kalender${w.type === "events" ? " (optional)" : ""} – z. B. Müllabfuhr, Familie</span>${this._picker("w_calendars", dr.w_calendars || [])}</div>
-            <p class="muted small">Leer = die Kalender unter Darstellung › Tabletmodus. Müll-Termine bekommen ein passendes Symbol (Rest, Bio, Papier, Gelb, Glas).</p>` : def.config ? `
-            <div class="field"><span>${w.type === "shortcuts" ? "Knöpfe: Szenen, Skripte, Schalter, Lichter …" : "Sensoren und andere Entitäten"}</span>${this._picker("w_entities", dr.w_entities || [])}</div>
-            <p class="muted small">${w.type === "shortcuts" ? "Ein Tipp schaltet um bzw. startet Skript oder Szene. Es gelten die Rechte des angemeldeten Benutzers." : "Zeigt den aktuellen Wert mit Einheit."}</p>` : ""}`,
-          foot: `<button class="secondary" data-action="pop-close">Abbrechen</button><button class="primary" data-action="w-save"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button>`,
-        };
-      }
-
       case "weather": {
         const S = this._hass.states;
         const weathers = Object.keys(S).filter((e) => e.startsWith("weather.")).sort();
@@ -15690,6 +14695,10 @@ class HauswerkPanel extends HTMLElement {
       return k === "wall" ? "Wandthermostat" : k === "trv" ? "Heizkörper-Thermostat" : "Thermostat";
     }
     if ((dom === "switch" || dom === "input_boolean") && /fu(ss|ß)boden|fbh|fl(ä|ae)chen|heizkreis|stellantrieb/.test(txt)) return "Fußbodenheizung";
+    if (dom === "cover") {
+      if (/garag|saugrob|robo/.test(txt) || ["garage", "gate"].includes(dc)) return dc === "gate" ? "Tor" : "Garage";
+      return { awning: "Markise", blind: "Jalousie", curtain: "Vorhang", shade: "Rollo", door: "Tür", window: "Fenster" }[dc] || "Rollladen";
+    }
     if (dom === "binary_sensor") {
       return { window: "Fensterkontakt", door: "Türkontakt", opening: "Öffnungskontakt", garage_door: "Garagentor", motion: "Bewegungsmelder",
         occupancy: "Präsenzmelder", presence: "Präsenzmelder", battery: "Batterie", moisture: "Wassermelder", smoke: "Rauchmelder" }[dc]
@@ -16714,93 +15723,6 @@ class HauswerkPanel extends HTMLElement {
         if (this._tab !== "plans") this._setView("plans");
         else this._renderMain();
         break;
-      case "w-edit":
-        this._wEdit = !this._wEdit;
-        this._renderMain();
-        break;
-      case "w-add-open":
-        this._openPop("widget-add");
-        break;
-      case "w-pick":
-        this._pop.draft = { ...(this._pop.draft || {}), sel: this._pop.draft?.sel === el.dataset.type ? null : el.dataset.type, size: null };
-        this._renderPop();
-        if (this._pop.draft.sel) this.shadowRoot.querySelector(".wprev")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        break;
-      case "w-pick-size":
-        this._pop.draft.size = el.dataset.v;
-        this._renderPop();
-        break;
-      case "w-add": {
-        const def = WIDGETS[el.dataset.type];
-        const list = clone(this._widgets());
-        const w = { id: Math.random().toString(16).slice(2, 10), type: el.dataset.type, size: el.dataset.size || def.size || "m", title: null, entities: [] };
-        list.push(w);
-        this._wEdit = true;
-        await this._saveWidgets(list);
-        if (def.config && !def.cal) this._openPop("widget", { i: list.length - 1, title: "", size: w.size, w_entities: [], w_calendars: [] });
-        else this._closePop();
-        this._toast(`Widget „${def.name}“ hinzugefügt`);
-        break;
-      }
-      case "w-move": {
-        const list = clone(this._widgets());
-        const i = Number(el.dataset.i), j = i + Number(el.dataset.d);
-        if (j < 0 || j >= list.length) break;
-        [list[i], list[j]] = [list[j], list[i]];
-        await this._saveWidgets(list);
-        break;
-      }
-      case "w-del": {
-        const list = clone(this._widgets());
-        const w = list[Number(el.dataset.i)];
-        if (!confirm(`Widget „${w.title || WIDGETS[w.type]?.name}“ entfernen?`)) break;
-        list.splice(Number(el.dataset.i), 1);
-        await this._saveWidgets(list);
-        break;
-      }
-      case "w-sugg": {
-        const list = clone(this._widgets());
-        list[Number(el.dataset.i)].entities = el.dataset.ids.split(",").filter(Boolean);
-        await this._saveWidgets(list);
-        break;
-      }
-      case "w-conf": {
-        const w = this._widgets()[Number(el.dataset.i)];
-        this._openPop("widget", { i: Number(el.dataset.i), title: w.title || "", size: this._wSize(w), w_entities: [...(w.entities || [])], w_calendars: [...(w.entities || [])], w_weather: w.type === "forecast" ? (w.entities || [])[0] || null : null, mode: w.mode || "hourly" });
-        break;
-      }
-      case "w-mode":
-        this._pop.draft.mode = el.dataset.v;
-        this._renderPop();
-        break;
-      case "w-size":
-        this._pop.draft.size = el.dataset.v;
-        this._renderPop();
-        break;
-      case "w-save": {
-        const dr = this._pop.draft;
-        const list = clone(this._widgets());
-        const isFc = list[dr.i].type === "forecast";
-        const isCal = !!WIDGETS[list[dr.i].type]?.cal;
-        Object.assign(list[dr.i], { title: dr.title.trim() || null, size: dr.size, entities: isFc ? (dr.w_weather ? [dr.w_weather] : []) : isCal ? dr.w_calendars || [] : dr.w_entities || [] });
-        if (isFc) list[dr.i].mode = dr.mode || "hourly";
-        await this._saveWidgets(list);
-        this._closePop();
-        break;
-      }
-      case "w-sc": {
-        const id = el.dataset.e;
-        const d = id.split(".")[0];
-        const [dom, svc] = { script: ["script", "turn_on"], scene: ["scene", "turn_on"], button: ["button", "press"], input_button: ["input_button", "press"], lock: [ "lock", this._hass.states[id]?.state === "locked" ? "unlock" : "lock"] }[d] || ["homeassistant", "toggle"];
-        try {
-          await this._hass.callService(dom, svc, { entity_id: id });
-          this._toast(`${this._entityName(id)}: ${svc === "toggle" ? "umgeschaltet" : "ausgeführt"}`);
-        } catch (err) {
-          this._toast(err.message || "Aktion fehlgeschlagen");
-        }
-        setTimeout(() => this._tab === "start" && this._renderMain(), 700);
-        break;
-      }
       case "rw-view":
         this._rwv = el.dataset.v;
         try {
@@ -18298,14 +17220,6 @@ class HauswerkPanel extends HTMLElement {
         this._renderPop();
         this._renderMain();
         break;
-      case "tstart": {
-        const own = el.dataset.v === "own";
-        const cur = this._widgets();
-        this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { start_widgets_tablet: own ? cur.map((w) => ({ ...w })) : null } });
-        this._tFit = {};
-        this._renderMain();
-        break;
-      }
       case "tpage-step":
         this._tabletGo((this._tPage[this._tab] || 0) + Number(el.dataset.d));
         break;
@@ -18693,7 +17607,6 @@ const EXPERT_MOD = { house: "haus", sys: "haus", heat: "heizen", rw: "rollwerk",
 const SET_OFT = ["presence", "vacation", "notify", "plans", "tablet", "rwcovers"];
 const SET_FINE = ["calibration", "liming", "demand", "radio", "protect", "boost", "rwrecovery", "solar"];
 // Lüft-Bilanz je Raum: Ampel
-const VB = { ok: ["#22c55e", "gut gelüftet"], warn: ["#f59e0b", "bald lüften"], bad: ["#ef4444", "zu selten gelüftet"] };
 const LW_POPS = ["lwadd", "lwgeneral", "lwauto", "lwlinks", "lwsim"];
 // Vorschläge beim Eintippen eines eigenen Symbols (mdi-Namen, dazu deutsche Stichworte)
 const MDI_SUGGEST = `lightbulb lightbulb-outline lightbulb-on lightbulb-on-outline lightbulb-group lightbulb-group-outline lightbulb-spot lightbulb-variant lightbulb-variant-outline lightbulb-cfl lightbulb-fluorescent-tube lightbulb-night lightbulb-night-outline ceiling-light ceiling-light-outline ceiling-light-multiple ceiling-light-multiple-outline ceiling-fan ceiling-fan-light chandelier light-recessed track-light track-light-off wall-sconce wall-sconce-outline wall-sconce-round wall-sconce-round-outline wall-sconce-flat wall-sconce-flat-outline floor-lamp floor-lamp-outline floor-lamp-dual floor-lamp-dual-outline floor-lamp-torchiere floor-lamp-torchiere-outline desk-lamp lamp lamp-outline lamps lamps-outline lava-lamp led-strip led-strip-variant led-on led-off led-outline string-lights candle candelabra candelabra-fire outdoor-lamp coach-lamp coach-lamp-variant post-lamp lighthouse globe-light globe-light-outline spotlight spotlight-beam light-flood-down light-flood-up light-switch light-switch-off motion-sensor television-ambient-light christmas-tree christmas-tree-outline pine-tree star star-outline weather-night moon-waning-crescent white-balance-sunny sun-wireless sun-wireless-outline power-socket-eu power-socket-de power-plug power-plug-outline toggle-switch toggle-switch-outline bell bell-outline bell-ring bell-ring-outline doorbell speaker speaker-wireless music music-note radio fan fan-off air-purifier air-conditioner heat-wave radiator fireplace fire television television-classic monitor laptop desktop-tower-monitor router-wireless printer fridge fridge-outline stove coffee-maker coffee-maker-outline kettle microwave washing-machine tumble-dryer dishwasher robot-vacuum water-boiler water-pump door door-open garage garage-open gate fence window-shutter window-open-variant blinds curtains home home-outline home-floor-1 home-floor-2 home-roof sofa sofa-outline bed bed-outline bed-king bunk-bed bathtub shower toilet desk chair-rolling table-furniture stairs flower flower-outline sprout tree palm-tree grass watering-can pool hot-tub umbrella-beach car car-electric ev-station bicycle dog cat paw baby-carriage teddy-bear gamepad-variant book-open-variant`.split(" ");

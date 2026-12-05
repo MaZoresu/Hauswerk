@@ -225,38 +225,6 @@ def test_jede_seite_ueber_ihre_adresse(panel):
             assert panel.js(f"(v) => {{ history.replaceState(null, '', location.pathname); return {EL}._viewFromPath(); }}", view) == view
 
 
-def test_widgets_in_jeder_groesse(panel):
-    panel.js(f"(kw) => Object.assign({EL}._data.settings, kw)", KW)
-    types_ = panel.js("Object.keys(WIDGETS)")
-    for size in ("s", "m", "l"):
-        widgets = [{"id": f"w{i}", "type": t, "size": size, "title": None, "entities": []} for i, t in enumerate(types_)]
-        panel.js(f"(w) => {{ {EL}._data.settings.start_widgets = w; }}", widgets)
-        panel.view("start")
-        panel.wait(400)
-        panel.js(f"{EL}._renderMain()")
-        panel.ok(f"Widgets in Größe {size}")
-        assert panel.js(f"{EL}.shadowRoot.querySelectorAll('.wdg').length") == len(types_)
-
-
-def test_jedes_widget_hinzufuegen(panel):
-    """Wie im Fehlerbericht: Widget hinzufügen speichert die Startseite – das Backend muss jedes Widget annehmen."""
-    panel.view("start")
-    types_ = panel.js("Object.keys(WIDGETS)")
-    for t in types_:
-        panel.js(f"{EL}._openPop('widget-add')")
-        panel.wait()
-        panel.click(f'[data-action="w-pick"][data-type="{t}"]')
-        assert panel.has(".wprev .wdg"), f"keine Vorschau für {t}"
-        for size in ("s", "l", "m"):
-            panel.click(f'[data-action="w-pick-size"][data-v="{size}"]')
-            panel.ok(f"Vorschau {t} in Größe {size}")
-        panel.click(f'[data-action="w-add"][data-type="{t}"]')
-        panel.ok(f"Widget {t} hinzufügen")
-        panel.js(f"{EL}._closePop()")
-    saved = [m for m in panel.sent() if m["type"] == "hauswerk/heizen/settings/save" and "start_widgets" in m["settings"]]
-    assert {w["type"] for w in saved[-1]["settings"]["start_widgets"]} >= set(types_)
-
-
 def _settings_pops(panel, view):
     # mit Experteneinstellungen, damit auch deren Fenster geprüft werden
     panel.js(f"() => ['haus', 'heizen', 'rollwerk', 'kraftwerk'].forEach((m) => {EL}._setExpert(m, true))")
@@ -408,31 +376,6 @@ def test_fehler_wird_angezeigt(panel):
     panel.js(f"{EL}._lastErr = null")
     panel.errors.clear()
     panel.js(f"(() => {{ const r = {EL}.shadowRoot; r.querySelectorAll('.hw-fail').forEach((x) => x.remove()); }})()")
-
-
-def test_widgets_ziehen(panel):
-    """Im Anpassen-Modus ein Widget am Griff nach hinten ziehen – die neue Reihenfolge wird gespeichert."""
-    panel.page.set_viewport_size({"width": 1100, "height": 900})
-    # „Jetzt wichtig“ für heute quittieren, damit alle Widgets im Bild sind
-    panel.js(f"(() => {{ const k = {EL}._hints().map((h) => {EL}._ackKey(h)); localStorage.setItem('hauswerk.ack', JSON.stringify({{ day: new Date().toLocaleDateString('sv'), keys: k }})); }})()")
-    panel.view("start")
-    before = [w["type"] for w in panel.js(f"{EL}._widgets()")]
-    panel.click('[data-action="w-edit"]')
-    grip = panel.page.locator("hauswerk-panel .wdg[data-wi='0'] .wdrag")
-    target = panel.page.locator(f"hauswerk-panel .wdg[data-wi='{len(before) - 1}']")
-    g, t = grip.bounding_box(), target.bounding_box()
-    panel.page.mouse.move(g["x"] + g["width"] / 2, g["y"] + g["height"] / 2)
-    panel.page.mouse.down()
-    for k in range(1, 11):
-        panel.page.mouse.move(t["x"] + t["width"] * 0.8 * k / 10 + 1, t["y"] + t["height"] * 0.9 * k / 10 + 1)
-        panel.wait(30)
-    panel.page.mouse.move(t["x"] + t["width"] * 0.8, t["y"] + t["height"] * 0.9)
-    panel.page.mouse.up()
-    panel.wait(400)
-    after = [w["type"] for w in panel.js(f"{EL}._widgets()")]
-    assert after != before and sorted(after) == sorted(before), (before, after)
-    assert after[-1] == before[0] or after.index(before[0]) > 0
-    panel.ok("Widgets ziehen")
 
 
 def test_suche_ueber_alles(panel):
@@ -652,40 +595,13 @@ def test_tablet_seitenleiste(tablet):
     assert p.js("localStorage.getItem('hauswerk.tablet.sidebar_prev')") is None
 
 
-def test_tablet_eigene_startseite(tablet):
-    """Im Anpassen-Modus am Tablet: „Eigene“ legt eine Tablet-Startseite an, Handy/PC bleiben unverändert."""
-    p = tablet
-    p.js("localStorage.setItem('hauswerk.tablet.tstart', 'widgets')")
-    p.view("start")
-    p.click('[data-action="w-edit"]')
-    assert p.has(".tstart")
-    phone = p.js(f"JSON.stringify({EL}._data.settings.start_widgets)")
-    p.click('.tstart [data-action="tstart"][data-v="own"]')
-    p.wait(300)
-    assert p.js(f"Array.isArray({EL}._data.settings.start_widgets_tablet)")
-    n = len(p.js(f"{EL}._widgets()"))
-    p.click('[data-action="w-add-open"]')
-    p.wait()
-    p.click('#pop [data-action="w-pick"]')
-    p.click('#pop [data-action="w-add"]')
-    p.wait(300)
-    assert len(p.js(f"{EL}._data.settings.start_widgets_tablet")) == n + 1
-    assert p.js(f"JSON.stringify({EL}._data.settings.start_widgets)") == phone, "Handy-Startseite verändert"
-    p.click('[data-action="w-edit"]') if not p.has(".tstart") else None
-    p.click('.tstart [data-action="tstart"][data-v="same"]')
-    p.wait(300)
-    assert p.js(f"{EL}._data.settings.start_widgets_tablet") is None
-    p.ok("Tablet-Startseite")
-
-
 def test_tablet_sperren_und_groesse(tablet):
     p = tablet
-    p.js("localStorage.setItem('hauswerk.tablet.tstart', 'widgets')")
     p.view("start")
-    assert p.has('[data-action="w-edit"]')
+    assert p.js(f"{EL}._admin") is True
     p.js("localStorage.setItem('hauswerk.tablet.lock', '1')")
     p.view("start")
-    assert not p.has('[data-action="w-edit"]'), "gesperrt: kein Anpassen"
+    assert p.js(f"{EL}._admin") is False, "gesperrt: nichts einstellen"
     # 3 Sekunden auf das Logo: entsperrt
     box = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.brand').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
     p.page.mouse.move(*box)
@@ -693,7 +609,7 @@ def test_tablet_sperren_und_groesse(tablet):
     p.wait(3200)
     p.page.mouse.up()
     p.wait(200)
-    assert p.has('[data-action="w-edit"]'), "nicht entsperrt"
+    assert p.js(f"{EL}._admin") is True, "nicht entsperrt"
     p.js("localStorage.setItem('hauswerk.tablet.lock', '0')")
     # Größe „Groß“ macht im Tablet größer
     p.view("overview")
@@ -851,32 +767,6 @@ def test_tablet_gleiche_leisten_und_kacheln(browser, server):
         first = sum(1 for x in cols[0] if x <= c)
         assert abs(first - (5 - first)) <= 1, cols
     page.close()
-
-def test_neue_widgets_lage_ereignisse_termine(panel):
-    panel.js(f"""(kw) => {{ Object.assign({EL}._data.settings, kw, {{ calendars: ['calendar.muell'] }});
-        {EL}._hass.callApi = async () => [{{ summary: 'Restmüll', start: {{ date: new Date().toISOString().slice(0, 10) }} }},
-                                           {{ summary: 'Papier', start: {{ date: new Date(Date.now() + 864e5).toISOString().slice(0, 10) }} }}];
-        {EL}._data.settings.start_widgets = [{{ id: 'a', type: 'lage', size: 'm' }}, {{ id: 'b', type: 'events', size: 'm' }},
-          {{ id: 'c', type: 'calendar', size: 'm' }}, {{ id: 'd', type: 'values', size: 'm' }}]; }}""", KW)
-    panel.view("start")
-    panel.wait(400)
-    panel.js(f"{EL}._renderMain()")
-    lage = panel.js(f"[...{EL}.shadowRoot.querySelectorAll('.wl')].map((x) => x.dataset.tab)")
-    assert lage == ["overview", "shutters", "kwflow", "lights"], lage
-    assert "Restmüll" in panel.js(f"{EL}.shadowRoot.querySelector('.wcal').innerText")
-    assert "Papier" in panel.js(f"{EL}.shadowRoot.querySelector('.wcal').innerText")
-    ev = panel.js(f"{EL}.shadowRoot.querySelector('.wev').innerText")
-    # Rollladen-Fahrten der Vorschau liegen bis 16:50 – danach erst wieder morgen (hinter den Terminen)
-    hour = panel.js("new Date().getHours()")
-    assert "Restmüll" in ev and ("Rollläden" in ev or hour >= 16 or hour < 6), ev  # nachts füllen Heizwechsel die Liste
-    # Werte leer: Vorschlag übernehmen
-    panel.click('[data-action="w-sugg"]')
-    panel.wait(300)
-    assert len(panel.js(f"{EL}._data.settings.start_widgets.find((w) => w.type === 'values').entities")) >= 1
-    panel.click('.wl[data-tab="shutters"]')
-    assert panel.js(f"{EL}._tab") == "shutters"
-    panel.ok("neue Widgets")
-
 
 def test_teil_update_statt_neu_zeichnen(panel):
     """Neue Werte: die Raumkachel bleibt dasselbe Element, nur die Zahl ändert sich; ohne Änderung passiert nichts."""
@@ -1081,7 +971,6 @@ def test_lueften_seite_und_kacheln(panel):
     assert "4/10 Min." in text and "Lüften: " in text
     hints = [h["text"] for h in p.js(f"{EL}._hints()")]
     assert "Jetzt 10 Min. lüften" in hints
-    assert "Lüftet" in p.js(f"() => {EL}._w_vent({{}}, 'l')") or "Min." in p.js(f"() => {EL}._w_vent({{}}, 'l')")
     p.js(f"() => {{ {EL}._openPop('vent'); }}")
     p.wait()
     p.click('#pop [data-action="set-seg"][data-key="vent_morning"][data-v="07:00"]')
@@ -1765,7 +1654,7 @@ def test_jetzt_wichtig_und_quittieren(panel):
     p.view("start")
     p.wait()
     warn = p.js(f"{EL}._hints().filter((h) => h.lvl === 'warn').length")
-    if warn:
+    if warn and p.has('#main .now-box'):
         rows = p.js(f"{EL}.shadowRoot.querySelectorAll('#main .now-box .now-r').length")
         assert 1 <= rows <= 3
         key = p.js(f"{EL}.shadowRoot.querySelector('#main .now-box [data-action=now-ack]')?.dataset.key")
@@ -1803,7 +1692,6 @@ def test_lueft_bilanz_ampel(panel):
     assert h and h[0]["lvl"] == "warn" and "3 Tage nicht gelüftet, Feuchte morgens 68 %" in h[0]["sub"]
 
 
-
 def test_tablet_wand_startseite_und_details(tablet):
     """Tablet: Wand-Startseite (Uhr, Jetzt wichtig, Modul-Kacheln) ohne Seiten; „Automatisch“ zeigt Wand-Kacheln bis zur
     ersten Berührung, danach Details; Rollläden und Lichter je Raum mit Sammel-Fenster; Seiten-Pfeile; Kraftwerk in zwei Spalten."""
@@ -1813,10 +1701,10 @@ def test_tablet_wand_startseite_und_details(tablet):
     p.js("localStorage.setItem('hauswerk.tablet.tview', 'auto')")
     p.view("start")
     p.wait(300)
-    assert p.has(".wstart .ws-time") and p.js(f"{EL}._tPages") == 1
-    names = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.ws-r .wt-n b')].map((b) => b.textContent)")
-    assert names[:4] == ["Heizwerk", "Rollwerk", "Kraftwerk", "Lichtwerk"] and "Termine" in names and "Wartung" in names and "Anwesenheit" not in names, names
-    p.page.locator("hauswerk-panel .ws-r .wt").first.click()
+    # Startseite am Tablet: Uhr links, Modul-Kacheln rechts (Minimal Control)
+    assert p.has(".mc-wall .mc-clock") and p.has(".mc-wall .mc-mod")
+    p.view("overview")
+    p.page.mouse.click(5, 300)
     p.wait(300)
     assert p.js(f"{EL}._tab") == "overview"
     # erste Berührung → Details
@@ -2134,11 +2022,6 @@ def test_beetwerk_maeher_erweitert(panel):
     p.wait()
     assert "Wächter" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
-    # Widget
-    p.view("start")
-    p.wait()
-    html = p.js(f"{EL}._widget({{ id: 'm', type: 'mower', size: 'l', title: null, entities: [] }}, 0, false, 1)")
-    assert "bw-art" in html and "gemäht · 7 Tage" in html and "Zur Station" in html
 
 
 def test_beetwerk_maehplan(panel):
@@ -2309,7 +2192,7 @@ def test_termine_uebersicht(tablet):
     p = tablet
     p.view("start")
     p.wait(300)
-    p.js(f"() => {{ {EL}.shadowRoot.querySelector('.ws-r [data-pop=\"agenda\"]').click(); }}")
+    p.js(f"{EL}._openPop('agenda')")
     p.wait(600)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     for w in ("Termine", "Elternabend", "Grundschule", "Restabfall", "Oma Geburtstag", "ganztägig"):
@@ -2433,7 +2316,7 @@ def test_wetter_details(panel):
     p = panel
     p.view("start")
     p.wait(800)
-    p.click(".wxopen")
+    p.click(".mc-wxnow")
     p.wait(600)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     for w in ("Nächste 24 Stunden", "7 Tage", "Fürs Haus", "heute Nacht Frost", "Böen bis 62 km/h", "Mähen" if False else "Kälteste Nacht"):
@@ -2441,9 +2324,6 @@ def test_wetter_details(panel):
     assert p.has("#pop .wxchart svg .wxl") and p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .wxd').length") == 7
     assert " Uhr Uhr" not in txt
     p.js(f"{EL}._closePop()")
-    # groß: Regenbalken je Stunde, „jetzt“ mit dem gemessenen Wert
-    html = p.js(f"{EL}._w_forecast({{ mode: 'hourly', entities: [] }}, 's', true)")
-    assert "fcrb" in html and f">{p.js(f'Math.round({EL}._weather().temp)')}°<" in html
 
 
 def test_tablet_lichtwerk_wand(tablet):
@@ -2488,7 +2368,6 @@ def test_tablet_lichtwerk_wand(tablet):
     p.js(f"{EL}._openPop('lwarea:Wohnzimmer')")
     p.wait(300)
     assert p.has('#pop [data-action="lw-mood"][data-m="Nachtlicht"]')
-
 
 
 def test_lueften_uebersichtlich(panel, browser, server):
@@ -2742,9 +2621,6 @@ def test_wartung_bereich(panel):
         p.click('[data-action="mt-ignore"]')
         p.wait(300)
         assert any(m["type"].endswith("settings/save") and m.get("settings", {}).get("hd_dev_ignore") for m in p.sent())
-    # Widget
-    html = p.js(f"{EL}._w_maint({{}}, 'm')")
-    assert "mrow" in html or "Nichts fällig" in html
 
 
 def test_kopfzeile_anwesenheit(panel):
@@ -2990,7 +2866,6 @@ def test_heimweg_vorheizen_panel(panel):
     assert any(m["type"] == "hauswerk/heizen/settings/save" and m["settings"].get("homeward_devices") == ["prox1"] for m in p.sent())
 
 
-
 def test_rollwerk_einstellungen_neu(panel):
     """Rollwerk-Einstellungen: Jetzt wichtig, Rollläden als Karten nach Raum, Profile mit „gilt für“, Schutz, Wartung, Zahnrad, langer Druck."""
     p = panel
@@ -3066,7 +2941,6 @@ def test_beetwerk_einstellungen_neu(panel):
     p.js(f"() => {EL}._openPop('bwseason')")
     p.wait()
     assert "Saison-Hinweise" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-
 
 
 def test_minimal_control(panel):

@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.22 – 2026-12-05
+
+### Geändert – Tablet geprüft
+- Wachwerk, Lüften (Lüftdauer je Raum), Benachrichtigungen und Garage im Tablet-Layout durchgesehen – alles passt, Wachwerk scrollt bei vielen Karten.
+- **Geräte-Auswahl:** Abdeckungen heißen nach ihrer Art – „Garage“ (z. B. die Saugroboter-Garage), „Tor“, „Markise“, „Jalousie“, „Rollo“ statt immer „Rollladen“.
+
+### Intern – altes Layout entfernen, Schritt 1
+- Der Code der früheren Widget-Startseite (Widgets, Anpassen, Ziehen, Wand-Startseite des alten Layouts) ist entfernt – rund 1 200 Zeilen. Seit 2026.12.7 war er nicht mehr erreichbar. Das Panel ist dadurch etwa 20 KB kleiner und lädt etwas schneller. Für dich ändert sich nichts.
+
 ## 2026.12.21 – 2026-12-05
 
 ### Neu – Putzwerk › Garage im Protokoll, auch von außen
