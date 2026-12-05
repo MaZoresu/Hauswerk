@@ -3215,7 +3215,11 @@ def test_minimal_control_wachwerk(panel):
     p.wait()
     assert p.js(f"{EL}._pop?.id") == "wwdet" and "Rauch & Hitze" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
-    p.click('.mc-hh [data-pop="mcwarn"]')
+    # Warnung steht nicht mehr doppelt im Kopf, sondern in „Wetter & Draußen“ (antippen = voller Text)
+    assert not p.has('.mc-hh [data-pop="mcwarn"]') and "Wetter & Draußen" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-w').innerText")
+    assert p.has('.mc-ww-w .mc-pl') and p.has('.mc-ww-w [data-pop="wwout"]') and not p.has('section.mc-pl')
+    assert "noch Küche Tür offen" in p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    p.click('.mc-ww-w [data-pop="mcwarn"]')
     p.wait()
     assert p.js(f"{EL}._pop?.id") == "mcwarn"
     p.js(f"{EL}._closePop()")
@@ -3223,6 +3227,14 @@ def test_minimal_control_wachwerk(panel):
     p.wait()
     assert "Rauchalarm!" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh').innerText") and p.has(".mc-ww-dots2 i.al") and "löst aus" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-c[data-pop=wwdet]').innerText")
     p.js(f"() => {{ const w = {EL}._status.wachwerk; w.smoke[0].on = false; w.smoke[0].state = 'off'; w.fire = false; }}")
+    # alles ruhig: Melder klappen auf eine Zeile zusammen, antippen klappt auf
+    p.js(f"() => {{ const w = {EL}._status.wachwerk; {EL}._wwOpen = new Set(); w._bak = JSON.stringify([w.smoke, w.co, w.water]); for (const x of [...w.smoke, ...(w.co || []), ...(w.water || [])]) {{ x.on = false; x.state = 'off'; x.silent_h = null; }} {EL}._renderMain(); }}")
+    p.wait()
+    assert p.has('.mc-calm[data-k="det"]') and not p.has('.mc-ww-c[data-pop=wwdet]')
+    p.click('.mc-calm[data-k="det"]')
+    p.wait()
+    assert p.has('.mc-ww-c[data-pop=wwdet]')
+    p.js(f"() => {{ const w = {EL}._status.wachwerk; [w.smoke, w.co, w.water] = JSON.parse(w._bak); {EL}._renderMain(); }}")
     p.js("localStorage.removeItem('hauswerk.mc')")
 
 
@@ -3314,7 +3326,7 @@ def test_minimal_control_wachwerk_heute_tor_stumm(panel):
     p.view("security")
     p.wait()
     tl = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.mc-ww-tl li')].map((e) => e.innerText)")
-    assert len(tl) == 8 and "Garagentor geöffnet" in tl[0] and "15:02" in tl[0], tl
+    assert len(tl) == 5 and "Garagentor geöffnet" in tl[0] and "15:02" in tl[0], tl
     assert "1× Klingel" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-today .mc-ch').innerText")
     assert p.has(".mc-ww-dots2 i.mute") and "seit 31 Std. still" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-c[data-pop=wwdet]').innerText")
     btn = '.mc-ww-gbtn[data-action="bw-svc"][data-d="cover"][data-s="close_cover"][data-e="cover.garagentor"]'

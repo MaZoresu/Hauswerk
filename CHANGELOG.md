@@ -2,6 +2,17 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.19 – 2026-12-05
+
+### Geändert – Wachwerk übersichtlicher
+- **Wetter & Draußen in einer Karte:** amtliche Warnungen, Unwetterschutz, Frost in der Nacht, UV & Hitze und Pollenflug stehen zusammen (bisher drei Karten). Antippen öffnet wie bisher die Einzelheiten – Warnung mit vollem Text, Frost & UV, Pollen.
+- **„Beim Gehen noch offen“ entfällt als eigene Karte:** Ist niemand zu Hause und noch etwas offen oder an, steht der Hinweis in Türen & Tore, z. B. „Niemand zu Hause – noch Küche Tür offen“.
+- **Wichtiges nach oben:** Karten mit Auffälligem (Warnung, Problem in der Haus-Technik, Melder löst aus oder ist stumm, Tür offen, Person im Garten) stehen oben.
+- **Ruhiges eingeklappt:** Ist alles in Ordnung, schrumpfen Melder („7 ruhig · 2 trocken“), Türen & Tore („alle zu“) und Haus-Technik („alles läuft“) auf eine Zeile – antippen klappt auf.
+- **Kopf ohne Doppelungen:** „Warnung lesen“, „Unwetterschutz aktiv“ und „geklingelt vor …“ stehen nur noch in ihren Karten.
+- **Heute** zeigt die letzten 5 Ereignisse, „alle zeigen“ den Rest.
+- Aus 11 Karten werden höchstens 8, bei ruhiger Lage deutlich weniger Höhe.
+
 ## 2026.12.18 – 2026-12-05
 
 ### Behoben – Putzwerk › Garage schloss nach der Rückkehr zu spät
