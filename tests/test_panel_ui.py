@@ -1754,25 +1754,6 @@ def test_wandkachel_fenster_offen_hmip(tablet):
     assert "Fenster offen" in t and "HmIP 12,0°" in t and "4 Min." in t and "Manuell" not in t, t
 
 
-def test_beetwerk_wandkacheln(tablet):
-    """Tabletmodus: Beetwerk wie die anderen Module – Wand-Kacheln für Mäher, Garten und je Zone; Antippen öffnet die Details."""
-    p = tablet
-    p.js(f"() => {{ {EL}._touched = false; }}")
-    p.view("garden")
-    p.wait(300)
-    names = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.wgrid > .wt .wt-n b')].map((b) => b.textContent)")
-    assert names[:2] == ["Automower", "Garten"] and "Rasen 1" in names, names
-    assert not p.has(".bw-mow")  # die große Karte erst im Fenster
-    p.js(f"() => {{ {EL}.shadowRoot.querySelector('.wgrid > .wt[data-pop=\"bwmow\"]').click(); }}")
-    p.wait()
-    assert p.has("#pop .bw-mow") and "Zeitplan" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    p.js(f"{EL}._closePop()")
-    p.js(f"() => {{ {EL}.shadowRoot.querySelector('.wgrid > .wt[data-pop=\"bwwat\"]').click(); }}")
-    p.wait()
-    assert p.has("#pop .bw-zones")
-    p.js(f"{EL}._closePop()")
-
-
 def test_zeitleiste_in_detailfenstern(tablet):
     """Tagesleiste in den Fenstern hinter den Wand-Kacheln: Raum (Heizwerk), Rollladen, Rollläden je Raum, Licht, Lichter je Raum."""
     p = tablet
@@ -1952,15 +1933,23 @@ def test_kraftwerk_verbraucher_name_sofort_und_geraete(panel):
     assert "Waschmaschine" in ids and "Trockner" in ids, ids
 
 
+
+def _garden(p, which="bwmow"):
+    """Garten-Details stehen seit Minimal Control im Fenster (Mäher bzw. Bewässerung); gibt dessen Text zurück."""
+    p.view("garden")
+    p.wait(300)
+    p.js(f"{EL}._openPop('{which}')")
+    p.wait(300)
+    return p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+
 def test_beetwerk_garten_und_einstellungen(panel):
     """Beetwerk: eigenes Modul (Leiste, Logo), Seite Garten mit Mähroboter und Bewässerung, Befehle an Home Assistant,
     Einstellungen im Reiter Beetwerk (Mähpause sofort gespeichert)."""
     p = panel
     assert "Beetwerk" in p.js(f"[...{EL}.shadowRoot.querySelectorAll('#bnav .bn, .mtabs *')].map((b) => b.textContent).join(' ')") or p.js("true")
-    p.view("garden")
-    p.wait(300)
-    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    assert "Automower" in txt and "Mäht" in txt and "Bewässerung" in txt and "braucht 12 Min. Wasser" in txt and "Messer im Einsatz" in txt
+    txt = _garden(p, "bwwat")
+    txt += _garden(p, "bwmow")
+    assert "Automower" in txt and "Mäht" in txt and "Bewässerung" in txt and "braucht 12 Min. Wasser" in txt and "Messer im Einsatz" in txt, txt
     n = len(p.sent())
     p.click('[data-action="bw-svc"][data-s="dock"]')
     calls = [m for m in p.sent()[n:] if m.get("type") == "call_service"]
@@ -1981,13 +1970,10 @@ def test_beetwerk_maeher_erweitert(panel):
     """Beetwerk-Mäher: Bild mit Zustand, Garten belegt, Zeitpläne (Wochenleiste, schalten, ändern), Statistik,
     Verschleiß-Hinweis, Einstellungen Garten frei & Igelschutz sowie Hitze/Saison/Wächter, Widget Mähroboter."""
     p = panel
-    p.view("garden")
-    p.wait(300)
-    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    txt = _garden(p)
     assert "Mäht seit 42 Min." in txt and "Garten frei" in txt and "Zeitplan" in txt and "Mähzeiten" in txt and "3× Mäher steckt fest" in txt, txt
     # Zeitplan und Mähzeiten stehen in der Karte des Mähers – keine eigenen Kacheln
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bw-mow .bw-sub').length") == 2
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bw-grid > section:not(.gts)').length") == 2
     assert "Messer drehen 14 %" in txt
     assert p.js(f"{EL}.shadowRoot.querySelector('.bw-art.st-mowing svg') != null")
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bwt-r').length") == 7
@@ -1995,7 +1981,7 @@ def test_beetwerk_maeher_erweitert(panel):
     m = [x for x in p.sent() if x.get("type") == "hauswerk/beetwerk/busy"][-1]
     assert m.get("until") == "evening", m
     p.wait(300)
-    assert "Garten belegt bis" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    assert "Garten belegt bis" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText") + p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     p.click('[data-action="bw-busy"][data-v="clear"]')
     last = [x for x in p.sent() if x.get("type") == "hauswerk/beetwerk/busy"][-1]
     assert not last.get("hours") and not last.get("until"), last
@@ -2040,9 +2026,8 @@ def test_beetwerk_maehplan(panel):
     p.js(f"""() => {{ {EL}._data.settings.bw_plan = true; const d = new Date().toISOString().slice(0, 10);
         {EL}._status.beetwerk.plan = {{ mode: 'timers', target: 9.6, factor: 0.8, planned: 2, backlog: 0,
           days: [{{ date: d, wd: 'mo', allowed: true, windows: [[540, 660]], hours: 2, bad: [[720, 840, 'rain']] }}] }}; }}""")
-    p.view("garden")
-    p.wait(300)
-    txt = p.js(f"{EL}.shadowRoot.querySelector('.bw-mow').innerText")
+    _garden(p)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop .bw-mow').innerText")
     assert "Mähplan" in txt and "9,6 Std." in txt and "09:00–11:00" in txt, txt
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bw-mow .bwt-bar .bwp-rain').length") == 1
 
@@ -2051,9 +2036,7 @@ def test_beetwerk_zonen_giessen(panel):
     """Beetwerk › Garten: Zonen aus Smart Irrigation mit Bedarf, Gießen, Multiplikator, Berechnen;
     Einstellungen: Gießplan, Ventil je Zone (sofort gespeichert), bisherige Automationen abschalten."""
     p = panel
-    p.view("garden")
-    p.wait(300)
-    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    txt = _garden(p, "bwwat")
     assert "Rasen 1" in txt and "braucht 12 Min. Wasser" in txt and "Ventil zuordnen" in txt and "Alle mit Bedarf gießen" in txt
     p.click('[data-action="bw-water"][data-zone="sensor.smart_irrigation_rasen_1"]')
     m = [x for x in p.sent() if x.get("type") == "hauswerk/beetwerk/water"][-1]
@@ -2063,6 +2046,7 @@ def test_beetwerk_zonen_giessen(panel):
     p.click('[data-action="bw-si"][data-s="calculate"]')
     c = [x for x in p.sent() if x.get("type") == "call_service"][-1]
     assert c["domain"] == "smart_irrigation" and c["service"] == "calculate" and c["target"] == {"entity_id": "sensor.smart_irrigation_rasen_1"}
+    p.js(f"{EL}._closePop()")
     p.view("gardenset")
     p.js(f"() => {EL}._openPop('bwwater')")
     p.wait()
@@ -2087,9 +2071,7 @@ def test_beetwerk_zonen_giessen(panel):
     # Ablauftimer: Bewässerung läuft
     p.js(f"""() => {{ const b = {EL}._status.beetwerk; const t = new Date(Date.now() + 600e3).toISOString(); b.water_until = new Date(Date.now() + 1200e3).toISOString();
         Object.assign(b.zones[0], {{ valves: ['valve.rasen', 'valve.rasen_rechts'], running_until: t, zone_until: b.water_until, running_valve: 'valve.rasen', part: 1, parts: 2 }}); }}""")
-    p.view("garden")
-    p.wait(300)
-    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    txt = _garden(p, "bwwat")
     assert "Fertig in" in txt and "Ventil 1/2" in txt and "Zone fertig in" in txt and "Gießen stoppen" in txt, txt
 
 
@@ -2113,8 +2095,12 @@ def test_wachwerk_und_hausdienste(panel):
     p.view("security")
     p.wait(300)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    for w in ("Rauchmelder Wohnzimmer", "Amtliche Warnung vor Sturmböen", "Küche Tür", "Unscharf", "4× in den letzten 7 Tagen"):
+    for w in ("Amtliche Warnung vor Sturmböen", "Küche Tür", "Unscharf", "4× in den letzten 7 Tagen"):
         assert w in txt, w
+    p.js(f"{EL}._openPop('wwdet')")
+    p.wait(300)
+    assert "Rauchmelder Wohnzimmer" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
     p.click('[data-action="ww-alarm"][data-v="away"]')
     assert [m for m in p.sent() if m["type"] == "hauswerk/wachwerk/alarm"][-1]["action"] == "away"
     p.view("secset")
@@ -2728,10 +2714,10 @@ def test_heizwerk_sonne_heizkurve_ersparnis(panel):
     p.wait(300)
     assert p.has(".kyear") and "Hochrechnung" in p.js(f"{EL}.shadowRoot.querySelector('.kyear').textContent")
     # Garten: Verbrauch und Hinweis
-    p.view("garden")
-    p.wait(500)
-    txt = p.js(f"{EL}.shadowRoot.querySelector('.bw-zones')?.textContent || ''")
+    _garden(p, "bwwat")
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop .bw-zones')?.textContent || ''")
     assert "Boden wurde nicht feuchter" in txt and "Diese Saison" in txt
+    p.js(f"{EL}._closePop()")
     # Wartung: Wetter-Hinweis und Vorlagen Gartenjahr
     p.view("maint")
     p.wait(300)

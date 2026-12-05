@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.23 – 2026-12-05
+
+### Intern – altes Layout entfernen, Schritt 2
+- Die früheren Seiten von **Wachwerk** und **Beetwerk** (Karten-Raster und Wand-Kacheln des alten Tablet-Layouts) sind entfernt – rund 150 Zeilen. Beide Seiten gibt es seit 2026.12.6 nur noch im neuen Design; die Details des Mähers und der Bewässerung öffnen wie gewohnt im Fenster. Für dich ändert sich nichts.
+
 ## 2026.12.22 – 2026-12-05
 
 ### Geändert – Tablet geprüft

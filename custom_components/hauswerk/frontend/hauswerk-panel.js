@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.22";
+const VERSION = "2026.12.23";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6781,81 +6781,9 @@ class HauswerkPanel extends HTMLElement {
     if (!ws.configured)
       return `<section class="card empty"><span class="empty-logo">${modIcon("logo:wachwerk")}</span><h2>Noch keine Melder</h2>
         <p class="muted">Wachwerk findet Rauch-, CO- und Wassermelder, amtliche Warnungen (NINA, DWD), Türen, Alarmanlage und Klingel automatisch. Fehlt etwas, unter Einstellungen wählen.</p>${setBtn}</section>`;
-    if (this._mc && this._data) return this._mcSecurity(ws);
-    const lv = this._wwLevel(ws);
-    const det = [...(ws.smoke || []), ...(ws.co || []), ...(ws.water || [])];
-    const head = this._brief({
-      cls: "card br-mod-ww", tone: lv.tone, icon: lv.icon, label: `<ha-icon icon="mdi:shield-home-outline"></ha-icon>Wachwerk · Sicherheit`, title: lv.title, side: setBtn,
-      lines: [
-        ...(ws.alarm ? [{ icon: this._wwAlarmInfo(ws.alarm)[1], text: `Alarmanlage: ${this._wwAlarmInfo(ws.alarm)[0]}` }] : []),
-        ...(det.length ? [{ icon: "mdi:smoke-detector-variant", text: `${det.length} Melder überwacht${ws.fire || ws.water_alarm ? "" : " – alle ruhig"}` }] : []),
-        ...(ws.bell?.last ? [{ icon: "mdi:doorbell", text: `Zuletzt geklingelt ${this._wwAgo(ws.bell.last)}${ws.bell.week ? ` · ${ws.bell.week}× diese Woche` : ""}` }] : []),
-      ],
-    });
-    if (this._wall()) return head + this._wwWall(ws);
-    const row = (x, icon, onTxt, offTxt, alert = true) => {
-      const bad = ["unavailable", "unknown", null].includes(x.state);
-      const c = bad ? "#94a3b8" : x.on ? (alert ? C.alert : "#f59e0b") : C.ok;
-      return `<div class="ev ${x.on ? "live" : ""}"><ha-icon icon="${icon}" style="color:${c}"></ha-icon><span class="grow"><b>${esc(x.name)}</b><small>${bad ? "nicht erreichbar" : x.on ? `${onTxt} · ${this._wwAgo(x.since)}` : offTxt}</small></span></div>`;
-    };
-    const cards = [];
-    if (det.length)
-      cards.push(`<section class="card"><div class="shead"><ha-icon icon="mdi:smoke-detector-variant"></ha-icon><h3>Melder</h3></div><div class="evlist">
-        ${(ws.smoke || []).map((x) => row(x, x.on ? "mdi:fire-alert" : "mdi:smoke-detector-variant", "RAUCH", "ruhig")).join("")}
-        ${(ws.co || []).map((x) => row(x, "mdi:molecule-co", "CO/GAS", "ruhig")).join("")}
-        ${(ws.water || []).map((x) => row(x, x.on ? "mdi:water-alert" : "mdi:water-outline", "WASSER", "trocken")).join("")}</div>
-        ${this._data.settings.ww_fire_covers !== false || this._data.settings.ww_fire_lights !== false ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Bei Rauch oder CO: ${[this._data.settings.ww_fire_covers !== false ? "alle Rollläden hoch" : "", this._data.settings.ww_fire_lights !== false ? "alle Lichter an" : ""].filter(Boolean).join(" und ")} – als Fluchtweg.</p>` : ""}</section>`);
-    if ((ws.warnings || []).length || (ws.entities?.warn || []).length)
-      cards.push(`<section class="card"><div class="shead"><ha-icon icon="mdi:alert-outline"></ha-icon><h3>Amtliche Warnungen</h3></div>
-        ${ws.wx?.active ? `<p class="hint warn"><ha-icon icon="mdi:weather-lightning-rainy"></ha-icon><span><b>Unwetterschutz aktiv</b> – ${esc((ws.wx.active.done || []).join(", ") || "nur Meldung")}</span></p>`
-          : ws.wx?.threat ? `<p class="muted small"><ha-icon icon="mdi:weather-lightning"></ha-icon>Vorhersage: ${esc(ws.wx.threat.what)} ab ${new Date(ws.wx.threat.ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr.</p>` : ""}
-        ${(ws.warnings || []).length ? `<div class="evlist">${ws.warnings.map((w) => `<div class="ev live"><ha-icon icon="mdi:alert" style="color:#f59e0b"></ha-icon><span class="grow"><b>${esc(w.title)}</b>${w.text ? `<small>${esc(w.text)}</small>` : ""}</span></div>`).join("")}</div>`
-          : `<p class="muted small"><ha-icon icon="mdi:check-circle-outline" style="color:${C.ok}"></ha-icon>Keine Warnung aktiv (${(ws.entities?.warn || []).length} Warnquellen).</p>`}</section>`);
-    if ((ws.doors || []).length)
-      cards.push(`<section class="card"><div class="shead"><ha-icon icon="mdi:door"></ha-icon><h3>Türen & Tore</h3></div><div class="evlist">
-        ${ws.doors.map((x) => row(x, x.on ? "mdi:door-open" : "mdi:door-closed", "offen", "zu", false)).join("")}</div></section>`);
-    if (ws.alarm) {
-      const [t, i, c] = this._wwAlarmInfo(ws.alarm);
-      cards.push(`<section class="card"><div class="shead"><ha-icon icon="mdi:shield-home-outline"></ha-icon><h3>Alarmanlage</h3></div>
-        <div class="ev"><ha-icon icon="${i}" style="color:${c}"></ha-icon><span class="grow"><b>${esc(t)}</b><small>${esc(this._entityName(ws.alarm.entity))}</small></span></div>
-        <div class="qrow">${ws.alarm.code ? `<p class="muted small">Braucht einen Code – bitte in der Alarmanlage selbst schalten.</p>` : this._wwAlarmBtns(ws.alarm)}</div></section>`);
-    }
-    if (ws.bell)
-      cards.push(`<section class="card"><div class="shead"><ha-icon icon="mdi:doorbell"></ha-icon><h3>Klingel</h3></div>
-        <div class="ev"><ha-icon icon="mdi:doorbell" style="color:#0ea5e9"></ha-icon><span class="grow"><b>${ws.bell.last ? `Zuletzt ${this._wwAgo(ws.bell.last)}` : "Noch nicht geklingelt"}</b><small>${ws.bell.week || 0}× in den letzten 7 Tagen${this._data.settings.ww_camera || ws.entities?.camera ? " · mit Kamerabild in der Nachricht" : ""}</small></span></div></section>`);
-    if ((ws.leave || []).length)
-      cards.push(`<section class="card"><div class="shead"><ha-icon icon="mdi:exit-run"></ha-icon><h3>Beim Gehen noch offen bzw. an</h3></div><div class="evlist">
-        ${ws.leave.map((o) => `<div class="ev"><ha-icon icon="${o.what === "an" ? "mdi:lightbulb-on-outline" : "mdi:window-open-variant"}" style="color:#f59e0b"></ha-icon><span class="grow"><b>${esc(o.name)}</b><small>${o.what}</small></span></div>`).join("")}</div></section>`);
-    return head + `<div class="bw-grid">${cards.join("")}</div>`;
+    return this._data ? this._mcSecurity(ws) : "";
   }
 
-  _wwWall(ws) {
-    const tiles = [];
-    const det = [...(ws.smoke || []), ...(ws.co || []), ...(ws.water || [])];
-    if (det.length) {
-      const alarm = det.filter((x) => x.on);
-      const off = det.filter((x) => ["unavailable", "unknown", null].includes(x.state));
-      tiles.push(this._wallTile({ act: `data-action="tab" data-tab="security"`, color: alarm.length ? C.alert : off.length ? "#f59e0b" : C.ok,
-        ic: `<span class="wt-ic"><ha-icon icon="${ws.fire ? "mdi:fire-alert" : ws.water_alarm ? "mdi:water-alert" : "mdi:smoke-detector-variant"}"></ha-icon></span>`, name: "Melder",
-        value: alarm.length ? "ALARM" : String(det.length), unit: alarm.length ? "" : "ruhig",
-        status: alarm.length ? `<span style="color:${C.alert}"><b>${esc(alarm.map((x) => x.name).join(", "))}</b></span>` : off.length ? `<span class="wt-dim">${off.length} nicht erreichbar</span>` : `<span class="wt-dim">Rauch, CO und Wasser</span>`,
-        cls: alarm.length ? "bad" : "" }));
-    }
-    if (ws.alarm) {
-      const [t, i, c] = this._wwAlarmInfo(ws.alarm);
-      tiles.push(this._wallTile({ act: `data-action="tab" data-tab="security"`, color: c, ic: `<span class="wt-ic"><ha-icon icon="${i}"></ha-icon></span>`, name: "Alarmanlage",
-        value: ws.alarm.state === "disarmed" ? "aus" : ws.alarm.state === "triggered" ? "ALARM" : "scharf", status: `<span class="wt-dim">${esc(t)}</span>`, ctl: this._wwAlarmBtns(ws.alarm, "wbtn") }));
-    }
-    for (const d of ws.doors || [])
-      tiles.push(this._wallTile({ act: `data-action="tab" data-tab="security"`, color: d.on ? "#f59e0b" : C.rest, ic: `<span class="wt-ic"><ha-icon icon="${d.on ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon></span>`,
-        name: d.name, value: d.on ? "offen" : "zu", status: d.on ? `<span class="wt-dim">${this._wwAgo(d.since)}</span>` : "" }));
-    for (const w of ws.warnings || [])
-      tiles.push(this._wallTile({ act: `data-action="tab" data-tab="security"`, color: "#f59e0b", ic: `<span class="wt-ic"><ha-icon icon="mdi:alert"></ha-icon></span>`, name: "Warnung", value: "", status: `<span><b>${esc(w.title)}</b></span>` }));
-    if (ws.bell)
-      tiles.push(this._wallTile({ act: `data-action="tab" data-tab="security"`, color: "#0ea5e9", ic: `<span class="wt-ic"><ha-icon icon="mdi:doorbell"></ha-icon></span>`, name: "Klingel",
-        value: String(ws.bell.week || 0), unit: "× Woche", status: ws.bell.last ? `<span class="wt-dim">zuletzt ${this._wwAgo(ws.bell.last)}</span>` : "" }));
-    return `<div class="wgrid">${tiles.join("")}</div>`;
-  }
 
   _wwRows(p) {
     const mo = this._status?.wachwerk?.more || {};
@@ -7317,40 +7245,7 @@ class HauswerkPanel extends HTMLElement {
     if (!bs.configured)
       return `<section class="card empty"><span class="empty-logo">${modIcon("logo:beetwerk")}</span><h2>Noch kein Mähroboter</h2>
         <p class="muted">Beetwerk findet Mähroboter (lawn_mower) und Bewässerung aus Home Assistant automatisch. Ist keiner da, unter Einstellungen wählen.</p>${setBtn}</section>`;
-    if (this._mc && this._data) return this._mcGarden(bs);
-    const m = E.mower ? S[E.mower] : null;
-    const st = m?.state;
-    const LBL = { mowing: ["Mäht", "mdi:robot-mower", "#16a34a"], docked: ["In der Station", "mdi:home-import-outline", "#64748b"], paused: ["Pausiert", "mdi:pause-circle-outline", "#f59e0b"],
-      returning: ["Fährt zur Station", "mdi:home-export-outline", "#0ea5e9"], error: ["Fehler", "mdi:alert-circle-outline", C.alert] };
-    const lb = LBL[st] || [st && !["unavailable", "unknown"].includes(st) ? st : "nicht erreichbar", "mdi:robot-mower-outline", "#94a3b8"];
-    const bat = this._bwNum(E.battery);
-    const winter = E.winter ? S[E.winter]?.state === "on" : false;
-    const detail = E.status ? S[E.status]?.state : null;
-    const blades = this._bwNum(E.blades_days);
-    const hours = this._bwNum(E.hours);
-    const soil = this._bwNum(E.soil);
-    const need = E.need ? S[E.need]?.state === "on" : null;
-    const valve = E.valve ? S[E.valve] : null;
-    const vOpen = valve ? ["open", "opening", "on"].includes(valve.state) : false;
-    const reasons = (bs.reasons || []).map((r) => r.text);
-    const svc = (d, sv, e, label, icon, cls = "") => `<button class="qbtn ${cls}" data-action="bw-svc" data-d="${d}" data-s="${sv}" data-e="${esc(e)}" data-l="${esc(label)}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
-    const tone = bs.error ? "warn" : st === "mowing" ? "active" : "ok";
-    const title = bs.error ? `Braucht Hilfe: ${bs.error}` : winter ? "Winterpause" : bs.paused ? `Mähpause – ${bs.paused.why}` : st === "mowing" ? `Mäht${bat != null ? ` · Akku ${fmt(bat, 0)} %` : ""}` : lb[0];
-    const head = this._brief({
-      cls: "card br-mod-bw", tone, icon: "mdi:robot-mower-outline", label: `<ha-icon icon="mdi:flower-outline"></ha-icon>Beetwerk · Garten`,
-      big: bat != null ? `${fmt(bat, 0)}<span> %</span>` : "", title, side: setBtn,
-      lines: [
-        ...(reasons.length ? [{ icon: "mdi:pause-octagon-outline", text: `Gerade nicht mähen: ${reasons.join(", ")}` }] : []),
-        ...Object.values(bs.wear || {}).slice(0, 1).map((t) => ({ icon: "mdi:wrench-outline", text: t })),
-        ...(bs.water_until ? [{ icon: "mdi:timer-sand", text: `Bewässerung läuft – fertig um ${new Date(bs.water_until).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr · Mäher wartet` }]
-          : bs.watering ? [{ icon: "mdi:sprinkler-variant", text: "Bewässerung läuft – Mäher wartet" }] : []),
-        ...(blades != null && blades >= (this._data.settings.bw_blades_days || 60) ? [{ icon: "mdi:saw-blade", text: `Messer seit ${fmt(blades, 0)} Tagen – bald wechseln` }] : []),
-      ],
-    });
-    const mower = !E.mower ? "" : this._bwMowerCard(bs, svc);
-    const water = this._bwWaterCard(bs);
-    if (this._wall()) return head + this._bwWall(bs) + this._bwGtsCard(bs);
-    return head + `<div class="bw-grid">${mower}${water}${this._bwGtsCard(bs)}</div>`;
+    return this._data ? this._mcGarden(bs) : "";
   }
 
   /** Grünlandtemperatursumme: Wert, Vegetationsbeginn (200 °C), Kurve gegen das Vorjahr. */
@@ -7450,54 +7345,6 @@ class HauswerkPanel extends HTMLElement {
     return water;
   }
 
-  /** Tabletmodus: Wand-Kacheln wie in den anderen Modulen – große Zahl, eine Statuszeile, Rest beim Antippen. */
-  _bwWall(bs) {
-    const E = bs.entities || {};
-    const tiles = [];
-    if (E.mower) {
-      const mv = this._bwMowerState(bs);
-      const bat = this._bwNum(E.battery);
-      const why = (bs.reasons || []).map((r) => r.text);
-      const busy = bs.busy_until ? new Date(bs.busy_until) : null;
-      const next = bs.next_start ? new Date(bs.next_start) : null;
-      const line = bs.error ? esc(bs.error) : mv.k === "winter" ? "" : busy ? `Garten belegt bis ${busy.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`
-        : why.length && mv.k !== "mowing" ? `wartet – ${esc(why[0])}` : mv.k === "mowing" && bs.since ? `seit ${this._bwAgo(bs.since)}` : next ? `nächster Start ${next.toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "";
-      const btn = (sv, i, t) => `<button class="wbtn" data-action="bw-svc" data-d="lawn_mower" data-s="${sv}" data-e="${esc(E.mower)}" data-l="${t}" title="${t}" ${mv.k === "offline" ? "disabled" : ""}><ha-icon icon="${i}"></ha-icon></button>`;
-      tiles.push(this._wallTile({
-        act: `data-action="pop-open" data-pop="bwmow"`, color: mv.c, ic: `<span class="wt-ic wt-art">${this._bwArt(mv, "sm")}</span>`,
-        name: this._entityName(E.mower), value: bat != null ? `${fmt(bat, 0)}` : "–", unit: bat != null ? "%" : "",
-        status: `<span style="color:${tint(mv.c)}"><ha-icon icon="${mv.icon}"></ha-icon><b>${esc(mv.label)}</b></span>${line ? `<span class="wt-dim" style="margin-left:6px">· ${line}</span>` : ""}`,
-        ctl: mv.k === "winter" ? "" : mv.k === "mowing" ? btn("pause", "mdi:pause", "Pause") + btn("dock", "mdi:home-import-outline", "Zur Station") : btn("start_mowing", "mdi:play", "Mähen") + btn("dock", "mdi:home-import-outline", "Zur Station"),
-        cls: mv.k === "offline" ? "bad" : mv.k === "winter" ? "off" : "",
-      }));
-      if (mv.k !== "winter" && this._data.settings.bw_guard !== false) {
-        const guard = (bs.reasons || []).some((r) => r.k === "guard");
-        tiles.push(this._wallTile({
-          act: `data-action="pop-open" data-pop="bwmow"`, color: busy || guard ? "#f59e0b" : "#16a34a",
-          ic: `<span class="wt-ic"><ha-icon icon="mdi:human-child"></ha-icon></span>`, name: "Garten",
-          value: busy || guard ? "belegt" : "frei",
-          status: busy ? `<span class="wt-dim">bis ${busy.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} – Mäher bleibt in der Station</span>` : guard ? `<span class="wt-dim">jemand im Garten – Mäher wartet</span>` : `<span class="wt-dim">Kamera schickt den Mäher bei Bedarf heim</span>`,
-          ctl: busy ? `<button class="wbtn" data-action="bw-busy" data-v="clear" title="Wieder frei"><ha-icon icon="mdi:check"></ha-icon></button>`
-            : `<button class="wbtn" data-action="bw-busy" data-v="2" title="2 Std. belegt"><ha-icon icon="mdi:timer-outline"></ha-icon></button><button class="wbtn" data-action="bw-busy" data-v="evening" title="Bis heute Abend"><ha-icon icon="mdi:grill-outline"></ha-icon></button>`,
-        }));
-      }
-    }
-    for (const z of bs.zones || []) {
-      const min = z.duration ? Math.max(1, Math.round(z.duration / 60)) : 0;
-      const vl = z.valves || [];
-      const run = !!z.running_until;
-      tiles.push(this._wallTile({
-        act: `data-action="pop-open" data-pop="bwwat"`, color: run || z.waiting ? "#0ea5e9" : min ? "#0ea5e9" : C.rest,
-        ic: `<span class="wt-ic"><ha-icon icon="mdi:sprinkler-variant"></ha-icon></span>`, name: z.name,
-        value: run ? `<span data-lw-until="${esc(z.zone_until || z.running_until)}">${this._lwLeft(z.zone_until || z.running_until)}</span>` : min ? `${min}` : "–", unit: !run && min ? "Min." : "",
-        status: run ? `<span style="color:#0ea5e9"><ha-icon icon="mdi:water"></ha-icon><b>gießt</b></span>${z.parts > 1 ? `<span class="wt-dim" style="margin-left:6px">· Ventil ${z.part}/${z.parts}</span>` : ""}`
-          : z.waiting ? `<span class="wt-dim">wartet – kommt gleich dran</span>` : `<span class="wt-dim">${min ? "Wasser nötig" : "kein Bedarf"}${z.bucket != null ? ` · Bilanz ${Number(z.bucket) > 0 ? "+" : ""}${fmt(Number(z.bucket), 1)} mm` : ""}</span>`,
-        ctl: run || z.waiting ? `<button class="wbtn" data-action="bw-stop" title="Stopp"><ha-icon icon="mdi:stop"></ha-icon></button>`
-          : vl.length ? `<button class="wbtn" data-action="bw-water" data-zone="${esc(z.zone)}" data-min="${min || 10}" title="${min || 10} Min. gießen"><ha-icon icon="mdi:water-outline"></ha-icon></button>` : "",
-      }));
-    }
-    return `<div class="wgrid">${tiles.join("")}</div>`;
-  }
 
   /** Zustand des Mähers in Worten, Farbe und Symbol – für Karte, Widget und Bildschirmschoner. */
   _bwMowerState(bs) {
