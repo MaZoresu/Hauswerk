@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.23";
+const VERSION = "2026.12.24";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -19881,7 +19881,21 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .rail .ri.on { background:color-mix(in srgb, var(--accent) 16%, transparent); color:var(--text); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 .rail .ri em { position:absolute; top:6px; right:10px; min-width:18px; height:18px; padding:0 4px; box-sizing:border-box; border-radius:99px; font-size:11px; font-style:normal; font-weight:700; display:grid; place-items:center; color:#fff; background:#f97316; }
 .rail .ri em.warn { background:#06b6d4; }
-.rail .grow { flex:1; }
+.rail .grow { flex:1 1 0; min-height:4px; }
+/* viele Module: Einträge schrumpfen statt unten abgeschnitten zu werden – Einstellungen bleibt immer sichtbar */
+:host([tablet]) .rail { overflow-y:auto; scrollbar-width:none; }
+:host([tablet]) .rail::-webkit-scrollbar { display:none; }
+.rail .ri { flex:0 1 auto; min-height:48px; }
+@media (max-height: 900px) {
+  :host([tablet]) .rail { gap:3px; padding-top:8px; padding-bottom:calc(8px + env(safe-area-inset-bottom)); }
+  .rail .ri { padding:6px 4px; gap:3px; min-height:60px; }
+  .rail .ri .mlogo, .rail .ri > ha-icon { width:28px; height:28px; --mdc-icon-size:26px; }
+  .rail .ri span { font-size:12px; }
+}
+@media (max-height: 700px) {
+  .rail .ri span { display:none; }
+  .rail .ri { min-height:48px; }
+}
 :host([tablet]) .top .ttl span { display:none; }
 :host([tablet]) .app { flex:1; min-height:0; width:100%; max-width:none; margin:0; padding:10px 20px 0; display:flex; flex-direction:column; }
 :host([tablet]) #main { order:1; flex:1; min-height:0; overflow:hidden; position:relative; }

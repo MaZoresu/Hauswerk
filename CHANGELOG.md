@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.24 – 2026-12-05
+
+### Behoben – Tablet: „Einstellungen“ unten in der Leiste abgeschnitten
+- Mit Putzwerk stehen links neun Einträge. Auf niedrigeren Bildschirmen (bzw. mit Zoom in Fully) reichte der Platz nicht, und „Einstellungen“ rutschte unten aus dem Bild.
+- Jetzt werden die Einträge bei wenig Höhe kleiner (bis 900 px Höhe: kleinere Symbole und Schrift, weniger Abstand; unter 700 px nur noch die Logos). Reicht es trotzdem nicht, lässt sich die Leiste scrollen. „Einstellungen“ ist immer erreichbar.
+
 ## 2026.12.23 – 2026-12-05
 
 ### Intern – altes Layout entfernen, Schritt 2
