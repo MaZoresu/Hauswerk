@@ -2,6 +2,17 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.15 – 2026-12-05
+
+### Geändert – Heizwerk › Lüften: Lernen sichtbar und zuverlässiger
+- **Lernstand am Raum:** Heizwerk › Lüften › Raum antippen zeigt unter den Werten die Lüftdauer und woher sie kommt:
+  - „Richtwert nach Außentemperatur – lernt: 1 von 3 Lüftungen“,
+  - „gelernte Lüftdauer · aus 5 Lüftungen“,
+  - ohne Feuchtesensor „Richtwert (ohne Feuchtesensor lernt der Raum nicht)“.
+  - Konnte die letzte Lüftung nicht ausgewertet werden, steht der Grund dabei, z. B. „Feuchte kaum gesunken“ oder „draußen kaum trockener“.
+- **Protokoll:** „Lüften gelernt · 2 von 3 Messungen“ bzw. „… – gelernte Dauer gilt“; neu „Lüften nicht gelernt“ mit Grund.
+- **Zuverlässiger lernen:** Feuchtesensoren melden träge, und nach dem Lüften steigt die Feuchte oft schon wieder, bevor das Fenster zu ist. Bisher zählte nur der Wert beim Schließen – viele Lüftungen ergaben dann „Feuchte kaum gesunken“ und wurden nicht gelernt. Jetzt zählt die niedrigste Feuchte während der Lüftung und der Zeitpunkt, zu dem sie erreicht war.
+
 ## 2026.12.14 – 2026-12-05
 
 ### Behoben – Live-Kachel nach „fertig“

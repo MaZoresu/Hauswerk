@@ -819,6 +819,24 @@ def vent_tau(minutes: float, t0: float | None, rh0: float | None, t1: float | No
     return round(tau, 1) if 1 <= tau <= 120 else None
 
 
+def vent_tau_why(minutes: float, t0: float | None, rh0: float | None, t1: float | None, rh1: float | None,
+                 t_out: float | None, rh_out: float | None) -> tuple[float | None, str | None]:
+    """Wie vent_tau, dazu der Grund, wenn nicht gelernt werden konnte (für Protokoll und Anzeige)."""
+    if None in (t0, rh0, t1, rh1):
+        return None, "kein Feuchtesensor"
+    if None in (t_out, rh_out):
+        return None, "keine Außenfeuchte"
+    if minutes < 2:
+        return None, "kürzer als 2 Min."
+    x0, x1, xo = abs_humidity(t0, rh0), abs_humidity(t1, rh1), abs_humidity(t_out, rh_out)
+    if x0 - xo < 1.5:
+        return None, "draußen kaum trockener"
+    if x1 >= x0 - 0.2:
+        return None, "Feuchte kaum gesunken"
+    tau = vent_tau(minutes, t0, rh0, t1, rh1, t_out, rh_out)
+    return (tau, None) if tau is not None else (None, "Messung unplausibel")
+
+
 def vent_learned_minutes(taus: list[float], in_temp: float | None, in_rh: float | None, out_temp: float | None,
                          out_rh: float | None, limit_rh: float, fallback: int) -> tuple[int, bool]:
     """Lüftdauer: aus dem gelernten Luftwechsel (Median der letzten τ, ab 3 Messungen) bis die Feuchte

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.14";
+const VERSION = "2026.12.15";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3013,7 +3013,9 @@ class HauswerkPanel extends HTMLElement {
       a.last ? [ago(a.last.at), `zuletzt gelüftet · ${fmt(a.last.min, 0)} Min.${a.last.rh0 != null && a.last.rh1 != null ? ` · ${fmt(a.last.rh0, 0)} → ${fmt(a.last.rh1, 0)} %` : ""}`] : null,
       a.week?.count ? [`${a.week.count}×`, `7 Tage · ${a.week.minutes} Min.${a.week.kwh ? ` · ca. ${fmt(a.week.kwh)} kWh` : ""}${a.week.rh_drop ? ` · Ø −${a.week.rh_drop} %` : ""}`] : null,
       a.week?.nights ? [`${a.week.nights}×`, "nachts offen · 7 Tage"] : null,
-      a.tau ? [`${fmt(a.minutes, 0)} Min.`, "gelernte Lüftdauer"] : null,
+      s.humidity == null ? [`${fmt(a.minutes, 0)} Min.`, "Lüftdauer · Richtwert (ohne Feuchtesensor lernt der Raum nicht)"]
+        : a.tau ? [`${fmt(a.minutes, 0)} Min.`, `gelernte Lüftdauer${a.n_tau ? ` · aus ${a.n_tau} Lüftungen` : ""}${a.learn_last && typeof a.learn_last === "string" ? ` · zuletzt nicht gelernt: ${a.learn_last}` : ""}`]
+        : [`${fmt(a.minutes, 0)} Min.`, `Lüftdauer · Richtwert nach Außentemperatur – lernt: ${a.n_tau || 0} von 3 Lüftungen${a.learn_last && typeof a.learn_last === "string" ? ` · zuletzt nicht gelernt: ${a.learn_last}` : ""}`],
       a.balance?.rh_morning != null ? [`${a.balance.rh_morning} %`, "morgens (Ø 3 Tage)"] : null,
     ].filter(Boolean);
     return {

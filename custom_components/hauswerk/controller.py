@@ -56,6 +56,7 @@ from .logic import (
     vent_learned_minutes,
     vent_plan,
     vent_tau,
+    vent_tau_why,
     next_dry_hour,
     compute_target,
     demand_state,
@@ -2089,6 +2090,10 @@ class Heizen:
                                       "cool": cooling, "done": None, "to": out_temp, "rho": out_rh, "learned": learned}
                 self._save(30)
             open_min = (now - session["start"]) / 60
+            if humidity is not None and room_temp is not None and not session.get("night"):
+                x = abs_humidity(room_temp, humidity)
+                if session.get("xmin") is None or x < session["xmin"]:
+                    session.update(xmin=x, tmin=room_temp, rhmin=humidity, mmin=round(open_min, 1))
             in_night = self._night_allowed(room) and self._in_night(local)
             if in_night and not session.get("night"):
                 # Schlafzimmer: Fenster bleibt nachts offen – gewollt, keine Erinnerung bis zum Morgen
@@ -2146,11 +2151,22 @@ class Heizen:
                 log.append({"at": round(session["start"]), "min": round(open_min, 1), "rh0": session["rh0"], "rh1": humidity,
                             "t0": session["t0"], "t1": room_temp, "kwh": kwh, **({"night": True} if session.get("night") else {})})
                 # Luftwechsel lernen (nur echte Stoßlüftungen bis 45 Min.)
-                tau = vent_tau(open_min, session["t0"], session["rh0"], room_temp, humidity,
-                               session.get("to", out_temp), session.get("rho", out_rh)) if open_min <= 45 and not session.get("night") else None
+                # gemessen wird bis zur niedrigsten Feuchte während der Lüftung (bzw. beim Schließen, wenn die tiefer ist)
+                t1, rh1, m1 = room_temp, humidity, open_min
+                if session.get("xmin") is not None and (humidity is None or room_temp is None or session["xmin"] < abs_humidity(room_temp, humidity)):
+                    t1, rh1, m1 = session["tmin"], session["rhmin"], max(2.0, session.get("mmin") or open_min)
+                why = "länger als 45 Min." if open_min > 45 else "nachts offen" if session.get("night") else None
+                tau = None
+                if why is None:
+                    tau, why = vent_tau_why(m1, session["t0"], session["rh0"], t1, rh1, session.get("to", out_temp), session.get("rho", out_rh))
+                log[-1]["learn"] = round(tau, 1) if tau is not None else why
                 if tau is not None:
                     self.vent_tau[room_id] = ((self.vent_tau.get(room_id) or []) + [tau])[-10:]
-                    self.log.add("window", "Lüften gelernt", f"Luftwechsel τ = {tau:.0f} Min.".replace(".", ","), room_id, name)
+                    n = len(self.vent_tau[room_id])
+                    state = f"{n} von 3 Messungen" if n < 3 else f"{n} Messungen – gelernte Dauer gilt"
+                    self.log.add("window", "Lüften gelernt", f"Luftwechsel τ = {tau:.0f} Min. · {state}", room_id, name)
+                elif why not in ("nachts offen", "kürzer als 2 Min."):
+                    self.log.add("window", "Lüften nicht gelernt", f"{why} · {open_min:.0f} Min. offen".replace(".", ","), room_id, name)
                 cutoff = now - 14 * 86400
                 self.vent_log[room_id] = [v for v in log if v["at"] >= cutoff][-200:]
                 self._save(30)
@@ -2173,6 +2189,8 @@ class Heizen:
         balance = vent_balance(last["at"] if last else None, self.rh_morning.get(room_id) or {}, limit, mold, now,
                                local.date().isoformat()) if limit and humidity is not None and room.get("windows") else None
         air = {
+            "n_tau": len(self.vent_tau.get(room_id) or []), "fallback": vent_minutes(out_temp),
+            "learn_last": next((v.get("learn") for v in reversed(self.vent_log.get(room_id) or []) if "learn" in v), None),
             "limit": limit, "minutes": minutes, "learned": learned, "tau": (sorted(self.vent_tau.get(room_id) or [])[len(self.vent_tau.get(room_id) or []) // 2]
                                                                             if len(self.vent_tau.get(room_id) or []) >= 3 else None),
             "helps": helps, "wait": wait,

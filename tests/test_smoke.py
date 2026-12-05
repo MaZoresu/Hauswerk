@@ -1518,6 +1518,21 @@ def test_lueften_ausgebaut(hw):
         air = ctl.status()["rooms"]["bad"]["air"]
         assert len(ctl._data()["vent_tau"]["bad"]) == 3 and air["learned"] and air["tau"] and 3 <= air["minutes"] <= 30
         assert any(e["title"] == "Lüften gelernt" for e in log.entries)
+        assert air["n_tau"] == 3 and isinstance(ctl.vent_log["bad"][-1]["learn"], float)
+        # Feuchte sinkt beim Lüften, steigt vor dem Schließen wieder: gelernt wird bis zur tiefsten Feuchte
+        hass.set("sensor.bad_h", "74", name="Bad Feuchte")
+        NOW[0] += timedelta(minutes=30)
+        hass.set("binary_sensor.bad_fenster", "on", name="Bad Fenster")
+        await ctl.async_evaluate()
+        NOW[0] += timedelta(minutes=6)
+        hass.set("sensor.bad_h", "61", name="Bad Feuchte")
+        await ctl.async_evaluate()
+        NOW[0] += timedelta(minutes=4)
+        hass.set("sensor.bad_h", "73", name="Bad Feuchte")
+        await ctl.async_evaluate()
+        hass.set("binary_sensor.bad_fenster", "off", name="Bad Fenster")
+        await ctl.async_evaluate()
+        assert isinstance(ctl.vent_log["bad"][-1]["learn"], float) and len(ctl._data()["vent_tau"]["bad"]) == 4
         # Draußen schwül: Lüften trocknet nicht – keine Empfehlung, sondern „später“
         hass.set("sensor.bad_h", "75", name="Bad Feuchte")
         hass.set("weather.home", "cloudy", {"temperature": 24.0, "humidity": 95})

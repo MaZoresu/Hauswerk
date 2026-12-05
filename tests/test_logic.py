@@ -839,3 +839,13 @@ def test_benoetigter_vorlauf():
     # unsicher oder Fußboden → kein Vorschlag aus dem Bedarf
     assert L.curve_from_flow({"a": {**r, "sure": False}}, 1.2) is None
     assert L.curve_from_flow({"a": {**r, "kind": "flaeche"}}, 1.2) is None
+
+
+def test_vent_tau_why():
+    """Lüften lernen: Grund, wenn nicht gelernt wird."""
+    tau, why = L.vent_tau_why(10, 20, 70, 19, 55, 5, 80)
+    assert tau and why is None
+    assert L.vent_tau_why(10, 20, 50, 20, 50, 5, 80) == (None, "Feuchte kaum gesunken")
+    assert L.vent_tau_why(10, 20, 60, 19, 55, 18, 90) == (None, "draußen kaum trockener")
+    assert L.vent_tau_why(10, 20, None, 19, 55, 5, 80) == (None, "kein Feuchtesensor")
+    assert L.vent_tau_why(10, 20, 60, 19, 55, None, None) == (None, "keine Außenfeuchte")
