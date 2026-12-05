@@ -1147,6 +1147,8 @@ class Haus:
         if kind != "test" and not self.settings.get("live_on", True):
             self.live_end(key)
             return
+        if kind != "test" and key not in getattr(self, "_live", {}) and dt_util.utcnow().timestamp() - getattr(self, "_live_gone", {}).get(key, 0) < 180:
+            return  # gerade beendet (z. B. Waschmaschine fertig): keine neue Kachel direkt hinterher
         chans = chs if (chs := getattr(self, "_live_only", None)) and kind == "test" else self.live_channels(kind)
         if not chans:
             self.live_end(key)
@@ -1209,8 +1211,22 @@ class Haus:
         st = getattr(self, "_live", {}).pop(key, None)
         if not st:
             return
-        for ch in st.get("chs") or []:
-            self.hass.async_create_task(self._async_send(ch.split(":", 1)[1], {"message": "clear_notification", "data": {"tag": st["tag"]}}))
+        if not hasattr(self, "_live_gone"):
+            self._live_gone = {}
+        self._live_gone[key] = dt_util.utcnow().timestamp()
+        chs, tag = list(st.get("chs") or []), st["tag"]
+
+        def _clear(_now=None) -> None:
+            for ch in chs:
+                self.hass.async_create_task(self._async_send(ch.split(":", 1)[1], {"message": "clear_notification", "data": {"tag": tag}}))
+        _clear()
+        # Pushes können sich überholen: kommt ein letztes Update nach dem Beenden an, startet das iPhone die Kachel neu.
+        # Deshalb nach 30 s noch einmal beenden.
+        try:
+            from homeassistant.helpers.event import async_call_later  # noqa: PLC0415
+            async_call_later(self.hass, 30, lambda _now: None if key in getattr(self, "_live", {}) else _clear())
+        except Exception:  # noqa: BLE001
+            pass
         self._save()
 
     def _deco(self, title: str, kind: str | None = None) -> str:

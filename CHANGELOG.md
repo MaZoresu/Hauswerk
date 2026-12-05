@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.14 – 2026-12-05
+
+### Behoben – Live-Kachel nach „fertig“
+- **Kein neuer Timer mehr, wenn die Waschmaschine fertig ist:** Nach dem Beenden der Kachel konnte auf dem iPhone noch ein letztes Update ankommen (Pushes überholen sich). Das iPhone startete die Kachel dann neu, mit laufender Zeit. Jetzt:
+  - Nach „fertig“ startet für dasselbe Gerät 3 Minuten lang keine neue Kachel.
+  - Das Beenden wird nach 30 Sekunden noch einmal geschickt, falls ein Update zu spät ankam.
+  - Solange Hauswerk nur noch die Ruhe am Ende abwartet, zeigt die Kachel „gleich fertig“ mit vollem Balken und ohne Countdown.
+
 ## 2026.12.13 – 2026-12-05
 
 ### Neu – Live-Kacheln je Empfänger

@@ -172,7 +172,10 @@ class Appliances:
         dur = (st.get("model") or {}).get("dur_med")
         icon = (TYPES.get(det.kind) or {}).get("icon") or "mdi:power-plug"
         if det.state == "ending":
-            msg, when = "Ende wird geprüft", None
+            # Programm vorbei, Hauswerk wartet nur noch die Ruhe ab: kein Countdown mehr, Balken voll
+            live(key, "appliance", name, "gleich fertig", progress=1, progress_max=1, icon=icon, color="#38bdf8",
+                 url="/hauswerk/kraftwerk/geraete", gap=300)
+            return
         else:
             msg = f"fertig ≈ {dt_util.as_local(dt_util.utc_from_timestamp(eta)).strftime('%H:%M')}" if eta and eta > now else "läuft"
             when = eta if eta and eta > now else None

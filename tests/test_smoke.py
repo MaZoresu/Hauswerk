@@ -4679,6 +4679,15 @@ def test_live_app_als_entitaet(hw):
         haus.live("pw", "vacuum", "Robiboter", "saugt")
         await asyncio.sleep(0)
         assert [c[1] for c in hass.calls if c[0] == "notify"] == ["mobile_app_mazors_iphone"]
+        # fertig: Kachel beendet, ein spätes Update startet keine neue (3 Min. Sperre)
+        haus.live("ap_wm", "appliance", "Waschmaschine", "fertig ≈ 12:05")
+        haus.live_end("ap_wm")
+        for _ in range(3):
+            await asyncio.sleep(0)
+        hass.calls.clear()
+        haus.live("ap_wm", "appliance", "Waschmaschine", "gleich fertig")
+        await asyncio.sleep(0)
+        assert not [c for c in hass.calls if c[0] == "notify" and c[2].get("message") != "clear_notification"], hass.calls
         # Jule bekommt die Probe nur, wenn gezielt
         hass.calls.clear()
         haus.live_test(["svc:mobile_app_jules_iphone"])
