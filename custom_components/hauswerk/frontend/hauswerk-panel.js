@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.15";
+const VERSION = "2026.12.16";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2922,8 +2922,17 @@ class HauswerkPanel extends HTMLElement {
     };
     const grp = (t, list) => list.length ? `<div class="mc-sec mc-lw-sec"><span>${t}</span><small></small><em>${list.length}</em></div><div class="mc-grid mc-ww-g">${list.map(tile).join("")}</div>` : "";
     const body = grp("Jetzt lüften", act) + grp("Lüftet gerade", run) + grp("Alles gut", ok);
-    if (T) return `<div class="mc-page mc-vent-wall">${head}${strip}${body}</div>`;
-    return `<div class="mc-page">${head}${body}${strip}</div>`;
+    // Lüftdauer je Raum: gelernt, lernt gerade (x von 3) oder Richtwert – mit Grund, wenn die letzte Lüftung nicht zählte
+    const lr = all.filter((x) => x.s.air).sort((a, b) => a.r.name.localeCompare(b.r.name, "de")).map(({ r, s: x }) => {
+      const a2 = x.air, n = a2.n_tau || 0, why = typeof a2.learn_last === "string" ? a2.learn_last : "";
+      const [txt, c] = x.humidity == null ? ["Richtwert · ohne Feuchtesensor", "var(--muted)"]
+        : a2.tau ? [`gelernt · ${n} Lüftungen`, "var(--mc-on)"] : [`lernt · ${n} von 3`, C.air];
+      return `<button class="mc-lrn" data-action="pop-open" data-pop="vent:${esc(r.id)}"><span class="grow"><b>${esc(r.name)}</b>${why ? `<small>zuletzt nicht gelernt: ${esc(why)}</small>` : ""}</span>
+        <span class="mc-lrn-p" style="--c:${c}">${x.humidity != null && !a2.tau ? `<i style="width:${Math.min(100, n / 3 * 100)}%"></i>` : ""}<em>${esc(txt)}</em></span><b class="mc-lrn-m">${fmt(a2.minutes, 0)} Min.</b></button>`;
+    }).join("");
+    const learn = lr ? `<section class="card mc-card mc-lrn-c"><div class="mc-ch"><span>Lüftdauer je Raum</span><small class="muted">ab 3 Lüftungen gelernt</small></div>${lr}</section>` : "";
+    if (T) return `<div class="mc-page mc-vent-wall">${head}${strip}${body}${learn}</div>`;
+    return `<div class="mc-page">${head}${body}${strip}${learn}</div>`;
   }
 
   _viewVent() {
@@ -21694,6 +21703,14 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .nk-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--line2); margin-right:5px; vertical-align:1px; }
 .nk-dot.ok { background:#22c55e; } .nk-dot.bad { background:#ef4444; }
 .nk-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; margin-bottom:12px; }
+.mc-lrn { display:flex; align-items:center; gap:10px; width:100%; padding:10px 0; background:none; border:0; border-top:1px solid var(--line); font:inherit; color:inherit; text-align:left; cursor:pointer; }
+.mc-lrn-c .mc-ch + .mc-lrn { border-top:0; }
+.mc-lrn b { font-weight:600; }
+.mc-lrn small { display:block; color:var(--muted); font-size:12px; }
+.mc-lrn-p { position:relative; min-width:120px; padding:3px 8px; border-radius:999px; background:color-mix(in srgb, var(--c) 14%, transparent); overflow:hidden; text-align:center; }
+.mc-lrn-p i { position:absolute; inset:0 auto 0 0; background:color-mix(in srgb, var(--c) 28%, transparent); }
+.mc-lrn-p em { position:relative; font-style:normal; font-size:12px; color:var(--c); font-weight:600; white-space:nowrap; }
+.mc-lrn-m { min-width:56px; text-align:right; }
 .nk-rows { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--card); margin-bottom:10px; }
 .nk-row { display:flex; align-items:center; gap:12px; width:100%; padding:12px 14px; background:none; border:0; border-top:1px solid var(--line); text-align:left; font:inherit; color:inherit; cursor:pointer; min-height:56px; }
 .nk-rows > .nk-row:first-child, .nk-rows > p:first-child + .nk-row { border-top:0; }

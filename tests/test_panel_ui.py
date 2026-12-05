@@ -1068,6 +1068,8 @@ def test_lueften_seite_und_kacheln(panel):
     p.view("vent")
     text = p.js(f"{EL}.shadowRoot.textContent")
     assert "Jetzt 10 Min. stoßlüften" in text and "Lüftet – 10 Min. empfohlen" in text and "Gefahr" in text
+    # Lüftdauer je Raum mit Lernstand direkt auf der Seite
+    assert p.has('.mc-lrn-c .mc-lrn') and "Lüftdauer je Raum" in text and ("lernt · " in text or "gelernt · " in text)
     p.view("overview")
     text = p.js(f"{EL}.shadowRoot.textContent")
     assert "4/10 Min." in text and "Lüften: " in text

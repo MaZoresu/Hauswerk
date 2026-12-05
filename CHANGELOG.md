@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.16 – 2026-12-05
+
+### Geändert – Heizwerk › Lüften
+- **Lüftdauer je Raum direkt auf der Seite Lüften:** neue Karte unter den Räumen mit Dauer und Lernstand je Raum – „gelernt · 5 Lüftungen“ (grün), „lernt · 1 von 3“ mit Fortschrittsbalken (türkis) oder „Richtwert · ohne Feuchtesensor“. Zählte die letzte Lüftung nicht, steht der Grund darunter. Antippen öffnet den Raum.
+
 ## 2026.12.15 – 2026-12-05
 
 ### Geändert – Heizwerk › Lüften: Lernen sichtbar und zuverlässiger
