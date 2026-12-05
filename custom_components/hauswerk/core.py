@@ -1115,14 +1115,27 @@ class Haus:
         return True
 
     # ------------------------------------------------------------ Live-Kacheln (iPhone: Live-Aktivität, Android: Live Update)
-    def live_channels(self) -> list[str]:
-        """Apps für Live-Kacheln: eigene Auswahl, sonst die Apps unter den Standard-Empfängern (ohne pausierte)."""
-        chosen = self.settings.get("live_channels") or []
-        if not chosen:
-            # keine eigene Auswahl: nur die Apps unter den Standard-Empfängern – nie einfach alle Apps im Haus
-            chosen = [c for c in (self.settings.get("notify_channels") or []) if self.app_service(c)]
+    LIVE_KINDS = ("vacuum", "mower", "appliance", "water", "vent")
+
+    def live_map(self) -> dict[str, list[str]]:
+        """Live-Kacheln je Empfänger {Kanal: [Arten]}. Ohne eigene Einstellung aus dem alten Stand: gewählte Apps
+        (sonst die Apps unter den Standard-Empfängern) mit den gewählten Arten."""
+        m = self.settings.get("live_map")
+        if isinstance(m, dict):
+            return {c: list(k or []) for c, k in m.items()}
+        kinds = list(self.settings.get("live_kinds") or self.LIVE_KINDS)
+        chosen = self.settings.get("live_channels") or [c for c in (self.settings.get("notify_channels") or []) if self.app_service(c)]
+        return {c: kinds for c in chosen}
+
+    def live_channels(self, kind: str | None = None) -> list[str]:
+        """Apps für Live-Kacheln dieser Art (ohne pausierte). kind=None/"test": jede App mit mindestens einer Art."""
         off = set(self.settings.get("notify_off") or [])
-        out = [f"svc:{self.app_service(c)}" for c in chosen if c not in off and self.app_service(c)]
+        out = []
+        for c, kinds in self.live_map().items():
+            if c in off or not kinds or (kind not in (None, "test") and kind not in kinds):
+                continue
+            if svc := self.app_service(c):
+                out.append(f"svc:{svc}")
         return list(dict.fromkeys(out))
 
     @callback
@@ -1131,11 +1144,12 @@ class Haus:
              url: str = "/hauswerk", gap: float = 60) -> None:
         """Live-Kachel starten bzw. aktualisieren. Gleicher Inhalt wird nicht erneut gesendet; reine Fortschritts-Änderungen
         höchstens alle `gap` Sekunden (iOS bremst zu häufige Updates). when = Ende (Zeitstempel) → iPhone zählt selbst herunter."""
-        if kind != "test" and (not self.settings.get("live_on", True) or kind not in (self.settings.get("live_kinds") or [])):
+        if kind != "test" and not self.settings.get("live_on", True):
             self.live_end(key)
             return
-        chans = self.live_channels()
+        chans = chs if (chs := getattr(self, "_live_only", None)) and kind == "test" else self.live_channels(kind)
         if not chans:
+            self.live_end(key)
             return
         if not hasattr(self, "_live"):
             self._live = {}
@@ -1166,6 +1180,8 @@ class Haus:
             data["silent"] = True
             data["alert_once"] = True
         payload = {"title": title, "message": message or title, "data": data}
+        for ch in set((st or {}).get("chs") or []) - set(chans):  # Empfänger hat die Art abgewählt: dort beenden
+            self.hass.async_create_task(self._async_send(ch.split(":", 1)[1], {"message": "clear_notification", "data": {"tag": tag}}))
         for ch in chans:
             self.hass.async_create_task(self._async_send(ch.split(":", 1)[1], payload))
         if not st:
@@ -1174,13 +1190,17 @@ class Haus:
         self._save()
 
     @callback
-    def live_test(self) -> None:
-        """Probe-Kachel für 2 Minuten."""
+    def live_test(self, chans: list[str] | None = None) -> None:
+        """Probe-Kachel für 2 Minuten (an die genannten Apps, sonst an alle mit Live-Kacheln)."""
         from homeassistant.helpers.event import async_call_later  # noqa: PLC0415
         self.live_end("test")
         end = dt_util.utcnow().timestamp() + 120
-        self.live("test", "test", "Hauswerk", "Probe – so sieht eine Live-Kachel aus", when=end, critical="Probe", icon="mdi:home-automation",
-                  color="#21865B")
+        self._live_only = chans
+        try:
+            self.live("test", "test", "Hauswerk", "Probe – so sieht eine Live-Kachel aus", when=end, critical="Probe", icon="mdi:home-automation",
+                      color="#21865B")
+        finally:
+            self._live_only = None
         async_call_later(self.hass, 125, lambda _now: self.live_end("test"))
 
     @callback

@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.13 – 2026-12-05
+
+### Neu – Live-Kacheln je Empfänger
+- **Für jede Home-Assistant-App einzeln:** Saugroboter, Mähroboter, Waschmaschine & Co., Bewässerung und Lüften lassen sich je App an- und abwählen – z. B. Mazors iPhone alles, Jules iPhone nur Waschmaschine & Co. Nichts gewählt = keine Live-Kacheln für diese App.
+- **Wo:** Benachrichtigungen › Auf dem Handy › Live-Kacheln (alle Apps untereinander) oder direkt beim Empfänger (Übersicht › Empfänger › App › „Live-Kacheln“).
+- **Probe je App:** „Probe“ neben der App schickt die Probe-Kachel nur an diese App.
+- Wird eine Art bei einer App abgewählt, während eine Kachel läuft, verschwindet sie dort.
+- Der Hauptschalter „Live-Kacheln“ schaltet weiter alles aus. Die bisherige Auswahl wird übernommen.
+
 ## 2026.12.12 – 2026-12-05
 
 ### Behoben – Live-Kacheln

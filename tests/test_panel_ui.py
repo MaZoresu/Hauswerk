@@ -1202,16 +1202,16 @@ def test_benachrichtigungskanaele(panel):
     # Live-Kacheln: nur Home-Assistant-Apps wählbar, Anlässe abwählbar, Probe-Kachel
     body = p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
     assert "Live-Kacheln" in body and "Waschmaschine & Co." in body
-    assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('#pop [data-action=live-ch]')].map(b => b.dataset.ch)") == ["svc:mobile_app_pixel_8", "ent:notify.jules_iphone"]
-    p.click('#pop [data-action="live-ch"][data-ch="ent:notify.jules_iphone"]')
+    # je Empfänger: beide Standard-Empfänger haben anfangs alles → Jule nur noch Waschmaschine & Co.
+    assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('#pop .nk-live')].map(b => b.dataset.liveCh)") == ["svc:mobile_app_pixel_8", "ent:notify.jules_iphone"]
+    for k in ("vacuum", "mower", "water", "vent"):
+        p.click(f'#pop [data-action="live-k"][data-ch="ent:notify.jules_iphone"][data-k="{k}"]')
+    p.click('#pop [data-action="live-k"][data-ch="svc:mobile_app_pixel_8"][data-k="vent"]')
     p.wait(200)
-    assert p.js(f"{EL}._settings.live_channels") == ["ent:notify.jules_iphone"]
-    p.click('#pop [data-action="live-kind"][data-k="vent"]')
+    assert p.js(f"{EL}._settings.live_map") == {"svc:mobile_app_pixel_8": ["vacuum", "mower", "appliance", "water"], "ent:notify.jules_iphone": ["appliance"]}
+    p.click('#pop [data-action="live-test"][data-ch="ent:notify.jules_iphone"]')
     p.wait(200)
-    assert p.js(f"{EL}._settings.live_kinds") == ["vacuum", "mower", "appliance", "water"]
-    p.click('#pop [data-action="live-test"]')
-    p.wait(200)
-    assert any(m["type"] == "hauswerk/notify/live_test" for m in p.sent())
+    assert [m for m in p.sent() if m["type"] == "hauswerk/notify/live_test"][-1].get("channel") == "ent:notify.jules_iphone"
     # Anlässe als Liste: „Fenster schließen“ aufklappen, eigene Kanäle, Vorschau
     p.js(f"() => {{ {EL}._nkTab = 'what'; {EL}._renderPop(); }}")
     p.js(f"() => {{ {EL}._nkView = 'list'; {EL}._renderPop(); }}")
@@ -1245,7 +1245,7 @@ def test_benachrichtigung_uebersicht(panel):
     assert p.has('#pop .nk-card') and "WACHWERK" in p.js(f"{EL}.shadowRoot.querySelector('#pop .nk-card').innerText").upper()
     p.click('#pop [data-action="nk-tab"][data-v="home"]')
     p.click('#pop [data-action="nk-tab"][data-v="live"]')
-    assert p.has('#pop [data-action="live-kind"]')
+    assert p.has('#pop [data-action="live-k"]')
     p.click('#pop [data-action="nk-tab"][data-v="home"]')
     p.click('#pop [data-action="nk-tab"][data-v="add"]')
     assert "Pushover" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")

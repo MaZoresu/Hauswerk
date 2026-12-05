@@ -246,6 +246,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("live_on"): bool,
         vol.Optional("live_kinds"): [vol.In(["vacuum", "mower", "appliance", "water", "vent"])],
         vol.Optional("live_channels"): vol.All([vol.All(str, vol.Match(r"^(svc:mobile_app_|ent:notify\.)[a-z0-9_]+$"))], vol.Length(max=10)),
+        vol.Optional("live_map"): vol.Any(None, vol.All({vol.All(str, vol.Match(r"^(svc:mobile_app_|ent:notify\.)[a-z0-9_]+$")): [vol.In(["vacuum", "mower", "appliance", "water", "vent"])]}, vol.Length(max=10))),
         vol.Optional("notify_icons"): bool,
         vol.Optional("notify_bundle"): CHANNELS,
         vol.Optional("notify_off"): vol.All([CHANNEL], vol.Length(max=30)),
@@ -1297,7 +1298,8 @@ async def ws_notify_test(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {"results": result})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "hauswerk/notify/live_test"})
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/notify/live_test",
+                                  vol.Optional("channel"): vol.All(str, vol.Match(r"^(svc:mobile_app_|ent:notify\.)[a-z0-9_]+$"))})
 @require_editor
 @websocket_api.async_response
 async def ws_live_test(hass: HomeAssistant, connection, msg) -> None:
@@ -1305,11 +1307,12 @@ async def ws_live_test(hass: HomeAssistant, connection, msg) -> None:
     haus = _haus(hass)
     if haus is None:
         return _not_ready(connection, msg)
-    chans = haus.live_channels()
+    one = msg.get("channel")
+    chans = [f"svc:{haus.app_service(one)}"] if one and haus.app_service(one) else haus.live_channels("test")
     if not chans:
-        connection.send_error(msg["id"], "no_targets", "Keine Home-Assistant-App unter Benachrichtigungen gewählt")
+        connection.send_error(msg["id"], "no_targets", "Kein Empfänger mit Live-Kacheln – erst bei einer App Live-Kacheln einschalten")
         return
-    haus.live_test()
+    haus.live_test(chans)
     connection.send_result(msg["id"], {"channels": [haus.channel_name(c) for c in chans]})
 
 

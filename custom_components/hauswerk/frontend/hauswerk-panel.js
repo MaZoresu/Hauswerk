@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.12";
+const VERSION = "2026.12.13";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -10800,20 +10800,34 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Benachrichtigungen › Empfänger: Live-Kacheln (iPhone-Sperrbildschirm / Dynamic Island, Android Live Update). */
-  _liveBlock(p, used, dis, sw) {
-    // Home-Assistant-Apps: Dienst notify.mobile_app_x oder die Entität notify.x der App (gleicher Name)
+  _isApp(c) {
     const svcs = this._hass?.services?.notify || {};
-    const apps = used.filter((c) => c.startsWith("svc:mobile_app_") || (c.startsWith("ent:notify.") && svcs[`mobile_app_${c.slice(11)}`]));
-    const K = [["vacuum", "Saugroboter", "Raum, Fortschritt, Akku"], ["mower", "Mähroboter", "mäht seit …, fährt heim, Akku"], ["appliance", "Waschmaschine & Co.", "zählt bis „fertig“ herunter"],
-      ["water", "Bewässerung", "Zone und Restzeit"], ["vent", "Lüften", "bis „Fenster schließen“"]];
-    const kinds = p.live_kinds || K.map((k) => k[0]);
-    const chs = p.live_channels || [];
-    const nm = (c) => c.startsWith("ent:") ? this._entityName(c.slice(4)) : c.replace("svc:mobile_app_", "").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+    return c.startsWith("svc:mobile_app_") || (c.startsWith("ent:notify.") && !!svcs[`mobile_app_${c.slice(11)}`]);
+  }
+
+  // Live-Kacheln je Empfänger {Kanal: [Arten]} – wie im Backend: ohne eigene Einstellung aus live_channels/live_kinds
+  _liveMap(p) {
+    if (p.live_map && typeof p.live_map === "object") return p.live_map;
+    const kinds = p.live_kinds || ["vacuum", "mower", "appliance", "water", "vent"];
+    const chosen = (p.live_channels || []).length ? p.live_channels : (p.notify_channels || []).filter((c) => this._isApp(c));
+    return Object.fromEntries(chosen.map((c) => [c, [...kinds]]));
+  }
+
+  _liveChips(p, id, dis) {
+    const K = [["vacuum", "Saugroboter"], ["mower", "Mähroboter"], ["appliance", "Waschmaschine & Co."], ["water", "Bewässerung"], ["vent", "Lüften"]];
+    const on = new Set(this._liveMap(p)[id] || []);
+    return `<div class="pchips nk-kinds">${K.map(([k, l]) => `<button class="pchip ${on.has(k) ? "on" : ""}" data-action="live-k" data-ch="${esc(id)}" data-k="${k}" aria-pressed="${on.has(k)}" ${dis}><i></i>${esc(l)}</button>`).join("")}</div>`;
+  }
+
+  _liveBlock(p, used, dis, sw) {
+    const apps = used.filter((c) => this._isApp(c));
+    const m = this._liveMap(p);
+    const nm = (c) => this._chInfo ? this._chInfo(c).label : c;
     return `<div class="wxrows">${this._setRow("nlive", "Live-Kacheln", "auf dem Sperrbildschirm, solange etwas läuft", sw("live_on"), "Auf dem iPhone als Live-Aktivität auf dem Sperrbildschirm (iPhone 14 Pro und neuer auch in der Dynamic Island), auf Android als Live Update. Die Kachel zeigt, was gerade läuft, zählt selbst herunter und verschwindet, wenn es vorbei ist. Braucht die Home-Assistant-App (iOS 17.2 oder neuer) und in den iPhone-Einstellungen › Apps › Home Assistant „Live-Aktivitäten“ an. Eine Kachel hält höchstens 8 Stunden.")}</div>
-      ${p.live_on !== false ? `<div class="field"><span>Für</span><div class="pchips">${K.map(([k, l, h]) => `<button class="pchip ${kinds.includes(k) ? "on" : ""}" data-action="live-kind" data-k="${k}" aria-pressed="${kinds.includes(k)}" title="${esc(h)}" ${dis}><i></i>${esc(l)}</button>`).join("")}</div></div>
-        <div class="field"><span>An</span>${apps.length ? `<div class="pchips">${apps.map((c) => `<button class="pchip ${chs.includes(c) ? "on" : ""}" data-action="live-ch" data-ch="${esc(c)}" aria-pressed="${chs.includes(c)}" ${dis}><i></i>${esc(nm(c))}</button>`).join("")}</div>
-          <small class="muted">${chs.length ? "nur die gewählten Apps" : (() => { const d = apps.filter((c) => (p.notify_channels || []).includes(c)); return d.length ? `keine gewählt = die Standard-Empfänger: ${d.map(nm).join(", ")}` : "keine gewählt – bitte eine App antippen"; })()}</small>` : `<small class="muted">Keine Home-Assistant-App unter den Empfängern – erst unter Übersicht › Empfänger hinzufügen eine App (Gruppe „App“) wählen.</small>`}</div>
-        ${apps.length && this._admin ? `<button class="secondary small" data-action="live-test"><ha-icon icon="mdi:cellphone-text"></ha-icon>Probe-Kachel (2 Min.)</button>` : ""}` : ""}`;
+      ${p.live_on !== false ? (apps.length ? `<p class="muted small">Je Empfänger wählen, wofür eine Kachel kommt – nichts gewählt = keine Live-Kacheln für diese App.</p>
+        ${apps.map((c) => `<div class="nk-live" data-live-ch="${esc(c)}"><div class="nk-livh"><ha-icon icon="mdi:cellphone"></ha-icon><b class="grow">${esc(nm(c))}</b><small class="muted">${(m[c] || []).length ? `${m[c].length} von 5` : "aus"}</small>
+          ${this._admin && (m[c] || []).length ? `<button class="link small" data-action="live-test" data-ch="${esc(c)}"><ha-icon icon="mdi:cellphone-text"></ha-icon>Probe</button>` : ""}</div>${this._liveChips(p, c, dis)}</div>`).join("")}`
+        : `<small class="muted">Keine Home-Assistant-App unter den Empfängern – erst unter Übersicht › Empfänger hinzufügen eine App (Gruppe „App“) wählen.</small>`) : ""}`;
   }
 
   _pwNavHtml() {
@@ -12757,6 +12771,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="nk-kg">${[...new Set(kinds.map((x) => x.g)), ...(devs.length ? ["Kraftwerk"] : [])].filter((g, i, a) => a.indexOf(g) === i).map((g) => `<div class="nk-kgl" style="--c:${(NK_GROUPS[g] || ["var(--muted)"])[0]}">${esc(g)}</div>
           <div class="pchips nk-kinds">${kinds.filter((x) => x.g === g).map((x) => { const on = p[`notify_${x.k}`] !== "log" && this._nkChannels(x.k, p).includes(id); return `<button class="pchip ${on ? "on" : ""}" data-action="nk-cell" data-k="${x.k}" data-ch="${esc(id)}" aria-pressed="${on}" ${dis}><i></i>${esc(x.title)}</button>`; }).join("")}
           ${g === "Kraftwerk" ? devs.map((a) => { const on = appChannels(a).includes(id); return `<button class="pchip ${on ? "on" : ""}" data-action="nk-app" data-id="${esc(a.id)}" data-ch="${esc(id)}" aria-pressed="${on}" ${dis}><i></i>${esc(a.name || "Gerät")} fertig</button>`; }).join("") : ""}</div>`).join("")}</div>
+        ${this._isApp(id) ? `<div class="nk-kgl" style="--c:#0ea5e9">Live-Kacheln${p.live_on === false ? " · überall aus" : ""}</div>${this._liveChips(p, id, dis)}` : ""}
         <div class="nk-opts">
           <div class="nk-o"><span>Wann</span><div class="segs small"><button class="seg ${win ? "" : "on"}" data-action="nk-hours" data-ch="${esc(id)}" data-v="" ${dis}>Immer</button><button class="seg ${win ? "on" : ""}" data-action="nk-hours" data-ch="${esc(id)}" data-v="${voice ? "08:00-21:00" : "07:00-22:00"}" ${dis}>Zeitraum</button></div>
             ${win ? `<div class="nrow"><input type="time" data-nk-hours="${esc(id)}" data-i="0" value="${esc(win[0])}" ${dis}><span>–</span><input type="time" data-nk-hours="${esc(id)}" data-i="1" value="${esc(win[1])}" ${dis}></div><small class="muted">außerhalb nur Wichtiges</small>` : ""}</div>
@@ -12844,7 +12859,7 @@ class HauswerkPanel extends HTMLElement {
       <div class="nk-rows">${used.map(chRow).join("") || `<p class="muted small">Noch kein Empfänger.</p>`}
         ${this._admin ? nRow("nk-tab", "mdi:plus", "Empfänger hinzufügen", "App, Pushover, Telegram, Ansage …", "", `data-v="add"`) : ""}</div>
       ${head("mdi:cellphone", "Auf dem Handy")}
-      <div class="nk-rows">${nRow("nk-tab", "mdi:cellphone-text", "Live-Kacheln", "auf dem Sperrbildschirm, solange etwas läuft", liveOn ? `an · ${(p.live_kinds || [1, 2, 3, 4, 5]).length} Arten` : "aus", `data-v="live"`)}
+      <div class="nk-rows">${nRow("nk-tab", "mdi:cellphone-text", "Live-Kacheln", "auf dem Sperrbildschirm, solange etwas läuft", liveOn ? (() => { const n = Object.values(this._liveMap(p)).filter((k) => k.length).length; return n ? `${n} ${n === 1 ? "App" : "Apps"}` : "keine App"; })() : "aus", `data-v="live"`)}
         ${nRow("nk-tab", "mdi:sleep", "Ruhezeit & Verlauf", `heute ${ns.sent ?? 0} gesendet${ns.failed ? ` · ${ns.failed} nicht zugestellt` : ""}`, qTxt, `data-v="quiet"`)}</div>
       <div class="wxrows">${this._setRow("nico", "Modul-Logo", "z. B. das Wachwerk-Logo in der Mitteilung", sw("notify_icons"), "")}${this._setRow("nemo", "Emojis", "dezent eins vor dem Titel, z. B. 🪟 ✅", sw("notify_emoji"), "")}</div>
       ${head("mdi:bell-ring-outline", "Anlässe")}
@@ -16961,9 +16976,20 @@ class HauswerkPanel extends HTMLElement {
         this._renderPop();
         break;
       }
+      case "live-k": {
+        const m = Object.fromEntries(Object.entries(this._liveMap(this._settings)).map(([c, k]) => [c, [...k]]));
+        const cur = new Set(m[el.dataset.ch] || []);
+        if (cur.has(el.dataset.k)) cur.delete(el.dataset.k);
+        else cur.add(el.dataset.k);
+        m[el.dataset.ch] = ["vacuum", "mower", "appliance", "water", "vent"].filter((k) => cur.has(k));
+        this._settings.live_map = m;
+        this._instantSave("live_map");
+        this._renderPop();
+        break;
+      }
       case "live-test":
         try {
-          const r = await this._ws({ type: "hauswerk/notify/live_test" });
+          const r = await this._ws({ type: "hauswerk/notify/live_test", ...(el.dataset.ch ? { channel: el.dataset.ch } : {}) });
           this._toast(`Probe-Kachel an ${(r?.channels || []).join(", ")} – auf den Sperrbildschirm schauen`);
         } catch (e) {
           this._toast(e?.message || "Ging nicht");
@@ -21687,6 +21713,8 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .nk-back { display:inline-flex; align-items:center; gap:2px; }
 .nk-head { margin-bottom:14px; }
 .nk-expl { margin:-2px 0 10px; }
+.nk-live { border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:8px 0; }
+.nk-livh { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
 .nk-kg { display:flex; flex-direction:column; gap:4px; }
 .nk-kgl { font-size:12px; font-weight:600; color:var(--c); text-transform:uppercase; letter-spacing:.04em; margin-top:6px; }
 .nk-card { border:1px solid var(--line); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:8px; background:var(--card); }

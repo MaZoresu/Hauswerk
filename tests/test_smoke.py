@@ -4671,6 +4671,19 @@ def test_live_app_als_entitaet(hw):
         assert haus.live_channels() == ["svc:mobile_app_jules_iphone"]
         await haus.async_save_settings({"live_channels": [], "notify_channels": ["svc:pushover"]})
         assert haus.live_channels() == []  # keine App gewählt und keine unter den Standard-Empfängern: niemand
+        # je Empfänger: Mazor alles, Jule nur Waschmaschine
+        await haus.async_save_settings({"live_map": {"ent:notify.mazors_iphone": ["vacuum", "appliance"], "ent:notify.jules_iphone": ["appliance"]}})
+        assert haus.live_channels("appliance") == ["svc:mobile_app_mazors_iphone", "svc:mobile_app_jules_iphone"]
+        assert haus.live_channels("vacuum") == ["svc:mobile_app_mazors_iphone"] and haus.live_channels("vent") == []
+        hass.calls.clear()
+        haus.live("pw", "vacuum", "Robiboter", "saugt")
+        await asyncio.sleep(0)
+        assert [c[1] for c in hass.calls if c[0] == "notify"] == ["mobile_app_mazors_iphone"]
+        # Jule bekommt die Probe nur, wenn gezielt
+        hass.calls.clear()
+        haus.live_test(["svc:mobile_app_jules_iphone"])
+        await asyncio.sleep(0)
+        assert [c[1] for c in hass.calls if c[0] == "notify"] == ["mobile_app_jules_iphone"]
         assert haus.app_service("ent:notify.mazors_iphone") == "mobile_app_mazors_iphone" and haus.app_service("svc:pushover") is None
         hass.calls.clear()
         await haus._async_channel("ent:notify.mazors_iphone", "T", "M", important=True)
