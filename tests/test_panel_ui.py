@@ -1210,7 +1210,7 @@ def test_benachrichtigungskanaele(panel):
     p.wait(200)
     assert any(m["type"] == "hauswerk/notify/live_test" for m in p.sent())
     # Anlässe als Liste: „Fenster schließen“ aufklappen, eigene Kanäle, Vorschau
-    p.click('#pop [data-action="nk-tab"][data-v="what"]')
+    p.js(f"() => {{ {EL}._nkTab = 'what'; {EL}._renderPop(); }}")
     p.js(f"() => {{ {EL}._nkView = 'list'; {EL}._renderPop(); }}")
     p.click('#pop [data-action="nk-open"][data-k="vent_done"]')
     assert "Bad: genug gelüftet" in p.js(f"{EL}.shadowRoot.querySelector('#pop .nk-phone').textContent")
@@ -1226,6 +1226,27 @@ def test_benachrichtigungskanaele(panel):
     saved = [m for m in p.sent() if m["type"].endswith("settings/save") and "notify_channels" in m.get("settings", {})][-1]["settings"]
     assert saved["notify_channels"] == chans and saved["notify_routes"]["vent_done"][0] == "svc:pushover"
     assert saved["notify_off"] == ["ent:notify.jules_iphone"]
+
+
+def test_benachrichtigung_uebersicht(panel):
+    """Übersicht: Kopf, Empfänger als Zeilen, Live-Kacheln, Anlässe je Modul zugeklappt; Unterseiten mit Zurück."""
+    p = panel
+    p.js(f"() => {{ {EL}._settings = null; {EL}._nkTab = null; {EL}._nkGrp = null; {EL}._openPop('notify'); }}")
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Standard: Pixel 8" in txt and "Live-Kacheln" in txt and "Wachwerk" in txt
+    assert not p.has('#pop .nk-k')  # Anlässe zugeklappt
+    p.click('#pop [data-action="nk-grp"][data-g="Wachwerk"]')
+    assert p.has('#pop .nk-mod.open .nk-k')
+    p.click('#pop [data-action="nk-tab"][data-v="ch:svc:mobile_app_pixel_8"]')
+    assert p.has('#pop .nk-card') and "WACHWERK" in p.js(f"{EL}.shadowRoot.querySelector('#pop .nk-card').innerText").upper()
+    p.click('#pop [data-action="nk-tab"][data-v="home"]')
+    p.click('#pop [data-action="nk-tab"][data-v="live"]')
+    assert p.has('#pop [data-action="live-kind"]')
+    p.click('#pop [data-action="nk-tab"][data-v="home"]')
+    p.click('#pop [data-action="nk-tab"][data-v="add"]')
+    assert "Pushover" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
+    p.js(f"{EL}._closePop()")
 
 
 def test_benachrichtigung_tabelle_vorlagen(panel):
@@ -1251,13 +1272,13 @@ def test_benachrichtigung_tabelle_vorlagen(panel):
     assert p.js(f"{EL}._settings.notify_window") == "log"
     assert "Rollwerk" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
     # Empfänger: Zeitraum und Bündeln
-    p.click('#pop [data-action="nk-tab"][data-v="who"]')
+    p.js(f"() => {{ {EL}._nkTab = 'who'; {EL}._renderPop(); }}")
     p.click('#pop [data-action="nk-hours"][data-ch="svc:mobile_app_pixel_8"][data-v="07:00-22:00"]')
     p.click('#pop [data-action="nk-bundle"][data-ch="svc:mobile_app_pixel_8"]')
     assert p.js(f"{EL}._settings.notify_hours")["svc:mobile_app_pixel_8"] == ["07:00", "22:00"]
     assert p.js(f"{EL}._settings.notify_bundle") == ["svc:mobile_app_pixel_8"]
     # Ruhezeit & Verlauf
-    p.click('#pop [data-action="nk-tab"][data-v="quiet"]')
+    p.js(f"() => {{ {EL}._nkTab = 'quiet'; {EL}._renderPop(); }}")
     txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
     assert "gesendet heute" in txt and "Fenster schließen" in txt
     p.click('#pop [data-action="pop-save"]')

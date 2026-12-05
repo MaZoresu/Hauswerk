@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.9";
+const VERSION = "2026.12.10";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12647,7 +12647,7 @@ class HauswerkPanel extends HTMLElement {
       if (p[key] === true || p[key] == null) p[key] = x.def;
       else if (p[key] === false) p[key] = "off";
     }
-    const tab = this._nkTab || "what";
+    const tab = this._nkTab || "home";
     const ns = this._status?.notify || {};
     const health = ns.health || {};
     const routes = p.notify_routes || {};
@@ -12693,7 +12693,7 @@ class HauswerkPanel extends HTMLElement {
       const open = this._nkOpen === x.k;
       const live = chs.filter((c) => !(p.notify_off || []).includes(c));
       const to = mode === "off" ? "aus" : mode === "log" ? "nur Protokoll" : !chs.length ? "kein Kanal"
-        : !live.length ? "alle Empfänger pausiert" : live.map((c) => chInfo(c).label).join(", ") + (live.length < chs.length ? ` (+${chs.length - live.length} pausiert)` : "");
+        : !live.length ? "alle Empfänger pausiert" : (own ? "nur " : "") + live.map((c) => chInfo(c).label).join(", ") + (live.length < chs.length ? ` (+${chs.length - live.length} pausiert)` : "");
       return `<div class="nk-k ${open ? "open" : ""} ${on ? "" : "off"}">
         <div class="nk-h"><button class="nk-sum" data-action="nk-open" data-k="${x.k}" aria-expanded="${open}">
           <ha-icon icon="${x.icon}" style="color:${x.c}"></ha-icon><span class="grow"><b>${esc(x.title)}${mode === "important" ? ` <ha-icon class="nk-imp" icon="mdi:bell-alert" title="wichtig"></ha-icon>` : ""}</b><small>${esc(sub(x))} → ${esc(to)}${own ? " · eigene Kanäle" : ""}</small></span>
@@ -12752,8 +12752,9 @@ class HauswerkPanel extends HTMLElement {
           <label class="switch" title="${off ? "Empfänger pausiert – einschalten" : "Empfänger aktiv – pausieren"}"><input type="checkbox" data-action="nk-off" data-ch="${esc(id)}" ${off ? "" : "checked"} ${dis}><span></span></label></div>
         <div class="nk-hs">${off ? `<ha-icon icon="mdi:pause-circle-outline"></ha-icon>pausiert – bekommt nichts, Einstellungen bleiben` : `${dot(id)}${h ? (h.ok ? `zugestellt ${hm(h.at)}` : "Fehler") : c.ok ? "bereit" : "nicht erreichbar"}`}</div>
         ${h && !h.ok ? `<p class="nk-err"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${esc(h.error || "nicht zugestellt")} · ${hm(h.at)}</p>` : ""}
-        <div class="pchips nk-kinds">${kinds.map((x) => { const on = p[`notify_${x.k}`] !== "log" && this._nkChannels(x.k, p).includes(id); return `<button class="pchip ${on ? "on" : ""}" data-action="nk-cell" data-k="${x.k}" data-ch="${esc(id)}" aria-pressed="${on}" ${dis}><i></i>${esc(x.title)}</button>`; }).join("")}
-          ${devs.map((a) => { const on = appChannels(a).includes(id); return `<button class="pchip ${on ? "on" : ""}" data-action="nk-app" data-id="${esc(a.id)}" data-ch="${esc(id)}" aria-pressed="${on}" ${dis}><i></i>${esc(a.name || "Gerät")} fertig</button>`; }).join("")}</div>
+        <div class="nk-kg">${[...new Set(kinds.map((x) => x.g)), ...(devs.length ? ["Kraftwerk"] : [])].filter((g, i, a) => a.indexOf(g) === i).map((g) => `<div class="nk-kgl" style="--c:${(NK_GROUPS[g] || ["var(--muted)"])[0]}">${esc(g)}</div>
+          <div class="pchips nk-kinds">${kinds.filter((x) => x.g === g).map((x) => { const on = p[`notify_${x.k}`] !== "log" && this._nkChannels(x.k, p).includes(id); return `<button class="pchip ${on ? "on" : ""}" data-action="nk-cell" data-k="${x.k}" data-ch="${esc(id)}" aria-pressed="${on}" ${dis}><i></i>${esc(x.title)}</button>`; }).join("")}
+          ${g === "Kraftwerk" ? devs.map((a) => { const on = appChannels(a).includes(id); return `<button class="pchip ${on ? "on" : ""}" data-action="nk-app" data-id="${esc(a.id)}" data-ch="${esc(id)}" aria-pressed="${on}" ${dis}><i></i>${esc(a.name || "Gerät")} fertig</button>`; }).join("") : ""}</div>`).join("")}</div>
         <div class="nk-opts">
           <div class="nk-o"><span>Wann</span><div class="segs small"><button class="seg ${win ? "" : "on"}" data-action="nk-hours" data-ch="${esc(id)}" data-v="" ${dis}>Immer</button><button class="seg ${win ? "on" : ""}" data-action="nk-hours" data-ch="${esc(id)}" data-v="${voice ? "08:00-21:00" : "07:00-22:00"}" ${dis}>Zeitraum</button></div>
             ${win ? `<div class="nrow"><input type="time" data-nk-hours="${esc(id)}" data-i="0" value="${esc(win[0])}" ${dis}><span>–</span><input type="time" data-nk-hours="${esc(id)}" data-i="1" value="${esc(win[1])}" ${dis}></div><small class="muted">außerhalb nur Wichtiges</small>` : ""}</div>
@@ -12802,12 +12803,64 @@ class HauswerkPanel extends HTMLElement {
       <div class="nk-hist">${(ns.last || []).map((h) => { const [i, c, l] = ST[h.state] || ST.log; return `<div class="nk-hr"><ha-icon icon="${i}" style="color:${c}"></ha-icon><span class="grow"><b>${esc(h.title)}</b><small>${esc(h.message)}</small><small class="muted">${esc(h.how || l)}</small></span><em>${new Date(h.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</em></div>`; }).join("") || `<p class="muted small">Noch keine Nachricht.</p>`}</div>
       <button class="link" data-action="tab" data-tab="log"><ha-icon icon="mdi:text-box-search-outline"></ha-icon>Alle Nachrichten im Protokoll</button>`;
 
-    const tabs = [["what", "mdi:bell-ring-outline", "Anlässe"], ["who", "mdi:account-multiple-outline", "Empfänger"], ["quiet", "mdi:sleep", "Ruhezeit & Verlauf"]];
+    // ---------- Übersicht (Start): Kopf, Empfänger als Zeilen, „Auf dem Handy“, Anlässe je Modul zugeklappt
+    const onK = NK_KINDS.filter((x) => !["off", "log"].includes(p[`notify_${x.k}`]));
+    const impK = onK.filter((x) => p[`notify_${x.k}`] === "important");
+    const ownK = NK_KINDS.filter((x) => (routes[x.k] || []).length && !["off", "log"].includes(p[`notify_${x.k}`]));
+    const defNames = (p.notify_channels || []).filter((c) => !paused.has(c)).map((c) => chInfo(c).label);
+    const liveOn = p.live_on !== false;
+    const qTxt = p.notify_quiet ? `${p.notify_quiet_from || "22:00"}–${p.notify_quiet_to || "07:00"} Uhr` : "aus";
+    const nRow = (act, icon, title, sub, val, extra = "", c = "") => `<button class="nk-row" data-action="${act}" ${extra}><ha-icon icon="${icon}" ${c ? `style="color:${c}"` : ""}></ha-icon><span class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${val ? `<em>${val}</em>` : ""}<ha-icon class="nk-chev" icon="mdi:chevron-right"></ha-icon></button>`;
+    const kindsOf = (id) => NK_KINDS.filter((x) => !["off", "log"].includes(p[`notify_${x.k}`]) && this._nkChannels(x.k, p).includes(id)).length;
+    const chRow = (id) => {
+      const c = chInfo(id), h = health[id], off = paused.has(id);
+      const st = off ? "pausiert" : h ? (h.ok ? `zugestellt ${hm(h.at)}` : "Fehler beim Zustellen") : c.ok ? "bereit" : "nicht erreichbar";
+      return `<button class="nk-row ${off ? "paused" : ""} ${h && !h.ok && !off ? "bad" : ""}" data-action="nk-tab" data-v="ch:${esc(id)}"><ha-icon icon="${NK_GICON[c.group] || "mdi:bell-outline"}"></ha-icon>
+        <span class="grow"><b>${esc(c.label)}</b><small>${off ? "" : dot(id)}${esc(st)}${(p.notify_channels || []).includes(id) ? " · Standard" : ""}</small></span><em>${off ? "–" : `${kindsOf(id)} Anlässe`}</em><ha-icon class="nk-chev" icon="mdi:chevron-right"></ha-icon></button>`;
+    };
+    const grpOpen = this._nkGrp;
+    const modRow = (g) => {
+      const ks = NK_KINDS.filter((x) => x.g === g);
+      const on = ks.filter((x) => !["off", "log"].includes(p[`notify_${x.k}`]));
+      const imp = on.filter((x) => p[`notify_${x.k}`] === "important").length;
+      const own = on.filter((x) => (routes[x.k] || []).length).length;
+      const open = grpOpen === g;
+      const info = g === "Kraftwerk" && !ks.length ? `${apps.length} Geräte` : [`${on.length} von ${ks.length} an`, imp ? `${imp} wichtig` : "", own ? `${own} eigene Empfänger` : ""].filter(Boolean).join(" · ");
+      return `<div class="nk-mod ${open ? "open" : ""}" style="--c:${NK_GROUPS[g][0]}"><button class="nk-row" data-action="nk-grp" data-g="${esc(g)}" aria-expanded="${open}"><span class="lg-logo">${modIcon(NK_GROUPS[g][1])}</span>
+        <span class="grow"><b>${esc(g)}</b><small>${esc(info)}</small></span><ha-icon class="nk-chev" icon="mdi:chevron-${open ? "up" : "down"}"></ha-icon></button>
+        ${open ? `<div class="nk-modb">${g === "Kraftwerk" ? appRow : ""}${ks.map(kindRow).join("")}</div>` : ""}</div>`;
+    };
+    const homeHead = `<section class="card mc-hh nk-head" style="--mc:#0ea5e9">
+      <b class="mc-v" style="color:${failing.length ? "var(--mc-warn)" : "#0ea5e9"}">${failing.length ? `${failing.length} Fehler` : `${onK.length} an`}</b>
+      <small>${esc([failing.length ? `nicht zugestellt: ${failing.map((c) => chInfo(c).label).join(", ")}` : `${onK.length} von ${NK_KINDS.length} Anlässen melden sich`,
+        defNames.length ? `Standard: ${defNames.join(", ")}` : "kein Standard-Empfänger", impK.length ? `${impK.length} wichtig` : "", p.notify_quiet ? `Ruhezeit ${qTxt}` : ""].filter(Boolean).join(" · "))}</small>
+      <div class="mc-chips">${this._admin && (p.notify_channels || []).length ? `<button class="mc-chip" data-action="ch-test" data-list="default"><ha-icon icon="mdi:send-outline"></ha-icon><span>Testnachricht</span></button>` : ""}
+        <button class="mc-chip" data-action="nk-tab" data-v="tpl"><ha-icon icon="mdi:auto-fix"></ha-icon><span>Vorlagen</span></button>
+        ${wide ? `<button class="mc-chip" data-action="nk-tab" data-v="table"><ha-icon icon="mdi:table"></ha-icon><span>Tabelle</span></button>` : ""}</div></section>`;
+    const home = `${homeHead}
+      ${head("mdi:account-multiple-outline", "Empfänger")}
+      <div class="nk-rows">${used.map(chRow).join("") || `<p class="muted small">Noch kein Empfänger.</p>`}
+        ${this._admin ? nRow("nk-tab", "mdi:plus", "Empfänger hinzufügen", "App, Pushover, Telegram, Ansage …", "", `data-v="add"`) : ""}</div>
+      ${head("mdi:cellphone", "Auf dem Handy")}
+      <div class="nk-rows">${nRow("nk-tab", "mdi:cellphone-text", "Live-Kacheln", "auf dem Sperrbildschirm, solange etwas läuft", liveOn ? `an · ${(p.live_kinds || [1, 2, 3, 4, 5]).length} Arten` : "aus", `data-v="live"`)}
+        ${nRow("nk-tab", "mdi:sleep", "Ruhezeit & Verlauf", `heute ${ns.sent ?? 0} gesendet${ns.failed ? ` · ${ns.failed} nicht zugestellt` : ""}`, qTxt, `data-v="quiet"`)}</div>
+      <div class="wxrows">${this._setRow("nico", "Modul-Logo", "z. B. das Wachwerk-Logo in der Mitteilung", sw("notify_icons"), "")}${this._setRow("nemo", "Emojis", "dezent eins vor dem Titel, z. B. 🪟 ✅", sw("notify_emoji"), "")}</div>
+      ${head("mdi:bell-ring-outline", "Anlässe")}
+      <p class="muted small nk-expl">Ein Anlass geht an die Standard-Empfänger${defNames.length ? ` (${esc(defNames.join(", "))})` : ""} – außer bei „nur …“: dort hat er eigene Empfänger.${ownK.length ? ` Das sind ${ownK.length}.` : ""}</p>
+      <div class="nk-mods">${[...groups.filter((g) => g !== "Kraftwerk"), ...(groups.includes("Kraftwerk") || apps.length ? ["Kraftwerk"] : [])].filter((g) => NK_GROUPS[g]).map(modRow).join("")}</div>`;
+    const chId = tab.startsWith("ch:") ? tab.slice(3) : null;
+    const back = (t) => `<div class="nk-sub"><button class="link nk-back" data-action="nk-tab" data-v="home"><ha-icon icon="mdi:chevron-left"></ha-icon>Übersicht</button><b>${t}</b></div>`;
+    const addView = `${back("Empfänger hinzufügen")}<p class="muted small">Alles, was in Home Assistant eingerichtet ist: App, Pushover, Telegram, E-Mail, Ansagen (Sprachdienst + Lautsprecher), Sprachassistenten, Anzeige am Tablet. Gewählte Empfänger sind Standard: Sie bekommen jeden Anlass ohne eigene Auswahl.</p>
+      ${this._chPicker("default", p.notify_channels, { disabled: dis })}`;
+    const body = tab === "who" ? who : tab === "what" ? what : tab === "quiet" ? back("Ruhezeit & Verlauf") + quiet
+      : tab === "live" ? back("Live-Kacheln") + this._liveBlock(p, used, dis, sw)
+      : tab === "add" ? addView
+      : tab === "tpl" ? back("Vorlagen") + `<p class="muted small">Stellt Art und Empfänger aller Anlässe auf einmal um – danach einzeln anpassbar.</p>${tplBar}`
+      : tab === "table" ? back("Tabelle") + (cols.length ? table : `<p class="muted">Erst einen Empfänger hinzufügen.</p>`) + `<p class="muted small">Haken = dieser Empfänger bekommt den Anlass.</p>`
+      : chId ? back(esc(chInfo(chId).label)) + card(chId) : home;
     return {
-      icon: "mdi:cellphone-message", c: "#0ea5e9", title: "Benachrichtigungen", sub: "Hauswerk · für Heizwerk, Rollwerk und Kraftwerk",
-      body: `
-        <div class="segs nk-tabs">${tabs.map(([id, i, l]) => `<button class="seg ${tab === id ? "on" : ""}" data-action="nk-tab" data-v="${id}"><ha-icon icon="${i}"></ha-icon>${l}${id === "who" && failing.length ? ` <em class="nk-badge">${failing.length}</em>` : ""}</button>`).join("")}</div>
-        ${tab === "who" ? who : tab === "quiet" ? quiet : what}`,
+      icon: "mdi:cellphone-message", c: "#0ea5e9", title: "Benachrichtigungen", sub: "Hauswerk · alle Module",
+      body,
     };
   }
 
@@ -17358,6 +17411,11 @@ class HauswerkPanel extends HTMLElement {
         this._nkOpen = null;
         this._renderPop();
         break;
+      case "nk-grp":
+        this._nkGrp = this._nkGrp === el.dataset.g ? null : el.dataset.g;
+        this._nkOpen = null;
+        this._renderPop();
+        break;
       case "nk-open":
         this._nkOpen = this._nkOpen === el.dataset.k ? null : el.dataset.k;
         this._renderPop();
@@ -21606,6 +21664,29 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .nk-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--line2); margin-right:5px; vertical-align:1px; }
 .nk-dot.ok { background:#22c55e; } .nk-dot.bad { background:#ef4444; }
 .nk-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:10px; margin-bottom:12px; }
+.nk-rows { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--card); margin-bottom:10px; }
+.nk-row { display:flex; align-items:center; gap:12px; width:100%; padding:12px 14px; background:none; border:0; border-top:1px solid var(--line); text-align:left; font:inherit; color:inherit; cursor:pointer; min-height:56px; }
+.nk-rows > .nk-row:first-child, .nk-rows > p:first-child + .nk-row { border-top:0; }
+.nk-row b { display:block; font-weight:600; }
+.nk-row small { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:13px; }
+.nk-row em { font-style:normal; color:var(--muted); font-size:13px; white-space:nowrap; }
+.nk-row.paused { opacity:.6; }
+.nk-row.bad small { color:var(--mc-err, #dc2626); }
+.nk-row .nk-chev { color:var(--muted); --mdc-icon-size:20px; }
+.nk-row .lg-logo { width:28px; height:28px; flex:none; display:inline-flex; }
+.nk-row .lg-logo svg { width:28px; height:28px; }
+.nk-mods { display:flex; flex-direction:column; gap:8px; }
+.nk-mod { border:1px solid var(--line); border-left:3px solid var(--c); border-radius:14px; background:var(--card); overflow:hidden; }
+.nk-mod > .nk-row { border-top:0; }
+.nk-modb { padding:0 10px 10px; }
+.nk-modb .nk-k { border-left-width:1px; }
+.nk-sub { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+.nk-sub b { font-size:17px; }
+.nk-back { display:inline-flex; align-items:center; gap:2px; }
+.nk-head { margin-bottom:14px; }
+.nk-expl { margin:-2px 0 10px; }
+.nk-kg { display:flex; flex-direction:column; gap:4px; }
+.nk-kgl { font-size:12px; font-weight:600; color:var(--c); text-transform:uppercase; letter-spacing:.04em; margin-top:6px; }
 .nk-card { border:1px solid var(--line); border-radius:14px; padding:12px; display:flex; flex-direction:column; gap:8px; background:var(--card); }
 .nk-card.bad { border-color:#ef4444; }
 .nk-card.paused { opacity:.72; border-style:dashed; }

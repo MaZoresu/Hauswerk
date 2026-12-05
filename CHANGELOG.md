@@ -2,6 +2,21 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.10 – 2026-12-05
+
+### Behoben – Live-Kacheln
+- **„Keine Home-Assistant-App gewählt“,** obwohl die App als Empfänger eingetragen ist: Live-Kacheln suchten die App nur unter den Standard-Empfängern. Jetzt zählt jede Home-Assistant-App, die irgendwo unter Benachrichtigungen steht, auch bei eigenen Empfängern einzelner Anlässe. Ist gar keine eingetragen, gehen sie an alle Home-Assistant-Apps.
+
+### Geändert – Benachrichtigungen übersichtlich
+- **Eine Übersicht statt drei Reiter:**
+  - **Kopf:** „32 an“, wer die Standard-Empfänger sind, wie viele wichtig sind, die Ruhezeit. Dazu Testnachricht, Vorlagen und am breiten Bildschirm die Tabelle.
+  - **Empfänger** als kurze Zeilen: Name, „zugestellt 08:39“, ob Standard, wie viele Anlässe. Antippen öffnet die Einstellungen dieses Empfängers.
+  - **Auf dem Handy:** Live-Kacheln und Ruhezeit & Verlauf als eigene Zeilen, Modul-Logo und Emojis als Schalter.
+  - **Anlässe je Modul zugeklappt:** „Wachwerk · 14 von 15 an · 5 wichtig“. Erst antippen zeigt die Anlässe.
+- **Klar, was wohin geht:** Über den Anlässen steht, dass sie an die Standard-Empfänger gehen. Hat ein Anlass eigene Empfänger, heißt es „→ nur Pushover“ statt „→ Pushover“.
+- **Empfänger-Seite:** Die Anlässe stehen nach Modul gruppiert statt als eine lange Liste.
+- Jede Unterseite hat oben „‹ Übersicht“.
+
 ## 2026.12.9 – 2026-12-05
 
 ### Geändert – Wartung
