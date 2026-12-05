@@ -1168,6 +1168,63 @@ BACKUP_KEYS = ["hauswerk.haus", "hauswerk.heizen", "hauswerk.rollwerk", "hauswer
                "hauswerk.beetwerk", "hauswerk.wachwerk", "hauswerk.putzwerk", "hauswerk.dienste"]
 
 
+HEALTH_TIPS = {
+    "zha": "Zigbee (ZHA): Gerät näher an einen Router (Steckdose, Leuchte mit Dauerstrom) bringen bzw. Batterie prüfen; notfalls neu koppeln.",
+    "mqtt": "Zigbee2MQTT/MQTT: Läuft der Zigbee2MQTT-Dienst? In Zigbee2MQTT „Zuletzt gesehen“ prüfen, ggf. neu koppeln.",
+    "homematicip_local": "Homematic: Funk zur CCU prüfen (Duty Cycle, Abstand), Batterie wechseln; in der CCU unter „Servicemeldungen“ nachsehen.",
+    "homematic": "Homematic: Funk zur CCU prüfen (Duty Cycle, Abstand), Batterie wechseln; in der CCU unter „Servicemeldungen“ nachsehen.",
+    "hue": "Philips Hue: Strom der Leuchte (Wandschalter an?) und Abstand zur Bridge prüfen.",
+    "shelly": "Shelly: WLAN-Empfang und Strom prüfen; Gerät im Browser über seine IP aufrufen.",
+    "tasmota": "Tasmota: WLAN-Empfang und Strom prüfen; Weboberfläche über die IP aufrufen.",
+    "esphome": "ESPHome: Strom und WLAN prüfen; im ESPHome-Dashboard sehen, ob es online ist.",
+    "fritz": "FRITZ!Box: Ist das Gerät im Heimnetz der FRITZ!Box angemeldet? WLAN-Empfang prüfen.",
+    "fritzbox": "FRITZ!DECT: Abstand zur FRITZ!Box bzw. zum Repeater und Batterie prüfen.",
+    "roborock": "Roborock: WLAN des Roboters prüfen; in der Roborock-App sehen, ob er online ist.",
+    "mobile_app": "Home-Assistant-App: Ist die App auf dem Gerät noch angemeldet?",
+}
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/health/device", vol.Required("device_id"): vol.All(str, vol.Length(max=64))})
+@websocket_api.async_response
+async def ws_health_device(hass: HomeAssistant, connection, msg) -> None:
+    """Geräte-Gesundheit: Erreichbarkeit, Integration(en), Entitäten mit Zustand und ein Tipp je Integration."""
+    from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er  # noqa: PLC0415
+    dreg, reg = dr.async_get(hass), er.async_get(hass)
+    dev = dreg.async_get(msg["device_id"])
+    if dev is None:
+        connection.send_error(msg["id"], "not_found", "Gerät nicht gefunden")
+        return
+    area = ar.async_get(hass).async_get_area(dev.area_id) if dev.area_id else None
+    integ = []
+    for eid in dev.config_entries:
+        e = hass.config_entries.async_get_entry(eid)
+        if e is None:
+            continue
+        integ.append({"domain": e.domain, "title": e.title, "state": str(e.state.value if hasattr(e.state, "value") else e.state),
+                      "reason": e.reason, "tip": HEALTH_TIPS.get(e.domain)})
+    ents = []
+    for ent in er.async_entries_for_device(reg, dev.id):
+        if ent.disabled_by:
+            continue
+        st = hass.states.get(ent.entity_id)
+        ents.append({"entity_id": ent.entity_id, "name": (st.name if st else None) or ent.original_name or ent.entity_id,
+                     "state": st.state if st else "fehlt", "unit": (st.attributes.get("unit_of_measurement") if st else None),
+                     "dc": (st.attributes.get("device_class") if st else None), "changed": st.last_changed.timestamp() if st else None,
+                     "updated": st.last_updated.timestamp() if st else None, "platform": ent.platform})
+    ents.sort(key=lambda x: (x["state"] not in ("unavailable", "fehlt"), x["name"]))
+    bad = [x for x in ents if x["state"] in ("unavailable", "fehlt")]
+    ok = [x for x in ents if x not in bad]
+    last_ok = max((x["updated"] or 0 for x in ok), default=None) or None
+    since = min((x["changed"] or 0 for x in bad), default=None) if bad and not ok else None
+    via = dreg.async_get(dev.via_device_id) if dev.via_device_id else None
+    connection.send_result(msg["id"], {
+        "id": dev.id, "name": dev.name_by_user or dev.name, "area": area.name if area else None, "manufacturer": dev.manufacturer, "model": dev.model,
+        "sw": dev.sw_version, "hw": dev.hw_version, "via": (via.name_by_user or via.name) if via else None,
+        "status": "offline" if bad and not ok else "teilweise" if bad else "online", "since": since, "last_ok": last_ok,
+        "integrations": integ, "entities": ents[:40], "n_entities": len(ents), "n_bad": len(bad),
+    })
+
+
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/backup/export"})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -1659,6 +1716,7 @@ COMMANDS = (
     ws_notify_test,
     ws_live_test,
     ws_backup_export,
+    ws_health_device,
     ws_backup_import,
     ws_rw_subscribe,
     ws_rw_cover_save,

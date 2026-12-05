@@ -477,6 +477,10 @@ const hass = {
       }
       return out;
     }
+    if (msg.type === "hauswerk/health/device") return { id: msg.device_id, name: "Fensterkontakt Bad", area: "Großes Badezimmer", manufacturer: "eQ-3", model: "HmIP-SWDO-I", sw: "1.2.10", via: "CCU3",
+      status: "offline", since: Date.now() / 1000 - 3 * 86400, last_ok: null, n_entities: 3, n_bad: 3,
+      integrations: [{ domain: "homematicip_local", title: "CCU3", state: "loaded", reason: null, tip: "Homematic: Funk zur CCU prüfen (Duty Cycle, Abstand), Batterie wechseln; in der CCU unter „Servicemeldungen“ nachsehen." }],
+      entities: [{ entity_id: "binary_sensor.fk_bad", name: "Fensterkontakt Bad", state: "unavailable", changed: Date.now() / 1000 - 3 * 86400 }, { entity_id: "sensor.fk_bad_battery", name: "Batterie", state: "unavailable", changed: Date.now() / 1000 - 3 * 86400 }] };
     if (msg.type === "hauswerk/notify/live_test") return { channels: ["Pixel 8"] };
     if (msg.type === "hauswerk/notify/test") return { results: (msg.channels || []).map((c) => ({ channel: c, ok: true })) };
     if (msg.type === "person/create") { states["person." + msg.name.toLowerCase()] = st("unknown", { friendly_name: msg.name }); return { id: msg.name.toLowerCase(), name: msg.name }; }

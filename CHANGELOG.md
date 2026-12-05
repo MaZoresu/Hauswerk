@@ -2,6 +2,22 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.9 – 2026-12-05
+
+### Geändert – Wartung
+- **Handy:** Die Geräte-Gesundheit steht jetzt unter den Aufgaben (nach Fällig, Demnächst und Später) statt dazwischen. Auf dem Tablet bleibt sie in der linken Spalte.
+- **Neue Aufgabe:** „Zuletzt erledigt“ ist leer statt mit dem heutigen Datum vorbelegt. Leer heißt „noch nie erledigt“ – mit Intervall ist die Aufgabe dann gleich fällig; ein Hinweis unter dem Feld sagt das.
+
+## 2026.12.8 – 2026-12-05
+
+### Neu – Wartung › Geräte-Gesundheit: Gerät antippen
+- Jedes Gerät in der Liste (offline, Batterie schwach, Funk schwach, alle Batterien) öffnet ein Fenster mit:
+  - **Erreichbarkeit:** „Nicht erreichbar seit 02.12., 14:05 (vor 3 Tagen)“, „Teilweise erreichbar – 2 von 5 Werten fehlen“ oder „Erreichbar · zuletzt gemeldet vor 4 Min.“
+  - **Integration:** Name, Kennung und Zustand („läuft“, „versucht neu zu verbinden“, „Fehler beim Einrichten“ samt Grund). Bei Problemen ein Tipp passend zur Integration, z. B. Homematic, Zigbee (ZHA, Zigbee2MQTT), Hue, Shelly, Tasmota, ESPHome, FRITZ!, Roborock.
+  - **Gerät:** Hersteller, Modell, Firmware und über welches Gerät es verbunden ist (z. B. „über CCU3“).
+  - **Werte:** alle Entitäten des Geräts mit Zustand und wann sie sich zuletzt geändert haben – nicht erreichbare zuerst. Antippen öffnet die Entität in Home Assistant.
+  - **In Home Assistant öffnen** (für Administratoren) springt zur Geräteseite.
+
 ## 2026.12.7 – 2026-12-04
 
 ### Entfernt – Widgets auf der Startseite

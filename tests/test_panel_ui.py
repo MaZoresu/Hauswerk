@@ -3608,6 +3608,20 @@ def test_neu_dezember_sicherung_gesundheit_heizkosten_urlaub(panel):
     p.wait()
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-health').innerText")
     assert "Geräte-Gesundheit" in txt and "Fensterkontakt Bad" in txt and "-93 dBm" in txt, txt
+    # Gerät antippen: Fenster mit Erreichbarkeit und Integration
+    p.click('.mc-health [data-pop^="hdev:"]')
+    p.wait(400)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Nicht erreichbar seit" in body and "CCU3" in body and "homematicip_local" in body and "Servicemeldungen" in body and "HmIP-SWDO-I" in body, body
+    assert any(m["type"] == "hauswerk/health/device" for m in p.sent())
+    p.js(f"{EL}._closePop()")
+    # Handy: Gesundheit unter den Aufgaben; neue Aufgabe ohne „zuletzt erledigt“
+    order = p.js(f"() => {{ const r = {EL}.shadowRoot; const h = r.querySelector('.mc-health'); const t = [...r.querySelectorAll('.mc-mt-c, .mc-mt-fold')].pop(); return !t || !!(t.compareDocumentPosition(h) & 4); }}")
+    assert order
+    p.js(f"{EL}._openPop('mtask:new')")
+    p.wait(200)
+    assert p.js(f"{EL}.shadowRoot.querySelector('#pop [data-mt=\"last\"]').value") == ""
+    p.js(f"{EL}._closePop()")
     p.click('[data-action="mh-all"]')
     p.wait(100)
     assert "Thermostat Bad" in p.js(f"{EL}.shadowRoot.querySelector('.mc-health').innerText")

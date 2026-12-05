@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.7";
+const VERSION = "2026.12.9";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4246,7 +4246,7 @@ class HauswerkPanel extends HTMLElement {
     const dueC = [ok, empty, card("due", "Fällig", due)].join(""), soonC = card("soon", "Demnächst · 30 Tage", soon);
     const healthC = this._mcHealth(hd.health);
     if (T) return `<div class="mc-page mc-mt-wall">${head}<div class="mc-mt2"><div>${dueC}${healthC}</div><div>${soonC}${restC}${costC}</div></div></div>`;
-    return `<div class="mc-page">${head}${dueC}${healthC}${soonC}${restC}${costC}</div>`;
+    return `<div class="mc-page">${head}${dueC}${soonC}${restC}${healthC}${costC}</div>`;
   }
 
   /** Eine Wartungs-Aufgabe als flache Zeile: Symbol in der Farbe der Fälligkeit, Name, Raum bzw. Gerät, wann – darunter die Knöpfe. */
@@ -4478,7 +4478,7 @@ class HauswerkPanel extends HTMLElement {
   _maintTaskPop(id) {
     const p = this._settings || this._data.settings;
     const isNew = id === "new";
-    const t = this._mtDraft?._id === id ? this._mtDraft : (isNew ? { name: "", icon: "mdi:wrench-outline", days: 90, last: new Date().toISOString().slice(0, 10) } : (p.hd_tasks || []).find((x) => x.id === id));
+    const t = this._mtDraft?._id === id ? this._mtDraft : (isNew ? { name: "", icon: "mdi:wrench-outline", days: 90, last: "" } : (p.hd_tasks || []).find((x) => x.id === id));
     if (!t) return null;
     if (this._mtDraft?._id !== id) this._mtDraft = { ...JSON.parse(JSON.stringify(t)), _id: id };
     const d = this._mtDraft;
@@ -4505,6 +4505,7 @@ class HauswerkPanel extends HTMLElement {
         ${sec("Wann", "mdi:calendar-clock", true, `
           <label class="field narrow"><span>Wie oft</span><select data-mt="days">${iv.map(([v, l]) => `<option value="${v}" ${Number(d.days || 0) === v ? "selected" : ""}>${l}</option>`).join("")}${iv.some(([v]) => v === Number(d.days || 0)) ? "" : `<option value="${d.days}" selected>${d.days} Tage</option>`}</select></label>
           ${inp("last", "Zuletzt erledigt", "date")}
+          ${d.last ? "" : `<small class="muted">Leer = noch nie erledigt – mit Intervall ist die Aufgabe dann gleich fällig.</small>`}
           <div class="lbl">Nur in diesen Monaten (Saison)</div>
           <div class="mt-months">${M.map((m, i) => `<button class="pill ${months.has(i + 1) ? "on" : ""}" data-action="mt-month" data-m="${i + 1}">${m}</button>`).join("")}</div>
           <div class="lbl">Oder fester Zeitraum (jedes Jahr)</div>
@@ -11882,7 +11883,7 @@ class HauswerkPanel extends HTMLElement {
     if (!h) return "";
     const off = h.offline || [], low = h.low || [], weak = h.weak || [], bats = h.batteries || [];
     const ago = (t) => { const m = (Date.now() / 1000 - t) / 60; return m < 120 ? `${Math.round(m)} Min.` : m < 2880 ? `${Math.round(m / 60)} Std.` : `${Math.round(m / 1440)} Tagen`; };
-    const row = (icon, c, d, val, sub) => `<div class="mc-ww-li" style="--c:${c}"><ha-icon icon="${icon}" style="color:${c}"></ha-icon><span><b>${esc(d.name)}</b><small>${esc([d.area, sub].filter(Boolean).join(" · "))}</small></span><em class="mc-tc-v" style="color:${c}">${esc(val)}</em></div>`;
+    const row = (icon, c, d, val, sub) => `<button class="mc-ww-li" style="--c:${c}" data-action="pop-open" data-pop="hdev:${esc(d.id)}"><ha-icon icon="${icon}" style="color:${c}"></ha-icon><span><b>${esc(d.name)}</b><small>${esc([d.area, sub].filter(Boolean).join(" · "))}</small></span><em class="mc-tc-v" style="color:${c}">${esc(val)}</em></button>`;
     const bad = off.length + low.length + weak.length;
     const open = this._mhOpen ?? bad > 0;
     const list = [
@@ -11897,6 +11898,40 @@ class HauswerkPanel extends HTMLElement {
       ${open ? list.join("") || `<p class="muted small">Alle Geräte erreichbar, keine Batterie schwach, Funk überall gut.</p>` : ""}
       ${allBats}
       <div class="mc-chips">${list.length ? `<button class="mc-chip" data-action="mh-open"><span>${open ? "Liste zuklappen" : "Auffällige zeigen"}</span></button>` : ""}<button class="mc-chip" data-action="mh-all"><ha-icon icon="mdi:battery-outline"></ha-icon><span>${this._mhAll ? "Batterien ausblenden" : "Alle Batterien"}</span></button></div></section>`;
+  }
+
+  /** Geräte-Gesundheit › Gerät: Erreichbarkeit, Integration (Zustand, Tipp), Entitäten mit Zustand und „zuletzt gemeldet“. */
+  _healthDevPop(devId) {
+    const D = this._hdev?.[devId];
+    if (!D) {
+      if (!this._hdevLoading) {
+        this._hdevLoading = true;
+        this._ws({ type: "hauswerk/health/device", device_id: devId }).then((r) => { (this._hdev ||= {})[devId] = r; })
+          .catch((e) => { (this._hdev ||= {})[devId] = { error: e?.message || "nicht gefunden" }; })
+          .finally(() => { this._hdevLoading = false; if (this._pop?.id === `hdev:${devId}`) this._renderPop(); });
+      }
+      return { icon: "mdi:heart-pulse", c: "#e11d48", title: "Gerät", sub: "wird geladen …", body: `<p class="muted">Einen Moment …</p>` };
+    }
+    if (D.error) return { icon: "mdi:heart-broken", c: "#e11d48", title: "Gerät", sub: "", body: `<p class="muted">${esc(D.error)}</p>` };
+    const ago = (t) => { if (!t) return ""; const m = (Date.now() / 1000 - t) / 60; return m < 1 ? "gerade eben" : m < 120 ? `vor ${Math.round(m)} Min.` : m < 2880 ? `vor ${Math.round(m / 60)} Std.` : `vor ${Math.round(m / 1440)} Tagen`; };
+    const col = { offline: "var(--mc-err)", teilweise: "var(--mc-warn)", online: "var(--mc-on)" }[D.status];
+    const txt = { offline: `Nicht erreichbar${D.since ? ` seit ${new Date(D.since * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} (${ago(D.since)})` : ""}`,
+      teilweise: `Teilweise erreichbar – ${D.n_bad} von ${D.n_entities} Werten fehlen`, online: `Erreichbar · zuletzt gemeldet ${ago(D.last_ok)}` }[D.status];
+    const ST = { loaded: "läuft", setup_error: "Fehler beim Einrichten", setup_retry: "versucht neu zu verbinden", not_loaded: "nicht geladen", failed_unload: "Fehler", migration_error: "Fehler bei der Umstellung" };
+    const integ = (D.integrations || []).map((i) => `<div class="hd-int"><img src="https://brands.home-assistant.io/_/${esc(i.domain)}/icon.png" alt="" onerror="this.style.visibility='hidden'">
+      <span><b>${esc(i.title || i.domain)}</b><small>Integration ${esc(i.domain)} · <span style="color:${i.state === "loaded" ? "var(--mc-on)" : "var(--mc-err)"}">${esc(ST[i.state] || i.state)}</span>${i.reason ? ` – ${esc(i.reason)}` : ""}</small></span></div>
+      ${i.tip && D.status !== "online" ? `<p class="hd-tip"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon>${esc(i.tip)}</p>` : ""}`).join("");
+    const val = (e) => (e.state === "unavailable" ? "nicht erreichbar" : e.state === "fehlt" ? "fehlt" : `${e.state}${e.unit ? ` ${e.unit}` : ""}`);
+    const ents = (D.entities || []).map((e) => `<button class="hd-ent" data-action="more-info" data-entity="${esc(e.entity_id)}"><span><b>${esc(e.name)}</b><small>${esc(e.entity_id)} · ${esc(ago(e.changed))}</small></span>
+      <em style="color:${["unavailable", "fehlt"].includes(e.state) ? "var(--mc-err)" : "inherit"}">${esc(val(e))}</em></button>`).join("");
+    const meta = [D.manufacturer, D.model, D.sw ? `Firmware ${D.sw}` : "", D.via ? `über ${D.via}` : ""].filter(Boolean).join(" · ");
+    return { icon: D.status === "online" ? "mdi:heart" : "mdi:heart-pulse", c: D.status === "online" ? "#e11d48" : col, title: esc(D.name || "Gerät"),
+      sub: esc([D.area, meta].filter(Boolean).join(" · ")),
+      body: `<div class="hd-stat" style="--c:${col}"><ha-icon icon="${D.status === "online" ? "mdi:check-circle-outline" : D.status === "offline" ? "mdi:lan-disconnect" : "mdi:alert-circle-outline"}"></ha-icon><b>${esc(txt)}</b></div>
+        <div class="lbl rr-l"><ha-icon icon="mdi:puzzle-outline"></ha-icon>Integration</div>${integ || `<p class="muted small">Keine Integration gefunden.</p>`}
+        <div class="lbl rr-l"><ha-icon icon="mdi:format-list-bulleted"></ha-icon>Werte (${D.n_entities})</div>${ents}
+        ${D.n_entities > (D.entities || []).length ? `<p class="muted small">… und ${D.n_entities - D.entities.length} weitere</p>` : ""}`,
+      foot: `${this._admin ? `<a class="secondary" href="/config/devices/device/${esc(D.id)}" target="_top">In Home Assistant öffnen</a>` : ""}<button class="primary" data-action="pop-close">Schließen</button>` };
   }
 
   /** Urlaub: Anwesenheits-Simulation aller Licht-Profile auf einen Blick, mit einem Knopf für alle. */
@@ -13923,6 +13958,7 @@ class HauswerkPanel extends HTMLElement {
   _popDef(id) {
     if (String(id).startsWith("mcroom:")) return this._mcRoomPop(id.slice(7));
     if (id === "mcwarn") return this._mcWarnPop();
+    if (id.startsWith("hdev:")) return this._healthDevPop(id.slice(5));
     if (id === "cambig") return { icon: "mdi:cctv", c: "#e11d48", title: "Garten-Wache", sub: esc(this._pop.t || ""), wide: true,
       body: `<div class="cam-big"><img src="${esc(this._pop.src || "")}" alt="Standbild"></div>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     if (id === "agenda") return this._agendaPop();
@@ -19028,6 +19064,12 @@ span.mc-chip { cursor:default; }
 .cam-big img { width:100%; height:auto; border-radius:12px; display:block; }
 .mc-health .mc-ww-li { display:grid; grid-template-columns:24px minmax(0, 1fr) auto; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
 .mc-health .mc-ww-li > span { display:flex; flex-direction:column; min-width:0; } .mc-health .mc-ww-li small { color:var(--muted); font-size:12px; } .mc-health .mc-tc-v { font-style:normal; font-weight:600; white-space:nowrap; }
+.mc-health button.mc-ww-li { width:100%; background:none; border:0; border-top:1px solid var(--line); color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.hd-stat { display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:12px; border:1.5px solid var(--c); color:var(--c); margin-bottom:6px; } .hd-stat b { color:var(--text); }
+.hd-int { display:flex; align-items:center; gap:10px; padding:6px 0; } .hd-int img { width:28px; height:28px; } .hd-int > span { display:flex; flex-direction:column; } .hd-int small { color:var(--muted); font-size:12.5px; }
+.hd-tip { display:flex; gap:8px; font-size:13px; margin:4px 0 8px; } .hd-tip ha-icon { --mdc-icon-size:16px; color:var(--mc-warn); flex:none; }
+.hd-ent { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:10px; align-items:center; width:100%; padding:7px 0; background:none; border:0; border-top:1px solid var(--line); color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.hd-ent > span { display:flex; flex-direction:column; min-width:0; } .hd-ent small { color:var(--muted); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .hd-ent em { font-style:normal; font-weight:600; white-space:nowrap; }
 .mc-heart { display:inline-flex; align-items:center; gap:6px; } .mc-heart ha-icon { --mdc-icon-size:18px; }
 .mc-health-k { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:4px 0 8px; } .mc-health-k div { display:flex; flex-direction:column; } .mc-health-k b { font-size:20px; } .mc-health-k small { color:var(--muted); font-size:11.5px; }
 .hm-row { display:grid; grid-template-columns:22px 1fr auto; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
