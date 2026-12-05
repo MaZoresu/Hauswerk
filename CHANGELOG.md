@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.18 – 2026-12-05
+
+### Behoben – Putzwerk › Garage schloss nach der Rückkehr zu spät
+- Nach der Rückkehr wartete Putzwerk nicht nur die eingestellte Zeit ab der Ankunft ab, sondern zusätzlich mindestens 145 s ab dem Öffnen des Tors. Diese Sperre ist für den Start gedacht, damit der Roboter Zeit zum Losfahren hat. Kam er nach dem Öffnen schnell an, schloss das Tor deshalb spürbar später.
+- Jetzt gilt nach der Rückkehr nur „Tor schließt nach“ ab der Ankunft in der Station (Standard 60 s, einstellbar ab 15 s). Dazu kommt die Fahrzeit des Tors. Beim Start bleibt die Sperre.
+
 ## 2026.12.17 – 2026-12-05
 
 ### Geändert – Putzwerk › Einstellungen › Garage

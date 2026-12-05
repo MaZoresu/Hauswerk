@@ -675,8 +675,12 @@ class Putzwerk:
                 self._docked_since = now
             delay = float(self.settings.get("pw_garage_close") or 60)
             # frühestens x s nach dem Öffnen und x s nach der Ankunft; nach einem Start hat der Roboter Zeit zum Losfahren
+            # Zurückgekehrt (seit dem Öffnen draußen gewesen): nur die eingestellte Zeit ab der Ankunft.
+            # Sonst (Tor gerade für einen Start geöffnet, er steht noch drin): ihm Zeit zum Losfahren lassen.
+            back = self._docked_since > self._opened_at
+            guard = delay if back else max(delay, float(self.settings.get("pw_garage_wait") or 25) + 120)
             if (g and self.settings.get("pw_garage_auto", True) and self._garage_open() and self._busy is None and self._run is None
-                    and now - self._docked_since >= delay and now - self._opened_at >= max(delay, float(self.settings.get("pw_garage_wait") or 25) + 120)):
+                    and now - self._docked_since >= delay and now - self._opened_at >= guard):
                 await self._garage(False, "Roboter in der Station")
             # Station ohne Strom: der Roboter fährt gleich von selbst heraus – Tor vorher öffnen
             p0 = self.parts()

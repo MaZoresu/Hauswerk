@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.17";
+const VERSION = "2026.12.18";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7469,7 +7469,7 @@ class HauswerkPanel extends HTMLElement {
       body: `${one("pw_garage", "mdi:garage-variant", "Garage (Abdeckung oder Schalter)", off("pw_garage"))}
         ${p.pw_garage ? `<div class="wxrows">${this._setRow("pwga", "Automatisch öffnen und schließen", "auf zum Aus- und Einfahren, sonst zu", sw("pw_garage_auto"), "Vor jedem Start öffnet die Garage, dann fährt der Roboter los. Ist er draußen, schließt sie wieder; fährt er zurück, öffnet sie rechtzeitig. Steht er wieder in der Station, schließt sie. Aus = Garage nur von Hand.")}</div>
         ${auto ? `<label class="field narrow"><span><ha-icon icon="mdi:timer-outline"></ha-icon> Tor schließt nach</span>${minutes("pw_garage_close", 60, 15, 900, 15, "s")}</label>
-        <p class="muted small">Gilt nach dem Ausfahren und nach der Rückkehr in die Station.</p>
+        <p class="muted small">Gilt nach dem Ausfahren und ab der Ankunft in der Station. Dazu kommt die Fahrzeit des Tors.</p>
         <button class="mc-chip ${xon ? "on" : ""}" data-action="expert-mod" data-mod="putzwerk" role="switch" aria-checked="${xon}"><ha-icon icon="mdi:school-outline"></ha-icon><span>Experte ${xon ? "an" : "aus"}</span></button>
         ${xon ? `<div class="wxrows">${this._setRow("pwgo", "Während der Fahrt schließen", "aus = Tor bleibt offen, bis er zurück ist", sw("pw_garage_close_out"), "Ist der Roboter losgefahren, schließt das Tor wieder. Fährt er zurück zur Station (fertig, Akku leer, Behälter voll), öffnet es rechtzeitig. Solange er nach „Rausfahren“ vor der Station wartet, bleibt es offen.")}
           ${this._setRow("pwgp", "Station ohne Strom", "Tor öffnen, damit er herauskommt", sw("pw_garage_power"), "Verliert die Station den Strom, fährt der Roboter von selbst heraus. Putzwerk erkennt das am Ladestatus bzw. Status des Roboters und öffnet das Tor vorher – ebenso, wenn er die Station ohne Start verlässt. Dazu kommt die Meldung „Saugroboter-Station ohne Strom“.")}

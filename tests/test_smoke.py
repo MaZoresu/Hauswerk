@@ -4648,6 +4648,15 @@ def test_putzwerk_saugroboter_mit_garage(hw):
         hass.set("vacuum.s7", "returning", {"battery_level": 60}, "Robiboter")
         await pw._on_vacuum("cleaning", "returning")
         assert ("cover", "open_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}) in hass.calls
+        # kurz darauf in der Station: Tor schließt 60 s nach der Ankunft – nicht erst 145 s nach dem Öffnen
+        hass.set("cover.lumi_lumi_curtain_acn002", "open", {"device_class": "shade"}, "Saugroboter Garage")
+        NOW[0] += timedelta(seconds=20)
+        hass.set("vacuum.s7", "docked", {"battery_level": 60}, "Robiboter")
+        await pw._on_vacuum("returning", "docked")
+        hass.calls.clear()
+        NOW[0] += timedelta(seconds=65)
+        await pw.async_evaluate()
+        assert ("cover", "close_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}) in hass.calls, hass.calls
         # abschaltbar: dann bleibt es während der Fahrt offen
         await pw.async_save_settings({"pw_garage_close_out": False}, by="Test")
         hass.set("vacuum.s7", "cleaning", {"battery_level": 60}, "Robiboter")
