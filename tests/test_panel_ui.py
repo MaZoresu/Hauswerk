@@ -161,6 +161,9 @@ def _schemas() -> dict:
     helpers = _stub("homeassistant.helpers")
     if not hasattr(helpers, "entity_registry"):
         helpers.entity_registry = _stub("homeassistant.helpers.entity_registry", async_get=lambda hass: None)
+    util = _stub("homeassistant.util")
+    if not hasattr(util, "dt"):
+        util.dt = _stub("homeassistant.util.dt")
     pkg = Path(__file__).resolve().parent / ".hwapi_tmp" / "hwapi"
     shutil.rmtree(pkg.parent, ignore_errors=True)
     pkg.mkdir(parents=True)
