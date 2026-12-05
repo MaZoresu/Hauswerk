@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.11 – 2026-12-05
+
+### Behoben – Live-Kacheln und Knöpfe bei der iPhone-App als Entität
+- Seit Home Assistant 2025 gibt es die Home-Assistant-App zusätzlich als Entität, z. B. `notify.mazors_iphone`. War die App so als Empfänger eingetragen, meldeten die Live-Kacheln „erst eine App hinzufügen“. Außerdem kamen Nachrichten an sie ohne Knöpfe, Modul-Logo und „wichtig“.
+- Jetzt erkennt Hauswerk die App hinter der Entität und sendet über ihren App-Dienst (`notify.mobile_app_mazors_iphone`): Live-Kacheln, Knöpfe in Nachrichten, Logo und „wichtig“ funktionieren. Unter Live-Kacheln › An steht die App mit ihrem Namen.
+
 ## 2026.12.10 – 2026-12-05
 
 ### Behoben – Live-Kacheln

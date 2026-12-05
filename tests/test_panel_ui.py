@@ -1202,7 +1202,7 @@ def test_benachrichtigungskanaele(panel):
     # Live-Kacheln: nur Home-Assistant-Apps wählbar, Anlässe abwählbar, Probe-Kachel
     body = p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
     assert "Live-Kacheln" in body and "Waschmaschine & Co." in body
-    assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('#pop [data-action=live-ch]')].map(b => b.dataset.ch)") == ["svc:mobile_app_pixel_8"]
+    assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('#pop [data-action=live-ch]')].map(b => b.dataset.ch)") == ["svc:mobile_app_pixel_8", "ent:notify.jules_iphone"]
     p.click('#pop [data-action="live-kind"][data-k="vent"]')
     p.wait(200)
     assert p.js(f"{EL}._settings.live_kinds") == ["vacuum", "mower", "appliance", "water"]

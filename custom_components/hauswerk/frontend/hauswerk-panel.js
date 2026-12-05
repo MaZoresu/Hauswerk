@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.10";
+const VERSION = "2026.12.11";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -10801,16 +10801,18 @@ class HauswerkPanel extends HTMLElement {
 
   /** Benachrichtigungen › Empfänger: Live-Kacheln (iPhone-Sperrbildschirm / Dynamic Island, Android Live Update). */
   _liveBlock(p, used, dis, sw) {
-    const apps = used.filter((c) => c.startsWith("svc:mobile_app_"));
+    // Home-Assistant-Apps: Dienst notify.mobile_app_x oder die Entität notify.x der App (gleicher Name)
+    const svcs = this._hass?.services?.notify || {};
+    const apps = used.filter((c) => c.startsWith("svc:mobile_app_") || (c.startsWith("ent:notify.") && svcs[`mobile_app_${c.slice(11)}`]));
     const K = [["vacuum", "Saugroboter", "Raum, Fortschritt, Akku"], ["mower", "Mähroboter", "mäht seit …, fährt heim, Akku"], ["appliance", "Waschmaschine & Co.", "zählt bis „fertig“ herunter"],
       ["water", "Bewässerung", "Zone und Restzeit"], ["vent", "Lüften", "bis „Fenster schließen“"]];
     const kinds = p.live_kinds || K.map((k) => k[0]);
     const chs = p.live_channels || [];
-    const nm = (c) => c.replace("svc:mobile_app_", "").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+    const nm = (c) => c.startsWith("ent:") ? this._entityName(c.slice(4)) : c.replace("svc:mobile_app_", "").replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
     return `<div class="wxrows">${this._setRow("nlive", "Live-Kacheln", "auf dem Sperrbildschirm, solange etwas läuft", sw("live_on"), "Auf dem iPhone als Live-Aktivität auf dem Sperrbildschirm (iPhone 14 Pro und neuer auch in der Dynamic Island), auf Android als Live Update. Die Kachel zeigt, was gerade läuft, zählt selbst herunter und verschwindet, wenn es vorbei ist. Braucht die Home-Assistant-App (iOS 17.2 oder neuer) und in den iPhone-Einstellungen › Apps › Home Assistant „Live-Aktivitäten“ an. Eine Kachel hält höchstens 8 Stunden.")}</div>
       ${p.live_on !== false ? `<div class="field"><span>Für</span><div class="pchips">${K.map(([k, l, h]) => `<button class="pchip ${kinds.includes(k) ? "on" : ""}" data-action="live-kind" data-k="${k}" aria-pressed="${kinds.includes(k)}" title="${esc(h)}" ${dis}><i></i>${esc(l)}</button>`).join("")}</div></div>
         <div class="field"><span>An</span>${apps.length ? `<div class="pchips">${apps.map((c) => `<button class="pchip ${chs.includes(c) ? "on" : ""}" data-action="live-ch" data-ch="${esc(c)}" aria-pressed="${chs.includes(c)}" ${dis}><i></i>${esc(nm(c))}</button>`).join("")}</div>
-          <small class="muted">${chs.length ? "nur die gewählten Apps" : "keine gewählt = alle Home-Assistant-Apps oben"}</small>` : `<small class="muted">Erst oben eine Home-Assistant-App als Kanal hinzufügen.</small>`}</div>
+          <small class="muted">${chs.length ? "nur die gewählten Apps" : "keine gewählt = alle Home-Assistant-Apps oben"}</small>` : `<small class="muted">Keine Home-Assistant-App unter den Empfängern – erst unter Übersicht › Empfänger hinzufügen eine App (Gruppe „App“) wählen.</small>`}</div>
         ${apps.length && this._admin ? `<button class="secondary small" data-action="live-test"><ha-icon icon="mdi:cellphone-text"></ha-icon>Probe-Kachel (2 Min.)</button>` : ""}` : ""}`;
   }
 

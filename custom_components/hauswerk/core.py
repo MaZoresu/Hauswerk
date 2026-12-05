@@ -853,6 +853,30 @@ class Haus:
             pass
         return None
 
+    def app_service(self, ch: str) -> str | None:
+        """Home-Assistant-App hinter einem Kanal: svc:mobile_app_x direkt, ent:notify.x (Entität der App, seit HA 2025)
+        über den Dienst notify.mobile_app_x. Nur dieser Dienst kann Knöpfe, Bilder und Live-Kacheln."""
+        kind, _, rest = ch.partition(":")
+        if kind == "svc" and rest.startswith("mobile_app_"):
+            return rest
+        if kind == "ent" and rest.startswith("notify."):
+            svc = f"mobile_app_{rest.split('.', 1)[1]}"
+            has = getattr(self.hass.services, "has_service", None)
+            if has and has("notify", svc):
+                return svc
+            try:
+                ent = er.async_get(self.hass).async_get(rest)
+                if ent is not None and ent.platform == "mobile_app" and ent.device_id:
+                    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+                    from homeassistant.util import slugify  # noqa: PLC0415
+                    dev = dr.async_get(self.hass).async_get(ent.device_id)
+                    svc = f"mobile_app_{slugify(dev.name_by_user or dev.name or '')}" if dev else ""
+                    if svc and has and has("notify", svc):
+                        return svc
+            except Exception:  # noqa: BLE001
+                pass
+        return None
+
     def _health(self, ch: str, ok: bool, error: str | None = None) -> None:
         self.notify_health[ch] = {"ok": ok, "at": dt_util.utcnow().isoformat(), **({"error": error} if error else {})}
         self._save()
@@ -861,6 +885,8 @@ class Haus:
                              key: str | None = None, raise_errors: bool = False, image: str | None = None,
                              actions: list[dict] | None = None, module: str | None = None) -> None:
         kind, _, rest = ch.partition(":")
+        if kind == "ent" and (svc := self.app_service(ch)):
+            kind, rest = "svc", svc
         icons = bool(module) and self.settings.get("notify_icons", True)
         logo = f"{STATIC_URL}/logos/{module}.png?v=1" if icons else None
         if ch == "ha":
@@ -1097,12 +1123,13 @@ class Haus:
             pool = list(self.settings.get("notify_channels") or [])
             for lst in (self.settings.get("notify_routes") or {}).values():
                 pool += list(lst or [])
-            chosen = [c for c in pool if c.startswith("svc:mobile_app_")]
+            chosen = [c for c in pool if self.app_service(c)]
         if not chosen:  # nichts gewählt: alle Home-Assistant-Apps, die es gibt
             get = getattr(self.hass.services, "async_services", None)
             chosen = [f"svc:{s}" for s in sorted((get() if get else {}).get("notify", {})) if s.startswith("mobile_app_")]
         off = set(self.settings.get("notify_off") or [])
-        return [c for c in dict.fromkeys(chosen) if c.startswith("svc:mobile_app_") and c not in off]
+        out = [f"svc:{self.app_service(c)}" for c in chosen if c not in off and self.app_service(c)]
+        return list(dict.fromkeys(out))
 
     @callback
     def live(self, key: str, kind: str, title: str, message: str, *, progress: float | None = None, progress_max: float | None = None,

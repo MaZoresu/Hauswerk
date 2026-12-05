@@ -1652,6 +1652,7 @@ def test_benachrichtigungskanaele(hw):
         hass.set("tts.google", "unknown", {}, "Google")
         hass.set("media_player.tablet", "idle", {}, "Tablet")
         hass.set("notify.iphone", "unknown", {}, "iPhone")
+        hass.services.has_service = lambda d, s: s != "mobile_app_iphone"  # Entität ohne App-Dienst (z. B. andere Integration)
         hass.set("media_player.tv", "unavailable", {}, "Fernseher")
         log, haus, ctl = await _setup(hw, hass)
         assert haus.settings["notify_channels"] == ["svc:mobile_app_pixel", "ha"]
@@ -4652,4 +4653,21 @@ def test_putzwerk_saugroboter_mit_garage(hw):
         await pw.async_cmd("start", "Test")
         assert not any(c[0] == "cover" for c in hass.calls) and ("vacuum", "start", {"entity_id": "vacuum.s7"}) in hass.calls
 
+    asyncio.run(run())
+
+
+def test_live_app_als_entitaet(hw):
+    """Seit HA 2025 ist die App auch eine Entität (notify.mazors_iphone): Live-Kacheln und Knöpfe laufen dann über
+    den Dienst notify.mobile_app_mazors_iphone – auch wenn die App nur bei einem Anlass eingetragen ist."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_channels": ["svc:pushover"], "notify_routes": {"frost": ["ent:notify.mazors_iphone"]}})
+        assert haus.live_channels() == ["svc:mobile_app_mazors_iphone"]
+        assert haus.app_service("ent:notify.mazors_iphone") == "mobile_app_mazors_iphone" and haus.app_service("svc:pushover") is None
+        hass.calls.clear()
+        await haus._async_channel("ent:notify.mazors_iphone", "T", "M", important=True)
+        assert hass.calls[-1][0] == "notify" and hass.calls[-1][1] == "mobile_app_mazors_iphone", hass.calls[-1]
     asyncio.run(run())
