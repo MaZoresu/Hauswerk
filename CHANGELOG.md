@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.20 – 2026-12-05
+
+### Behoben – Wachwerk › Türen & Tore
+- **„Niemand zu Hause – noch …“ stand da, obwohl jemand zu Hause war:** Die Liste der offenen Fenster und eingeschalteten Lichter wurde immer mitgeschickt. Jetzt erscheint der Hinweis nur, wenn laut Anwesenheit wirklich niemand zu Hause ist. Die Nachricht beim Verlassen war davon nicht betroffen.
+
 ## 2026.12.19 – 2026-12-05
 
 ### Geändert – Wachwerk übersichtlicher

@@ -2773,6 +2773,12 @@ def test_wachwerk_und_hausdienste(hw):
         # Verlassen: Haustür offen, Licht an
         names = [o["name"] for o in ww.leave_check()]
         assert "Haustür" in names and "Licht Wohnzimmer" in names
+        # in der Übersicht nur, wenn wirklich niemand zu Hause ist
+        haus.away = False
+        assert ww.status()["leave"] == []
+        haus.away = True
+        assert [o["name"] for o in ww.status()["leave"]] == names
+        haus.away = False
         # Hausdienste
         hd = hw.Dienste(hass, log, haus)
         await hd.async_load()

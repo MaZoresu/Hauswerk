@@ -1272,7 +1272,7 @@ class Wachwerk:
                       "code": bool(alarm.attributes.get("code_arm_required")) if alarm is not None else False} if e.get("alarm") else None,
             "bell": {"entity": e["bell"], "last": self._persist.get("bell_last"), "week": len(rings)} if e.get("bell") else None,
             "fire": "fire" in self._active, "water_alarm": "water" in self._active,
-            "leave": self.leave_check(),
+            "leave": self.leave_check() if getattr(self.haus, "away", False) else [],  # nur, wenn wirklich niemand zu Hause ist
             "wx": {"active": self._wx, "awnings": self.awnings(), "threat": self._forecast_threat(now) if self.settings.get("ww_wx", True) else None},
             "today": self.today(),
             "pollen": self.pollen() if self.settings.get("ww_pollen", True) else [],
