@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.21 – 2026-12-05
+
+### Neu – Putzwerk › Garage im Protokoll, auch von außen
+- Bewegt jemand anderes das Tor, steht das jetzt im Protokoll (Filter Putzwerk) und unter Putzwerk › Verlauf › Zuletzt – mit Auslöser:
+  - „Saugroboter Garage geöffnet – nicht von Putzwerk · von außen – Aqara-App, Taster oder das Gerät selbst“
+  - „… durch Automation „Tor zu abends““ (bzw. Skript)
+  - „… von Hand in Home Assistant (Jens)“
+- Befehle von Putzwerk stehen wie bisher mit Grund da („öffnet – vor dem Start“) und nicht doppelt.
+
+### Behoben
+- **Heizwerk › Lüften › Lüftdauer je Raum:** „gelernt · 0 Lüftungen“, wenn die Anzahl noch nicht bekannt war – jetzt „gelernt“.
+
 ## 2026.12.20 – 2026-12-05
 
 ### Behoben – Wachwerk › Türen & Tore

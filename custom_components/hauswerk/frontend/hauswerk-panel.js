@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.20";
+const VERSION = "2026.12.21";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2926,7 +2926,7 @@ class HauswerkPanel extends HTMLElement {
     const lr = all.filter((x) => x.s.air).sort((a, b) => a.r.name.localeCompare(b.r.name, "de")).map(({ r, s: x }) => {
       const a2 = x.air, n = a2.n_tau || 0, why = typeof a2.learn_last === "string" ? a2.learn_last : "";
       const [txt, c] = x.humidity == null ? ["Richtwert · ohne Feuchtesensor", "var(--muted)"]
-        : a2.tau ? [`gelernt · ${n} Lüftungen`, "var(--mc-on)"] : [`lernt · ${n} von 3`, C.air];
+        : a2.tau ? [n ? `gelernt · ${n} Lüftungen` : "gelernt", "var(--mc-on)"] : [`lernt · ${n} von 3`, C.air];
       return `<button class="mc-lrn" data-action="pop-open" data-pop="vent:${esc(r.id)}"><span class="grow"><b>${esc(r.name)}</b>${why ? `<small>zuletzt nicht gelernt: ${esc(why)}</small>` : ""}</span>
         <span class="mc-lrn-p" style="--c:${c}">${x.humidity != null && !a2.tau ? `<i style="width:${Math.min(100, n / 3 * 100)}%"></i>` : ""}<em>${esc(txt)}</em></span><b class="mc-lrn-m">${fmt(a2.minutes, 0)} Min.</b></button>`;
     }).join("");

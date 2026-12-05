@@ -4728,3 +4728,49 @@ def test_live_app_als_entitaet(hw):
         await haus._async_channel("ent:notify.mazors_iphone", "T", "M", important=True)
         assert hass.calls[-1][0] == "notify" and hass.calls[-1][1] == "mobile_app_mazors_iphone", hass.calls[-1]
     asyncio.run(run())
+
+
+def test_putzwerk_garage_von_aussen_im_protokoll(hw):
+    """Bewegt jemand anderes das Tor (Aqara-App, Taster, Automation, Benutzer), steht das mit Auslöser im Protokoll – Befehle von Putzwerk nicht doppelt."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        hass.set("vacuum.s7", "docked", {"battery_level": 100}, "Robiboter")
+        hass.set("cover.lumi_lumi_curtain_acn002", "closed", {"device_class": "shade"}, "Saugroboter Garage")
+        log, haus, ctl = await _setup(hw, hass)
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        pw._prefill()
+        g = "cover.lumi_lumi_curtain_acn002"
+        ev = lambda old, new: types.SimpleNamespace(data={"old_state": old, "new_state": new})
+
+        # Aqara-App: neuer Kontext ohne Benutzer und Auslöser
+        old = hass.st[g]
+        hass.set(g, "opening", {"device_class": "shade"}, "Saugroboter Garage")
+        await pw._garage_moved(old, hass.st[g])
+        e = log.entries[-1]
+        assert "geöffnet – nicht von Putzwerk" in e["title"] and "Aqara-App" in e.get("detail", e.get("text", "")) + str(e), e
+        n = len(log.entries)
+        # opening → open ist dieselbe Fahrt
+        old = hass.st[g]
+        hass.set(g, "open", {"device_class": "shade"}, "Saugroboter Garage")
+        await pw._garage_moved(old, hass.st[g])
+        assert len(log.entries) == n
+        # Automation
+        hass.set("automation.tor_zu", "on", {}, "Tor zu abends")
+        old = hass.st[g]
+        hass.set(g, "closing", {"device_class": "shade"}, "Saugroboter Garage")
+        hass.st[g].context = Context(parent_id=hass.st["automation.tor_zu"].context.id)
+        hass.states.async_all = lambda domain=None: [s for e, s in hass.st.items() if domain is None or e.split(".")[0] in ((domain,) if isinstance(domain, str) else domain)]
+        await pw._garage_moved(old, hass.st[g])
+        assert "Tor zu abends" in str(log.entries[-1]), log.entries[-1]
+        # Befehl von Putzwerk: nicht noch einmal
+        hass.set(g, "closed", {"device_class": "shade"}, "Saugroboter Garage")
+        await pw._garage(True, "Test")
+        n = len(log.entries)
+        old = hass.st[g]
+        hass.set(g, "opening", {"device_class": "shade"}, "Saugroboter Garage")
+        await pw._garage_moved(old, hass.st[g])
+        assert len(log.entries) == n
+    asyncio.run(run())

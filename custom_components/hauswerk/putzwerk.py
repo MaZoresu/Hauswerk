@@ -295,6 +295,7 @@ class Putzwerk:
                 return  # nur einmal antippen
             self._opened_at = now
             self._docked_since = now
+        self._g_cmd = (now, open_)
         dom = g.split(".")[0]
         if dom == "cover":
             await self.hass.services.async_call("cover", "open_cover" if open_ else "close_cover", {"entity_id": g}, blocking=False, context=self._ctx)
@@ -302,6 +303,41 @@ class Putzwerk:
             await self.hass.services.async_call("homeassistant", "turn_on" if open_ else "turn_off", {"entity_id": g}, blocking=False, context=self._ctx)
         self.log.add("info", f"{self._name(g)} {'öffnet' if open_ else 'schließt'}", why, module="putzwerk")
         self._event(f"Garage {'öffnet' if open_ else 'schließt'} – {why}")
+
+    async def _garage_moved(self, old, new) -> None:
+        """Bewegung des Tors, die nicht von Putzwerk kam, mit Auslöser ins Protokoll (App/Taster, Automation, Benutzer)."""
+        if old is None or old.state in BAD or new.state in BAD or old.state == new.state:
+            return
+        op = {"opening": True, "open": True, "on": True, "closing": False, "closed": False, "off": False}
+        if new.state not in op:
+            return
+        to_open = op[new.state]
+        # nur der Beginn einer Bewegung zählt (opening → open ist dieselbe Fahrt)
+        if old.state in op and op[old.state] == to_open:
+            return
+        ctx = new.context
+        cmd = getattr(self, "_g_cmd", None)
+        if (ctx is not None and ctx.id == self._ctx.id) or (cmd and cmd[1] == to_open and dt_util.utcnow().timestamp() - cmd[0] < 120):
+            return  # von Putzwerk – steht schon im Protokoll
+        src = "von außen – Aqara-App, Taster oder das Gerät selbst"
+        if ctx is not None and ctx.parent_id:
+            for st in self.hass.states.async_all(("automation", "script")):
+                if st.context is not None and st.context.id == ctx.parent_id:
+                    src = f"durch {'Automation' if st.entity_id.startswith('automation.') else 'Skript'} „{st.name}“"
+                    break
+            else:
+                src = "durch eine Automation, ein Skript oder eine Integration"
+        elif ctx is not None and ctx.user_id:
+            user = None
+            try:
+                user = await self.hass.auth.async_get_user(ctx.user_id)
+            except Exception:  # noqa: BLE001
+                pass
+            src = f"von Hand in Home Assistant ({user.name})" if user is not None and user.name else "von Hand in Home Assistant"
+        g = self.settings.get("pw_garage")
+        what = "geöffnet" if to_open else "geschlossen"
+        self.log.add("info", f"{self._name(g)} {what} – nicht von Putzwerk", src, module="putzwerk")
+        self._event(f"Garage {what} – {src}")
 
     async def _wait_open(self) -> None:
         """Warten, bis die Garage offen meldet – höchstens pw_garage_wait Sekunden."""
@@ -540,6 +576,8 @@ class Putzwerk:
         elif new.entity_id == self.parts().get("room"):
             self._visit()
         else:
+            if new.entity_id == self.settings.get("pw_garage"):
+                self.hass.async_create_task(self._garage_moved(old, new))
             self.hass.async_create_task(self.async_evaluate())
 
     async def _on_vacuum(self, old: str | None, new: str, restart: bool = False) -> None:
