@@ -1068,8 +1068,14 @@ def test_lueften_seite_und_kacheln(panel):
     p.view("vent")
     text = p.js(f"{EL}.shadowRoot.textContent")
     assert "Jetzt 10 Min. stoßlüften" in text and "Lüftet – 10 Min. empfohlen" in text and "Gefahr" in text
-    # Lüftdauer je Raum mit Lernstand direkt auf der Seite
-    assert p.has('.mc-lrn-c .mc-lrn') and "Lüftdauer je Raum" in text and ("lernt · " in text or "gelernt · " in text)
+    # Lüftdauer je Raum mit Lernstand direkt auf der Seite (Minimal Control)
+    p.js("localStorage.setItem('hauswerk.mc', '1')")
+    p.view("overview")
+    p.view("vent")
+    mc = p.js(f"{EL}.shadowRoot.textContent")
+    assert p.has('.mc-lrn-c .mc-lrn') and "Lüftdauer je Raum" in mc and ("lernt · " in mc or "gelernt · " in mc)
+    p.js("localStorage.removeItem('hauswerk.mc')")
+    p.view("vent")
     p.view("overview")
     text = p.js(f"{EL}.shadowRoot.textContent")
     assert "4/10 Min." in text and "Lüften: " in text
