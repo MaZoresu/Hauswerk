@@ -4664,8 +4664,13 @@ def test_live_app_als_entitaet(hw):
         REG.clear()
         hass = Hass()
         log, haus, ctl = await _setup(hw, hass)
-        await haus.async_save_settings({"notify_channels": ["svc:pushover"], "notify_routes": {"frost": ["ent:notify.mazors_iphone"]}})
+        # Standard-Empfänger: nur Pushover, Jules App nur bei einem Anlass → keine Live-Kachel an Jule
+        await haus.async_save_settings({"notify_channels": ["svc:pushover", "ent:notify.mazors_iphone"], "notify_routes": {"frost": ["ent:notify.jules_iphone"]}})
         assert haus.live_channels() == ["svc:mobile_app_mazors_iphone"]
+        await haus.async_save_settings({"live_channels": ["ent:notify.jules_iphone"]})
+        assert haus.live_channels() == ["svc:mobile_app_jules_iphone"]
+        await haus.async_save_settings({"live_channels": [], "notify_channels": ["svc:pushover"]})
+        assert haus.live_channels() == []  # keine App gewählt und keine unter den Standard-Empfängern: niemand
         assert haus.app_service("ent:notify.mazors_iphone") == "mobile_app_mazors_iphone" and haus.app_service("svc:pushover") is None
         hass.calls.clear()
         await haus._async_channel("ent:notify.mazors_iphone", "T", "M", important=True)

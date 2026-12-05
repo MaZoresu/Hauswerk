@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.11";
+const VERSION = "2026.12.12";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -10812,7 +10812,7 @@ class HauswerkPanel extends HTMLElement {
     return `<div class="wxrows">${this._setRow("nlive", "Live-Kacheln", "auf dem Sperrbildschirm, solange etwas läuft", sw("live_on"), "Auf dem iPhone als Live-Aktivität auf dem Sperrbildschirm (iPhone 14 Pro und neuer auch in der Dynamic Island), auf Android als Live Update. Die Kachel zeigt, was gerade läuft, zählt selbst herunter und verschwindet, wenn es vorbei ist. Braucht die Home-Assistant-App (iOS 17.2 oder neuer) und in den iPhone-Einstellungen › Apps › Home Assistant „Live-Aktivitäten“ an. Eine Kachel hält höchstens 8 Stunden.")}</div>
       ${p.live_on !== false ? `<div class="field"><span>Für</span><div class="pchips">${K.map(([k, l, h]) => `<button class="pchip ${kinds.includes(k) ? "on" : ""}" data-action="live-kind" data-k="${k}" aria-pressed="${kinds.includes(k)}" title="${esc(h)}" ${dis}><i></i>${esc(l)}</button>`).join("")}</div></div>
         <div class="field"><span>An</span>${apps.length ? `<div class="pchips">${apps.map((c) => `<button class="pchip ${chs.includes(c) ? "on" : ""}" data-action="live-ch" data-ch="${esc(c)}" aria-pressed="${chs.includes(c)}" ${dis}><i></i>${esc(nm(c))}</button>`).join("")}</div>
-          <small class="muted">${chs.length ? "nur die gewählten Apps" : "keine gewählt = alle Home-Assistant-Apps oben"}</small>` : `<small class="muted">Keine Home-Assistant-App unter den Empfängern – erst unter Übersicht › Empfänger hinzufügen eine App (Gruppe „App“) wählen.</small>`}</div>
+          <small class="muted">${chs.length ? "nur die gewählten Apps" : (() => { const d = apps.filter((c) => (p.notify_channels || []).includes(c)); return d.length ? `keine gewählt = die Standard-Empfänger: ${d.map(nm).join(", ")}` : "keine gewählt – bitte eine App antippen"; })()}</small>` : `<small class="muted">Keine Home-Assistant-App unter den Empfängern – erst unter Übersicht › Empfänger hinzufügen eine App (Gruppe „App“) wählen.</small>`}</div>
         ${apps.length && this._admin ? `<button class="secondary small" data-action="live-test"><ha-icon icon="mdi:cellphone-text"></ha-icon>Probe-Kachel (2 Min.)</button>` : ""}` : ""}`;
   }
 

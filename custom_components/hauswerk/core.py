@@ -1116,17 +1116,11 @@ class Haus:
 
     # ------------------------------------------------------------ Live-Kacheln (iPhone: Live-Aktivität, Android: Live Update)
     def live_channels(self) -> list[str]:
-        """Apps für Live-Kacheln: eigene Auswahl, sonst alle Home-Assistant-Apps unter Benachrichtigungen (ohne pausierte)."""
+        """Apps für Live-Kacheln: eigene Auswahl, sonst die Apps unter den Standard-Empfängern (ohne pausierte)."""
         chosen = self.settings.get("live_channels") or []
         if not chosen:
-            # alle Apps, die irgendwo unter Benachrichtigungen stehen: Standard-Kanäle und eigene Kanäle je Anlass
-            pool = list(self.settings.get("notify_channels") or [])
-            for lst in (self.settings.get("notify_routes") or {}).values():
-                pool += list(lst or [])
-            chosen = [c for c in pool if self.app_service(c)]
-        if not chosen:  # nichts gewählt: alle Home-Assistant-Apps, die es gibt
-            get = getattr(self.hass.services, "async_services", None)
-            chosen = [f"svc:{s}" for s in sorted((get() if get else {}).get("notify", {})) if s.startswith("mobile_app_")]
+            # keine eigene Auswahl: nur die Apps unter den Standard-Empfängern – nie einfach alle Apps im Haus
+            chosen = [c for c in (self.settings.get("notify_channels") or []) if self.app_service(c)]
         off = set(self.settings.get("notify_off") or [])
         out = [f"svc:{self.app_service(c)}" for c in chosen if c not in off and self.app_service(c)]
         return list(dict.fromkeys(out))

@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.12 – 2026-12-05
+
+### Behoben – Live-Kacheln
+- **„Ungültiger Wert bei live_channels.0“:** Eine App, die als Entität eingetragen ist (z. B. „Mazors iPhone“), ließ sich unter Live-Kacheln › An nicht wählen. Jetzt geht das.
+- **Kachel kam bei allen Apps an:** Ohne gespeicherte Auswahl schickte Hauswerk Live-Kacheln an jede App, die irgendwo unter Benachrichtigungen steht, auch an Apps, die nur bei einzelnen Anlässen eingetragen sind (z. B. Jules iPhone), notfalls an alle Apps im Haus. Jetzt:
+  - **mit Auswahl:** nur an die gewählten Apps;
+  - **ohne Auswahl:** nur an die Apps unter den Standard-Empfängern – darunter steht, welche das sind;
+  - nie mehr an alle Apps im Haus.
+
 ## 2026.12.11 – 2026-12-05
 
 ### Behoben – Live-Kacheln und Knöpfe bei der iPhone-App als Entität

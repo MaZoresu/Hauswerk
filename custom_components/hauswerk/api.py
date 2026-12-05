@@ -245,7 +245,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_emoji"): bool,
         vol.Optional("live_on"): bool,
         vol.Optional("live_kinds"): [vol.In(["vacuum", "mower", "appliance", "water", "vent"])],
-        vol.Optional("live_channels"): vol.All([vol.All(str, vol.Match(r"^svc:mobile_app_[a-z0-9_]+$"))], vol.Length(max=10)),
+        vol.Optional("live_channels"): vol.All([vol.All(str, vol.Match(r"^(svc:mobile_app_|ent:notify\.)[a-z0-9_]+$"))], vol.Length(max=10)),
         vol.Optional("notify_icons"): bool,
         vol.Optional("notify_bundle"): CHANNELS,
         vol.Optional("notify_off"): vol.All([CHANNEL], vol.Length(max=30)),
