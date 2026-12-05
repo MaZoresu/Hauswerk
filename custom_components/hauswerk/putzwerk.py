@@ -701,7 +701,7 @@ class Putzwerk:
             self._docked_since = None
             self._nopower_since = None
             # nach dem Ausfahren wieder schließen (zur Rückfahrt öffnet es wieder)
-            od = float(self.settings.get("pw_garage_out_delay") or 60)
+            od = max(15.0, float(self.settings.get("pw_garage_close") or 60))  # eine Zeit für beides: nach dem Ausfahren und nach der Rückkehr
             gst = self._st(g)
             if (st.state == "cleaning" and g and self.settings.get("pw_garage_auto", True) and self.settings.get("pw_garage_close_out", True)
                     and not self._prep and self._busy is None and self._cleaning_since is not None

@@ -2,6 +2,16 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.17 – 2026-12-05
+
+### Geändert – Putzwerk › Einstellungen › Garage
+- **Aufgeräumt, ohne Doppelungen:**
+  - Sichtbar sind nur noch die Garage, „Automatisch öffnen und schließen“ und **eine** Zeit „Tor schließt nach“.
+  - Diese Zeit gilt für beides: nach dem Ausfahren und nach der Rückkehr in die Station. Die getrennte Zeit „Nach dem Ausfahren schließen nach“ entfällt (mindestens 15 s).
+- **Feinheiten mit „Experte“** (Knopf im Fenster, gilt auch für die Liste der Putzwerk-Einstellungen): Während der Fahrt schließen, Station ohne Strom, Start aus der App abfangen und „Öffnen dauert höchstens“. Die Werte bleiben gespeichert, auch wenn sie ausgeblendet sind.
+- Die Zeile „Garage“ in der Liste ist kürzer: „Saugroboter Garage · automatisch · schließt nach 60 s“.
+- **Rollwerk:** Die Garage des Saugroboters wird nicht mehr als Rollladen zum Hinzufügen angeboten.
+
 ## 2026.12.16 – 2026-12-05
 
 ### Geändert – Heizwerk › Lüften

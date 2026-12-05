@@ -3622,7 +3622,14 @@ def test_putzwerk_seite_und_einstellungen(panel):
     p.js(f"{EL}._openPop('pwgarage')")
     p.wait(300)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    assert "Öffnen und schließen" in txt and "Start aus der App abfangen" in txt and "Schließen nach" in txt, txt
+    # Grundeinstellungen sichtbar, Feinheiten erst mit „Experte“; nur noch eine Schließzeit
+    assert "Automatisch öffnen und schließen" in txt and "Tor schließt nach" in txt and "Start aus der App abfangen" not in txt, txt
+    assert "Nach dem Ausfahren schließen nach" not in txt
+    p.click('#pop [data-action="expert-mod"][data-mod="putzwerk"]')
+    p.wait(200)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Start aus der App abfangen" in txt and "Station ohne Strom" in txt and "Während der Fahrt schließen" in txt and "Öffnen dauert höchstens" in txt, txt
+    p.click('#pop [data-action="expert-mod"][data-mod="putzwerk"]')
     p.js(f"{EL}._closePop()")
 
 

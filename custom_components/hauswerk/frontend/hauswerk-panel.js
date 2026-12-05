@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.16";
+const VERSION = "2026.12.17";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7412,7 +7412,7 @@ class HauswerkPanel extends HTMLElement {
     const ps = this._status?.putzwerk || {};
     return [
       { g: "Gerät", id: "pwvac", icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter", sum: p.pw_vacuum ? this._entityName(p.pw_vacuum) : "nicht gewählt – Putzwerk ist aus", warn: !p.pw_vacuum, words: "saugroboter roborock staubsauger roboter" },
-      { g: "Gerät", id: "pwgarage", icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sum: !p.pw_garage ? "keine – Garagen-Steuerung aus" : `${this._entityName(p.pw_garage)} · ${p.pw_garage_auto === false ? "nur von Hand" : `öffnet vor dem Start${p.pw_garage_close_out !== false ? ", zu während der Fahrt" : ""}, schließt ${p.pw_garage_close ?? 60} s nach der Rückkehr`}`, words: "garage aqara e1 rollo antrieb öffnen schließen" },
+      { g: "Gerät", id: "pwgarage", icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sum: !p.pw_garage ? "keine – Garagen-Steuerung aus" : `${this._entityName(p.pw_garage)} · ${p.pw_garage_auto === false ? "nur von Hand" : `automatisch · schließt nach ${p.pw_garage_close ?? 60} s`}`, words: "garage aqara e1 rollo antrieb öffnen schließen" },
       { g: "Reinigen", id: "pwauto", icon: "mdi:robot-vacuum-variant", c: "#0891b2", title: "Automatisch reinigen", sum: p.pw_auto ? `${p.pw_auto_mode === "time" ? `ab ${p.pw_auto_from ?? 9} Uhr` : "wenn niemand zu Hause ist"} · ${p.pw_auto_from ?? 9}–${p.pw_auto_to ?? 18} Uhr` : "aus", words: "automatisch automatik abwesend niemand zeitplan fällig" },
       { g: "Reinigen", id: "pwrooms", icon: "mdi:floor-plan", c: "#0891b2", title: "Räume", sum: (ps.rooms || []).length ? `${(ps.rooms || []).filter((r) => !r.off).length} Räume · Ziel alle ${fmt(p.pw_days ?? 3, 0)} Tage` : "noch keine Räume vom Roboter", words: "raum räume karte ziel tage fällig intervall name etage" },
       { g: "Allgemein", id: "notify", icon: "mdi:bell-outline", c: "#64748b", title: "Benachrichtigungen", sum: "Fertig · braucht Hilfe", words: "benachrichtigung nachricht fertig fehler" },
@@ -7462,15 +7462,20 @@ class HauswerkPanel extends HTMLElement {
           <p class="muted small">„Rausfahren“ öffnet die Garage, lässt den Roboter ein Stück herausfahren und hält ihn an – Wischpad nass machen, dann Reinigung starten oder Räume wählen.</p>` : ""}
           <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Akku, Status, Fehler, Wisch-Einstellungen und Verbrauchsmaterial kommen von den Sensoren am Gerät des Roboters (z. B. Roborock-Integration).</p>` };
     }
+    // Garage: Grundeinstellungen immer, alles Weitere mit „Experte“ (Putzwerk)
+    const xon = this._expertOn("putzwerk");
+    const auto = p.pw_garage_auto !== false;
     return { icon: "mdi:garage-variant", c: "#0891b2", title: "Garage", sub: "Putzwerk · z. B. Aqara Rollo-Antrieb E1",
       body: `${one("pw_garage", "mdi:garage-variant", "Garage (Abdeckung oder Schalter)", off("pw_garage"))}
-        <div class="wxrows">${this._setRow("pwga", "Öffnen und schließen", "vor dem Start auf, nach der Rückkehr zu", sw("pw_garage_auto"), "Startest du über Putzwerk, öffnet erst die Garage, dann fährt der Roboter los. Steht er wieder in der Station, schließt sie nach der eingestellten Zeit. Geschlossen wird nur, wenn der Roboter in der Station steht.")}
-          ${this._setRow("pwgo", "Nach dem Ausfahren schließen", "zur Rückfahrt öffnet es wieder", sw("pw_garage_close_out"), "Ist der Roboter losgefahren, schließt das Tor nach der eingestellten Zeit wieder. Fährt er zurück zur Station (fertig, Akku leer, Behälter voll), öffnet es rechtzeitig. Solange er nach „Rausfahren“ vor der Station wartet, bleibt es offen.")}
+        ${p.pw_garage ? `<div class="wxrows">${this._setRow("pwga", "Automatisch öffnen und schließen", "auf zum Aus- und Einfahren, sonst zu", sw("pw_garage_auto"), "Vor jedem Start öffnet die Garage, dann fährt der Roboter los. Ist er draußen, schließt sie wieder; fährt er zurück, öffnet sie rechtzeitig. Steht er wieder in der Station, schließt sie. Aus = Garage nur von Hand.")}</div>
+        ${auto ? `<label class="field narrow"><span><ha-icon icon="mdi:timer-outline"></ha-icon> Tor schließt nach</span>${minutes("pw_garage_close", 60, 15, 900, 15, "s")}</label>
+        <p class="muted small">Gilt nach dem Ausfahren und nach der Rückkehr in die Station.</p>
+        <button class="mc-chip ${xon ? "on" : ""}" data-action="expert-mod" data-mod="putzwerk" role="switch" aria-checked="${xon}"><ha-icon icon="mdi:school-outline"></ha-icon><span>Experte ${xon ? "an" : "aus"}</span></button>
+        ${xon ? `<div class="wxrows">${this._setRow("pwgo", "Während der Fahrt schließen", "aus = Tor bleibt offen, bis er zurück ist", sw("pw_garage_close_out"), "Ist der Roboter losgefahren, schließt das Tor wieder. Fährt er zurück zur Station (fertig, Akku leer, Behälter voll), öffnet es rechtzeitig. Solange er nach „Rausfahren“ vor der Station wartet, bleibt es offen.")}
           ${this._setRow("pwgp", "Station ohne Strom", "Tor öffnen, damit er herauskommt", sw("pw_garage_power"), "Verliert die Station den Strom, fährt der Roboter von selbst heraus. Putzwerk erkennt das am Ladestatus bzw. Status des Roboters und öffnet das Tor vorher – ebenso, wenn er die Station ohne Start verlässt. Dazu kommt die Meldung „Saugroboter-Station ohne Strom“.")}
           ${this._setRow("pwgc", "Start aus der App abfangen", "bei geschlossener Garage kurz anhalten", sw("pw_garage_catch"), "Startet der Roboter aus der Roborock-App oder nach Zeitplan, während die Garage zu ist, hält Putzwerk ihn sofort an, öffnet die Garage und lässt ihn dann weiterfahren.")}</div>
-        <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Öffnen dauert höchstens</span>${minutes("pw_garage_wait", 25, 0, 120, 5, "s")}</label>
-        <label class="field narrow"><span><ha-icon icon="mdi:timer-outline"></ha-icon> Schließen nach</span>${minutes("pw_garage_close", 60, 0, 900, 15, "s")}</label></div>
-        ${p.pw_garage_close_out !== false ? `<label class="field narrow"><span><ha-icon icon="mdi:arrow-collapse-down"></ha-icon> Nach dem Ausfahren schließen nach</span>${minutes("pw_garage_out_delay", 60, 15, 600, 15, "s")}</label>` : ""}` };
+        <label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Öffnen dauert höchstens</span>${minutes("pw_garage_wait", 25, 0, 120, 5, "s")}</label>
+        <p class="muted small">So lange wartet Putzwerk nach „Öffnen“, bis es den Roboter losschickt (er fährt früher, sobald das Tor „offen“ meldet).</p>` : ""}` : ""}` : ""}` };
   }
 
   /** Tablet: Karten in Spalten verteilen (je Karte in die gerade kürzeste Spalte) – keine Lücken unter kurzen Karten. */
@@ -11554,7 +11559,7 @@ class HauswerkPanel extends HTMLElement {
     switch (d.step) {
       case 0: {
         const have = new Set(this._data.settings.rw_covers || []);
-        const all = Object.keys(S).filter((id) => id.startsWith("cover.") && !have.has(id) && !(S[id].attributes?.entity_id || []).length);
+        const all = Object.keys(S).filter((id) => id.startsWith("cover.") && !have.has(id) && id !== this._data.settings.pw_garage && !(S[id].attributes?.entity_id || []).length);
         const groups = new Map();
         for (const id of all) {
           const a = this._areaOf(id) || "Ohne Bereich";
@@ -13765,7 +13770,7 @@ class HauswerkPanel extends HTMLElement {
       }
       case "covers": {
         const have = new Set(p.rw_covers || []);
-        const free = Object.keys(S).filter((e) => e.startsWith("cover.") && !have.has(e));
+        const free = Object.keys(S).filter((e) => e.startsWith("cover.") && !have.has(e) && e !== p.pw_garage);
         body = `${lead("Rollwerk fährt Rollläden morgens auf, abends zu, beschattet bei Sonne und lüftet bei gekipptem Fenster – Fensterkontakte kommen aus Heizwerk.")}
           <div class="rq-facts"><span style="--c:#0ea5e9"><ha-icon icon="mdi:window-shutter"></ha-icon>${have.size} eingerichtet</span>${free.length ? `<span style="--c:#94a3b8"><ha-icon icon="mdi:window-shutter-open"></ha-icon>${free.length} weitere in Home Assistant</span>` : ""}</div>
           ${free.length ? `<button class="secondary" data-action="setup-covers"><ha-icon icon="mdi:plus"></ha-icon>Rollläden hinzufügen</button>` : `<p class="muted small">${have.size ? "Alle Rollläden aus Home Assistant sind eingerichtet." : "In Home Assistant gibt es keine Rollläden (cover.*) – diesen Schritt einfach überspringen."}</p>`}`;
@@ -16662,6 +16667,7 @@ class HauswerkPanel extends HTMLElement {
         this._setExpert(mod, !this._expertOn(mod));
         this._setQuery = this._setQuery || "";
         this._renderMain();
+        if (this._pop && el.closest("#pop")) this._renderPop();
         break;
       }
       case "now-ack":
@@ -18657,7 +18663,7 @@ function morph(target, html) {
   kids(target, tpl.content);
 }
 
-const EXPERT_MOD = { house: "haus", sys: "haus", heat: "heizen", rw: "rollwerk", kw: "kraftwerk" };
+const EXPERT_MOD = { house: "haus", sys: "haus", heat: "heizen", rw: "rollwerk", kw: "kraftwerk", pw: "putzwerk" };
 // Einstellungen: oben unter „Oft gebraucht“ bzw. unten zugeklappt unter „Feinheiten“
 const SET_OFT = ["presence", "vacation", "notify", "plans", "tablet", "rwcovers"];
 const SET_FINE = ["calibration", "liming", "demand", "radio", "protect", "boost", "rwrecovery", "solar"];
