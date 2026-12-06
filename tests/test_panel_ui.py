@@ -3430,7 +3430,7 @@ def test_wachwerk_feste_zuteilung_panel(panel):
 def test_putzwerk_seite_und_einstellungen(panel):
     """Putzwerk: Seite mit Kopf, Bedienung, Garage, Reinigungen, Verbrauchsmaterial; Einstellungen mit Saugroboter und Garage."""
     p = panel
-    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.js("localStorage.setItem('hauswerk.mc','1'); localStorage.setItem('hauswerk.pw.view','list')")
     # Bereiche wie bei Heizwerk: Räume · Roboter · Verlauf
     p.view("vachist")
     p.wait()
@@ -3645,3 +3645,37 @@ def test_geraete_gesundheit_nicht_bewerten(panel):
     p.wait(400)
     assert [m for m in p.sent() if m["type"] == "hauswerk/heizen/settings/save"][-1]["settings"]["hd_health_ignore"] == []
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_putzwerk_grundriss(panel):
+    """Putzwerk › Räume als Grundriss: Ampel, antippen wählt (Häkchen), Reinigen; beim Saugen Fortschritt; Umschalten auf Kacheln."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1'); localStorage.removeItem('hauswerk.pw.view')")
+    p.view("overview")
+    p.view("vacuum")
+    p.wait()
+    assert p.has('.mc-pw-plan') and not p.has('.mc-pw-grid')
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r').length") == 6
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
+    assert "Wohnzimmer" in txt and "Küche Anbau" in txt and "fällig" in txt, txt
+    # Wohnzimmer liegt links unten, Flur oben (y nach unten gespiegelt)
+    wz = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:20\"] rect'); return [+r.getAttribute('x'), +r.getAttribute('y')]; }})()")
+    fl = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:17\"] rect'); return [+r.getAttribute('x'), +r.getAttribute('y')]; }})()")
+    assert wz[0] < 10 and wz[1] > fl[1], (wz, fl)
+    p.js(f"(() => {{ const g = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:22\"]'); g.dispatchEvent(new MouseEvent('click', {{bubbles: true, composed: true}})); }})()")
+    p.wait(200)
+    assert p.has('.pwp-r.sel[data-k="EG:22"] .ck')
+    p.click('[data-action="pw-clean"]')
+    p.wait(200)
+    m = [m for m in p.sent() if m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "rooms"][-1]
+    assert m["rooms"] == ["EG:22"], m
+    # Beim Saugen: gereinigt, gerade, kommt noch
+    p.js(f"""(() => {{ const ps = {EL}._status.putzwerk; ps.run = {{ rooms: ["EG:17", "EG:18", "EG:22"], visited: ["EG:17"], prog: 33, start: Date.now() / 1000 - 600, repeat: 1 }};
+      ps.state = "cleaning"; const S = {EL}._hass.states; if (S["vacuum.s7"]) S["vacuum.s7"] = {{ ...S["vacuum.s7"], state: "cleaning" }}; {EL}._renderMain(); }})()""")
+    p.wait(200)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
+    assert "fertig" in txt and "kommt noch" in txt, txt
+    p.click('[data-action="pw-view"][data-v="list"]')
+    p.wait(200)
+    assert p.has('.mc-pw-grid') and not p.has('.mc-pw-plan')
+    p.js("localStorage.removeItem('hauswerk.pw.view'); localStorage.removeItem('hauswerk.mc')")

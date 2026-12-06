@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.30";
+const VERSION = "2026.12.31";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6560,6 +6560,13 @@ class HauswerkPanel extends HTMLElement {
     const tile = (r) => `<button class="mc-pw-rt ${sel.has(r.key) ? "sel" : ""} ${live === r.key ? "live" : ""} st-${r.st}" style="--c:${C[r.st]}" data-action="pw-room" data-k="${esc(r.key)}" aria-pressed="${sel.has(r.key)}">
       <i class="dot"></i><b>${esc(r.name)}</b><small>${live === r.key ? "wird gerade gereinigt" : (run.visited || []).includes(r.key) ? "gerade gereinigt" : (run.rooms || []).includes(r.key) ? "geplant" : esc(ago(r))}</small>
       <em>alle ${fmt(r.days, r.days % 1 ? 1 : 0)} ${r.days === 1 ? "Tag" : "Tage"}</em></button>`;
+    const geo = (ps.geo || {})[cur] && A.some((r) => ps.geo[cur][r.seg]) ? ps.geo[cur] : null;
+    let pv = "plan";
+    try { pv = localStorage.getItem("hauswerk.pw.view") || "plan"; } catch (e) { /* ohne Speicher */ }
+    const running = !!(ps.run && v.state === "cleaning" && (run.rooms || []).length);
+    const plan = geo && pv !== "list" ? this._pwPlan(A, geo, { sel, live, run, running, ago }) : "";
+    const legend = running ? `<i style="--c:var(--mc-clean,#14b8a6)"></i>gereinigt <i style="--c:var(--muted)"></i>kommt noch`
+      : `<i style="--c:var(--mc-on)"></i>sauber <i style="--c:var(--mc-warn)"></i>fällig <i style="--c:var(--mc-err)"></i>überfällig`;
     const due = A.filter((r) => ["due", "over"].includes(r.st)), never = A.filter((r) => r.st === "never");
     const lead = live ? `<b>Wird gerade gereinigt: ${esc(liveRoom.name)}</b>${(run.rooms || []).length ? `<span>${esc((run.rooms || []).map((k) => all.find((r) => r.key === k)?.name || k).join(", "))}${run.repeat > 1 ? ` · ${run.repeat}×` : ""}</span>` : ""}` : due.length ? `<b>${due.length} ${due.length === 1 ? "Raum ist" : "Räume sind"} fällig</b><span>${esc(due.map((r) => r.name).join(", "))}</span>`
       : never.length === A.length ? `<b>Noch keine Fahrt erkannt</b><span>Nach der nächsten Reinigung siehst du hier je Raum, wann er dran war.</span>` : `<b>Alles sauber</b><span>Kein Raum ist fällig. Tippe Räume an, um sie extra zu reinigen.</span>`;
@@ -6573,8 +6580,70 @@ class HauswerkPanel extends HTMLElement {
       : due.length && !live ? `<div class="mc-pw-bar2"><span class="muted">Tippe Räume an, die gereinigt werden sollen</span><button class="mc-chip" data-action="pw-room-due"><ha-icon icon="mdi:check-all"></ha-icon><span>Fällige wählen</span></button></div>` : "";
     const tabs = maps.length > 1 ? `<div class="segs small mc-pw-maps">${maps.map((m) => `<button class="seg ${m === cur ? "on" : ""}" data-action="pw-map" data-m="${esc(m)}">${esc(m)}${m === ps.active_map ? " ●" : ""}</button>`).join("")}</div>` : "";
     return `<section class="card mc-card mc-pw-rooms"><div class="mc-ch"><span>Räume</span><small>${A.length} ${A.length === 1 ? "Raum" : "Räume"}${maps.length > 1 ? ` · Karte ${esc(cur)}` : ""}</small></div>
-      ${tabs}<div class="mc-pw-lead">${lead}</div><div class="mc-pw-grid">${A.map(tile).join("")}</div>${bar}
+      ${tabs}<div class="mc-pw-lead">${lead}</div>${plan ? `${plan}<div class="mc-pw-pv"><span class="mc-pw-lg">${legend}</span><button class="link tiny" data-action="pw-view" data-v="list"><ha-icon icon="mdi:view-grid-outline"></ha-icon>Kacheln</button></div>`
+        : `<div class="mc-pw-grid">${A.map(tile).join("")}</div>${geo ? `<div class="mc-pw-pv"><span></span><button class="link tiny" data-action="pw-view" data-v="plan"><ha-icon icon="mdi:floor-plan"></ha-icon>Grundriss</button></div>` : ""}`}${bar}
       ${other && busy && sel.size ? `<p class="muted small">Die Karte lässt sich nur wechseln, wenn der Roboter in der Station steht.</p>` : ""}</section>`;
+  }
+
+  /** Grundriss der Karte: Räume als Flächen nach Lage am Roboter – Ampel, beim Saugen Fortschritt, antippen = wählen. */
+  _pwPlan(A, geo, { sel, live, run, running, ago }) {
+    const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...geo[r.seg]] }));
+    if (!R.length) return "";
+    // Die Rechtecke vom Roboter überlappen sich (Räume sind selten rechteckig): Überlappung jeweils in der Mitte teilen,
+    // entlang der Achse mit der kleineren Überschneidung – so entsteht ein sauberer Grundriss ohne Doppelflächen.
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+        const a2 = R[i].b, b2 = R[j].b;
+        const ox = Math.min(a2[2], b2[2]) - Math.max(a2[0], b2[0]), oy = Math.min(a2[3], b2[3]) - Math.max(a2[1], b2[1]);
+        if (ox <= 0 || oy <= 0) continue;
+        if (ox <= oy) {
+          const [l, r2] = (a2[0] + a2[2]) <= (b2[0] + b2[2]) ? [a2, b2] : [b2, a2];
+          const m = (Math.max(a2[0], b2[0]) + Math.min(a2[2], b2[2])) / 2;
+          l[2] = Math.min(l[2], m); r2[0] = Math.max(r2[0], m);
+        } else {
+          const [lo, hi] = (a2[1] + a2[3]) <= (b2[1] + b2[3]) ? [a2, b2] : [b2, a2];
+          const m = (Math.max(a2[1], b2[1]) + Math.min(a2[3], b2[3])) / 2;
+          lo[3] = Math.min(lo[3], m); hi[1] = Math.max(hi[1], m);
+        }
+      }
+    }
+    const x0 = Math.min(...R.map((o) => o.b[0])), x1 = Math.max(...R.map((o) => o.b[2]));
+    const y0 = Math.min(...R.map((o) => o.b[1])), y1 = Math.max(...R.map((o) => o.b[3]));
+    const W = 400, k = W / Math.max(1, x1 - x0), H = Math.max(80, Math.min(520, (y1 - y0) * k));
+    const ky = H / Math.max(1, y1 - y0);
+    // y nach unten (Bild), große Räume zuerst – kleinere liegen obendrauf
+    const box = (b) => ({ x: (b[0] - x0) * k, y: (y1 - b[3]) * ky, w: (b[2] - b[0]) * k, h: (b[3] - b[1]) * ky });
+    const list = R.map((o) => ({ ...o, q: box(o.b) })).sort((a, b) => b.q.w * b.q.h - a.q.w * a.q.h);
+    // Beschriftung in die Mitte des Teils, den kein kleinerer Raum verdeckt
+    const free = (i) => {
+      const q = list[i].q, pts = [];
+      for (let a = 1; a < 12; a++) for (let b = 1; b < 12; b++) {
+        const px = q.x + (q.w * a) / 12, py = q.y + (q.h * b) / 12;
+        if (!list.slice(i + 1).some((o) => px > o.q.x && px < o.q.x + o.q.w && py > o.q.y && py < o.q.y + o.q.h)) pts.push([px, py]);
+      }
+      if (!pts.length) return [q.x + q.w / 2, q.y + q.h / 2, q.w, q.h];
+      const xs = pts.map((p2) => p2[0]), ys = pts.map((p2) => p2[1]);
+      return [xs.reduce((s2, v2) => s2 + v2, 0) / xs.length, ys.reduce((s2, v2) => s2 + v2, 0) / ys.length, Math.max(...xs) - Math.min(...xs) + q.w / 12, Math.max(...ys) - Math.min(...ys) + q.h / 12];
+    };
+    const C = { ok: "var(--mc-on)", soon: "var(--mc-warn)", due: "var(--mc-warn)", over: "var(--mc-err)", never: "var(--muted)" };
+    const visited = new Set(run.visited || []), planned = new Set(run.rooms || []);
+    const g = list.map((o, i) => {
+      const { r, q } = o;
+      const [cx, cy, fw, fh] = free(i);
+      const done = running && visited.has(r.key), now = live === r.key;
+      const c = running ? (now ? "var(--mc-clean,#14b8a6)" : done ? "var(--mc-clean,#14b8a6)" : planned.has(r.key) ? "var(--muted)" : "var(--line)") : C[r.st] || "var(--muted)";
+      const fill = running ? (done ? 0.45 : now ? 0.18 : planned.has(r.key) ? 0.12 : 0.05) : r.st === "never" ? 0.08 : 0.24;
+      const sub = now ? "saugt gerade" : running ? (done ? "fertig" : planned.has(r.key) ? "kommt noch" : "") : r.st === "over" || r.st === "due" ? `fällig · ${ago(r)}` : ago(r);
+      const fs = Math.max(9, Math.min(15, fw / Math.max(4, r.name.length * 0.62)));
+      const two = fh > fs * 3.2 && fw > 50;
+      const on = sel.has(r.key);
+      return `<g class="pwp-r ${on ? "sel" : ""} ${now ? "live" : ""}" style="--c:${c}" data-action="pw-room" data-k="${esc(r.key)}" role="button" aria-pressed="${on}" aria-label="${esc(r.name)}">
+        <rect x="${(q.x + 1.5).toFixed(1)}" y="${(q.y + 1.5).toFixed(1)}" width="${Math.max(2, q.w - 3).toFixed(1)}" height="${Math.max(2, q.h - 3).toFixed(1)}" rx="7" style="fill-opacity:${fill}"></rect>
+        <text x="${cx.toFixed(1)}" y="${(cy - (two ? fs * 0.25 : -fs * 0.35)).toFixed(1)}" font-size="${fs.toFixed(1)}">${esc(r.name)}</text>
+        ${two && sub ? `<text class="s" x="${cx.toFixed(1)}" y="${(cy + fs * 1.05).toFixed(1)}" font-size="${(fs * 0.82).toFixed(1)}">${esc(sub)}</text>` : ""}
+        ${on ? `<circle cx="${(q.x + q.w - 12).toFixed(1)}" cy="${(q.y + 12).toFixed(1)}" r="8" class="ck"></circle><path d="M${(q.x + q.w - 16).toFixed(1)} ${(q.y + 12).toFixed(1)} l3 3 l5 -6" class="ckm"></path>` : ""}</g>`;
+    }).join("");
+    return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}</svg>`;
   }
 
   _pwRows(p) {
@@ -17509,6 +17578,10 @@ class HauswerkPanel extends HTMLElement {
       case "hd-ign":
         this._hdIgnore(el.dataset.id, el.dataset.on === "1");
         break;
+      case "pw-view":
+        try { localStorage.setItem("hauswerk.pw.view", el.dataset.v); } catch (e) { /* ohne Speicher */ }
+        this._renderMain();
+        break;
       case "year-pick":
         this._pop.draft = { ...(this._pop.draft || {}), year: Number(el.dataset.y), yr: null, busy: false };
         this._renderPop();
@@ -20732,6 +20805,20 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .mc-ww-sub { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; cursor:pointer; }
 .mc-ww-sub.mc-pl .mc-ch { margin-top:2px; }
 .mc-note.warn { color:var(--mc-warn); }
+.mc-pw-plan { display:block; width:100%; height:auto; margin:6px 0 4px; user-select:none; -webkit-tap-highlight-color:transparent; }
+.pwp-r { cursor:pointer; }
+.pwp-r rect { fill:var(--c); stroke:var(--c); stroke-width:1.2; transition:fill-opacity .2s; }
+.pwp-r:hover rect { stroke-width:2.2; }
+.pwp-r text { fill:var(--text, var(--primary-text-color)); text-anchor:middle; font-weight:600; pointer-events:none; }
+.pwp-r text.s { fill:var(--muted); font-weight:400; }
+.pwp-r.sel rect { stroke:#7c3aed; stroke-width:3; }
+.pwp-r .ck { fill:#7c3aed; } .pwp-r .ckm { fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.pwp-r.live rect { stroke-width:3; animation:pwpPulse 1.6s ease-in-out infinite; }
+@keyframes pwpPulse { 50% { stroke-opacity:.3; } }
+@media (prefers-reduced-motion: reduce) { .pwp-r.live rect { animation:none; } }
+.mc-pw-pv { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
+.mc-pw-lg { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+.mc-pw-lg i { display:inline-block; width:10px; height:10px; border-radius:3px; background:var(--c); opacity:.7; margin-left:6px; }
 .yr-years { margin-bottom:12px; }
 .yr-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; margin-bottom:10px; }
 .yr-c { border:1px solid var(--line); border-left:4px solid var(--c); border-radius:14px; padding:12px 14px; background:var(--card); }

@@ -189,7 +189,7 @@ const status = {
       rooms: [["EG:16", "Windfang", 3.2], ["EG:17", "Flur EG", 3.2], ["EG:18", "Esszimmer", 3.1], ["EG:20", "Wohnzimmer", 6.5], ["EG:21", "Küche Anbau", 1.05], ["EG:22", "Küche", 1.05], ["OG:16", "Raum 16", null], ["OG:17", "Raum 17", null]]
         .map(([key, name, age]) => ({ key, map: key.split(":")[0], seg: key.split(":")[1], robot: name, name, days: 3, off: false, last: age == null ? null : Math.floor(Date.now() / 1000 - age * 86400), age_d: age,
           st: age == null ? "never" : age / 3 < 0.8 ? "ok" : age / 3 < 1 ? "soon" : age / 3 < 2 ? "due" : "over", here: key.startsWith("EG") })),
-      maps: ["OG", "DG", "EG"], active_map: "EG", days: 3, room_now: "Küche Anbau", room_key: "EG:21", run: null, map_img: "image.robiboter_eg", due: ["Windfang", "Flur EG", "Esszimmer", "Wohnzimmer"],
+      maps: ["OG", "DG", "EG"], active_map: "EG", days: 3, room_now: "Küche Anbau", room_key: "EG:21", run: null, geo: { EG: { 18: [19700, 22400, 23500, 26000], 20: [15450, 22500, 19700, 26300], 21: [23850, 25150, 26200, 28500], 16: [15350, 25600, 16600, 28650], 17: [16600, 25600, 20150, 28650], 22: [20200, 26000, 24200, 28650] } }, map_img: "image.robiboter_eg", due: ["Windfang", "Flur EG", "Esszimmer", "Wohnzimmer"],
       events: [{ t: Math.floor(Date.now() / 1000) - 93000, x: "Reinigung gestartet" }, { t: Math.floor(Date.now() / 1000) - 92000, x: "Fertig – 11 m² · 21 Min." }, { t: Math.floor(Date.now() / 1000) - 91900, x: "Garage schließt – Roboter in der Station" }],
       parts: {} },
   wachwerk: { configured: true, entities: { smoke: ["binary_sensor.rauchmelder_wohnzimmer", "binary_sensor.rauchmelder_flur"], co: ["binary_sensor.co_melder"], water: ["binary_sensor.wassermelder_hwr"],

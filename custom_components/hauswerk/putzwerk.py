@@ -911,10 +911,33 @@ class Putzwerk:
             "room_now": rs.state if rs is not None and rs.state not in BAD else None, "room_key": self._room_key(rs.state if rs is not None else None),
             "run": {"rooms": run.get("rooms") or [], "visited": run.get("visited") or [], "src": run.get("src"), "prog": prog, "start": run.get("start"),
                     "repeat": run.get("repeat", 1)} if run else None,
-            "map_img": img, "images": imgs, "due": [r["name"] for r in due],
+            "map_img": img, "images": imgs, "due": [r["name"] for r in due], "geo": self._geo(imgs),
             "auto": {"on": bool(self.settings.get("pw_auto")), "today": self._persist.get("auto_day") == dt_util.now().date().isoformat(),
                      "running": self._auto_run},
         }
+
+    def _geo(self, imgs: list[str]) -> dict[str, dict[str, list[float]]]:
+        """Lage der Räume je Karte (Rechteck in Roboter-Koordinaten) – aus den Kartenbildern mit Raumangaben
+        (z. B. „Robiboter EG_custom“ mit Attribut rooms: {16: Room(x0, y0, x1, y1, …)})."""
+        out: dict[str, dict[str, list[float]]] = {}
+        for m in self._persist.get("maps") or []:
+            n = _norm(m["name"])
+            cand = [e for e in imgs if n and (_norm(e).endswith(n + "custom") or _norm(e).endswith(n))]
+            for e in sorted(cand, key=lambda x: not x.endswith("_custom")):
+                st = self.hass.states.get(e)
+                rooms = st.attributes.get("rooms") if st is not None else None
+                if not isinstance(rooms, dict) or not rooms:
+                    continue
+                g: dict[str, list[float]] = {}
+                for seg, r in rooms.items():
+                    get = (lambda k, r=r: r.get(k)) if isinstance(r, dict) else (lambda k, r=r: getattr(r, k, None))
+                    vals = [_f(get(k)) for k in ("x0", "y0", "x1", "y1")]
+                    if all(v is not None for v in vals) and vals[2] > vals[0] and vals[3] > vals[1]:
+                        g[str(seg)] = [round(v) for v in vals]
+                if g:
+                    out[m["name"]] = g
+                    break
+        return out
 
     def _images(self) -> list[str]:
         """Kartenbilder am Gerät des Roboters (image.*)."""

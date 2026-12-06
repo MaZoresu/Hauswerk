@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.31 – 6. Dezember 2026
+
+### Neu – Putzwerk › Räume als Grundriss
+- Statt Kacheln zeigt Putzwerk die Räume jetzt als **Grundriss** – so, wie sie auf der Karte des Roboters liegen. Die Lage kommt aus dem Kartenbild mit Raumangaben (z. B. „Robiboter EG_custom“). Überschneidungen der Raum-Rechtecke teilt Putzwerk in der Mitte, damit ein sauberer Plan entsteht.
+- **Ampel:** Jeder Raum ist grün (sauber), orange (fällig) oder rot (überfällig) und zeigt, wann er zuletzt dran war.
+- **Beim Saugen:** Gereinigte Räume füllen sich türkis, der aktuelle Raum pulsiert, und die noch geplanten stehen grau mit „kommt noch“ da.
+- **Antippen wählt:** Ein angetippter Raum bekommt einen violetten Rahmen und ein Häkchen. Danach wie gewohnt 1×, 2× oder 3× wählen und „Reinigen“ tippen.
+- **„Kacheln“** schaltet je Gerät zurück auf die bisherige Ansicht, „Grundriss“ wieder hin. Karten ohne Raumangaben zeigen weiter Kacheln.
+
 ## 2026.12.30 – 6. Dezember 2026
 
 ### Neu – Geräte-Gesundheit: Geräte nicht bewerten
