@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.42 – 6. Dezember 2026
+
+### Neu – Update-Übersicht (Wartung › Updates)
+- **Alle wartenden Updates an einer Stelle:** Home Assistant (Core, Betriebssystem, Supervisor), Add-ons, HACS-Integrationen und -Karten, Blueprints sowie Firmware von Geräten und Integrationen – aus den Update-Entitäten von Home Assistant.
+- **Wichtige zuerst:** Home Assistant selbst und Updates mit Sicherheitskorrektur (laut Beschreibung) stehen oben, mit „wichtig“ bzw. „Sicherheit“.
+- **Hinweis auf Breaking Changes:** bei einer neuen Monatsversion von Home Assistant, einem großen Versionssprung (z. B. v1 → v2) oder wenn Beschreibung bzw. Release-Notes „Breaking“ erwähnen.
+- **Update antippen:** Versionen, Kurzbeschreibung und die Release-Notes direkt aus Home Assistant, dazu der Link zur Seite der Release-Notes.
+- **Installieren nur auf Tipp** (Administratoren): mit Rückfrage, und wo das Update es anbietet (Home Assistant, Add-ons) vorher mit Backup – abschaltbar. **Überspringen** blendet eine Version aus; „übersprungen“ holt sie zurück.
+- **Glocke und Wochenbericht:** „3 Updates warten“ unter der Glocke, im Wochenbericht eine Zeile „🔄 Updates“.
+- **Nachricht:** einmal am Tag ab 18 Uhr (einstellbar), nur wenn neue Versionen dazugekommen sind – mit „Ansehen“ und „Gesehen“. Standard: nur Protokoll; unter Benachrichtigungen › Hauswerk › Updates warten aufs Handy stellbar.
+- Einstellungen unter Wartung › Updates › Einstellen bzw. Einstellungen › Haus › Updates.
+
 ## 2026.12.41 – 6. Dezember 2026
 
 ### Behoben – „nicht erreichbar“ nach jedem Neustart

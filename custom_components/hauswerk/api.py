@@ -304,6 +304,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_bell"): NOTIFY_MODE,
         vol.Optional("notify_maint"): NOTIFY_MODE,
         vol.Optional("notify_weekly"): NOTIFY_MODE,
+        vol.Optional("notify_updates"): NOTIFY_MODE,
         # Beetwerk (Garten)
         vol.Optional("bw_mower"): _opt(vol.All(str, vol.Match(r"^lawn_mower\.[a-z0-9_]+$"))),
         vol.Optional("bw_soil"): _opt(ENTITY),
@@ -474,6 +475,9 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("hd_weekly_day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=6)),
         vol.Optional("hd_weekly_time"): _hm,
         vol.Optional("hd_yearly"): bool,
+        vol.Optional("hd_updates"): bool,
+        vol.Optional("hd_updates_backup"): bool,
+        vol.Optional("hd_updates_time"): _hm,
         vol.Optional("hd_health_ignore"): vol.All([vol.All(str, vol.Match(r"^[A-Za-z0-9_]{1,64}$"))], vol.Length(max=300)),
         vol.Optional("hd_ai"): bool,
         vol.Optional("hd_ai_entity"): _opt(vol.All(str, vol.Match(r"^ai_task\.[a-z0-9_]+$"))),
@@ -832,6 +836,24 @@ async def ws_task_snooze(hass: HomeAssistant, connection, msg) -> None:
         return _not_ready(connection, msg)
     await hd.async_task_snooze(msg["task"], msg["days"], by=_who(connection))
     connection.send_result(msg["id"], {"status": hd.status()})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/update",
+                                  vol.Required("entity_id"): vol.All(str, vol.Match(r"^update\.[a-z0-9_]+$")),
+                                  vol.Required("action"): vol.In(["install", "skip", "clear"])})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_update(hass: HomeAssistant, connection, msg) -> None:
+    """Update installieren, überspringen bzw. wieder anzeigen – nur Administratoren (wie in Home Assistant)."""
+    hd = _hd(hass)
+    if hd is None:
+        return _not_ready(connection, msg)
+    try:
+        res = await hd.async_update(msg["entity_id"], msg["action"], by=_who(connection))
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(msg["id"], {**res, "status": hd.status()})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/weekly", vol.Optional("send", default=False): bool,
@@ -1771,6 +1793,7 @@ COMMANDS = (
     ws_hd_get,
     ws_task_done,
     ws_task_snooze,
+    ws_update,
     ws_task_photo,
     ws_weekly,
     ws_year,

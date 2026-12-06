@@ -96,7 +96,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -117,6 +117,7 @@ def hw(tmp_path_factory):
         jahr=importlib.import_module("hw.jahr"),
         batnotes=importlib.import_module("hw.batnotes"),
         geraet=importlib.import_module("hw.geraet"),
+        updates=importlib.import_module("hw.updates"),
         perf=importlib.import_module("hw.perf"),
         light=importlib.import_module("hw.light_logic"),
         const=importlib.import_module("hw.const"),
@@ -5028,5 +5029,70 @@ def test_nicht_erreichbar_nicht_nach_jedem_neustart(hw):
         haus2.notify("lw_off:light.fenster", "offline", "Leuchte nicht erreichbar", "Fenster – 15 Min.")
         await asyncio.sleep(0)
         assert len([c for c in hass2.calls if c[0] == "notify"]) == 1
+
+    asyncio.run(run())
+
+
+def test_update_uebersicht(hw):
+    """Update-Übersicht: Gruppen, wichtige zuerst, Hinweis auf Breaking Changes, Nachricht nur bei neuen Versionen, Installieren mit Backup."""
+    U = hw.updates
+    assert U.change_hint("ha", "2026.11.3", "2026.12.0")[1] is True and U.change_hint("ha", "2026.12.0", "2026.12.1")[1] is False
+    assert U.change_hint("hacs", "v1.10.1", "v2.0.0")[1] is True and U.change_hint("hacs", "v1.10.1", "v1.11.0") == (None, False)
+    assert U.change_hint("hacs", "0.4.2", "0.5.0")[1] is True and U.change_hint("device", "1.0", "1.1", "Breaking: neue Entitäten")[1] is True
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 6, 16, 0, tzinfo=timezone.utc)  # 17:00 Ortszeit
+        hass = Hass()
+        hass.set("update.zeitarchiv_update", "on", {"installed_version": "v1.10.1", "latest_version": "v1.11.0", "supported_features": 23,
+                                                     "release_url": "https://example.org/r", "title": "Zeitarchiv"}, "Zeitarchiv update")
+        hass.set("update.home_assistant_core_update", "on", {"installed_version": "2026.11.3", "latest_version": "2026.12.0", "supported_features": 11}, "Home Assistant Core Update")
+        hass.set("update.repeater_fritz_os", "on", {"installed_version": "7.57", "latest_version": "7.62", "supported_features": 1,
+                                                    "release_summary": "Security fix CVE-2026-1234"}, "Repeater FRITZ!OS")
+        hass.set("update.bambu_lab", "off", {"installed_version": "2.1.0", "latest_version": "2.2.0", "skipped_version": "2.2.0"}, "Bambu Lab")
+        hass.set("update.mushroom_update", "off", {"installed_version": "4.0", "latest_version": "4.0"}, "Mushroom update")
+        REG["update.zeitarchiv_update"] = types.SimpleNamespace(entity_id="update.zeitarchiv_update", platform="hacs", device_id=None)
+        REG["update.home_assistant_core_update"] = types.SimpleNamespace(entity_id="update.home_assistant_core_update", platform="hassio", device_id=None)
+        up = U.collect(hass)
+        assert [i["name"] for i in up["items"]] == ["Home Assistant Core", "Repeater FRITZ!OS", "Zeitarchiv"]
+        core, fritz, za = up["items"]
+        assert core["prio"] and core["breaking"] and core["backup"] and core["group"] == "ha"
+        assert fritz["security"] and fritz["prio"] and fritz["group"] == "device" and not fritz["backup"]
+        assert za["group"] == "hacs" and za["notes"] and not za["prio"] and za["url"] == "https://example.org/r"
+        assert up["skipped"] == [{"id": "update.bambu_lab", "name": "Bambu Lab", "group": "device", "version": "2.2.0"}]
+
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_channels": ["svc:mobile_app_pixel"], "notify_quiet": False, "notify_updates": "normal"})
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        assert hd.status()["updates"]["items"][0]["id"] == "update.home_assistant_core_update"
+        hd._check_updates()  # vor 18 Uhr: nichts
+        assert not hass.sent()
+        NOW[0] = datetime(2026, 12, 6, 17, 30, tzinfo=timezone.utc)
+        hd._check_updates()
+        await asyncio.sleep(0)
+        assert any("3 Updates warten" in (t or "") for t in hass.sent())
+        n = len(hass.sent())
+        hd._check_updates()  # dieselben Versionen: keine zweite Nachricht
+        await asyncio.sleep(0)
+        assert len(hass.sent()) == n
+        rep = await hd._async_weekly_lines()
+        assert any(line.startswith("🔄 Updates: 3 warten") for line in rep["lines"])
+        # Installieren mit Backup (Core bietet es an), Überspringen
+        res = await hd.async_update("update.home_assistant_core_update", "install", by="Test")
+        assert res == {"backup": True}
+        assert ("update", "install", {"entity_id": "update.home_assistant_core_update", "backup": True}) in hass.calls
+        await hd.async_update("update.zeitarchiv_update", "skip", by="Test")
+        assert ("update", "skip", {"entity_id": "update.zeitarchiv_update"}) in hass.calls
+        await hd.async_save_settings({"hd_updates_backup": False}, by="Test")
+        assert await hd.async_update("update.home_assistant_core_update", "install") == {"backup": False}
+        try:
+            await hd.async_update("update.gibtsnicht", "install")
+            raise AssertionError("fehlt")
+        except ValueError:
+            pass
+        await hd.async_save_settings({"hd_updates": False}, by="Test")
+        assert hd.status()["updates"] is None
 
     asyncio.run(run())

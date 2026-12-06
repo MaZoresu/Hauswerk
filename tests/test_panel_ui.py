@@ -3182,3 +3182,41 @@ def test_putzwerk_grundriss(panel):
     p.wait(200)
     assert p.has('.mc-pw-rt.sel[data-k="EG:16"]')
     p.js("localStorage.removeItem('hauswerk.pw.view'); localStorage.removeItem('hauswerk.mc')")
+
+
+def test_update_uebersicht(panel):
+    """Wartung › Updates: wichtige zuerst, Breaking-Hinweis, Release-Notes aus Home Assistant, Installieren mit Backup (Schema geprüft), Überspringen."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc', '1')")
+    p.view("overview")
+    p.view("maint")
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-upd').innerText")
+    assert "Updates" in txt and "2 warten" in txt and "Home Assistant Core" in txt and "1 übersprungen" in txt, txt
+    assert txt.index("Home Assistant Core") < txt.index("Zeitarchiv")
+    p.click('.mc-upd [data-pop="upd:update.home_assistant_core_update"]')
+    p.wait(500)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "2026.11.3 → 2026.12.0" in pop and "Monatsversion" in pop and "Alte Option entfernt" in pop and "Mit Backup installieren" in pop, pop
+    p.page.once("dialog", lambda d: d.accept())
+    p.click('#pop [data-action="upd-do"][data-act="install"]')
+    p.wait(400)
+    m = [m for m in p.sent() if m["type"] == "hauswerk/dienste/update"][-1]
+    assert m["entity_id"] == "update.home_assistant_core_update" and m["action"] == "install"
+    p.js(f"{EL}._closePop()")
+    p.wait(200)
+    p.click('.mc-upd [data-pop="upd:update.zeitarchiv_update"]')
+    p.wait(400)
+    p.click('#pop [data-action="upd-do"][data-act="skip"]')
+    p.wait(400)
+    assert "Zeitarchiv" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-upd').innerText")
+    # Glocke nennt die wartenden Updates
+    assert any("Update" in h["text"] for h in p.js(f"{EL}._hints()"))
+    # Übersprungene: wieder anzeigen
+    p.click('.mc-upd [data-pop="updskip"]')
+    p.wait(300)
+    p.click('#pop [data-action="upd-do"][data-act="clear"]')
+    p.wait(300)
+    assert [m for m in p.sent() if m["type"] == "hauswerk/dienste/update"][-1]["action"] == "clear"
+    p.js(f"{EL}._closePop()")
+    p.js("localStorage.removeItem('hauswerk.mc')")

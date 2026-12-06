@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.41";
+const VERSION = "2026.12.42";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -111,7 +111,7 @@ const LEGEND = [
 const NK_EMOJI_WORDS = [[["regen"], "🌧️"], [["sturm"], "💨"], [["winterpause", "frost"], "❄️"], [["saison starten"], "🌱"], [["bleibt kalt"], "🌡️"], [["batterie", "akku"], "🪫"],
   [["nicht erreichbar"], "📡"], [["fenster"], "🪟"], [["lüften"], "🌬️"], [["braucht hilfe"], "🆘"], [["fährt heim"], "🧒"], [["nachts"], "🌙"], [["messer", "wartung"], "🔧"],
   [["mähroboter", "mäher"], "🤖"], [["licht", "leuchte"], "💡"], [["müll"], "🗑️"], [["waschmaschine"], "🧺"], [["trockner"], "👕"], [["spül", "geschirr"], "🍽️"], [["meldungen"], "📬"], [[" fertig"], "✅"], [["testnachricht", "hauswerk"], "👋"]];
-const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", outage: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", vacuum: "🧹", vacuum_alarm: "🆘", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰" };
+const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", outage: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", vacuum: "🧹", vacuum_alarm: "🆘", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰", updates: "🔄" };
 const nkEmoji = (title, kind) => {
   const low = ` ${String(title).toLowerCase()}`;
   const hit = NK_EMOJI_WORDS.find(([w]) => w.some((x) => low.includes(x)));
@@ -157,13 +157,14 @@ const NK_KINDS = [
   { k: "bell", g: "Wachwerk", icon: "mdi:doorbell", c: "#0ea5e9", title: "Es klingelt", def: "log", ex: ["Es hat geklingelt", "Haustür – mit Kamerabild"], text: "Jemand klingelt – mit Kamerabild in der App, wenn eine Kamera da ist." },
   { k: "maint", g: "Hauswerk", icon: "mdi:wrench-clock", c: "#14b8a6", title: "Wartung fällig", def: "log", ex: ["Wartung fällig", "Rauchmelder testen"], text: "Eine Aufgabe unter Hauswerk › Wartung ist fällig – steht immer unter der Glocke." },
   { k: "weekly", g: "Hauswerk", icon: "mdi:newspaper-variant-outline", c: "#14b8a6", title: "Wochenbericht", def: "normal", ex: ["Wochenbericht", "🔥 Heizwerk: 84 Std. geheizt · 💡 Lichtwerk: 46 Std. Licht"], text: "Einmal pro Woche das Wichtigste aus allen Modulen (Hauswerk › Wochenbericht)." },
+  { k: "updates", g: "Hauswerk", icon: "mdi:update", c: "#14b8a6", title: "Updates warten", def: "log", ex: ["3 Updates warten", "Home Assistant Core 2026.12.1, Zeitarchiv v1.11.0, Bambu Lab 2.2.0"], text: "Einmal am Tag ab der Uhrzeit unter Hauswerk › Wartung › Updates – nur, wenn neue Versionen dazugekommen sind." },
   { k: "waste", g: "Hauswerk", icon: "mdi:trash-can-outline", c: "#64748b", title: "Müllabfuhr morgen", def: "off", ex: ["Morgen Müllabfuhr", "Restabfall, Papier – Tonne heute Abend rausstellen."], text: "Am Vorabend ab der Uhrzeit unter Hauswerk › Kalender › Müllabholung, einmal je Abholtag." },
 ];
 // Knöpfe in der Mitteilung der Home-Assistant-App (je Anlass)
 const NK_BTNS = {
   light_away: ["Alle aus", "Gesehen"], leave: ["Lichter aus", "Gesehen"], window: ["In 30 Min.", "Gesehen"], vent_done: ["10 Min. später", "Gesehen"],
   storm: ["In 30 Min.", "Gesehen"], door: ["Schließen (Tor)", "In 30 Min.", "Gesehen"], mower_guard: ["Garten frei", "2 Std. belegt"], mower: ["Gesehen"],
-  maint: ["Erledigt", "In 1 Woche"], curve: ["Gesehen"], weekly: ["Hauswerk öffnen"], power: ["Gesehen"], bell: ["Wachwerk öffnen"], waste: ["Erledigt"], battery: ["Gesehen"],
+  maint: ["Erledigt", "In 1 Woche"], curve: ["Gesehen"], weekly: ["Hauswerk öffnen"], updates: ["Ansehen", "Gesehen"], power: ["Gesehen"], bell: ["Wachwerk öffnen"], waste: ["Erledigt"], battery: ["Gesehen"],
 };
 const NK_GROUPS = { Putzwerk: ["#0891b2", "logo:putzwerk"], Heizwerk: ["#f97316", "logo:heizen"], "Lüften": ["#22d3ee", "mdi:weather-windy"], Rollwerk: ["#0ea5e9", "logo:rollwerk"], Kraftwerk: ["#eab308", "logo:kraftwerk"], Lichtwerk: ["#6366f1", "logo:lichtwerk"], Beetwerk: ["#16a34a", "logo:beetwerk"], Wachwerk: ["#dc2626", "logo:wachwerk"], Hauswerk: ["#14b8a6", "mdi:home-outline"] };
 const NK_GICON = { App: "mdi:cellphone", Pushover: "mdi:message-badge-outline", Telegram: "mdi:send-circle-outline", "E-Mail": "mdi:email-outline", Sprachausgabe: "mdi:account-voice", Bildschirm: "mdi:tablet", Weitere: "mdi:bell-outline", "Home Assistant": "mdi:home-assistant" };
@@ -684,7 +685,7 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
   ["prevent_opening_after_ventilation_end", "Nach dem Lüften nicht öffnen"], ["prevent_opening_multiple_times", "Nur einmal am Tag öffnen"],
   ["prevent_closing_multiple_times", "Nur einmal am Tag schließen"], ["prevent_shading_multiple_times", "Nur einmal am Tag beschatten"]];
 // Pop-ups, die zu den zentralen Hauswerk-Einstellungen gehören (alle anderen gehören zu Heizwerk)
-const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "weekly", "year"];
+const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "weekly", "year", "updates"];
 // Akzentfarben der Darstellung: [gespeicherter Wert (null = Standard), Name, Anzeigefarbe]
 const ACCENTS = [
   [null, "Türkis", "#14b8a6"], ["#0ea5e9", "Himmelblau"], ["#3b82f6", "Blau"], ["#8b5cf6", "Violett"],
@@ -1630,6 +1631,9 @@ class HauswerkPanel extends HTMLElement {
       for (const x of [...(ww.smoke || []), ...(ww.co || []), ...(ww.water || [])]) if (["unavailable", "unknown", null].includes(x.state)) add("info", "mdi:smoke-detector-variant-off", "Melder nicht erreichbar", x.name, "tab", { tab: "security" });
       if (ww.alarm?.state === "triggered") add("warn", "mdi:alarm-light", "Alarmanlage ausgelöst", this._entityName(ww.alarm.entity), "tab", { tab: "security" });
     }
+    const ups = s.dienste?.updates?.items || [];
+    if (ups.length) add(ups.some((u) => u.prio) ? "warn" : "info", "mdi:update", `${ups.length} ${ups.length === 1 ? "Update wartet" : "Updates warten"}`,
+      ups.slice(0, 3).map((u) => `${u.name} ${u.latest || ""}`.trim()).join(", ") + (ups.length > 3 ? " …" : ""), "tab", { tab: "maint" });
     for (const t of s.dienste?.tasks || []) if (t.left != null && t.left <= 0) add("info", t.icon || "mdi:wrench-clock", t.auto ? t.name : `Wartung fällig: ${t.name}`, t.auto ? "Wartung" : t.left < 0 ? `${-t.left} Tage überfällig` : "heute fällig", "tab", { tab: "maint" });
     if (s.waste_due) add("info", this._calIcon(s.waste_due.types[0])[0], `${s.waste_due.when === "morgen" ? "Morgen" : "Heute"} Müllabfuhr`, s.waste_due.types.join(" · "), "settings-go", { sub: "calendars" });
     for (const r of this._rooms()) {
@@ -3568,8 +3572,9 @@ class HauswerkPanel extends HTMLElement {
       ${this._admin ? `<button class="mc-chip on" data-action="pop-open" data-pop="mtask:new"><ha-icon icon="mdi:plus"></ha-icon><span>Erste Aufgabe</span></button>` : ""}</section>` : "";
     const dueC = [ok, empty, card("due", "Fällig", due)].join(""), soonC = card("soon", "Demnächst · 30 Tage", soon);
     const healthC = this._mcHealth(hd.health);
-    if (T) return `<div class="mc-page mc-mt-wall">${head}<div class="mc-mt2"><div>${dueC}${healthC}</div><div>${soonC}${restC}${costC}</div></div></div>`;
-    return `<div class="mc-page">${head}${dueC}${soonC}${restC}${healthC}${costC}</div>`;
+    const updC = this._mcUpdates(hd.updates);
+    if (T) return `<div class="mc-page mc-mt-wall">${head}<div class="mc-mt2"><div>${dueC}${healthC}</div><div>${updC}${soonC}${restC}${costC}</div></div></div>`;
+    return `<div class="mc-page">${head}${dueC}${soonC}${restC}${healthC}${updC}${costC}</div>`;
   }
 
   /** Eine Wartungs-Aufgabe als flache Zeile: Symbol in der Farbe der Fälligkeit, Name, Raum bzw. Gerät, wann – darunter die Knöpfe. */
@@ -6327,6 +6332,12 @@ class HauswerkPanel extends HTMLElement {
             ${this._admin ? `<div class="wxrows">${this._setRow("hdy", "Am 1. Januar senden", "Rückblick aufs vergangene Jahr als Nachricht", sw("hd_yearly"), "Kommt um 10 Uhr über die Kanäle des Wochenberichts.")}</div>` : ""}`,
           foot: `${this._admin && r?.lines?.length ? `<button class="secondary" data-action="year-send"><ha-icon icon="mdi:send-outline"></ha-icon>Senden</button>` : ""}<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
       }
+      case "updates":
+        return { icon: "mdi:update", c: "#14b8a6", title: "Updates", sub: "Hauswerk › Wartung",
+          body: `<div class="wxrows">${this._setRow("hdu", "Update-Übersicht", "wartende Updates in Wartung, Glocke und Wochenbericht", sw("hd_updates"), "Home Assistant, Add-ons, HACS und Geräte-Firmware aus den Update-Entitäten von Home Assistant.")}
+            ${this._setRow("hdub", "Vorher Backup", "bei Updates, die es anbieten (Home Assistant, Add-ons)", sw("hd_updates_backup"), "Home Assistant legt vor der Installation ein Backup an.")}</div>
+            <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Nachricht ab</span><input type="time" data-set="hd_updates_time" value="${esc(p.hd_updates_time || "18:00")}" ${dis}></label>
+            <p class="muted small">Die Nachricht kommt einmal am Tag, nur wenn neue Versionen dazugekommen sind. Ob und wohin: Benachrichtigungen › Hauswerk › Updates warten (Standard: nur Protokoll).</p>` };
       case "weekly": {
         const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
         const rep = this._pop?.draft?.weekly;
@@ -10041,6 +10052,75 @@ class HauswerkPanel extends HTMLElement {
       <div class="mc-chips">${list.length ? `<button class="mc-chip" data-action="mh-open"><span>${open ? "Liste zuklappen" : "Auffällige zeigen"}</span></button>` : ""}${(h.buy || []).length || (h.installed || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hbuy"><ha-icon icon="mdi:cart-outline"></ha-icon><span>${(h.buy || []).length ? `Batterien kaufen · ${h.buy.map(([t, n]) => `${n}× ${t}`).slice(0, 2).join(", ")}` : "Batterien im Haus"}</span></button>` : ""}${(h.radio || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hradio"><ha-icon icon="mdi:wifi"></ha-icon><span>Funk je Raum</span></button>` : ""}<button class="mc-chip" data-action="mh-all"><ha-icon icon="mdi:battery-outline"></ha-icon><span>${this._mhAll ? "Batterien ausblenden" : "Alle Batterien"}</span></button>${(h.hidden || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hhidden"><ha-icon icon="mdi:eye-off-outline"></ha-icon><span>${h.hidden.length} nicht bewertet</span></button>` : ""}</div></section>`;
   }
 
+  /** Wartung › Updates: alle wartenden Updates aus Home Assistant, wichtige zuerst. */
+  _mcUpdates(up) {
+    if (!up) return "";
+    const items = up.items || [], skipped = up.skipped || [], G = up.groups || {};
+    const prio = items.filter((u) => u.prio).length, brk = items.filter((u) => u.breaking).length;
+    const row = (u) => `<button class="mc-ww-li" data-action="pop-open" data-pop="upd:${esc(u.id)}">
+      <ha-icon icon="${u.progress ? "mdi:progress-download" : G[u.group]?.icon || "mdi:update"}" style="color:${u.prio ? "var(--mc-warn)" : "#14b8a6"}"></ha-icon>
+      <span><b>${esc(u.name)}</b><small>${esc([G[u.group]?.name, `${u.installed || "?"} → ${u.latest || "?"}`].filter(Boolean).join(" · "))}</small>
+        ${u.progress ? `<small class="up-n ok"><ha-icon icon="mdi:progress-clock"></ha-icon>wird installiert${typeof u.progress === "number" ? ` · ${u.progress} %` : " …"}</small>`
+          : u.security ? `<small class="up-n warn"><ha-icon icon="mdi:shield-alert-outline"></ha-icon>Sicherheit</small>`
+          : u.breaking ? `<small class="up-n warn"><ha-icon icon="mdi:alert-outline"></ha-icon>${esc(u.hint || "Breaking Changes möglich")}</small>` : ""}</span>
+      <em class="mc-tc-v">${u.prio ? "wichtig" : ""}</em></button>`;
+    const open = this._upOpen ?? items.length <= 6;
+    return `<section class="card mc-card mc-health mc-upd"><div class="mc-ch"><span class="mc-heart"><ha-icon icon="mdi:update" style="color:${prio ? "var(--mc-warn)" : items.length ? "#14b8a6" : "var(--mc-on)"}"></ha-icon>Updates</span><small>${items.length ? `${items.length} ${items.length === 1 ? "wartet" : "warten"}` : "alles aktuell"}</small></div>
+      ${items.length ? `<div class="mc-health-k"><div><b style="color:${prio ? "var(--mc-warn)" : "var(--mc-on)"}">${prio}</b><small>wichtig</small></div><div><b style="color:${brk ? "var(--mc-warn)" : "var(--mc-on)"}">${brk}</b><small>Breaking möglich</small></div><div><b>${items.filter((u) => u.group === "hacs").length}</b><small>HACS</small></div><div><b>${items.filter((u) => u.group === "device").length}</b><small>Geräte</small></div></div>`
+        : `<p class="muted small">Home Assistant, Add-ons, HACS und Geräte sind auf dem neuesten Stand.</p>`}
+      ${open ? items.map(row).join("") : ""}
+      <div class="mc-chips">${items.length > 6 ? `<button class="mc-chip" data-action="up-open"><span>${open ? "Liste zuklappen" : `Alle ${items.length} zeigen`}</span></button>` : ""}${skipped.length ? `<button class="mc-chip" data-action="pop-open" data-pop="updskip"><ha-icon icon="mdi:debug-step-over"></ha-icon><span>${skipped.length} übersprungen</span></button>` : ""}${this._admin ? `<button class="mc-chip" data-action="pop-open" data-pop="updates"><ha-icon icon="mdi:tune-variant"></ha-icon><span>Einstellen</span></button>` : ""}</div></section>`;
+  }
+
+  /** Update im Detail: Versionen, Hinweis, Kurzbeschreibung, Release-Notes (aus Home Assistant), Installieren/Überspringen. */
+  _updPop(eid) {
+    const up = this._status?.dienste?.updates || {};
+    const u = (up.items || []).find((x) => x.id === eid);
+    if (!u) return { icon: "mdi:update", c: "#14b8a6", title: "Update", sub: "", body: `<p class="muted">Dieses Update ist erledigt oder nicht mehr verfügbar.</p>`,
+      foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    const G = up.groups || {};
+    const notes = (this._updNotes ||= {})[eid];
+    if (u.notes && notes === undefined) {
+      this._updNotes[eid] = null;
+      this._hass.callWS({ type: "update/release_notes", entity_id: eid })
+        .then((r) => { this._updNotes[eid] = r || ""; }).catch(() => { this._updNotes[eid] = ""; })
+        .finally(() => { if (this._pop?.id === `upd:${eid}`) this._renderPop(); });
+    }
+    const txt = typeof notes === "string" ? notes.replace(/<[^>]+>/g, "").trim() : "";
+    const brk = txt && /breaking|backward-incompatible|⚠/i.test(txt);
+    const busy = this._updBusy === eid || u.progress;
+    const backup = u.backup && this._data?.settings?.hd_updates_backup !== false;
+    return { icon: G[u.group]?.icon || "mdi:update", c: u.prio ? "#f59e0b" : "#14b8a6", title: esc(u.name), sub: `${esc(G[u.group]?.name || "Update")} · ${esc(u.installed || "?")} → ${esc(u.latest || "?")}`,
+      body: `${u.hint || brk ? `<p class="hd-tip" style="${u.breaking || brk ? "color:var(--mc-warn)" : ""}"><ha-icon icon="${u.breaking || brk ? "mdi:alert-outline" : "mdi:information-outline"}"></ha-icon>${esc(brk && !u.breaking ? "Die Release-Notes erwähnen Breaking Changes – vor dem Installieren lesen" : u.hint)}</p>` : ""}
+        ${u.security ? `<p class="hd-tip" style="color:var(--mc-warn)"><ha-icon icon="mdi:shield-alert-outline"></ha-icon>Enthält laut Beschreibung eine Sicherheitskorrektur – bald installieren.</p>` : ""}
+        ${u.summary ? `<p>${esc(u.summary)}</p>` : ""}
+        ${u.notes ? `<div class="lbl rr-l"><ha-icon icon="mdi:text-box-outline"></ha-icon>Release-Notes</div>${notes === null || notes === undefined ? `<p class="muted small">werden geladen …</p>` : txt ? `<pre class="up-notes">${esc(txt.slice(0, 6000))}${txt.length > 6000 ? "\n…" : ""}</pre>` : `<p class="muted small">Keine Release-Notes in Home Assistant.</p>`}` : ""}
+        <div class="qrow">${u.url ? `<a class="link" href="${esc(u.url)}" target="_blank" rel="noopener"><ha-icon icon="mdi:open-in-new"></ha-icon>Release-Notes öffnen</a>` : ""}<button class="link" data-action="more-info" data-entity="${esc(eid)}"><ha-icon icon="mdi:home-assistant"></ha-icon>In Home Assistant</button></div>
+        ${!u.install ? `<p class="muted small">Dieses Update lässt sich nicht aus Home Assistant installieren – am Gerät bzw. in seiner App aktualisieren.</p>` : backup ? `<p class="muted small"><ha-icon icon="mdi:backup-restore"></ha-icon> Vor dem Installieren legt Home Assistant ein Backup an.</p>` : ""}`,
+      foot: `${this._hass?.user?.is_admin ? `${u.install ? `<button class="primary" data-action="upd-do" data-id="${esc(eid)}" data-act="install" ${busy ? "disabled" : ""}><ha-icon icon="mdi:download"></ha-icon>${busy ? "Wird installiert …" : backup ? "Mit Backup installieren" : "Installieren"}</button>` : ""}
+        <button class="secondary" data-action="upd-do" data-id="${esc(eid)}" data-act="skip" ${busy ? "disabled" : ""}><ha-icon icon="mdi:debug-step-over"></ha-icon>Überspringen</button>` : ""}
+${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>`}` };
+  }
+
+  /** Update installieren, überspringen bzw. wieder anzeigen. */
+  async _updDo(eid, act) {
+    if (act === "install") {
+      const u = (this._status?.dienste?.updates?.items || []).find((x) => x.id === eid);
+      if (u && !confirm(`${u.name} ${u.latest} installieren?${u.breaking ? "\n\n" + (u.hint || "Breaking Changes möglich") + "." : ""}`)) return;
+      this._updBusy = eid;
+      this._renderPop();
+    }
+    try {
+      const r = await this._ws({ type: "hauswerk/dienste/update", entity_id: eid, action: act });
+      if (r?.status && this._status) this._status.dienste = r.status;
+      this._toast(act === "install" ? `Update gestartet${r?.backup ? " – erst Backup, dann Installation" : ""}` : act === "skip" ? "Übersprungen" : "Wird wieder angezeigt");
+      if (act === "skip") this._closePop();
+    } catch (e) { /* Meldung kommt aus _ws */ }
+    this._updBusy = null;
+    this._renderPop();
+    this._renderMain();
+  }
+
   _batDays(d) {
     if (d == null) return "";
     if (d <= 0) return "jetzt";
@@ -11195,6 +11275,7 @@ class HauswerkPanel extends HTMLElement {
           return s.dienste ? [
             { g: "Alltag", id: "maint", t: "oft", icon: "mdi:wrench-clock", c: "#14b8a6", title: "Wartung", sum: due.length ? `fällig: ${due.slice(0, 3).map((t) => t.name).join(", ")}${due.length > 3 ? " …" : ""}` : `${(hd.tasks || []).length} Aufgaben · nichts fällig`, val: due.length ? String(due.length) : "", warn: due.length > 0, words: "wartung fällig rauchmelder filter entlüften batterie aufgabe erinnerung" },
             { g: "Alltag", id: "weekly", icon: "mdi:newspaper-variant-outline", c: "#14b8a6", title: "Wochenbericht", sum: p.hd_weekly !== false ? `${DAYS[Number(p.hd_weekly_day ?? 6)]} ${p.hd_weekly_time || "18:00"} Uhr` : "aus", val: p.hd_weekly !== false ? "an" : "aus", words: "wochenbericht bericht woche zusammenfassung" },
+            { g: "Alltag", id: "updates", icon: "mdi:update", c: "#14b8a6", title: "Updates", sum: p.hd_updates === false ? "aus" : (hd.updates?.items || []).length ? `${hd.updates.items.length} warten · ${hd.updates.items.slice(0, 2).map((u) => u.name).join(", ")}` : "alles aktuell", val: p.hd_updates === false ? "aus" : String((hd.updates?.items || []).length || ""), warn: (hd.updates?.items || []).some((u) => u.prio), words: "update updates aktualisierung version hacs firmware add-on core backup release notes breaking" },
             { g: "Alltag", id: "year", icon: "mdi:calendar-star", c: "#14b8a6", title: "Jahresrückblick", sum: `${new Date().getFullYear()} bis heute ansehen${p.hd_yearly !== false ? " · am 1. Januar als Nachricht" : ""}`, words: "jahresrückblick jahr rückblick bilanz vorjahr heizkosten solar mähen saugen" },
           ] : [];
         })(),
@@ -12176,6 +12257,14 @@ class HauswerkPanel extends HTMLElement {
     if (id === "mcwarn") return this._mcWarnPop();
     if (id.startsWith("hdev:")) return this._healthDevPop(id.slice(5));
     if (id === "hbuy" || id === "hradio") return this._healthListPop(id);
+    if (id.startsWith("upd:")) return this._updPop(id.slice(4));
+    if (id === "updskip") {
+      const list = this._status?.dienste?.updates?.skipped || [];
+      return { icon: "mdi:debug-step-over", c: "#14b8a6", title: "Übersprungene Updates", sub: "Wartung › Updates",
+        body: `<p class="muted">Diese Versionen sind übersprungen. Kommt eine neuere, erscheint das Update wieder von selbst.</p>
+          ${list.map((d) => `<div class="hd-ent"><span><b>${esc(d.name)}</b><small>${esc(d.version || "")}</small></span>${this._hass?.user?.is_admin ? `<button class="secondary small" data-action="upd-do" data-id="${esc(d.id)}" data-act="clear">Wieder anzeigen</button>` : ""}</div>`).join("") || `<p class="muted small">Keine.</p>`}`,
+        foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
     if (id === "hhidden") {
       const list = this._status?.dienste?.health?.hidden || [];
       return { icon: "mdi:eye-off-outline", c: "#e11d48", title: "Nicht bewertet", sub: "Geräte-Gesundheit",
@@ -12324,7 +12413,7 @@ class HauswerkPanel extends HTMLElement {
     const BWA = { bwzones: ["bwwater", "zones"], bwprice: ["bwwater", "plan"], bwtake: ["bwwater", "take"], bwheat: ["bwwatch", "heat"], bwseason: ["bwwatch", "season"], bwplanw: ["bwplan", "weather"], bwplanx: ["bwplan", "dev"] };
     if (BWA[id] && this._pop?.draft) { if (!this._pop.draft.t) this._pop.draft.t = BWA[id][1]; id = BWA[id][0]; }
     const bwTabs = (list) => { const t = this._pop?.draft?.t || list[0][0]; return `<nav class="segs small rwc-tabs">${list.map(([v, l, i]) => `<button class="seg ${t === v ? "on" : ""}" data-action="bw-tab" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</nav>`; };
-    if (["maint", "weekly", "year"].includes(id)) return this._hdPop(id, p, { sw, head, dis });
+    if (["maint", "weekly", "year", "updates"].includes(id)) return this._hdPop(id, p, { sw, head, dis });
     const rooms = this._rooms();
     const st = s.rooms || {};
     const date = (iso, time = false) =>
@@ -16502,6 +16591,13 @@ class HauswerkPanel extends HTMLElement {
       case "hd-ign":
         this._hdIgnore(el.dataset.id, el.dataset.on === "1");
         break;
+      case "upd-do":
+        this._updDo(el.dataset.id, el.dataset.act);
+        break;
+      case "up-open":
+        this._upOpen = !(this._upOpen ?? (this._status?.dienste?.updates?.items || []).length <= 6);
+        this._renderMain();
+        break;
       case "year-pick":
         this._pop.draft = { ...(this._pop.draft || {}), year: Number(el.dataset.y), yr: null, busy: false };
         this._renderPop();
@@ -17175,6 +17271,8 @@ span.mc-chip { cursor:default; }
 .hd-ent { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:10px; align-items:center; width:100%; padding:7px 0; background:none; border:0; border-top:1px solid var(--line); color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .hd-ent > span { display:flex; flex-direction:column; min-width:0; } .hd-ent small { color:var(--muted); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .hd-ent em { font-style:normal; font-weight:600; white-space:nowrap; }
 .mc-heart { display:inline-flex; align-items:center; gap:6px; } .mc-heart ha-icon { --mdc-icon-size:18px; }
+.mc-upd .up-n { display:flex; align-items:center; gap:4px; font-size:12px; } .mc-upd .up-n.warn { color:var(--mc-warn); } .mc-upd .up-n.ok { color:#14b8a6; } .mc-upd .up-n ha-icon { --mdc-icon-size:14px; }
+.up-notes { white-space:pre-wrap; font:12.5px/1.45 var(--mono, ui-monospace, monospace); background:var(--chip, rgba(127,127,127,.08)); border-radius:10px; padding:10px; max-height:40vh; overflow:auto; }
 .mc-health-k { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:4px 0 8px; } .mc-health-k div { display:flex; flex-direction:column; } .mc-health-k b { font-size:20px; } .mc-health-k small { color:var(--muted); font-size:11.5px; }
 .hm-row { display:grid; grid-template-columns:22px 1fr auto; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
 .hm-n { color:var(--muted); font-weight:600; text-align:center; } .hm-t { display:flex; flex-direction:column; gap:3px; min-width:0; }

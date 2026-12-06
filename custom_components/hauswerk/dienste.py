@@ -24,6 +24,7 @@ from . import geraet
 from .const import (DOMAIN, MODULE_CLEAN, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY,
                     SERVICES_STORAGE_KEY)
 from . import devmaint
+from . import updates
 from .core import Haus
 from .log import Protokoll, log_settings
 
@@ -95,16 +96,19 @@ Fakten der letzten 7 Tage:
 
 HD_DEFAULTS: dict[str, Any] = {
     "hd_tasks": [],               # [{id, name, icon, days, last, months, use, person, pro, …}]
-    "hd_calendar": None,
+    "hd_calendar": None,          # Kalender, in den Termine beim Fachbetrieb eingetragen werden (calendar.…)
     "hd_dev": True,               # Home Assistant nach Wartung in Geräten durchsuchen (Saugroboter, Mäher, Filter, Batterien …)
     "hd_dev_pct": 10,             # fällig ab so viel % Rest
     "hd_dev_hours": 10,           # fällig ab so vielen Stunden Rest
-    "hd_dev_ignore": [],          # ausgeblendete Funde (auto:dev:…, auto:bat:…)          # Kalender, in den Termine beim Fachbetrieb eingetragen werden (calendar.…)
+    "hd_dev_ignore": [],          # ausgeblendete Funde (auto:dev:…, auto:bat:…)
     "hd_weekly": True,
     "hd_weekly_day": 6,           # 0 = Montag … 6 = Sonntag
     "hd_weekly_time": "18:00",
-    "hd_yearly": True,
-    "hd_health_ignore": [],       # Geräte-Gesundheit: Geräte, die nicht bewertet werden (Geräte-IDs)            # Jahresrückblick am 1. Januar (10 Uhr) für das vergangene Jahr
+    "hd_yearly": True,            # Jahresrückblick am 1. Januar (10 Uhr) für das vergangene Jahr
+    "hd_health_ignore": [],       # Geräte-Gesundheit: Geräte, die nicht bewertet werden (Geräte-IDs)
+    "hd_updates": True,           # Update-Übersicht (Wartung, Glocke, Wochenbericht, Nachricht)
+    "hd_updates_backup": True,    # vor dem Installieren ein Backup anlegen, wo das Update es anbietet
+    "hd_updates_time": "18:00",   # Nachricht „Updates warten“ einmal am Tag ab dieser Uhrzeit (nur bei neuen Versionen)
     "hd_ai": False,               # Wochenbericht mit KI formulieren (Home Assistant „AI Task“)
     "hd_ai_entity": None,         # ai_task.… (leer = erste gefundene)
 }
@@ -229,6 +233,72 @@ class Dienste:
             self._changed()
         await self._async_weekly()
         await self._async_yearly()
+        self._check_updates()
+
+    # ------------------------------------------------------------ Updates
+    def updates(self) -> dict[str, Any] | None:
+        if self.settings.get("hd_updates") is False:
+            return None
+        try:
+            return updates.collect(self.hass)
+        except Exception:  # noqa: BLE001 - die Übersicht darf den Status nicht stören
+            _LOGGER.debug("Update-Übersicht nicht berechenbar", exc_info=True)
+            return None
+
+    def _check_updates(self) -> None:
+        """Einmal am Tag ab der Uhrzeit: Nachricht, wenn neue Versionen warten (dieselben nicht noch einmal)."""
+        up = self.updates()
+        items = (up or {}).get("items") or []
+        last = self._persist.get("upd_key")
+        if not items:
+            if last:
+                self.haus.clear(f"updates:{last}")
+                self._persist.pop("upd_key", None)
+                self._save()
+            return
+        now = dt_util.now()
+        hh, mm = (int(x) for x in str(self.settings.get("hd_updates_time") or "18:00").split(":")[:2])
+        if (now.hour, now.minute) < (hh, mm):
+            return
+        key = updates.fingerprint(items)
+        if key == last:
+            return
+        if last:
+            self.haus.clear(f"updates:{last}")
+        self._persist["upd_key"] = key
+        self._save()
+        n = len(items)
+        prio = [i for i in items if i["prio"]]
+        self.haus.notify(f"updates:{key}", "updates", f"{n} {'Update wartet' if n == 1 else 'Updates warten'}",
+                         updates.summary_line(items) + (f" · wichtig: {', '.join(i['name'] for i in prio[:2])}" if prio else ""),
+                         actions=[{"title": "Ansehen", "uri": "/hauswerk/wartung"}, {"title": "Gesehen", "do": "ack"}])
+
+    async def async_update(self, entity_id: str, action: str, by: str | None = None) -> dict[str, Any]:
+        """Update installieren (auf Wunsch mit Backup), überspringen oder übersprungenes zurückholen."""
+        st = self.hass.states.get(entity_id)
+        if st is None or not entity_id.startswith("update."):
+            raise ValueError("Update nicht gefunden")
+        a = st.attributes
+        name = updates._name(entity_id, st)
+        if action == "install":
+            feat = int(a.get("supported_features") or 0)
+            if not feat & updates.F_INSTALL:
+                raise ValueError("Dieses Update lässt sich nur in Home Assistant bzw. am Gerät installieren")
+            data: dict[str, Any] = {"entity_id": entity_id}
+            backup = bool(feat & updates.F_BACKUP) and self.settings.get("hd_updates_backup") is not False
+            if backup:
+                data["backup"] = True
+            await self.hass.services.async_call("update", "install", data, blocking=False, context=self._ctx)
+            self.log.add("command", f"Update gestartet: {name}",
+                         f"{a.get('installed_version')} → {a.get('latest_version')}{' · mit Backup' if backup else ''}" + (f" · {by}" if by else ""), module="haus")
+            return {"backup": backup}
+        if action == "skip":
+            await self.hass.services.async_call("update", "skip", {"entity_id": entity_id}, blocking=True, context=self._ctx)
+            self.log.add("settings", f"Update übersprungen: {name}", f"{a.get('latest_version')}" + (f" · {by}" if by else ""), module="haus")
+        elif action == "clear":
+            await self.hass.services.async_call("update", "clear_skipped", {"entity_id": entity_id}, blocking=True, context=self._ctx)
+            self.log.add("settings", f"Update wieder anzeigen: {name}", by or "", module="haus")
+        return {}
 
     # ------------------------------------------------------------ Wartung
     def subscribe(self, cb) -> Any:
@@ -1302,6 +1372,9 @@ class Dienste:
                     lines.append("🧹 Putzwerk: " + " · ".join(bits))
             except Exception:  # noqa: BLE001
                 pass
+        ups = ((self.updates() or {}).get("items") or [])
+        if ups:
+            lines.append(f"🔄 Updates: {len(ups)} {'wartet' if len(ups) == 1 else 'warten'} – " + updates.summary_line(ups, 3))
         due = [t for t in self.tasks() if t.get("left") is not None and t["left"] <= 7]
         if due:
             lines.append("🔧 Wartung: " + ", ".join(t["name"] for t in due[:4]) + (f" und {len(due) - 4} weitere" if len(due) > 4 else ""))
@@ -1351,6 +1424,7 @@ class Dienste:
             "weekly_sent": self._persist.get("weekly_sent"),
             "ai_entity": self.ai_entity(),
             "health": self._health_safe(),
+            "updates": self.updates(),
         }
 
     def _health_safe(self) -> dict[str, Any] | None:

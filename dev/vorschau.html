@@ -249,6 +249,10 @@ const status = {
     dev_found: [{ id: "auto:dev:sensor.s7_verbleibende_filterzeit", device: "Robiboter", label: "Filter" }, { id: "auto:dev:sensor.s7_verbleibende_zeit_der_hauptburste", device: "Robiboter", label: "Hauptbürste" },
       { id: "auto:dev:sensor.automower_mower_blades_quality", device: "Automower", label: "Messer" }, { id: "auto:bat:kt", device: "S_Klingeltaster", label: "Batterie" }],
     costs: { years: { "2026": 213.9, "2025": 340 }, tasks: { "Heizungswartung (Therme)": 189, "Wasserfilter wechseln": 24.9 } },
+    updates: { groups: { ha: { name: "Home Assistant", icon: "mdi:home-assistant" }, addon: { name: "Add-ons", icon: "mdi:puzzle-outline" }, hacs: { name: "HACS", icon: "mdi:store-outline" }, blueprint: { name: "Blueprints", icon: "mdi:file-document-outline" }, device: { name: "Geräte & Integrationen", icon: "mdi:chip" } },
+      items: [{ id: "update.home_assistant_core_update", name: "Home Assistant Core", group: "ha", installed: "2026.11.3", latest: "2026.12.0", url: "https://www.home-assistant.io/blog/", install: true, backup: true, notes: true, hint: "Neue Monatsversion – Abschnitt „Backward-incompatible changes“ in den Release-Notes prüfen", breaking: true, security: false, prio: true },
+        { id: "update.zeitarchiv_update", name: "Zeitarchiv", group: "hacs", installed: "v1.10.1", latest: "v1.11.0", url: "https://github.com/bertel2020/HA-Zeitarchiv/releases/tag/v1.11.0", install: true, backup: false, notes: true, hint: null, breaking: false, security: false, prio: false }],
+      skipped: [{ id: "update.bambu_lab", name: "Bambu Lab", group: "hacs", version: "2.2.0" }] },
     health: { devices: 64, bat_low: 20, offline: [{ id: "d1", name: "Fensterkontakt Bad", area: "Großes Badezimmer", since: Date.now() / 1000 - 3 * 86400 }],
       low: [{ id: "d2", name: "Smart-Kerze", area: "Wohnzimmer", bat: 9 }, { id: "d3", name: "S_Klingeltaster", area: "Windfang", bat: null, low: true }],
       weak: [{ id: "d4", name: "Rauchmelder Garage", area: "Garage", rssi: -93 }],
@@ -416,6 +420,8 @@ const hass = {
     if (msg.type === "hauswerk/dienste/photo") return { data: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#14b8a6"/><text x="200" y="160" font-size="40" text-anchor="middle" fill="#fff">1,6 bar</text></svg>') };
     if (msg.type === "hauswerk/putzwerk/cmd") return { status: status.putzwerk };
     if (msg.type === "hauswerk/dienste/task_snooze") return { status: status.dienste };
+    if (msg.type === "hauswerk/dienste/update") { if (msg.action === "skip") status.dienste.updates.items = status.dienste.updates.items.filter((u) => u.id !== msg.entity_id); return { backup: msg.action === "install" && msg.entity_id.includes("home_assistant"), status: status.dienste }; }
+    if (msg.type === "update/release_notes") return "## Neu\n- Schnellere Suche\n\n## Breaking Changes\n- Alte Option entfernt";
     if (msg.type === "hauswerk/dienste/task_done") { const t = status.dienste.tasks.find((x) => x.id === msg.task); if (t) t.left = t.days; return { status: status.dienste }; }
     if (msg.type === "hauswerk/dienste/year") { const y = msg.year || new Date().getFullYear(); return { year: y, running: y === new Date().getFullYear(), label: "1. Januar bis 05.12." + y, vs: "Vergleich: 01.01." + (y - 1) + " – 05.12." + (y - 1), title: "Jahresrückblick " + y,
       lines: ["🔥 Heizen: 9.840 kWh (1.180 €) – wetterbereinigt 8 % sparsamer als im Vorjahr", "☀️ Solar: 4.210 kWh, Vorteil ca. 1.020 €, 58 % autark"], text: "",
