@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.34 – 6. Dezember 2026
+
+### Behoben – Putzwerk › Grundriss erschien nicht
+- Statt des Grundrisses kam weiter das Kartenbild des Roboters. Die Kartenbilder mit Raumangaben (z. B. „Robiboter EG_custom“) stammen aus einer eigenen Integration und hängen nicht am Gerät des Roboters, deshalb hat Putzwerk sie nicht gefunden.
+- Jetzt sucht Putzwerk alle Kartenbilder mit Raumangaben ab, zuerst das zum Kartenbild passende (`…_custom`).
+
 ## 2026.12.33 – 6. Dezember 2026
 
 ### Geändert – Putzwerk › Räume am Handy

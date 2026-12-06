@@ -4939,3 +4939,15 @@ def test_jahresrueckblick(hw):
         assert sum(1 for t in hass.sent() if t and "Jahresrückblick 2026" in t) <= 1
 
     asyncio.run(run())
+
+
+def test_putzwerk_grundriss_lage(hw):
+    """Grundriss: Raum-Rechtecke aus dem Kartenbild mit Raumangaben – auch, wenn es nicht am Gerät des Roboters hängt."""
+    hass = Hass()
+    room = lambda a, b, c, d: types.SimpleNamespace(x0=a, y0=b, x1=c, y1=d, number=0, name="x")  # noqa: E731
+    hass.set("image.robiboter_eg", "2026-12-06", {}, "Robiboter EG")
+    hass.set("image.robiboter_eg_custom", "2026-12-06", {"rooms": {16: room(15350, 25600, 16600, 28650), 20: room(15450, 22500, 19700, 26300)}}, "Robiboter EG_custom")
+    hass.set("image.robiboter_og_custom", "2026-12-06", {"rooms": {17: {"x0": 25800, "y0": 20750, "x1": 29850, "y1": 24300}}}, "Robiboter OG_custom")
+    fake = types.SimpleNamespace(hass=hass, _persist={"maps": [{"name": "EG"}, {"name": "OG"}, {"name": "DG"}]})
+    geo = hw.Putzwerk._geo(fake, ["image.robiboter_eg"])
+    assert geo == {"EG": {"16": [15350, 25600, 16600, 28650], "20": [15450, 22500, 19700, 26300]}, "OG": {"17": [25800, 20750, 29850, 24300]}}

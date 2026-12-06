@@ -920,9 +920,13 @@ class Putzwerk:
         """Lage der Räume je Karte (Rechteck in Roboter-Koordinaten) – aus den Kartenbildern mit Raumangaben
         (z. B. „Robiboter EG_custom“ mit Attribut rooms: {16: Room(x0, y0, x1, y1, …)})."""
         out: dict[str, dict[str, list[float]]] = {}
+        # Die Bilder mit Raumangaben kommen oft aus einer eigenen Integration (z. B. „Roborock Custom Map“) und hängen
+        # nicht am Gerät des Roboters: daher alle Bilder mit Attribut „rooms“ – zuerst die zum Kartenbild passenden (…_custom).
+        extra = [st.entity_id for st in self.hass.states.async_all("image") if isinstance(st.attributes.get("rooms"), dict)]
+        pool = list(dict.fromkeys([f"{e}_custom" for e in imgs] + extra + imgs))
         for m in self._persist.get("maps") or []:
             n = _norm(m["name"])
-            cand = [e for e in imgs if n and (_norm(e).endswith(n + "custom") or _norm(e).endswith(n))]
+            cand = [e for e in pool if n and (_norm(e).endswith(n + "custom") or _norm(e).endswith(n))]
             for e in sorted(cand, key=lambda x: not x.endswith("_custom")):
                 st = self.hass.states.get(e)
                 rooms = st.attributes.get("rooms") if st is not None else None
