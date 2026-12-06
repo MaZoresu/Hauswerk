@@ -5101,3 +5101,45 @@ def test_update_uebersicht(hw):
         assert hd.status()["updates"] is None
 
     asyncio.run(run())
+
+
+def test_homematic_access_point_offline(hw):
+    """Wachwerk: Homematic-Access-Point (HmIP-HAP) 10 Min. nicht erreichbar → Nachricht; wieder da → Protokoll, Nachricht weg. Die CCU zählt nicht."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        DEVS.clear()
+        NOW[0] = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        for did, model, eid, name in (("hap", "HmIP-HAP", "sensor.hmip_router_duty_cycle_level", "HmIP_Router"),
+                                      ("ccu", "HmIP-CCU3", "sensor.hmip_ccu3_duty_cycle_level", "CCU3")):
+            DEVS[did] = types.SimpleNamespace(id=did, name=name, name_by_user=None, model=model, area_id="kueche" if did == "hap" else None, disabled_by=None, entry_type=None)
+            REG[eid] = types.SimpleNamespace(entity_id=eid, device_id=did, domain="sensor", disabled_by=None, platform="homematicip_local", area_id=None)
+            hass.set(eid, "8.0", {"unit_of_measurement": "%"}, f"{name} Duty Cycle")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_channels": ["svc:mobile_app_pixel"], "notify_quiet": False})
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        aps = ww._hm_aps()
+        assert [a["name"] for a in aps] == ["HmIP_Router"] and aps[0]["area"]
+        net = ww.status()["more"]["net"]
+        assert net["aps"][0]["on"] is True
+        # aus: erst nach 10 Min. melden
+        hass.set("sensor.hmip_router_duty_cycle_level", "unavailable", {}, "HmIP_Router Duty Cycle")
+        ww._ap_check(NOW[0].timestamp() + 300)
+        await asyncio.sleep(0)
+        assert not any("HmIP_Router offline" in (t or "") for t in hass.sent())
+        ww._ap_check(NOW[0].timestamp() + 660)
+        await asyncio.sleep(0)
+        assert any("HmIP_Router offline" in (t or "") for t in hass.sent())
+        assert ww.status()["more"]["net"]["aps"][0]["on"] is False
+        # wieder da
+        hass.set("sensor.hmip_router_duty_cycle_level", "6.5", {"unit_of_measurement": "%"}, "HmIP_Router Duty Cycle")
+        ww._ap_check(NOW[0].timestamp() + 3600)
+        assert "sensor.hmip_router_duty_cycle_level" not in ww._persist["ap_down"]
+        # abschaltbar
+        await ww.async_save_settings({"ww_hm_ap": False}, by="Test")
+        ww._ap_cache = None
+        assert ww._hm_aps() == []
+
+    asyncio.run(run())

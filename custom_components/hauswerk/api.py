@@ -399,6 +399,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("ww_vac_arm"): bool,
         vol.Optional("ww_vac_disarm"): bool,
         vol.Optional("ww_net"): bool,
+        vol.Optional("ww_hm_ap"): bool,
         vol.Optional("ww_net_internet"): _opt(vol.All(str, vol.Match(r"^binary_sensor\.[a-z0-9_]+$"))),
         vol.Optional("ww_net_devices"): vol.All([vol.All(str, vol.Match(r"^binary_sensor\.[a-z0-9_]+$"))], vol.Length(max=20)),
         vol.Optional("ww_power"): bool,

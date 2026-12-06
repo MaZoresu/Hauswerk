@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.43";
+const VERSION = "2026.12.44";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6024,11 +6024,17 @@ class HauswerkPanel extends HTMLElement {
       rows.push(`<div class="mc-ww-li" style="--c:${offD.length ? "var(--mc-warn)" : "var(--mc-on)"}"><ha-icon icon="mdi:access-point-network" style="color:${offD.length ? "var(--mc-warn)" : "var(--mc-on)"}"></ha-icon><span><b>WLAN-Repeater</b><small>${offD.length ? esc(offD.map((d) => d.name.replace(/\s*(Verbunden|verbunden|Connected)$/, "")).join(", ") + " offline") : `${n.devices.length} verbunden`}</small></span>
         <span class="mc-ww-dots2">${n.devices.map((d) => `<i class="${d.on ? "" : "na"}" title="${esc(d.name)}"></i>`).join("")}</span></div>`);
     }
+    if (n?.aps?.length) {
+      const offA = n.aps.filter((a) => !a.on);
+      const c = offA.length ? "var(--mc-err)" : "var(--mc-on)";
+      rows.push(`<div class="mc-ww-li" style="--c:${c}"><ha-icon icon="mdi:router-wireless" style="color:${c}"></ha-icon><span><b>Homematic-Access-Point${n.aps.length > 1 ? "s" : ""}</b><small>${offA.length ? esc(offA.map((a) => `${a.name} seit ${ago(a.since)} offline`).join(", ")) : esc(n.aps.map((a) => [a.name, a.area].filter(Boolean).join(" · ")).join(", ") + " · erreichbar")}</small></span>
+        <span class="mc-ww-dots2">${n.aps.map((a) => `<i class="${a.on ? "" : "na"}" title="${esc(a.name)}"></i>`).join("")}</span></div>`);
+    }
     if (pw && (pw.witness?.length || pw.last)) rows.push(pw.down ? li("mdi:power-plug-off-outline", "var(--mc-err)", "Strom", `weg seit ${ago(pw.down)}?`, "Ausfall?")
       : li("mdi:power-plug-outline", "var(--mc-on)", "Strom", pw.last ? `letzter Ausfall ${when(pw.last.at)} · etwa ${pw.last.min} Min.` : "kein Ausfall bekannt", "da"));
     if (fr) rows.push(fr.state === "ok" ? li("mdi:fridge-outline", "var(--mc-on)", fr.name, fr.w >= 3 ? "kühlt gerade" : "Pause", `${Math.round(fr.w)} W`)
       : li("mdi:fridge-alert-outline", "var(--mc-err)", fr.name, fr.state === "off" ? `seit ${ago(fr.since)} kein Strom` : `seit ${ago(fr.since)} ohne Pause – Tür offen?`, fr.state === "off" ? "aus?" : "läuft durch"));
-    const bad = pr.length + (n?.devices || []).filter((d) => !d.on).length + (n?.online === false ? 1 : 0) + (pw?.down ? 1 : 0) + (fr && fr.state !== "ok" ? 1 : 0);
+    const bad = pr.length + (n?.devices || []).filter((d) => !d.on).length + (n?.aps || []).filter((d) => !d.on).length + (n?.online === false ? 1 : 0) + (pw?.down ? 1 : 0) + (fr && fr.state !== "ok" ? 1 : 0);
     return `<section class="card mc-card mc-ww-c mc-tc" role="button" data-action="pop-open" data-pop="wwprob"><div class="mc-ch"><span>Haus-Technik</span><small style="${bad ? "color:var(--mc-warn);font-weight:600" : ""}">${bad ? `${bad} auffällig` : "alles läuft"}</small></div>${rows.join("")}</section>`;
   }
 
@@ -6121,7 +6127,7 @@ class HauswerkPanel extends HTMLElement {
       { g: "Haus", id: "wwdoors", t: "oft", icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sum: `${list("ww_doors", E.doors)} · Hinweis nach ${p.ww_door_min ?? 30} Min.${p.ww_leave_check !== false ? " · Check beim Gehen" : ""}`, words: "haustür garage tor terrasse offen verlassen" },
       { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage, Klingel & Kamera", sum: [E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", E.bell ? `Klingel ${this._entityName(E.bell)}` : "keine Klingel", E.camera ? `Kamera ${this._entityName(E.camera)}` : ""].filter(Boolean).join(" · "), words: "alarmo alarmanlage klingel türklingel kamera bild" },
       { g: "Haus", id: "wwguard", icon: "mdi:cctv", c: "#ef4444", title: "Garten-Wache", sum: p.ww_guard === false ? "aus" : !mo.guard ? "keine Kamera mit Personen-Erkennung gefunden" : `${{ away_night: "niemand zu Hause oder nachts", away: "niemand zu Hause", night: "nachts", always: "immer" }[p.ww_guard_when || "away_night"]}${(p.ww_guard_lights || []).length ? " · Licht an" : ""}${p.ww_guard_siren ? (p.ww_guard_siren_auto ? " · Sirene" : " · Sirene per Knopf") : ""}`, words: "kamera garten person fahrzeug einbruch wache sirene reolink" },
-      { g: "Haus", id: "wwnet", icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sum: [p.ww_net === false ? "" : mo.net?.internet ? "Internet" : "", p.ww_net === false ? "" : mo.net?.devices?.length ? `${mo.net.devices.length} Repeater` : "", p.ww_power === false ? "" : "Stromausfall"].filter(Boolean).join(" · ") || "aus", words: "internet wlan repeater fritz router strom stromausfall" },
+      { g: "Haus", id: "wwnet", icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sum: [p.ww_net === false ? "" : mo.net?.internet ? "Internet" : "", p.ww_net === false ? "" : mo.net?.devices?.length ? `${mo.net.devices.length} Repeater` : "", p.ww_hm_ap === false ? "" : mo.net?.aps?.length ? `${mo.net.aps.length} Access Point${mo.net.aps.length > 1 ? "s" : ""}` : "", p.ww_power === false ? "" : "Stromausfall"].filter(Boolean).join(" · ") || "aus", words: "internet wlan repeater fritz router strom stromausfall homematic access point hap drap funk" },
       { g: "Haus", id: "wwprob", icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Geräte-Probleme", sum: p.ww_problems === false ? "aus" : `${mo.problems_n || 0} Problem-Sensoren überwacht${(p.ww_problem_ignore || []).length ? ` · ${(p.ww_problem_ignore || []).length} ausgeblendet` : ""}`, words: "problem fehler störung heizung drucker mäher zigbee backup" },
       { g: "Haus", id: "wwfridge", icon: "mdi:fridge-outline", c: "#0ea5e9", title: "Kühlschrank", sum: !mo.fridge ? "keine Messsteckdose gefunden" : `aus ab ${p.ww_fridge_off_h ?? 3} Std. · durchgehend ab ${p.ww_fridge_run_h ?? 2} Std.`, words: "kühlschrank gefrierschrank gefriertruhe tür offen strom" },
       { g: "Melder", id: "wwout", icon: "mdi:thermometer-alert", c: "#38bdf8", title: "Frost, UV & Hitze", sum: [p.ww_frost === false ? "" : `Frost ${p.ww_frost_time || "18:00"} Uhr`, p.ww_uv === false ? "" : `UV ab ${p.ww_uv_level ?? 6} · ab ${p.ww_heat_temp ?? 30} °C`].filter(Boolean).join(" · ") || "aus", words: "frost außenwasserhahn uv sonne hitze sonnenbrand" },
@@ -6207,6 +6213,7 @@ class HauswerkPanel extends HTMLElement {
         const mo = this._status?.wachwerk?.more || {};
         return { icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sub: "Wachwerk · Haus-Technik",
           body: `<div class="wxrows">${this._setRow("wwn", "Internet & Repeater", "Ausfall merken und melden", sw("ww_net"), "Ist das Internet weg, kommt die Nachricht, sobald es wieder da ist („Internet war 12 Min. weg“). Repeater melden sich nach 10 Min. offline.")}
+            ${this._setRow("wwap", "Homematic-Access-Points", "HmIP-HAP bzw. HmIP-DRAP – werden automatisch erkannt", sw("ww_hm_ap"), "Meldet sich ein Access Point 10 Min. nicht, kommt eine Nachricht (Anlass „Internet & WLAN“): Geräte in seiner Nähe funken dann nur noch direkt mit der CCU – schwacher Empfang, mehr Funk-Auslastung. Ist er wieder da, steht die Dauer im Protokoll." + (mo.net?.aps?.length ? " Gefunden: " + mo.net.aps.map((a) => a.name).join(", ") + "." : ""))}
             ${this._setRow("wwp", "Stromausfall erkennen", "Home Assistant war aus bzw. Geräte zugleich offline", sw("ww_power"), "War Home Assistant länger als 10 Min. aus, kommt nach dem Start „Home Assistant war 23 Min. aus“. Gehen mindestens zwei Strom-Zeugen zugleich offline, kommt „Stromausfall?“ – sofern Internet und Handy noch Strom haben.")}</div>
             <div class="field"><span><ha-icon icon="mdi:web"></ha-icon> Internet${lz("ww_net_internet", esc(mo.net?.internet ? this._entityName(mo.net.internet) : "–"))}</span>${this._picker("ww_net_internet", p.ww_net_internet ? [p.ww_net_internet] : [])}</div>
             <div class="field"><span><ha-icon icon="mdi:access-point-network"></ha-icon> Repeater${lz("ww_net_devices")}</span>${this._picker("ww_net_devices", p.ww_net_devices || [])}</div>

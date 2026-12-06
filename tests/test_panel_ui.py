@@ -2859,13 +2859,13 @@ def test_wachwerk_mehr_ueberwachen_panel(panel):
     p.wait()
     tech = p.js(f"{EL}.shadowRoot.querySelector('.mc-tc').innerText")
     assert "ZigBee Hub Problem" in tech and "Internet" in tech and "Repeater-Garten offline" in tech and "Strom" in tech and "Kühlschrank" in tech, tech
-    assert "2 auffällig" in tech
+    assert "3 auffällig" in tech and "Homematic-Access-Point" in tech and "HmIP_Router seit" in tech, tech
     assert "Heute 2× Person" in p.js(f"{EL}.shadowRoot.querySelector('.mc-gd').innerText")
     assert p.has('.mc-gd [data-action="bw-svc"][data-e="siren.garten_sirene"][data-s="turn_on"]')
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     assert "Frost in der Nacht · −3 °C" in page, page
     p.js("localStorage.removeItem('hauswerk.mc')")
-    for pop, words in (("wwguard", ["Garten-Wache", "Aktiv", "Sirene selbst auslösen"]), ("wwnet", ["Internet & Repeater", "Stromausfall erkennen", "Strom-Zeugen"]),
+    for pop, words in (("wwguard", ["Garten-Wache", "Aktiv", "Sirene selbst auslösen"]), ("wwnet", ["Internet & Repeater", "Homematic-Access-Points", "Stromausfall erkennen", "Strom-Zeugen"]),
                        ("wwprob", ["ZigBee Hub Problem", "Heizung Temperatur Überhitzung"]), ("wwfridge", ["Läuft durch", "ohne Strom"]),
                        ("wwout", ["Frostschutz außen", "UV & Hitze", "Hitze ab"])):
         p.js(f"{EL}._openPop('{pop}')")

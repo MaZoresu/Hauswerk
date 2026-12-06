@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.44 – 6. Dezember 2026
+
+### Neu – Wachwerk meldet, wenn ein Homematic-Access-Point ausfällt
+- Homematic-Access-Points (HmIP-HAP, HmIP-DRAP) werden automatisch erkannt. Meldet sich einer 10 Minuten nicht, kommt „HmIP_Router offline“ mit Raum und Hinweis: Geräte in seiner Nähe funken dann nur noch direkt mit der CCU – schwacher Empfang, mehr Funk-Auslastung. Anlass: Benachrichtigungen › Wachwerk › Internet & WLAN, mit Knopf „Gesehen“.
+- Ist er wieder da, steht „… wieder da – war 14 Std. weg“ im Protokoll und in der Zeitleiste „Heute“, die Nachricht verschwindet.
+- **Wachwerk › Haus-Technik** zeigt die Access Points mit Raum und Zustand; ein ausgefallener zählt als auffällig.
+- Abschaltbar unter Wachwerk › Einstellungen › Internet, WLAN & Strom › Homematic-Access-Points.
+
 ## 2026.12.43 – 6. Dezember 2026
 
 ### Geändert – Funk: der bessere Wert zählt

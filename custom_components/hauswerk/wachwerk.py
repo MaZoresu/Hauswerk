@@ -101,6 +101,7 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_net": True,          # Internet und Repeater überwachen
     "ww_net_internet": None, # leer = automatisch (Verbindung „Internet“ der FRITZ!Box u. Ä.)
     "ww_net_devices": [],    # leer = automatisch (Repeater)
+    "ww_hm_ap": True,        # Homematic-Access-Points (HmIP-HAP, HmIP-DRAP) überwachen – fallen sie aus, funken Geräte nur noch direkt mit der CCU
     "ww_power": True,        # Stromausfall erkennen (Home Assistant war aus bzw. Zeugen offline)
     "ww_power_watch": [],    # leer = automatisch (Smart Meter, Solarbank, CCU)
     "ww_problems": True,     # Geräte melden ein Problem (Problem-Sensoren)
@@ -461,6 +462,7 @@ class Wachwerk:
         x = self.more()
         self._heartbeat(now)
         self._net_check(x, now)
+        self._ap_check(now)
         self._power_check(x, now)
         self._problem_check(x, now)
         self._fridge_check(x, now)
@@ -931,6 +933,63 @@ class Wachwerk:
                 self._active.discard(key)
                 self.haus.clear(key)
 
+    AP_MODEL = re.compile(r"(?i)\b(hmipw?-)?(hap|drap)\b")
+
+    def _hm_aps(self) -> list[dict[str, Any]]:
+        """Homematic-Access-Points (HmIP-HAP, HmIP-DRAP) – erkannt am Modell, Anzeiger ist ihr Duty-Cycle-Sensor."""
+        if self.settings.get("ww_hm_ap") is False:
+            return []
+        cache = getattr(self, "_ap_cache", None)
+        now = dt_util.utcnow().timestamp()
+        if cache and now - cache[0] < 600:
+            return cache[1]
+        out = []
+        try:
+            from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+            dreg = dr.async_get(self.hass)
+        except Exception:  # noqa: BLE001
+            dreg = None
+        for st in self.hass.states.async_all("sensor"):
+            if not st.entity_id.endswith("_duty_cycle_level"):
+                continue
+            did = geraet.device_of(self.hass, st.entity_id)
+            dev = dreg.async_get(did) if dreg is not None and did else None
+            model = str(getattr(dev, "model", "") or "")
+            if not self.AP_MODEL.search(model):
+                continue
+            name = getattr(dev, "name_by_user", None) or getattr(dev, "name", None) or model
+            out.append({"entity": st.entity_id, "name": name, "model": model, "area": geraet.area_of(self.hass, st.entity_id)})
+        self._ap_cache = (now, out)
+        return out
+
+    def _ap_check(self, now: float) -> None:
+        """Access Point 10 Min. nicht erreichbar → Nachricht; wieder da → Eintrag mit Dauer."""
+        down = self._persist.setdefault("ap_down", {})
+        for ap in self._hm_aps():
+            eid, key = ap["entity"], f"ww_ap:{ap['entity']}"
+            st = self.hass.states.get(eid)
+            bad = st is None or st.state in BAD
+            since = self._since(eid) or now
+            where = f" ({ap['area']})" if ap.get("area") and ap["area"].lower() not in ap["name"].lower() else ""
+            if bad and now - since >= 600:
+                if eid not in down:
+                    down[eid] = since
+                    self._event("net", f"{ap['name']} offline")
+                    self.log.add("security", f"Homematic-Access-Point offline: {ap['name']}", ap.get("model") or "", module="wachwerk")
+                    self._save()
+                self._active.add(key)
+                self.haus.notify(key, "net", f"{ap['name']} offline",
+                                 f"Homematic-Access-Point{where} meldet sich seit {self._dur((now - down[eid]) / 60)} nicht – Geräte in der Nähe funken "
+                                 "jetzt direkt mit der CCU (schwacher Empfang, mehr Funk-Auslastung). Strom bzw. Netzwerkkabel prüfen.",
+                                 actions=[{"title": "Gesehen", "do": "ack"}])
+            elif not bad and eid in down:
+                mins = (now - down.pop(eid)) / 60
+                self._event("net", f"{ap['name']} wieder da – war {self._dur(mins)} weg")
+                self.log.add("security", f"Homematic-Access-Point wieder da: {ap['name']}", f"war {self._dur(mins)} weg", module="wachwerk")
+                self._active.discard(key)
+                self.haus.clear(key)
+                self._save()
+
     def _power_check(self, x: dict, now: float) -> None:
         """Strom-Zeugen (Smart Meter, Solarbank, CCU): gehen mindestens zwei zugleich offline, vermutlich Stromausfall."""
         wit = x.get("witness") or []
@@ -1078,8 +1137,9 @@ class Wachwerk:
             if x["guard"] else None,
             "net": {"internet": x["internet"], "online": (st(x["internet"]) == "on") if x["internet"] and st(x["internet"]) in ("on", "off") else None,
                     "down": self._persist.get("net_down"), "last": self._persist.get("net_last"),
-                    "devices": [{"entity": d, "name": self._name(d), "on": st(d) == "on", "since": self._since(d)} for d in x["devices"]]}
-            if x["internet"] or x["devices"] else None,
+                    "devices": [{"entity": d, "name": self._name(d), "on": st(d) == "on", "since": self._since(d)} for d in x["devices"]],
+                    "aps": [{**ap, "on": st(ap["entity"]) not in BAD, "since": self._since(ap["entity"])} for ap in self._hm_aps()]}
+            if x["internet"] or x["devices"] or self._hm_aps() else None,
             "power": {"witness": [{"entity": w, "name": self._name(w), "on": st(w) == "on"} for w in x["witness"]],
                       "down": self._persist.get("power_down"), "last": self._persist.get("power_last")} if self.settings.get("ww_power", True) else None,
             "problems": [{"entity": p, "name": self._name(p), "since": self._since(p)} for p in x["problems"] if st(p) == "on" and now - (self._since(p) or now) >= 120],
