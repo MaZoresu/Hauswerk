@@ -547,9 +547,15 @@ class Dienste:
             if dc == "battery":
                 if st.domain == "sensor":
                     try:
-                        d["bat"] = float(st.state)
-                        if st.attributes.get("unit_of_measurement") == "%":
-                            d["bat_eid"] = st.entity_id
+                        v = float(st.state)
+                        plus = st.entity_id.endswith("_battery_plus")  # Ladestand von Battery Notes hat Vorrang
+                        if plus or not d.get("bnp_eid"):
+                            d["bat"] = v
+                            if st.attributes.get("unit_of_measurement") == "%":
+                                d["bat_eid"] = st.entity_id
+                        if plus:
+                            d["bnp_eid"] = st.entity_id
+                            d["bnp"] = v
                     except ValueError:
                         pass
                 elif st.domain == "binary_sensor" and st.state == "on" and st.entity_id.endswith("_battery_plus_low"):
@@ -577,7 +583,9 @@ class Dienste:
                 if m:
                     d["qty"], d["type"] = d["qty"] or int(m.group(1)), m.group(2).strip()
         pick = lambda d: {k: d[k] for k in ("id", "name", "area", "bat", "low", "rssi", "since", "days", "type", "qty")}  # noqa: E731
-        is_low = lambda d: d["low"]  # noqa: E731 – allein Battery Notes
+        for d in items:  # schwach: Battery Notes „fast leer“ oder dessen Ladestand bis zur Grenze
+            d["low"] = bool(d["low"] or (d.get("bnp") is not None and d["bnp"] <= bat_low))
+        is_low = lambda d: d["low"]  # noqa: E731
         soon = sorted((d for d in items if not is_low(d) and d["days"] is not None and d["days"] <= 60 and d not in offline), key=lambda d: d["days"])
         # Einkaufsliste: was gerade schwach ist oder in 60 Tagen fällig wird – und was insgesamt verbaut ist
         def tally(ds):

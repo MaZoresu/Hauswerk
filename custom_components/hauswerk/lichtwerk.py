@@ -342,7 +342,11 @@ class Lichtwerk:
                     pass
             # „Batterie schwach“ allein laut Battery Notes
             from . import batnotes  # noqa: PLC0415
-            out["battery_low"] = bool(batnotes.device_low(self.hass, batnotes.device_of(self.hass, found["battery"])))
+            dev = batnotes.device_of(self.hass, found["battery"])
+            bn = batnotes.info(self.hass, dev)
+            if bn["level"] is not None:
+                out["battery"] = round(bn["level"])  # Ladestand von Battery Notes hat Vorrang
+            out["battery_low"] = bool(batnotes.device_low(self.hass, dev, float(self.haus.settings.get("battery_low") or 20)))
         if found.get("signal"):
             st = self.hass.states.get(found["signal"])
             try:

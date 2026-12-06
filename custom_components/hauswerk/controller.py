@@ -749,7 +749,7 @@ class Heizen:
             self._batteries[room_id] = sorted(set(found))
 
     def _battery_low(self, room_id: str) -> list[dict[str, Any]]:
-        """Schwache Batterien im Raum – allein laut Battery Notes („Batterie fast leer“), je Gerät einmal."""
+        """Schwache Batterien im Raum – nur Geräte in Battery Notes („fast leer“ oder Ladestand bis zur Grenze), je Gerät einmal."""
         from . import batnotes  # noqa: PLC0415
         from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
         out, seen = [], set()
@@ -758,7 +758,7 @@ class Heizen:
             if not dev or dev in seen:
                 continue
             seen.add(dev)
-            if batnotes.device_low(self.hass, dev):
+            if batnotes.device_low(self.hass, dev, float(self.haus.settings.get("battery_low") or 20)):
                 inf = batnotes.info(self.hass, dev)
                 d = dr.async_get(self.hass).async_get(dev)
                 name = (d.name_by_user or d.name) if d is not None else None

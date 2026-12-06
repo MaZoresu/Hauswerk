@@ -5,7 +5,8 @@ Battery Notes legt je Gerät u. a. an:
 - ``sensor.<gerät>_battery_plus`` – Ladestand,
 - ``sensor.<gerät>_battery_type`` – Batterie-Typ,
 - ``button.<gerät>_battery_replaced`` – „Batterie ersetzt“ (bzw. die Aktion ``battery_notes.set_battery_replaced``).
-Hauswerk meldet „Batterie schwach“ nur noch, wenn Battery Notes das sagt, und trägt einen Wechsel dort ein.
+Hauswerk meldet „Batterie schwach“ nur für Geräte in Battery Notes: „Batterie fast leer“ von dort oder dessen Ladestand (Battery+)
+bis zur Grenze in Hauswerk – und trägt einen Wechsel dort ein.
 """
 from __future__ import annotations
 
@@ -40,13 +41,18 @@ def low_entity(hass: HomeAssistant, device_id: str | None) -> str | None:
     return next((e for e in _dev_entities(hass, device_id) if e.startswith("binary_sensor.") and e.endswith(LOW_SUFFIX)), None)
 
 
-def device_low(hass: HomeAssistant, device_id: str | None) -> bool | None:
-    """True/False laut Battery Notes; None = kein Battery Notes am Gerät bzw. Wert unbekannt."""
+def device_low(hass: HomeAssistant, device_id: str | None, limit: float | None = None) -> bool | None:
+    """Schwach laut Battery Notes: „Batterie fast leer“ an oder – mit Grenze – Ladestand von Battery Notes (Battery+) bis zur Grenze.
+    None = Battery Notes kennt das Gerät nicht bzw. meldet nichts."""
     eid = low_entity(hass, device_id)
-    st = hass.states.get(eid) if eid else None
-    if st is None or st.state not in ("on", "off"):
+    if not eid:
         return None
-    return st.state == "on"
+    st = hass.states.get(eid)
+    flag = st.state == "on" if st is not None and st.state in ("on", "off") else None
+    lvl = info(hass, device_id)["level"] if limit is not None else None
+    if flag or (lvl is not None and lvl <= limit):
+        return True
+    return False if (flag is not None or lvl is not None) else None
 
 
 def info(hass: HomeAssistant, device_id: str | None) -> dict[str, Any]:

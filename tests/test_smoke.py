@@ -4972,6 +4972,10 @@ def test_battery_notes_nur_von_dort(hw):
         hass.set("binary_sensor.tk_battery_plus_low", "off", {"device_class": "battery"}, "Türkontakt fast leer")
         _reg("binary_sensor.tk_battery_plus_low", "tk", "battery")
         assert B.device_low(hass, "tk") is False
+        # Ladestand von Battery Notes (Battery+) bis zur Grenze zählt ebenfalls
+        hass.set("sensor.tk_battery_plus", "15", {"device_class": "battery", "unit_of_measurement": "%"}, "Türkontakt Battery+")
+        _reg("sensor.tk_battery_plus", "tk", "battery")
+        assert B.device_low(hass, "tk", 20) is True and B.device_low(hass, "tk", 10) is False and B.device_low(hass, "tk") is False
         hass.set("binary_sensor.tk_battery_plus_low", "on", {"device_class": "battery"}, "Türkontakt fast leer")
         assert B.device_low(hass, "tk") is True
         assert await B.async_replaced(hass, "tk") == "battery_notes.set_battery_replaced"

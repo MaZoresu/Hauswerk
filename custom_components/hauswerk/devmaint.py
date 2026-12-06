@@ -166,9 +166,9 @@ def evaluate(c: dict, hass, pct: float, hours: float, bat_pct: float) -> dict[st
             s = hass.states.get(c["low"])
             if s is not None and s.state in ("on", "off"):
                 low = s.state == "on"
-        if low is None:
+        if low is None and lvl is None:
             return None
-        due = bool(low)  # allein Battery Notes entscheidet
+        due = bool(low) or (lvl is not None and lvl <= bat_pct)  # Battery Notes: „fast leer“ oder dessen Ladestand (Battery+)
         return {"due": due, "value": lvl, "text": f"noch {round(lvl)} %" if lvl is not None else ("fast leer" if low else "ok"),
                 "frac": (lvl / 100) if lvl is not None else None}
     s = hass.states.get(c["eid"])

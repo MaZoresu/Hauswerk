@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.37 – 6. Dezember 2026
+
+### Geändert – Batterie: Ladestand von Battery Notes zählt wieder
+- **„Batterie schwach“** gilt weiter nur für Geräte in Battery Notes. Ausgelöst wird es jetzt durch „Batterie fast leer“ von dort **oder** durch den Ladestand von Battery Notes (Battery+) bis zur Grenze in Hauswerk (Standard 20 %, einstellbar unter Benachrichtigungen › Batterie schwach).
+- Angezeigt wird überall der Ladestand von Battery Notes, und die Batterie-Prognose rechnet mit ihm: Wartung, Geräte-Gesundheit, Heizwerk, Lichtwerk.
+
 ## 2026.12.36 – 6. Dezember 2026
 
 ### Geändert – Batterie-Meldungen nur noch von Battery Notes

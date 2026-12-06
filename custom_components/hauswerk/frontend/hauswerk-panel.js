@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.36";
+const VERSION = "2026.12.37";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -11142,7 +11142,7 @@ class HauswerkPanel extends HTMLElement {
           : `<p class="muted">Gerade ist keine Batterie schwach, und in den nächsten 60 Tagen wird voraussichtlich keine leer.</p>`}
         ${h.untyped ? `<p class="hd-tip"><ha-icon icon="mdi:information-outline"></ha-icon>${h.untyped} ${h.untyped === 1 ? "Gerät hat" : "Geräte haben"} keinen Batterie-Typ. Mit der Integration „Battery Notes“ lässt er sich je Gerät eintragen.</p>` : ""}
         ${(h.installed || []).length ? `<div class="mc-sec">Im Haus verbaut</div><div class="hb-chips">${h.installed.map(chip).join("")}</div>` : ""}
-        <p class="muted small">Die Prognose rechnet aus dem Verlauf der letzten 120 Tage seit dem letzten Batteriewechsel, wann der Ladestand ${Math.round(h.bat_low || 20)} % erreicht. „Batterie schwach“ selbst meldet allein Battery Notes – mit der Grenze, die dort je Gerät eingestellt ist.</p>` };
+        <p class="muted small">Die Prognose rechnet aus dem Verlauf der letzten 120 Tage seit dem letzten Batteriewechsel, wann der Ladestand ${Math.round(h.bat_low || 20)} % erreicht. „Batterie schwach“ gilt nur für Geräte in Battery Notes – deren Ladestand bis ${Math.round(h.bat_low || 20)} % oder „fast leer“ von dort.</p>` };
     }
     const rows = (h.radio || []).map((r) => {
       const c = r.avg <= -85 ? "var(--mc-err)" : r.avg <= -75 ? "var(--mc-warn)" : "var(--mc-on)";
@@ -11945,13 +11945,14 @@ class HauswerkPanel extends HTMLElement {
       window: () => minutes("notify_window_min", 30, 5, 720, 5),
       offline: () => minutes("notify_offline_min", 15, 1, 720, 5),
       cover: () => minutes("notify_offline_min", 15, 1, 720, 5),
+      battery: () => minutes("battery_low", 20, 5, 60, 5, "%"),
       frost: () => `<span class="nk-frost"><select data-set="frost_time" ${dis}>${[["", "sofort"], ...["06:00", "06:30", "07:00", "07:30", "08:00", "12:00", "17:00", "18:00", "19:00", "20:00"].map((t) => [t, `täglich ${t} Uhr`])]
         .concat(p.frost_time && !["06:00", "06:30", "07:00", "07:30", "08:00", "12:00", "17:00", "18:00", "19:00", "20:00"].includes(p.frost_time) ? [[p.frost_time, `täglich ${p.frost_time} Uhr`]] : [])
         .map(([v, t]) => `<option value="${v}" ${(p.frost_time === undefined ? "07:00" : p.frost_time || "") === v ? "selected" : ""}>${t}</option>`).join("")}</select></span>`,
     };
     const sub = (x) => ({
       window: `ab ${p.notify_window_min ?? 30} Min.`, offline: `seit ${p.notify_offline_min ?? 15} Min.`, cover: `seit ${p.notify_offline_min ?? 15} Min.`,
-      battery: "laut Battery Notes", frost: `unter ${fmt(p.cold_snap_temp ?? 0)} °C · ${p.frost_time === undefined ? "täglich 07:00 Uhr" : p.frost_time ? `täglich ${p.frost_time} Uhr` : "sofort"}`,
+      battery: `Battery Notes · unter ${p.battery_low ?? 20} %`, frost: `unter ${fmt(p.cold_snap_temp ?? 0)} °C · ${p.frost_time === undefined ? "täglich 07:00 Uhr" : p.frost_time ? `täglich ${p.frost_time} Uhr` : "sofort"}`,
       waste: p.waste_remind ? `Vorabend ab ${p.waste_remind}` : "Erinnerung unter Kalender aus",
     }[x.k] || x.sub);
 
