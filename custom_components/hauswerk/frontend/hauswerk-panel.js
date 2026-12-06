@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.34";
+const VERSION = "2026.12.35";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6613,6 +6613,33 @@ class HauswerkPanel extends HTMLElement {
     }
     const x0 = Math.min(...R.map((o) => o.b[0])), x1 = Math.max(...R.map((o) => o.b[2]));
     const y0 = Math.min(...R.map((o) => o.b[1])), y1 = Math.max(...R.map((o) => o.b[3]));
+    // Lücken schließen: alle Räume wachsen gleichmäßig in kleinen Schritten, bis sie an einen Nachbarn oder den Rand stoßen –
+    // so füllen die Räume den Plan ohne Freiflächen.
+    const hit = (b, i) => R.some((o, j) => j !== i && Math.min(b[2], o.b[2]) - Math.max(b[0], o.b[0]) > 1 && Math.min(b[3], o.b[3]) - Math.max(b[1], o.b[1]) > 1);
+    const step = Math.max(x1 - x0, y1 - y0) / 120;
+    for (let it = 0, moved = true; moved && it < 200; it++) {
+      moved = false;
+      R.forEach((o, i) => {
+        for (const [k, d, lim] of [[0, -1, x0], [2, 1, x1], [1, -1, y0], [3, 1, y1]]) {
+          if (o.b[k] === lim) continue;
+          const nb = [...o.b];
+          nb[k] = d < 0 ? Math.max(lim, nb[k] - step) : Math.min(lim, nb[k] + step);
+          if (!hit(nb, i)) { o.b = nb; moved = true; continue; }
+          // bis an den Nachbarn heran (bündig, ohne Spalt)
+          let edge = nb[k];
+          for (const q of R.filter((q2, j) => j !== i)) {
+            const sx = Math.min(o.b[2], q.b[2]) - Math.max(o.b[0], q.b[0]), sy = Math.min(o.b[3], q.b[3]) - Math.max(o.b[1], q.b[1]);
+            if (k === 0 && sy > 1 && q.b[2] <= o.b[0] + 1) edge = Math.max(edge, q.b[2]);
+            if (k === 2 && sy > 1 && q.b[0] >= o.b[2] - 1) edge = Math.min(edge, q.b[0]);
+            if (k === 1 && sx > 1 && q.b[3] <= o.b[1] + 1) edge = Math.max(edge, q.b[3]);
+            if (k === 3 && sx > 1 && q.b[1] >= o.b[3] - 1) edge = Math.min(edge, q.b[1]);
+          }
+          const nb2 = [...o.b];
+          nb2[k] = edge;
+          if (nb2[k] !== o.b[k] && !hit(nb2, i)) { o.b = nb2; moved = true; }
+        }
+      });
+    }
     const W = 400, k = W / Math.max(1, x1 - x0), H = Math.max(80, Math.min(520, (y1 - y0) * k));
     const ky = H / Math.max(1, y1 - y0);
     // y nach unten (Bild), große Räume zuerst – kleinere liegen obendrauf
@@ -6642,7 +6669,7 @@ class HauswerkPanel extends HTMLElement {
       const two = fh > fs * 3.2 && fw > 50;
       const on = sel.has(r.key);
       return `<g class="pwp-r ${on ? "sel" : ""} ${now ? "live" : ""}" style="--c:${c}" data-action="pw-room" data-k="${esc(r.key)}" role="button" aria-pressed="${on}" aria-label="${esc(r.name)}">
-        <rect x="${(q.x + 1.5).toFixed(1)}" y="${(q.y + 1.5).toFixed(1)}" width="${Math.max(2, q.w - 3).toFixed(1)}" height="${Math.max(2, q.h - 3).toFixed(1)}" rx="7" style="fill-opacity:${fill}"></rect>
+        <rect x="${(q.x + 1.25).toFixed(1)}" y="${(q.y + 1.25).toFixed(1)}" width="${Math.max(2, q.w - 2.5).toFixed(1)}" height="${Math.max(2, q.h - 2.5).toFixed(1)}" rx="6" style="fill-opacity:${fill}"></rect>
         <text x="${cx.toFixed(1)}" y="${(cy - (two ? fs * 0.25 : -fs * 0.35)).toFixed(1)}" font-size="${fs.toFixed(1)}">${esc(r.name)}</text>
         ${two && sub ? `<text class="s" x="${cx.toFixed(1)}" y="${(cy + fs * 1.05).toFixed(1)}" font-size="${(fs * 0.82).toFixed(1)}">${esc(sub)}</text>` : ""}
         ${on ? `<circle cx="${(q.x + q.w - 12).toFixed(1)}" cy="${(q.y + 12).toFixed(1)}" r="8" class="ck"></circle><path d="M${(q.x + q.w - 16).toFixed(1)} ${(q.y + 12).toFixed(1)} l3 3 l5 -6" class="ckm"></path>` : ""}</g>`;
