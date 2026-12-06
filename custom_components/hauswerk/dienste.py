@@ -1,6 +1,5 @@
 """Hausdienste – gehören zum Hauswerk-Kern und wirken über alle Module:
 
-- Hausmodi: „Gute Nacht“, „Guten Morgen“, „Wir gehen“, „Wir sind da“ – ein Tipp, alle Module.
 - Wartung: was im Haus fällig ist (eigene Aufgaben mit Intervall plus Batterien und Lebensdauer der Melder).
 - Wochenbericht: eine Nachricht mit dem Wichtigsten der Woche aus allen Modulen.
 """
@@ -22,7 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from . import perf
 from . import geraet
-from .const import (DOMAIN, MODE_ACTIONS, MODULE_CLEAN, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY, MODULE_SHUTTER,
+from .const import (DOMAIN, MODULE_CLEAN, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY,
                     SERVICES_STORAGE_KEY)
 from . import devmaint
 from .core import Haus
@@ -30,12 +29,6 @@ from .log import Protokoll, log_settings
 
 DERIVED_QUIET_DAYS = 14  # nach dem Quittieren einer abgeleiteten Aufgabe (entlüftet …) so lange nicht neu anlegen
 
-MODES = {
-    "night": {"name": "Gute Nacht", "icon": "mdi:weather-night", "default": ["lights_off", "covers_close", "eco_on", "mower_home", "check"]},
-    "morning": {"name": "Guten Morgen", "icon": "mdi:weather-sunset-up", "default": ["covers_open", "eco_off"]},
-    "leave": {"name": "Wir gehen", "icon": "mdi:exit-run", "default": ["away", "lights_off", "mower_home", "check"]},
-    "home": {"name": "Wir sind da", "icon": "mdi:home-heart", "default": ["presence_auto", "eco_off"]},
-}
 # Vorlagen für Wartungsaufgaben
 # days = Intervall in Tagen (0 = ohne), months = nur in diesen Monaten fällig (Saison), use = nach Nutzung
 # (runs: Durchläufe eines Geräts der Fertigerkennung, on: Betriebsstunden einer Entität, counter: Zählerstand),
@@ -80,13 +73,11 @@ TASK_TEMPLATES = [
     {"name": "Laub rechen", "icon": "mdi:leaf", "days": 0, "months": [11], "wx": "dry", "group": "garten"},
     {"name": "Beete mulchen und Stauden zurückschneiden", "icon": "mdi:sprout-outline", "days": 0, "months": [3], "wx": "dry_nofrost", "group": "garten"},
 ]
-WX_KINDS = ("before_rain", "dry_mild", "mild_moist", "dry_nofrost", "nofrost", "frost_soon", "dry")
 USE_UNITS = {"runs": "Durchläufe", "on": "Std."}
 WARRANTY_DAYS = 30            # so lange vor Ende der Garantie erinnern
 BOOK_LEAD = 42                # Fachbetrieb: so viele Tage vor Fälligkeit „Termin vereinbaren“
 PHOTO_KEEP = 40
 TASKS_TTL = 5.0               # Sekunden: Aufgabenliste so lange wiederverwenden (Status, Minute, Entitäten rufen sie oft kurz nacheinander ab)
-SNOOZE_DAYS = (1, 7, 30)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -103,14 +94,12 @@ Fakten der letzten 7 Tage:
 """
 
 HD_DEFAULTS: dict[str, Any] = {
-    "hd_modes": {k: list(v["default"]) for k, v in MODES.items()},
     "hd_tasks": [],               # [{id, name, icon, days, last, months, use, person, pro, …}]
     "hd_calendar": None,
     "hd_dev": True,               # Home Assistant nach Wartung in Geräten durchsuchen (Saugroboter, Mäher, Filter, Batterien …)
     "hd_dev_pct": 10,             # fällig ab so viel % Rest
     "hd_dev_hours": 10,           # fällig ab so vielen Stunden Rest
     "hd_dev_ignore": [],          # ausgeblendete Funde (auto:dev:…, auto:bat:…)          # Kalender, in den Termine beim Fachbetrieb eingetragen werden (calendar.…)
-    "hd_modes_show": False,       # Knöpfe der Hausmodi auf der Startseite (Standard aus)
     "hd_weekly": True,
     "hd_weekly_day": 6,           # 0 = Montag … 6 = Sonntag
     "hd_weekly_time": "18:00",
@@ -123,7 +112,7 @@ HD_KEYS = set(HD_DEFAULTS)
 
 
 class Dienste:
-    """Hausmodi, Wartung und Wochenbericht."""
+    """Wartung, Wochenbericht und Jahresrückblick."""
 
     def __init__(self, hass: HomeAssistant, log: Protokoll, haus: Haus) -> None:
         self.hass = hass
@@ -148,6 +137,7 @@ class Dienste:
         stored = await self._store.async_load() or {}
         self.settings.update({k: v for k, v in (stored.get("settings") or {}).items() if k in HD_KEYS})
         self._persist = stored.get("persist") or {}
+        self._persist.pop("last_mode", None)  # Rest der früheren Hausmodi
         self._photos = ((await self._photo_store.async_load()) or {}).get("photos") or {}
 
     async def async_start(self) -> None:
@@ -239,67 +229,6 @@ class Dienste:
             self._changed()
         await self._async_weekly()
         await self._async_yearly()
-
-    # ------------------------------------------------------------ Hausmodi
-    def mode_actions(self, mode: str) -> list[str]:
-        acts = (self.settings.get("hd_modes") or {}).get(mode)
-        return [a for a in (acts if acts is not None else MODES[mode]["default"]) if a in MODE_ACTIONS]
-
-    async def async_mode(self, mode: str, by: str | None = None) -> dict[str, Any]:
-        """Hausmodus ausführen: jede gewählte Aktion über das zuständige Modul. Antwort: was getan wurde, was offen ist."""
-        if mode not in MODES:
-            return {"done": [], "open": []}
-        done: list[str] = []
-        open_items: list[dict[str, str]] = []
-        acts = self.mode_actions(mode)
-        lw, rw, bw, ww = self._mod(MODULE_LIGHT), self._mod(MODULE_SHUTTER), self._mod(MODULE_GARDEN), self._mod(MODULE_SECURITY)
-        for a in acts:
-            try:
-                if a == "lights_off" and lw:
-                    on = [x for x in lw.settings.get("lw_lights") or [] if (st := self.hass.states.get(x)) is not None and st.state == "on"]
-                    if on:
-                        await lw.async_command(on, "off", by=by)
-                        done.append(f"{len(on)} {'Licht' if len(on) == 1 else 'Lichter'} aus")
-                elif a in ("covers_close", "covers_open") and rw:
-                    covers = list(rw.settings.get("rw_covers") or [])
-                    if covers:
-                        await rw.async_command(covers, "close" if a == "covers_close" else "open", by=by)
-                        done.append("Rollläden zu" if a == "covers_close" else "Rollläden auf")
-                elif a in ("eco_on", "eco_off"):
-                    want = a == "eco_on"
-                    ctl = self._mod(MODULE_HEATING)
-                    owner = self.haus if "eco_force" in self.haus.settings else ctl
-                    if owner is not None:
-                        if bool(owner.settings.get("eco_force")) != want:
-                            await owner.async_save_settings({"eco_force": want}, by=by)
-                        done.append("Heizung auf Eco" if want else "Heizung nach Plan")
-                elif a in ("away", "presence_auto"):
-                    want = "away" if a == "away" else None
-                    if self.haus.settings.get("presence_force") != want:
-                        await self.haus.async_save_settings({"presence_force": want}, by=by)
-                    done.append("Anwesenheit: abwesend" if want else "Anwesenheit: automatisch")
-                elif a == "mower_home" and bw:
-                    mower = bw.mower()
-                    st = self.hass.states.get(mower) if mower else None
-                    if st is not None and st.state in ("mowing", "paused"):
-                        await self.hass.services.async_call("lawn_mower", "dock", {"entity_id": mower}, blocking=False, context=self._ctx)
-                        done.append("Mähroboter fährt heim")
-                elif a.startswith("alarm_") and ww and ww.entities().get("alarm"):
-                    await ww.async_alarm({"alarm_away": "away", "alarm_night": "night", "alarm_off": "off"}[a], by=by)
-                    done.append(MODE_ACTIONS[a])
-                elif a == "check" and ww:
-                    # Lichter, die dieser Modus gerade ausschaltet, zählen nicht als „noch an“
-                    open_items = [o for o in ww.leave_check() if not ("lights_off" in acts and o["what"] == "an")]
-            except Exception as err:  # noqa: BLE001 - ein Modul darf den Modus nicht abbrechen
-                done.append(f"{MODE_ACTIONS[a]}: fehlgeschlagen ({err})")
-        name = MODES[mode]["name"]
-        why = ", ".join(done) or "nichts zu tun"
-        if open_items:
-            why += " · noch offen bzw. an: " + ", ".join(f"{o['name']}" for o in open_items)
-        self.log.add("command", f"Hausmodus „{name}“", why + (f" · {by}" if by else ""), module="haus")
-        self._persist["last_mode"] = {"mode": mode, "at": dt_util.utcnow().isoformat()}
-        self._save()
-        return {"mode": mode, "name": name, "done": done, "open": open_items}
 
     # ------------------------------------------------------------ Wartung
     def subscribe(self, cb) -> Any:
@@ -1414,9 +1343,6 @@ class Dienste:
     # ------------------------------------------------------------ Status
     def status(self) -> dict[str, Any]:
         return {
-            "modes": {k: {"name": v["name"], "icon": v["icon"], "actions": self.mode_actions(k)} for k, v in MODES.items()},
-            "actions": MODE_ACTIONS,
-            "last_mode": self._persist.get("last_mode"),
             "tasks": self.tasks(),
             "history": (self._persist.get("history") or [])[:60],
             "costs": self.costs(),

@@ -13,7 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .appliance import Appliances
-from .appliance_logic import TYPES as APPLIANCE_TYPES, to_watt
+from .appliance_logic import to_watt
 from .const import POWER_STORAGE_KEY
 from .core import Haus
 from .kw_control import KwControl

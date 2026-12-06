@@ -10,7 +10,7 @@ Module:
 - Beetwerk (intern „beetwerk“): Garten – Mähroboter und Bewässerung
 - Wachwerk (intern „wachwerk“): Sicherheit – Rauch, CO, Wasser, Warnungen, Türen, Alarmanlage, Klingel
 - Putzwerk (intern „putzwerk“): Saugroboter mit Garage
-- Hausdienste (intern „dienste“): Hausmodi, Wartung, Wochenbericht
+- Hausdienste (intern „dienste“): Wartung, Wochenbericht, Jahresrückblick
 """
 from __future__ import annotations
 

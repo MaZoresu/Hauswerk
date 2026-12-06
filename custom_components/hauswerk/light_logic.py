@@ -78,8 +78,6 @@ LW_PROFILE_SPEC: dict[str, tuple[Any, str]] = {
 }
 LW_PROFILE_DEFAULTS = {k: v for k, (v, _kind) in LW_PROFILE_SPEC.items()}
 
-WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
-
 
 def _hm(m: float) -> str:
     m = int(round(m)) % 1440

@@ -16,7 +16,7 @@ import logging
 import random
 from typing import Any
 
-from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -223,10 +223,6 @@ def profile_changes(old: dict, new: dict, name: Callable[[str], str] | None = No
         else:
             parts.append(f"{label} {_fmt_value(a, unit)} → {_fmt_value(b, unit)}")
     return ", ".join(parts[:8]) + (f" (+{len(parts) - 8} weitere)" if len(parts) > 8 else "")
-
-
-CATEGORY_LABEL = {"open": "Öffnen", "close": "Schließen", "shading": "Beschattung", "ventilation": "Lüften",
-                  "storm": "Sturmschutz", "force": "Erzwungen", "resident": "Bewohner"}
 
 
 def _float(value: Any) -> float | None:
@@ -1105,7 +1101,6 @@ class Rollwerk:
                 self.haus.clear("rw_storm")
         self._gust = gust
         self._wet_windows()
-        last_run = float(self._persist.get("last_run") or 0)
         recovery = self.settings.get("rw_recovery") or "outage"
         for entity_id in self.settings.get("rw_covers") or []:
             state = self.hass.states.get(entity_id)

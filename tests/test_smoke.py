@@ -2793,17 +2793,8 @@ def test_wachwerk_und_hausdienste(hw):
         hd = hw.Dienste(hass, log, haus)
         await hd.async_load()
         hass.data["hauswerk"].update({"dienste": hd})
-        n = len(hass.calls)
-        res = await hd.async_mode("night", by="Test")
-        assert "Rollläden zu" in res["done"] and "Heizung auf Eco" in res["done"] and any("aus" in d for d in res["done"])
-        assert [o["name"] for o in res["open"]] == ["Haustür"]  # das Licht schaltet der Modus selbst aus
-        assert ctl.settings["eco_force"] is True
-        res = await hd.async_mode("morning", by="Test")
-        assert ctl.settings["eco_force"] is False and "Rollläden auf" in res["done"]
-        res = await hd.async_mode("leave", by="Test")
-        assert haus.settings["presence_force"] == "away"
-        await hd.async_mode("home", by="Test")
-        assert haus.settings["presence_force"] is None
+        # Hausmodi gibt es nicht mehr – auch nicht im Backend
+        assert not hasattr(hd, "async_mode") and "modes" not in hd.status() and "hd_modes" not in hd.settings
         # Wartung
         await hd.async_save_settings({"hd_tasks": [{"name": "Rauchmelder testen", "icon": "mdi:smoke-detector-variant", "days": 365}]}, by="Test")
         tasks = hd.tasks()

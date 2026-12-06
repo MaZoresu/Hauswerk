@@ -50,7 +50,6 @@ from .logic import (
     calendar_state,
     calibration_offset,
     compensated,
-    battery_level,
     cold_radiator,
     vent_balance,
     vent_helps,
@@ -1254,7 +1253,6 @@ class Heizen:
         info = self.curve_info()
         trial = self.settings.get("curve_trial")
         now = dt_util.utcnow().timestamp()
-        names = {rid: r.get("name") or rid for rid, r in self.rooms.items()}
         if action == "start" and value is not None:
             old = info["value"]
             applied = False

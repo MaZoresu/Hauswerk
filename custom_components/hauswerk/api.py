@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er
 
 import logging
 
-from .const import MODE_ACTIONS, MODULE_CLEAN, MODULE_SECURITY, MODULE_SERVICES
+from .const import MODULE_CLEAN, MODULE_SECURITY, MODULE_SERVICES
 from .const import DOMAIN, HOUSE_KEYS, LOG_DAYS, MODULE_GARDEN, MODULE_HEATING, MODULE_HOUSE, MODULE_LIGHT, MODULE_LOG, MODULE_POWER, MODULE_SHUTTER
 from .logic import MODES, TYPE_DEFAULTS, TYPE_FLOOR, TYPE_RADIATOR, block_conflicts, parse_hm
 
@@ -437,7 +437,6 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("ww_bell_to"): _hm,
         vol.Optional("ww_chime"): _opt(vol.All(str, vol.Match(r"^(switch|input_boolean|light|number|input_number|media_player)\.[a-z0-9_]+$"))),
         # Hausdienste
-        vol.Optional("hd_modes"): {vol.In(["night", "morning", "leave", "home"]): vol.All([vol.In(list(MODE_ACTIONS))], vol.Length(max=12))},
         vol.Optional("hd_tasks"): vol.All([{vol.Optional("id"): vol.All(str, vol.Length(max=20)), vol.Required("name"): vol.All(str, vol.Length(min=1, max=80)),
                                             vol.Optional("icon"): _opt(vol.All(str, vol.Length(max=60))),
                                             vol.Required("days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=3650)),
@@ -472,7 +471,6 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("hd_dev_hours"): vol.All(vol.Coerce(int), vol.Range(min=0, max=500)),
         vol.Optional("hd_dev_ignore"): vol.All([vol.All(str, vol.Length(max=120), vol.Match(r"^auto:(dev|bat):"))], vol.Length(max=300)),
         vol.Optional("hd_weekly"): bool,
-        vol.Optional("hd_modes_show"): bool,
         vol.Optional("hd_weekly_day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=6)),
         vol.Optional("hd_weekly_time"): _hm,
         vol.Optional("hd_yearly"): bool,
@@ -789,19 +787,6 @@ async def ws_bw_timer(hass: HomeAssistant, connection, msg) -> None:
         return _not_ready(connection, msg)
     await bw.async_timer(msg["timer"], msg["enable"], msg["start"], msg["end"], msg["days"], by=_who(connection))
     connection.send_result(msg["id"], {"status": bw.status()})
-
-
-@websocket_api.websocket_command({vol.Required("type"): "hauswerk/haus/mode", vol.Required("mode"): vol.In(["night", "morning", "leave", "home"])})
-@websocket_api.async_response
-async def ws_house_mode(hass: HomeAssistant, connection, msg) -> None:
-    """Hausmodus („Gute Nacht“ …) – darf jeder angemeldete Benutzer, wie Anwesenheit."""
-    hd = _hd(hass)
-    if hd is None:
-        return _not_ready(connection, msg)
-    res = await hd.async_mode(msg["mode"], by=_who(connection))
-    if _ctl(hass):
-        await _ctl(hass).async_evaluate()
-    connection.send_result(msg["id"], res)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/get"})
@@ -1782,7 +1767,6 @@ COMMANDS = (
     ws_bw_busy,
     ws_bw_skip,
     ws_bw_timer,
-    ws_house_mode,
     ws_boiler_history,
     ws_hd_get,
     ws_task_done,

@@ -16,7 +16,7 @@ Haussteuerung für Home Assistant mit eigenem Seitenmenü-Panel. Die Startseite 
 | <img src="docs/icons/beetwerk.svg" height="20"> **Beetwerk** | Garten: Mähroboter (Start, Pause, Station, Feierabend, Winterpause) mit Mähpause bei Regen, nassem Boden, Frost und Bewässerung; Bewässerung (Ventil, Bodenfeuchte, Smart Irrigation); Fehler- und Wartungs-Hinweise |
 | **Wachwerk** | Sicherheit: Rauch-, CO- und Wassermelder (bei Rauch Rollläden hoch, Licht an), amtliche Warnungen (NINA, DWD), Türen und Tore, Alarmanlage (z. B. Alarmo), Klingel mit Kamerabild, Check beim Verlassen |
 
-Dazu kommen **Hausdienste** im Kern – ohne eigenes Modul: **Hausmodi** („Gute Nacht“, „Guten Morgen“, „Wir gehen“, „Wir sind da“) als Knöpfe auf der Startseite, **Wartung** (eigener Bereich: Aufgaben nach Zeit, Saison oder Nutzung, Fachbetrieb mit Termin, Kosten und Verlauf, dazu automatische Aufgaben – auch als Aufgabenliste und Kalender in Home Assistant) und der **Wochenbericht** als Nachricht.
+Dazu kommen **Hausdienste** im Kern – ohne eigenes Modul: **Wartung** (eigener Bereich: Aufgaben nach Zeit, Saison oder Nutzung, Fachbetrieb mit Termin, Kosten und Verlauf, dazu automatische Aufgaben – auch als Aufgabenliste und Kalender in Home Assistant) der **Wochenbericht** als Nachricht und der **Jahresrückblick**.
 
 ## Installation
 
@@ -256,12 +256,11 @@ Wachwerk findet die Sicherheitsgeräte selbst (Einstellungen › Wachwerk, dort 
 - **Rauch-, CO- und Wassermelder:** Alarm als wichtige Nachricht (auch in der Ruhezeit). Bei Rauch oder CO fahren alle Rollläden hoch und alle Lichter gehen auf 100 % – als Fluchtweg (abschaltbar).
 - **Amtliche Warnungen** (NINA, DWD): neue Warnung mit Überschrift und Text als Nachricht und unter der Glocke.
 - **Türen & Tore:** Hinweis, wenn länger offen als eingestellt; beim Verlassen des Hauses ein **Check**, was noch offen (Türen, Fenster aus Heizwerk) oder an ist (Lichter aus Lichtwerk).
-- **Alarmanlage** (ohne Code, z. B. Alarmo): scharf abwesend / zu Hause / Nacht oder unscharf – auf der Seite, als Wand-Kachel und über die Hausmodi.
+- **Alarmanlage** (ohne Code, z. B. Alarmo): scharf abwesend / zu Hause / Nacht oder unscharf – auf der Seite und als Wand-Kachel.
 - **Klingel:** Nachricht mit Kamerabild, Zähler der Woche.
 
 # Hausdienste
 
-- **Hausmodi:** ein Tipp, alle Module. Je Modus wählbar: Lichter aus, Rollläden zu/auf, Heizung Eco/nach Plan, Anwesenheit, Mähroboter in die Station, Alarmanlage, Check „was ist noch offen“.
 - **Wartung** (eigener Bereich, Widget, unter „Mehr“): Aufgaben aus Vorlagen oder eigene – fällig nach **Intervall**, nach **Saison** (z. B. Gartenwasser abstellen im Okt/Nov) oder nach **Nutzung** (Durchläufe der Fertigerkennung, Betriebsstunden, Zählerstand). Je Aufgabe Raum, **zuständige Person** (Erinnerung nur an ihr Handy), **Gerät** (Modell, Kaufdatum, Garantie, Ersatzteil, Anleitung) und **Fachbetrieb** („Termin vereinbaren“ mit Telefonnummer, Termin landet im gewählten Kalender, Erinnerung am Tag). Beim Erledigen optional Notiz, Kosten, Messwert (z. B. Anlagendruck) und Foto; Kosten je Jahr. Automatisch dabei: schwache Batterien, Melder am Lebensende, Verschleiß des Mähers, **aus Meldungen** (Heizkörper blieb kalt → entlüften, Kühlschrank braucht mehr Strom → abtauen) und auslaufende Garantien.
 - **Wartung aus den Geräten:** Hauswerk findet Verschleiß und Verbrauchsmaterial in Home Assistant – Bürsten, Filter und Sensoren von Saugrobotern, Messer von Mährobotern, Salz/Klarspüler, Entkalken, Batterien je Gerät (auch mit Battery Notes) – und legt je Gerät eine Aufgabe an; „Erledigt“ drückt den Knopf zum Zurücksetzen im Gerät, wenn es einen gibt.
 - **In Home Assistant:** Aufgabenliste `todo.hauswerk_wartung` (fällig in 30 Tagen; abhaken = erledigt, neue Einträge = einmalige Aufgaben, auch mit Assist) und Kalender `calendar.hauswerk_wartung` mit allen Fälligkeiten und Terminen.

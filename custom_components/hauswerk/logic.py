@@ -1268,8 +1268,6 @@ def cover_target(now_min: int, open_at: int, close_at: int, settings: dict, cove
 
 
 # ---------------------------------------------------------------- Rollwerk-Beschattung (wie CCA)
-SHADE_CONDS = ("azimuth", "elevation", "brightness", "temp1", "temp2", "forecast_temp", "forecast_weather", "custom")
-
 
 def _in_azimuth(az: float, start: float, end: float) -> bool:
     start, end = start % 360, end % 360
@@ -1816,7 +1814,6 @@ def punctual_summary(rows: list[dict], preheat_mode: str = "fixed", floor: bool 
     ev = [e for r in rows for e in (r.get("punctual") or [])]
     if len(ev) < 2:
         return None
-    lates = [e[1] for e in ev if e[1] is not None]
     missed = sum(1 for e in ev if e[1] is None)
     ontime = sum(1 for e in ev if e[1] is not None and e[1] <= 5)
     late_ev = [e[1] for e in ev if e[1] is not None and e[1] > 5]

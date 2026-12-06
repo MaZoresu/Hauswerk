@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.40 – 6. Dezember 2026
+
+### Intern – Aufräumen, Schritt 3
+- **Hausmodi auch im Backend entfernt:** Seit 2026.12.25 waren sie im Panel nicht mehr zu sehen. Jetzt sind auch der Befehl `hauswerk/haus/mode`, die Einstellungen „Hausmodi“ und „Hausmodi auf der Startseite“, die Liste der Modus-Aktionen und der zuletzt ausgeführte Modus weg. Alte gespeicherte Werte werden beim Start verworfen.
+- Ungenutzte Importe, Konstanten und Variablen entfernt, u. a. in Lichtwerk, Rollwerk, Heizwerk, Kraftwerk, Dienste und Protokoll.
+- README und Panel-Vorschau ohne Hausmodi.
+- Für dich ändert sich nichts.
+
 ## 2026.12.39 – 6. Dezember 2026
 
 ### Intern

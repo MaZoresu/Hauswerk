@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.39";
+const VERSION = "2026.12.40";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -11192,7 +11192,7 @@ class HauswerkPanel extends HTMLElement {
           const hd = s.dienste || {};
           const due = (hd.tasks || []).filter((t) => t.left != null && t.left <= 0);
           const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-          return hd.modes ? [
+          return s.dienste ? [
             { g: "Alltag", id: "maint", t: "oft", icon: "mdi:wrench-clock", c: "#14b8a6", title: "Wartung", sum: due.length ? `fällig: ${due.slice(0, 3).map((t) => t.name).join(", ")}${due.length > 3 ? " …" : ""}` : `${(hd.tasks || []).length} Aufgaben · nichts fällig`, val: due.length ? String(due.length) : "", warn: due.length > 0, words: "wartung fällig rauchmelder filter entlüften batterie aufgabe erinnerung" },
             { g: "Alltag", id: "weekly", icon: "mdi:newspaper-variant-outline", c: "#14b8a6", title: "Wochenbericht", sum: p.hd_weekly !== false ? `${DAYS[Number(p.hd_weekly_day ?? 6)]} ${p.hd_weekly_time || "18:00"} Uhr` : "aus", val: p.hd_weekly !== false ? "an" : "aus", words: "wochenbericht bericht woche zusammenfassung" },
             { g: "Alltag", id: "year", icon: "mdi:calendar-star", c: "#14b8a6", title: "Jahresrückblick", sum: `${new Date().getFullYear()} bis heute ansehen${p.hd_yearly !== false ? " · am 1. Januar als Nachricht" : ""}`, words: "jahresrückblick jahr rückblick bilanz vorjahr heizkosten solar mähen saugen" },

@@ -230,11 +230,8 @@ const status = {
         { t: t(9, 3), k: "warn", x: "Amtliche Warnung vor Sturmböen" }, { t: t(11, 20), k: "bell", x: "Es hat geklingelt" }, { t: t(11, 22), k: "door_open", x: "Haustür geöffnet" },
         { t: t(11, 24), k: "door_close", x: "Haustür geschlossen" }, { t: t(15, 2), k: "door_open", x: "Garagentor geöffnet" }]; })(),
     fire: false, water_alarm: false, leave: [{ entity: "binary_sensor.kuche_tur", name: "Küche Tür", what: "offen" }] },
-  dienste: { modes: { night: { name: "Gute Nacht", icon: "mdi:weather-night", actions: ["lights_off", "covers_close", "eco_on", "mower_home", "check"] }, morning: { name: "Guten Morgen", icon: "mdi:weather-sunset-up", actions: ["covers_open", "eco_off"] },
-      leave: { name: "Wir gehen", icon: "mdi:exit-run", actions: ["away", "lights_off", "mower_home", "check"] }, home: { name: "Wir sind da", icon: "mdi:home-heart", actions: ["presence_auto", "eco_off"] } },
-    actions: { lights_off: "Lichter aus", covers_close: "Rollläden zu", covers_open: "Rollläden auf", eco_on: "Heizung auf Eco", eco_off: "Heizung nach Plan", away: "Anwesenheit: abwesend", presence_auto: "Anwesenheit: automatisch",
-      mower_home: "Mähroboter in die Station", alarm_away: "Alarmanlage scharf (abwesend)", alarm_night: "Alarmanlage scharf (Nacht)", alarm_off: "Alarmanlage unscharf", check: "Prüfen, was noch offen bzw. an ist" },
-    last_mode: null, ai_entity: "ai_task.openai_ai_task",
+  dienste: {
+    ai_entity: "ai_task.openai_ai_task",
     tasks: [{ id: "t1", name: "Rauchmelder testen", icon: "mdi:smoke-detector-variant", days: 365, last: "2025-11-01", auto: false, left: -21 },
       { id: "auto:x", name: "Batterie wechseln: Fenster Bad", icon: "mdi:battery-alert-variant-outline", auto: true, left: 0 },
       { id: "t2", name: "Filter Dunstabzug reinigen", icon: "mdi:stove", days: 90, last: "2026-10-01", auto: false, left: 59 },
@@ -408,7 +405,6 @@ const hass = {
         pts.push([Date.now() / 1000 - i * 3600, Math.round(out * 10) / 10, Math.round(set * 10) / 10, Math.round((set - 2 - 4 * Math.random()) * 10) / 10, Math.round((33 + (5 - out) * 0.3 + Math.random()) * 10) / 10, null, null]); }
       return { points: pts };
     }
-    if (msg.type === "hauswerk/haus/mode") { status.dienste.last_mode = { mode: msg.mode, at: new Date().toISOString() }; return { mode: msg.mode, name: status.dienste.modes[msg.mode].name, done: ["3 Lichter aus", "Rollläden zu"], open: status.wachwerk.leave }; }
     if (msg.type === "hauswerk/dienste/get") return status.dienste;
     if (msg.type === "hauswerk/perf" || msg.type === "hauswerk/perf/reset") return { since: Date.now() / 1000 - 3600, window: 900,
       points: { "heizwerk.berechnen": { per_min: 4.2, avg: 38.5, p95: 92, max: 240, load: 0.27 }, "heizwerk.zustand": { per_min: 52, avg: 0.4, p95: 1.2, max: 6, load: 0.03 },

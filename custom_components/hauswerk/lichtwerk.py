@@ -17,7 +17,7 @@ import logging
 import random
 from typing import Any
 
-from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -28,7 +28,7 @@ from . import geraet
 from .const import LIGHT_STORAGE_KEY
 from .core import Haus
 from .hmlinks import HmLinks, sensor_kind, split_peer
-from .light_logic import (LW_PROFILE_DEFAULTS, LW_PROFILE_SPEC, day_allowed, day_events, day_plan, decide, latched_at, light_params,
+from .light_logic import (LW_PROFILE_DEFAULTS, day_allowed, day_events, day_plan, decide, latched_at, light_params,
                           manual_suggestions, plan_offset)
 from .log import Protokoll, log_settings
 
