@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.36 – 6. Dezember 2026
+
+### Geändert – Batterie-Meldungen nur noch von Battery Notes
+- **„Batterie schwach“ meldet Hauswerk nur noch, wenn Battery Notes „Batterie fast leer“ sagt** – mit der Grenze, die in Battery Notes je Gerät eingestellt ist. Hauswerks eigene Prozent-Grenze zählt dafür nicht mehr. Das gilt überall:
+  - Wartung (Aufgabe „Batterie wechseln“),
+  - Geräte-Gesundheit,
+  - Heizwerk-Nachricht „Batterie schwach“,
+  - Lichtwerk.
+- Geräte ohne Battery Notes melden keine schwache Batterie mehr. Ihr Ladestand steht weiter unter „Alle Batterien“, und die Prognose rechnet weiter mit ihm.
+- **Wechsel landet in Battery Notes:** „Gewechselt“ bzw. „Erledigt“ in der Wartung trägt den Wechsel dort ein, über den Knopf „Batterie ersetzt“ des Geräts bzw. die Aktion `battery_notes.set_battery_replaced`. Im Verlauf steht „Batterie gewechselt · in Battery Notes eingetragen“.
+- Die Heizwerk-Nachricht „Batterie schwach“ hat dafür den Knopf **„Gewechselt“**. Sie kommt einmal je Gerät statt je Batterie-Sensor und nennt den Batterie-Typ.
+
 ## 2026.12.35 – 6. Dezember 2026
 
 ### Geändert – Putzwerk › Grundriss ohne Lücken

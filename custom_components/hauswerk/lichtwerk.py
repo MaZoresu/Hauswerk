@@ -338,9 +338,11 @@ class Lichtwerk:
             if st is not None:
                 try:
                     out["battery"] = round(float(st.state))
-                    out["battery_low"] = out["battery"] <= 20
                 except (TypeError, ValueError):
-                    out["battery_low"] = st.state == "on"  # binärer Sensor „Batterie schwach“
+                    pass
+            # „Batterie schwach“ allein laut Battery Notes
+            from . import batnotes  # noqa: PLC0415
+            out["battery_low"] = bool(batnotes.device_low(self.hass, batnotes.device_of(self.hass, found["battery"])))
         if found.get("signal"):
             st = self.hass.states.get(found["signal"])
             try:

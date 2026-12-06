@@ -96,7 +96,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -115,6 +115,7 @@ def hw(tmp_path_factory):
         kw_watch=importlib.import_module("hw.kw_watch"),
         kw_control=importlib.import_module("hw.kw_control"),
         jahr=importlib.import_module("hw.jahr"),
+        batnotes=importlib.import_module("hw.batnotes"),
         perf=importlib.import_module("hw.perf"),
         light=importlib.import_module("hw.light_logic"),
         const=importlib.import_module("hw.const"),
@@ -420,6 +421,11 @@ def test_nachrichten_batterie_ruhezeit(hw):
         hass.forecast = [{"datetime": "2026-11-17", "temperature": 2.0, "templow": -4.5}]
         _reg("climate.wz", "d1")
         _reg("sensor.wz_batterie", "d1", "battery")
+        # Battery Notes am Thermostat: entscheidet allein über „Batterie schwach“
+        hass.set("binary_sensor.wz_battery_plus_low", "on", {"device_class": "battery"}, "Thermostat Batterie fast leer")
+        hass.set("sensor.wz_battery_plus", "12", {"device_class": "battery", "unit_of_measurement": "%"}, "Thermostat Batterie+")
+        _reg("binary_sensor.wz_battery_plus_low", "d1", "battery")
+        _reg("sensor.wz_battery_plus", "d1", "battery")
         log, haus, ctl = await _setup(hw, hass)
         await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
         await ctl.async_save_room({"id": "wz", "name": "Wohnzimmer", "type": "heizkoerper", "comfort": 21, "eco": 18,
@@ -4798,8 +4804,9 @@ def test_geraete_gesundheit_batterie_funk(hw):
         dev("k1", "Kontakt Küche", "kueche", [("sensor.k1_batterie", "35", bat), ("sensor.k1_battery_type", "AAA", {"battery_quantity": 2}),
                                               ("sensor.k1_rssi", "-88", {"device_class": "signal_strength", "unit_of_measurement": "dBm"})])
         dev("k2", "Kerze", "wohnen", [("sensor.k2_batterie", "8", bat), ("sensor.k2_battery_type", "2× AA", {}),
+                                       ("binary_sensor.k2_battery_plus_low", "on", {"device_class": "battery"}),
                                        ("sensor.k2_rssi", "-60", {"device_class": "signal_strength", "unit_of_measurement": "dBm"})])
-        dev("k3", "Thermostat", "wohnen", [("sensor.k3_batterie", "90", bat), ("sensor.k3_battery_type", "AA", {"battery_quantity": 2})])
+        dev("k3", "Thermostat", "wohnen", [("sensor.k3_batterie", "90", bat), ("sensor.k3b_batterie", "5", bat), ("sensor.k3_battery_type", "AA", {"battery_quantity": 2})])
         hd = hw.Dienste(hass, log, haus)
         await hd.async_load()
         hd._bat_fc = {"sensor.k1_batterie": 21, "sensor.k3_batterie": 400}
@@ -4951,3 +4958,27 @@ def test_putzwerk_grundriss_lage(hw):
     fake = types.SimpleNamespace(hass=hass, _persist={"maps": [{"name": "EG"}, {"name": "OG"}, {"name": "DG"}]})
     geo = hw.Putzwerk._geo(fake, ["image.robiboter_eg"])
     assert geo == {"EG": {"16": [15350, 25600, 16600, 28650], "20": [15450, 22500, 19700, 26300]}, "OG": {"17": [25800, 20750, 29850, 24300]}}
+
+
+def test_battery_notes_nur_von_dort(hw):
+    """Batterie schwach allein laut Battery Notes; Wechsel: Knopf „Batterie ersetzt“, sonst Aktion battery_notes.set_battery_replaced."""
+    async def run():
+        REG.clear()
+        hass = Hass()
+        B = hw.batnotes
+        hass.set("sensor.tk_batterie", "3", {"device_class": "battery", "unit_of_measurement": "%"}, "Türkontakt Batterie")
+        _reg("sensor.tk_batterie", "tk", "battery")
+        assert B.device_low(hass, "tk") is None  # ohne Battery Notes: keine Meldung, egal wie leer
+        hass.set("binary_sensor.tk_battery_plus_low", "off", {"device_class": "battery"}, "Türkontakt fast leer")
+        _reg("binary_sensor.tk_battery_plus_low", "tk", "battery")
+        assert B.device_low(hass, "tk") is False
+        hass.set("binary_sensor.tk_battery_plus_low", "on", {"device_class": "battery"}, "Türkontakt fast leer")
+        assert B.device_low(hass, "tk") is True
+        assert await B.async_replaced(hass, "tk") == "battery_notes.set_battery_replaced"
+        assert ("battery_notes", "set_battery_replaced", {"device_id": "tk"}) in hass.calls
+        hass.set("button.tk_battery_replaced", "unknown", {}, "Batterie ersetzt")
+        _reg("button.tk_battery_replaced", "tk")
+        assert await B.async_replaced(hass, "tk") == "button.tk_battery_replaced"
+        assert ("button", "press", {"entity_id": "button.tk_battery_replaced"}) in hass.calls
+
+    asyncio.run(run())

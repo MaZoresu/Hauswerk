@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.35";
+const VERSION = "2026.12.36";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -11113,8 +11113,8 @@ class HauswerkPanel extends HTMLElement {
       ...weak.map((d) => row("mdi:wifi-strength-1-alert", "var(--mc-warn)", d, `${Math.round(d.rssi)} dBm`, "Funk schwach")),
       ...soon.map((d) => row("mdi:battery-clock-outline", "#38bdf8", d, this._batDays(d.days), [`${Math.round(d.bat)} %`, bt(d)].filter(Boolean).join(" · "))),
     ];
-    const allBats = this._mhAll ? `<div class="mc-sec">Alle Batterien</div>${bats.map((d) => row(d.bat != null && d.bat <= h.bat_low ? "mdi:battery-alert-variant-outline" : "mdi:battery-outline",
-      d.low || (d.bat != null && d.bat <= h.bat_low) ? "var(--mc-warn)" : "var(--mc-on)", d, d.bat != null ? `${Math.round(d.bat)} %` : d.low ? "schwach" : "ok", [d.days != null ? `leer ${this._batDays(d.days)}` : "", bt(d)].filter(Boolean).join(" · "))).join("")}` : "";
+    const allBats = this._mhAll ? `<div class="mc-sec">Alle Batterien</div>${bats.map((d) => row(d.low ? "mdi:battery-alert-variant-outline" : "mdi:battery-outline",
+      d.low ? "var(--mc-warn)" : "var(--mc-on)", d, d.bat != null ? `${Math.round(d.bat)} %` : d.low ? "schwach" : "ok", [d.days != null ? `leer ${this._batDays(d.days)}` : "", bt(d)].filter(Boolean).join(" · "))).join("")}` : "";
     return `<section class="card mc-card mc-health"><div class="mc-ch"><span class="mc-heart"><ha-icon icon="${bad ? "mdi:heart-pulse" : "mdi:heart"}" style="color:${off.length ? "var(--mc-err)" : bad ? "var(--mc-warn)" : "#e11d48"}"></ha-icon>Geräte-Gesundheit</span><small>${bad ? `${bad} auffällig` : `${h.devices} Geräte ok`}</small></div>
       <div class="mc-health-k"><div><b style="color:${off.length ? "var(--mc-err)" : "var(--mc-on)"}">${off.length}</b><small>offline</small></div><div><b style="color:${low.length ? "var(--mc-warn)" : "var(--mc-on)"}">${low.length}</b><small>Batterie schwach</small></div><div><b style="color:${weak.length ? "var(--mc-warn)" : "var(--mc-on)"}">${weak.length}</b><small>Funk schwach</small></div><div><b>${bats.length}</b><small>mit Batterie</small></div></div>
       ${open ? list.join("") || `<p class="muted small">Alle Geräte erreichbar, keine Batterie schwach, Funk überall gut.</p>` : ""}
@@ -11138,11 +11138,11 @@ class HauswerkPanel extends HTMLElement {
       const need = [...(h.low || []), ...(h.soon || [])];
       return { icon: "mdi:cart-outline", c: "#e11d48", title: "Batterien", sub: "Geräte-Gesundheit · Typ aus Battery Notes",
         body: `${(h.buy || []).length ? `<div class="mc-sec">Jetzt bzw. in den nächsten 60 Tagen nötig</div><div class="hb-chips">${h.buy.map(chip).join("")}</div>
-          ${need.map((d) => `<div class="hd-ent"><span><b>${esc(d.name)}</b><small>${esc([d.area, d.type ? `${d.qty > 1 ? `${d.qty}× ` : ""}${d.type}` : "Typ unbekannt"].filter(Boolean).join(" · "))}</small></span><em>${d.days != null && !(d.low || (d.bat != null && d.bat <= h.bat_low)) ? esc(this._batDays(d.days)) : d.bat != null ? `${Math.round(d.bat)} %` : "schwach"}</em></div>`).join("")}`
+          ${need.map((d) => `<div class="hd-ent"><span><b>${esc(d.name)}</b><small>${esc([d.area, d.type ? `${d.qty > 1 ? `${d.qty}× ` : ""}${d.type}` : "Typ unbekannt"].filter(Boolean).join(" · "))}</small></span><em>${d.days != null && !d.low ? esc(this._batDays(d.days)) : d.bat != null ? `${Math.round(d.bat)} %` : "schwach"}</em></div>`).join("")}`
           : `<p class="muted">Gerade ist keine Batterie schwach, und in den nächsten 60 Tagen wird voraussichtlich keine leer.</p>`}
         ${h.untyped ? `<p class="hd-tip"><ha-icon icon="mdi:information-outline"></ha-icon>${h.untyped} ${h.untyped === 1 ? "Gerät hat" : "Geräte haben"} keinen Batterie-Typ. Mit der Integration „Battery Notes“ lässt er sich je Gerät eintragen.</p>` : ""}
         ${(h.installed || []).length ? `<div class="mc-sec">Im Haus verbaut</div><div class="hb-chips">${h.installed.map(chip).join("")}</div>` : ""}
-        <p class="muted small">Die Prognose rechnet aus dem Verlauf der letzten 120 Tage seit dem letzten Batteriewechsel, wann der Ladestand die Grenze von ${Math.round(h.bat_low || 20)} % erreicht.</p>` };
+        <p class="muted small">Die Prognose rechnet aus dem Verlauf der letzten 120 Tage seit dem letzten Batteriewechsel, wann der Ladestand ${Math.round(h.bat_low || 20)} % erreicht. „Batterie schwach“ selbst meldet allein Battery Notes – mit der Grenze, die dort je Gerät eingestellt ist.</p>` };
     }
     const rows = (h.radio || []).map((r) => {
       const c = r.avg <= -85 ? "var(--mc-err)" : r.avg <= -75 ? "var(--mc-warn)" : "var(--mc-on)";
@@ -11945,14 +11945,13 @@ class HauswerkPanel extends HTMLElement {
       window: () => minutes("notify_window_min", 30, 5, 720, 5),
       offline: () => minutes("notify_offline_min", 15, 1, 720, 5),
       cover: () => minutes("notify_offline_min", 15, 1, 720, 5),
-      battery: () => minutes("battery_low", 20, 5, 60, 5, "%"),
       frost: () => `<span class="nk-frost"><select data-set="frost_time" ${dis}>${[["", "sofort"], ...["06:00", "06:30", "07:00", "07:30", "08:00", "12:00", "17:00", "18:00", "19:00", "20:00"].map((t) => [t, `täglich ${t} Uhr`])]
         .concat(p.frost_time && !["06:00", "06:30", "07:00", "07:30", "08:00", "12:00", "17:00", "18:00", "19:00", "20:00"].includes(p.frost_time) ? [[p.frost_time, `täglich ${p.frost_time} Uhr`]] : [])
         .map(([v, t]) => `<option value="${v}" ${(p.frost_time === undefined ? "07:00" : p.frost_time || "") === v ? "selected" : ""}>${t}</option>`).join("")}</select></span>`,
     };
     const sub = (x) => ({
       window: `ab ${p.notify_window_min ?? 30} Min.`, offline: `seit ${p.notify_offline_min ?? 15} Min.`, cover: `seit ${p.notify_offline_min ?? 15} Min.`,
-      battery: `unter ${p.battery_low ?? 20} %`, frost: `unter ${fmt(p.cold_snap_temp ?? 0)} °C · ${p.frost_time === undefined ? "täglich 07:00 Uhr" : p.frost_time ? `täglich ${p.frost_time} Uhr` : "sofort"}`,
+      battery: "laut Battery Notes", frost: `unter ${fmt(p.cold_snap_temp ?? 0)} °C · ${p.frost_time === undefined ? "täglich 07:00 Uhr" : p.frost_time ? `täglich ${p.frost_time} Uhr` : "sofort"}`,
       waste: p.waste_remind ? `Vorabend ab ${p.waste_remind}` : "Erinnerung unter Kalender aus",
     }[x.k] || x.sub);
 

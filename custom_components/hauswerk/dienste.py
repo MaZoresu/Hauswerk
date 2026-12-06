@@ -552,8 +552,8 @@ class Dienste:
                             d["bat_eid"] = st.entity_id
                     except ValueError:
                         pass
-                elif st.domain == "binary_sensor" and st.state == "on":
-                    d["low"] = True
+                elif st.domain == "binary_sensor" and st.state == "on" and st.entity_id.endswith("_battery_plus_low"):
+                    d["low"] = True  # „Batterie schwach“ allein von Battery Notes
             elif dc == "signal_strength" and str(st.attributes.get("unit_of_measurement") or "").lower() == "dbm":
                 try:
                     v = float(st.state)
@@ -577,7 +577,7 @@ class Dienste:
                 if m:
                     d["qty"], d["type"] = d["qty"] or int(m.group(1)), m.group(2).strip()
         pick = lambda d: {k: d[k] for k in ("id", "name", "area", "bat", "low", "rssi", "since", "days", "type", "qty")}  # noqa: E731
-        is_low = lambda d: d["low"] or (d["bat"] is not None and d["bat"] <= bat_low)  # noqa: E731
+        is_low = lambda d: d["low"]  # noqa: E731 – allein Battery Notes
         soon = sorted((d for d in items if not is_low(d) and d["days"] is not None and d["days"] <= 60 and d not in offline), key=lambda d: d["days"])
         # Einkaufsliste: was gerade schwach ist oder in 60 Tagen fällig wird – und was insgesamt verbaut ist
         def tally(ds):
@@ -1014,6 +1014,13 @@ class Dienste:
             pressed = None
             group = [x for x in self._devcands if c is not None and x["type"] == "dev" and x.get("device") == c.get("device") and x.get("group") == c.get("group")]
             btn = (c or {}).get("button") or next((x["button"] for x in group if x.get("button")), None)
+            if task_id.startswith("auto:bat:"):
+                from . import batnotes  # noqa: PLC0415
+                try:
+                    pressed = await batnotes.async_replaced(self.hass, task_id[9:], btn, self._ctx)
+                except Exception as err:  # noqa: BLE001
+                    self.log.add("settings", "Battery Notes: Wechsel nicht eingetragen", str(err), module="haus")
+                btn = None
             if btn:
                 try:
                     await self.hass.services.async_call("button", "press", {"entity_id": btn}, blocking=True, context=self._ctx)
@@ -1026,7 +1033,7 @@ class Dienste:
                 (self._persist.get("devlife") or {}).pop(c.get("eid"), None)
             else:
                 self._persist.setdefault("acks", {})[task_id] = dt_util.now().date().isoformat()
-            what = ("Batterie gewechselt" if task_id.startswith("auto:bat:") else "erledigt") + (" · im Gerät zurückgesetzt" if pressed else "")
+            what = ("Batterie gewechselt" + (" · in Battery Notes eingetragen" if pressed else "")) if task_id.startswith("auto:bat:") else ("erledigt" + (" · im Gerät zurückgesetzt" if pressed else ""))
             name = item["name"] if item else task_id
             self._hist(name, (item or {}).get("icon"), by, what + (f" – {note}" if note else ""), task=task_id, cost=cost, photo=pid,
                        room=(item or {}).get("room"))

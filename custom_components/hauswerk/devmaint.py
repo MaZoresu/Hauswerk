@@ -143,18 +143,14 @@ def scan(hass, ignore: set[str] | None = None) -> list[dict[str, Any]]:
                 or (btype and re.search(r"recharge|akku|li-?ion|built[- ]?in|fest verbaut", norm(btype)))
                 or any((getattr(st.get(eid), "attributes", {}) or {}).get("device_class") in ("power",) for eid in ids)):
             continue
+        # Nur Geräte, die Battery Notes kennt: „Batterie fast leer“ kommt allein von dort (Grenze in Battery Notes)
         low_bin = next((eid for eid in ids if eid.startswith("binary_sensor.") and eid.endswith("_battery_plus_low")), None)
-        if low_bin is None:
-            low_bin = next((eid for eid in ids if eid.startswith("binary_sensor.")
-                            and (getattr(st.get(eid), "attributes", {}) or {}).get("device_class") == "battery"), None)
-        level = next((eid for eid in ids if eid.startswith("sensor.") and eid.endswith("_battery_plus")), None) or next(
-            (eid for eid in ids if eid.startswith("sensor.") and (getattr(st.get(eid), "attributes", {}) or {}).get("device_class") == "battery"
-             and (getattr(st.get(eid), "attributes", {}) or {}).get("unit_of_measurement") == "%"), None)
-        if not (low_bin or level) or (ignore and f"auto:bat:{dev_id}" in ignore):
+        level = next((eid for eid in ids if eid.startswith("sensor.") and eid.endswith("_battery_plus")), None)
+        if not low_bin or (ignore and f"auto:bat:{dev_id}" in ignore):
             continue
         btn = next((b for b in buttons if re.search(r"battery_replaced|batterie[_ ]?ersetzt|batterie gewechselt", norm(text(b)))), None)
         out.append({"id": f"auto:bat:{dev_id}", "type": "bat", "low": low_bin, "level": level, "button": btn, "battery_type": btype,
-                    "device": dname or model, "area": area, "entities": ids})
+                    "device": dname or model, "area": area, "entities": ids, "device_id": dev_id})
     return out
 
 
@@ -170,9 +166,9 @@ def evaluate(c: dict, hass, pct: float, hours: float, bat_pct: float) -> dict[st
             s = hass.states.get(c["low"])
             if s is not None and s.state in ("on", "off"):
                 low = s.state == "on"
-        if low is None and lvl is None:
+        if low is None:
             return None
-        due = bool(low) if low is not None and c["low"].endswith("_battery_plus_low") else bool(low) or (lvl is not None and lvl <= bat_pct)
+        due = bool(low)  # allein Battery Notes entscheidet
         return {"due": due, "value": lvl, "text": f"noch {round(lvl)} %" if lvl is not None else ("fast leer" if low else "ok"),
                 "frac": (lvl / 100) if lvl is not None else None}
     s = hass.states.get(c["eid"])

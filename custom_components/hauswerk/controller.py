@@ -749,15 +749,21 @@ class Heizen:
             self._batteries[room_id] = sorted(set(found))
 
     def _battery_low(self, room_id: str) -> list[dict[str, Any]]:
-        limit = float(self.haus.settings.get("battery_low") or 0)
-        out = []
+        """Schwache Batterien im Raum – allein laut Battery Notes („Batterie fast leer“), je Gerät einmal."""
+        from . import batnotes  # noqa: PLC0415
+        from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+        out, seen = [], set()
         for entity_id in self._batteries.get(room_id) or []:
-            state = self.hass.states.get(entity_id)
-            if state is None or state.state in BAD_STATES:
+            dev = batnotes.device_of(self.hass, entity_id)
+            if not dev or dev in seen:
                 continue
-            level = battery_level(state.state, state.attributes.get("device_class"), state.attributes.get("unit_of_measurement"))
-            if level is not None and level <= limit:
-                out.append({"id": entity_id, "name": state.name, "level": level})
+            seen.add(dev)
+            if batnotes.device_low(self.hass, dev):
+                inf = batnotes.info(self.hass, dev)
+                d = dr.async_get(self.hass).async_get(dev)
+                name = (d.name_by_user or d.name) if d is not None else None
+                out.append({"id": inf["low"], "device_id": dev, "name": name or self._name(entity_id), "level": inf["level"] if inf["level"] is not None else 0,
+                            "type": inf["type"]})
         return out
 
     # ------------------------------------------------------------ Protokoll-Hilfen
@@ -2249,19 +2255,24 @@ class Heizen:
                                  f"{state.name} ({name}) seit {int((now - state.last_changed.timestamp()) // 60)} Min.", room_id, name)
             else:
                 self.haus.clear(key)
-        low = {b["id"]: b for b in result.get("battery_low") or []}
+        # Batterie schwach – nur laut Battery Notes; „Gewechselt“ trägt den Wechsel dort ein
+        from . import batnotes  # noqa: PLC0415
+        low = {b["device_id"]: b for b in result.get("battery_low") or []}
+        devs = []
         for entity_id in self._batteries.get(room_id) or []:
-            key = f"battery:{entity_id}"
-            if entity_id in low:
-                level = low[entity_id]["level"]
-                text = "schwach" if level == 0 else f"{level:.0f} %"
-                self.haus.notify(key, "battery", "Batterie schwach", f"{low[entity_id]['name']} ({name}): {text}", room_id, name,
-                                 actions=[{"title": "Gesehen", "do": "ack"}])
+            self.haus.clear(f"battery:{entity_id}")  # Meldungen vor Battery Notes
+            dev = batnotes.device_of(self.hass, entity_id)
+            if dev and dev not in devs:
+                devs.append(dev)
+        for dev in devs:
+            key = f"battery:{dev}"
+            if dev in low:
+                b = low[dev]
+                text = (f"{b['level']:.0f} %" if b.get("level") else "fast leer") + (f" · {b['type']}" if b.get("type") else "")
+                self.haus.notify(key, "battery", "Batterie schwach", f"{b['name']} ({name}): {text}", room_id, name,
+                                 actions=[{"title": "Gewechselt", "do": "hd_done", "data": {"id": f"auto:bat:{dev}"}}, {"title": "Gesehen", "do": "ack"}])
             else:
-                state = self.hass.states.get(entity_id)
-                lvl = battery_level(state.state, state.attributes.get("device_class"), state.attributes.get("unit_of_measurement")) if state else None
-                if lvl is not None and lvl > float(hs.get("battery_low") or 0) + 5:
-                    self.haus.clear(key)
+                self.haus.clear(key)
 
     async def _apply(self, room: dict, rt: dict, result: dict, room_temp: float | None, now: float) -> None:
         if result["target"] is None:  # Automatik aus
