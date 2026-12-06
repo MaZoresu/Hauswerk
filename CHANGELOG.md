@@ -2,6 +2,16 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.38 – 6. Dezember 2026
+
+### Intern – altes Layout vollständig entfernt
+- Heizwerk, Rollwerk, Lichtwerk, Kraftwerk und Wartung haben keinen Code des früheren Layouts mehr, damit ist das Aufräumen abgeschlossen. Entfernt sind die Seiten-Varianten, die Wand-Kacheln des alten Tabletmodus, die alten Kopfkacheln und rund 650 nicht mehr genutzte CSS-Regeln.
+- Das Panel hat rund 1 500 Zeilen weniger und ist komprimiert etwa 7 % kleiner (433 statt 465 KB). Es lädt etwas schneller, vor allem auf dem Tablet.
+- Für dich ändert sich nichts: Alle Seiten sehen gleich aus, das ist per Bildvergleich geprüft.
+
+### Geändert
+- **Lichtwerk › Einstellungen › Räume im Haus anordnen:** Die Reihenfolge der Stockwerke und Räume lässt sich wieder einstellen. Bisher ging das nur über das Haus-Bild des alten Tablet-Layouts.
+
 ## 2026.12.37 – 6. Dezember 2026
 
 ### Geändert – Batterie: Ladestand von Battery Notes zählt wieder

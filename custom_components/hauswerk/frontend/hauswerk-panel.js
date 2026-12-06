@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.37";
+const VERSION = "2026.12.38";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -803,7 +803,7 @@ class HauswerkPanel extends HTMLElement {
     }
     // Startseite mit Shortcuts, Werten, Wetter oder Fenstern: Änderungen in HA zeigen (höchstens alle 3 s)
     else if (this._tab === "start" && this._data && !this._busy && !this._pop && Date.now() - (this._hassAt || 0) > (this._tablet ? 10000 : 3000) &&
-      this._mc) {
+      true) {
       this._hassAt = Date.now();
       this._renderMain();
     }
@@ -852,7 +852,7 @@ class HauswerkPanel extends HTMLElement {
     if (bg === "daytime") this.setAttribute("sky", this._skyPhase());
     else this.removeAttribute("sky");
     this.setAttribute("size", this._lookSize());
-    this.toggleAttribute("mc", this._mc);
+    this.toggleAttribute("mc", true);
     this._statusBar();
     this._colorScheme();
   }
@@ -1588,7 +1588,7 @@ class HauswerkPanel extends HTMLElement {
     const due = this._maintDue();
     return { icon: "mdi:dots-grid", c: "var(--accent)", title: "Mehr", sub: "Module und Einstellungen",
       body: `<div class="bnm-grid">${more.map((m) => { const heat = m.id === "heizen" && (f.open || f.heating); return tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, heat ? `${f.heating} heizen${f.open ? ` · ${f.open} offen` : ""}` : "", !!heat); }).join("")}
-        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${this._mc ? tile("agenda", "mdi:calendar-month-outline", "Termine") : ""}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
+        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
         <p class="muted small">Die untere Leiste zeigt die vier Module, die du auf diesem Gerät am häufigsten öffnest. Der Punkt an „Mehr“ zeigt, dass hier etwas wartet – die Kachel trägt denselben Punkt.</p>`,
       foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
   }
@@ -1843,13 +1843,6 @@ class HauswerkPanel extends HTMLElement {
     }
   }
 
-  /** Tablet: Wand-Kacheln (groß, Standard) oder Details. „Automatisch“: Wand bis zur ersten Berührung, danach Details bis zum Bildschirmschoner. */
-  _wall() {
-    if (!this._tablet) return false;
-    const m = this._tabletOpt("tview", "wall");
-    return m === "wall" || (m === "auto" && !this._touched);
-  }
-
   _tabletOpt(key, dflt) {
     try {
       const v = localStorage.getItem(`hauswerk.tablet.${key}`);
@@ -2098,7 +2091,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "vacuum", "vacrobot", "vachist", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || (["report", "kwrep", "lwrep"].includes(tab) && this._mc);
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "vacuum", "vacrobot", "vachist", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || ["report", "kwrep", "lwrep"].includes(tab);
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       // Größe (Kompakt/Groß) als Zoom – die Breite so, dass gezoomt genau die Seite füllt (sonst ragt „Groß“ rechts hinaus)
@@ -2906,73 +2899,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _viewVent() {
-    if (this._mc && this._data) return this._mcVent();
-    const rooms = this._rooms().filter((r) => r.enabled !== false);
-    const st = this._status?.rooms || {};
-    const w = this._weather();
-    const outT = w?.temp ?? null;
-    const mins = outT == null ? 10 : outT < 0 ? 5 : outT < 10 ? 10 : outT < 15 ? 15 : 25;
-    const hh = (iso) => { const d = new Date(iso); return `${d.toDateString() === new Date().toDateString() ? "" : "morgen "}${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`; };
-    const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 60 ? `vor ${Math.max(1, m)} Min.` : m < 1440 ? `vor ${Math.floor(m / 60)} Std.` : `vor ${Math.floor(m / 1440)} Tg.`; };
-    const all = rooms.map((r) => ({ r, s: st[r.id] || {}, v: this._ventState(r) })).sort((a, b) => a.v.prio - b.v.prio || a.r.name.localeCompare(b.r.name, "de"));
-    const act = all.filter((x) => x.v.g === "act"), run = all.filter((x) => x.v.g === "run"), ok = all.filter((x) => x.v.g === "ok");
-    const plan = this._status?.vent_plan;
-    // Kopf: groß, was zu tun ist; beste Zeiten als Knöpfe; Richtwert hinter ⓘ
-    const soon = ok.filter((x) => x.v.c !== "var(--muted)");
-    const headTitle = act.length ? (act.length > 2 ? `${act.length} Räume jetzt lüften` : `${act.length} ${act.length === 1 ? "Raum" : "Räume"}: ${act.map((x) => x.r.name).join(", ")}`)
-      : run.length ? `${run.length} ${run.length === 1 ? "Raum lüftet" : "Räume lüften"} gerade`
-      : soon.length ? `Gerade nichts zu tun · ${soon.length} ${soon.length === 1 ? "Raum" : "Räume"} bald lüften` : "Alles gut – nirgends lüften nötig";
-    const hc = act.length || run.length ? C.air : soon.length ? "#f59e0b" : "#22c55e";
-    const hi = act.length ? "mdi:weather-windy" : run.length ? "mdi:timer-sand" : soon.length ? "mdi:clock-alert-outline" : "mdi:check-circle-outline";
-    const wall = this._wall();
-    const best = plan?.times?.length ? plan.times.map((t) => `<span class="vbest"><ha-icon icon="mdi:clock-check-outline"></ha-icon><b>${hh(t.at)}</b><small>${fmt(t.temp, 0)} °C · ${t.minutes} Min.</small></span>`).join("") : "";
-    const head = `<section class="card vhead ${wall ? "compact" : ""}">
-      <div class="vhead-t"><span class="vhead-ic" style="--c:${hc}"><ha-icon icon="${hi}"></ha-icon></span>
-        <span class="grow"><b>${esc(headTitle)}</b><small>${act.length ? "jetzt tun" : run.length ? "Fenster offen" : "Lüften"}${outT != null ? ` · draußen ${fmt(outT)} °C – Richtwert ${mins} Min.` : ""}</small></span>
-        ${wall && best ? `<span class="vhead-best in"><small>Am besten</small>${best}</span>` : ""}
-        <button class="icon" data-action="pop-open" data-pop="ventinfo" title="So lüftet Hauswerk"><ha-icon icon="mdi:information-outline"></ha-icon></button>
-        ${this._admin ? `<button class="icon" data-action="settings-go" data-sub="vent" title="Einstellen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}</div>
-      ${wall ? "" : best ? `<div class="vhead-best"><small>Am besten lüften</small>${best}</div>`
-        : plan ? `<div class="vhead-best"><small>Heute kaum trockene Luft ohne Regen – nur bei Bedarf kurz lüften</small></div>` : ""}
-      ${this._ventDayStrip(wall)}
-    </section>`;
-    const sec = (t, n) => `<div class="vsec"><b>${t}</b><span>${n}</span></div>`;
-    if (wall) {
-      const tile = ({ r, s, v }) => {
-        const o = s.air?.open;
-        const run = o && !o.night && !o.done;
-        const end = run && !o.cool ? new Date(new Date(o.since).getTime() + (o.target || 10) * 60000).toISOString() : null;
-        const ring = run ? `<svg class="vt-ring" viewBox="0 0 100 100" style="--f:${Math.min(1, o.minutes / (o.target || 10)).toFixed(3)}"><circle cx="50" cy="50" r="44"></circle><circle class="f" cx="50" cy="50" r="44" pathLength="1"></circle></svg>` : "";
-        const c = v.c === "var(--muted)" ? "#22c55e" : v.c;
-        const last = s.air?.last ? `zuletzt ${ago(s.air.last.at)}` : "";
-        const second = run ? (end ? `noch <span data-lw-until="${esc(end)}">${this._lwLeft(end)}</span>` : `${Math.floor(o.minutes)} Min. offen`) : v.g === "ok" && v.c === "var(--muted)" ? last : esc(v.sub || last);
-        return `<button class="vtile ${v.g}" style="--c:${c}" data-action="pop-open" data-pop="vent:${esc(r.id)}">
-          <span class="vtile-h"><span class="vtile-ic">${ring}<ha-icon icon="${v.icon}"></ha-icon></span><b>${esc(r.name)}</b></span>
-          <span class="vtile-v">${s.humidity != null ? `${fmt(s.humidity, 0)}<small>%</small>` : "–"}${s.air?.abs?.in != null ? `<em>${fmt(s.air.abs.in)} g/m³</em>` : ""}</span>
-          <span class="vtile-s"><b>${esc(v.text)}</b>${second ? `<small>${second}</small>` : ""}</span>
-        </button>`;
-      };
-      const cols = all.length <= 6 ? 3 : 4;
-      return `<div class="vwall">${head}<div class="vgrid" style="--cols:${cols}">${all.map(tile).join("")}</div></div>`;
-    }
-    const card = ({ r, s, v }) => `<article class="card vt2" style="--c:${v.c}" data-action="pop-open" data-pop="vent:${esc(r.id)}" role="button" tabindex="0">
-        <div class="vt2-h"><span class="rdot" style="background:${this._roomColor(r.id)}"></span><b>${esc(r.name)}</b><span class="grow"></span><ha-icon class="vt2-go" icon="mdi:chevron-right"></ha-icon></div>
-        <div class="vt2-say"><ha-icon icon="${v.icon}"></ha-icon><span><b>${esc(v.text)}</b>${v.sub ? `<small>${esc(v.sub)}</small>` : ""}</span></div>
-        ${v.g === "run" ? this._ventRun(r) : ""}
-        ${this._ventGauges(r)}
-        ${this._ventWeek(r)}
-      </article>`;
-    const okOpen = this._ventOkOpen ?? !(act.length || run.length);
-    const okList = ok.length ? `<details class="card vok" ${okOpen ? "open" : ""} data-vok>
-      <summary><b>Alles gut</b><span class="vok-dots">${ok.map(({ v }) => `<i style="background:${v.c === "var(--muted)" ? "#22c55e" : v.c}"></i>`).join("")}</span><span class="grow"></span><small>${ok.length} ${ok.length === 1 ? "Raum" : "Räume"}</small><ha-icon icon="mdi:chevron-down"></ha-icon></summary>
-      ${ok.map(({ r, s, v }) => `<button class="vok-r" data-action="pop-open" data-pop="vent:${esc(r.id)}"><i style="background:${v.c === "var(--muted)" ? "#22c55e" : v.c}"></i>
-        <span class="grow"><b>${esc(r.name)}</b><small>${esc(v.text === "Alles gut" ? (s.air?.last ? `zuletzt gelüftet ${ago(s.air.last.at)}` : "noch nicht gelüftet") : `${v.text}${v.sub ? ` · ${v.sub}` : ""}`)}</small></span>
-        ${s.humidity != null ? `<em>${fmt(s.humidity, 0)} %</em>` : ""}<ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}
-    </details>` : "";
-    return head
-      + (act.length ? sec("Jetzt lüften", act.length) + `<div class="vt-grid">${act.map(card).join("")}</div>` : "")
-      + (run.length ? sec("Lüftet gerade", run.length) + `<div class="vt-grid">${run.map(card).join("")}</div>` : "")
-      + okList;
+    return this._data ? this._mcVent() : "";
   }
 
   /** Fenster „Lüften“ eines Raums: Aussage, laufende Lüftung, Anzeigen, Woche und alle Zahlen. */
@@ -3211,9 +3138,6 @@ class HauswerkPanel extends HTMLElement {
   // ------------------------------------------------------------ Minimal Control (Standard)
   /** Minimal Control ist das Design von Hauswerk. Das frühere Layout gibt es nur noch für die automatischen Tests
    *  (hauswerk.legacy = 1) – es wird Schritt für Schritt entfernt. */
-  get _mc() {
-    try { return localStorage.getItem("hauswerk.mc") === "1" || localStorage.getItem("hauswerk.legacy") !== "1"; } catch (e) { return true; }
-  }
 
   /** Räume für Minimal Control: Heizwerk-Räume, Lichter und Rollläden je Bereich – nach Stockwerk und der Anordnung aus Lichtwerk. */
   _mcRooms(withLoose = false) {
@@ -3604,79 +3528,6 @@ class HauswerkPanel extends HTMLElement {
     return out.join(" · ");
   }
 
-  /** Eine Aufgabe: Symbol, Name, Raum, wann; Erledigt bzw. Quittieren und Später. */
-  _maintRow(t, small = false) {
-    const due = t.left != null && t.left <= 0;
-    const inWin = t.season && new Date(`${t.season[1]}T23:59`) >= new Date();
-    const c = due ? (t.left < -14 && !inWin ? "#ef4444" : "#f59e0b") : t.book ? "#f59e0b" : t.left != null && t.left <= 14 ? "#14b8a6" : "var(--muted)";
-    const u = t.usage;
-    const frac = t.dev && t.frac != null ? Math.max(0, Math.min(1, 1 - t.frac)) : u?.used != null ? Math.max(0, Math.min(1, u.used / u.every)) : !t.auto && t.days && t.left != null && !t.months?.length ? Math.max(0, Math.min(1, 1 - t.left / t.days)) : null;
-    const appt = t.appt_next ? new Date(t.appt_next.length > 10 ? t.appt_next : `${t.appt_next}T12:00`) : null;
-    const tags = [
-      t.person_name ? `<span class="mtag"><ha-icon icon="mdi:account"></ha-icon>${esc(t.person_name)}</span>` : "",
-      u?.used != null ? `<span class="mtag"><ha-icon icon="mdi:counter"></ha-icon>${fmt(u.used, u.used % 1 ? 1 : 0)} von ${fmt(u.every, u.every % 1 ? 1 : 0)} ${esc(u.unit || "")}</span>` : u && !t.auto ? `<span class="mtag warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Zähler fehlt</span>` : "",
-      appt ? `<span class="mtag ok"><ha-icon icon="mdi:calendar-check"></ha-icon>Termin ${appt.toLocaleDateString("de-DE", { day: "numeric", month: "short" })}${t.appt_next.length > 10 ? ` ${t.appt_next.slice(11, 16)}` : ""}${t.pro_name ? ` · ${esc(t.pro_name)}` : ""}</span>` : "",
-      t.book ? `<span class="mtag warn"><ha-icon icon="mdi:phone-outline"></ha-icon>Termin vereinbaren${t.pro_name ? ` · ${esc(t.pro_name)}` : ""}</span>` : "",
-      t.derived ? `<span class="mtag"><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon>aus Meldung</span>` : "",
-      t.gts_info?.value != null ? `<span class="mtag ${t.gts_info.reached ? "ok" : ""}"><ha-icon icon="mdi:sprout-outline"></ha-icon>Grünland ${fmt(t.gts_info.value, 0)} / ${fmt(t.gts_info.limit, 0)} °C${t.gts_info.reached ? " erreicht" : t.gts_info.forecast ? ` · ca. ${new Date(`${t.gts_info.forecast}T12:00`).toLocaleDateString("de-DE", { day: "numeric", month: "short" })}` : ""}</span>` : "",
-      t.wx_hint ? `<span class="mtag ${t.wx_hint.ok === true ? "ok" : t.wx_hint.ok === false ? "warn" : ""}"><ha-icon icon="${t.wx_hint.ok === true ? "mdi:weather-partly-cloudy" : t.wx_hint.ok === false ? "mdi:weather-cloudy-alert" : "mdi:weather-cloudy"}"></ha-icon>${esc(t.wx_hint.text)}</span>` : "",
-      t.dev && t.reset ? `<span class="mtag"><ha-icon icon="mdi:restore"></ha-icon>${t.bat ? "setzt „Batterie ersetzt“" : "wird im Gerät zurückgesetzt"}</span>` : "",
-    ].filter(Boolean).join("");
-    const detail = !t.auto && (t.unit || t.pro);
-    return `<div class="mrow ${due ? "due" : ""}" style="--c:${c}">
-      <span class="mrow-ic"><ha-icon icon="${t.icon || "mdi:wrench-outline"}"></ha-icon></span>
-      <span class="grow"><b>${esc(t.name)}</b><small>${esc([t.room, this._maintWhen(t), t.snoozed ? "verschoben" : "", !small && !t.auto ? this._maintEvery(t) : ""].filter(Boolean).join(" · "))}</small>
-        ${tags && !small ? `<span class="mtags">${tags}</span>` : ""}
-        ${frac != null && !small ? `<i class="mrow-bar"><i style="width:${(frac * 100).toFixed(0)}%"></i></i>` : ""}</span>
-      <span class="mrow-act">${t.book && t.phone && !small ? `<a class="secondary sm btnlink" href="tel:${esc(t.phone.replace(/[^0-9+]/g, ""))}" title="${esc(t.pro_name || "Anrufen")}"><ha-icon icon="mdi:phone"></ha-icon></a>` : ""}
-      ${due || !small ? `<button class="${due ? "primary" : "secondary"} sm" data-action="${detail ? "pop-open" : "maint-done"}" ${detail ? `data-pop="mdone:${esc(t.id)}"` : ""} data-id="${esc(t.id)}" title="${t.auto ? "Quittieren" : "Als erledigt markieren"}"><ha-icon icon="${t.dev && t.reset ? "mdi:restore" : "mdi:check"}"></ha-icon>${small ? "" : t.bat ? "Gewechselt" : t.dev && t.reset ? "Zurücksetzen" : t.dev ? "Erledigt" : t.auto ? "Quittieren" : "Erledigt"}</button>` : ""}
-      ${!small && !detail ? `<button class="icon" data-action="pop-open" data-pop="mdone:${esc(t.id)}" title="${t.auto ? "Quittieren" : "Erledigt"} mit Notiz, Kosten oder Foto"><ha-icon icon="mdi:clipboard-text-outline"></ha-icon></button>` : ""}
-      ${due && !small ? `<button class="secondary sm" data-action="pop-open" data-pop="msnooze:${esc(t.id)}" title="Später erinnern">Später</button>` : ""}
-      ${t.dev && !small && this._admin ? `<button class="icon" data-action="mt-ignore" data-id="${esc(t.id)}" title="Nicht mehr anzeigen"><ha-icon icon="mdi:eye-off-outline"></ha-icon></button>` : ""}
-      ${!t.auto && !small && this._admin ? `<button class="icon" data-action="pop-open" data-pop="mtask:${esc(t.id)}" title="Bearbeiten"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>` : ""}</span>
-    </div>`;
-  }
-
-  /** Bereich Wartung: fällig, demnächst, alle Aufgaben, Kosten, zuletzt erledigt – Aufgaben hinzufügen. */
-  /** Tablet: Wartung als Kacheln – groß, kontrastreich, eine Seite zum Scrollen. */
-  _maintWall(hd) {
-    const tasks = hd.tasks || [];
-    const due = tasks.filter((t) => t.left != null && t.left <= 0);
-    const soon = tasks.filter((t) => !due.includes(t) && ((t.left != null && t.left <= 30) || t.book));
-    const rest = tasks.filter((t) => !due.includes(t) && !soon.includes(t));
-    const tile = (t) => {
-      const isDue = t.left != null && t.left <= 0;
-      const c = isDue ? (t.left < -14 ? "#ef4444" : "#f59e0b") : t.book ? "#f59e0b" : t.left != null && t.left <= 14 ? "#14b8a6" : "#64748b";
-      const parts = String(t.name).split(": ");
-      const [title, sub] = parts.length > 1 ? (t.dev && !t.bat ? [parts.slice(1).join(": "), parts[0]] : [parts[0], parts.slice(1).join(": ")]) : [t.name, ""];
-      const when = t.dev || t.auto ? (t.left > 0 ? `in ${t.left} Tagen` : isDue ? (t.bat ? "wechseln" : "jetzt fällig") : "") : this._maintWhen(t);
-      const info = [t.room, (t.dev || t.auto) ? t.note : t.usage?.used != null ? `${fmt(t.usage.used, 0)} von ${fmt(t.usage.every, 0)} ${t.usage.unit || ""}` : t.person_name].filter(Boolean).join(" · ");
-      const u = t.usage;
-      const frac = t.dev && t.frac != null ? 1 - t.frac : u?.used != null ? u.used / u.every : !t.auto && t.days && t.left != null && !t.months?.length ? 1 - t.left / t.days : null;
-      const detail = !t.auto && (t.unit || t.pro);
-      const label = t.bat ? "Gewechselt" : t.dev && t.reset ? "Zurücksetzen" : t.auto && !t.dev ? "Quittieren" : "Erledigt";
-      return `<div class="mtile ${isDue ? "due" : ""}" style="--c:${c}">
-        <div class="mtile-h"><span class="mtile-ic"><ha-icon icon="${t.icon || "mdi:wrench-outline"}"></ha-icon></span>
-          <span class="grow"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${when ? `<span class="mtile-when">${esc(when)}</span>` : ""}</div>
-        ${info ? `<div class="mtile-info">${esc(info)}</div>` : ""}
-        ${t.wx_hint ? `<div class="mtile-wx ${t.wx_hint.ok === true ? "ok" : t.wx_hint.ok === false ? "warn" : ""}"><ha-icon icon="${t.wx_hint.ok === true ? "mdi:weather-partly-cloudy" : "mdi:weather-cloudy-alert"}"></ha-icon>${esc(t.wx_hint.text)}</div>` : ""}
-        ${frac != null ? `<i class="mtile-bar"><i style="width:${Math.max(0, Math.min(100, frac * 100)).toFixed(0)}%"></i></i>` : ""}
-        <div class="mtile-btns"><button class="${isDue ? "primary" : "secondary"}" data-action="${detail ? "pop-open" : "maint-done"}" ${detail ? `data-pop="mdone:${esc(t.id)}"` : ""} data-id="${esc(t.id)}"><ha-icon icon="${t.dev && t.reset ? "mdi:restore" : "mdi:check"}"></ha-icon>${label}</button>
-          ${t.book && t.phone ? `<a class="secondary btnlink mtile-call" href="tel:${esc(t.phone.replace(/[^0-9+]/g, ""))}"><ha-icon icon="mdi:phone"></ha-icon>Anrufen</a>` : ""}
-          ${isDue ? `<button class="secondary" data-action="pop-open" data-pop="msnooze:${esc(t.id)}"><ha-icon icon="mdi:clock-plus-outline"></ha-icon>Später</button>` : ""}
-          <button class="icon" data-action="pop-open" data-pop="mdone:${esc(t.id)}" title="Mit Notiz, Kosten oder Foto"><ha-icon icon="mdi:clipboard-text-outline"></ha-icon></button></div></div>`;
-    };
-    const grid = (title, list, n) => list.length ? `<div class="mw-sec"><b>${title}</b><span class="vsec-n">${list.length}</span></div><div class="mgrid">${list.slice(0, n).map(tile).join("")}</div>` : "";
-    const c = due.some((t) => t.left < -14) ? "#ef4444" : due.length ? "#f59e0b" : "#22c55e";
-    return `<div class="mwall">
-      <section class="card mhead mw-head" style="--c:${c}"><span class="vhead-ic" style="--c:${c}"><ha-icon icon="${due.length ? "mdi:wrench-clock" : "mdi:check-circle-outline"}"></ha-icon></span>
-        <span class="grow"><b>${due.length ? `${due.length} ${due.length === 1 ? "Aufgabe" : "Aufgaben"} fällig` : "Nichts fällig"}</b><small>${soon.length ? `${soon.length} in den nächsten 30 Tagen` : "In den nächsten 30 Tagen nichts"}</small></span>
-        ${this._admin ? `<button class="secondary" data-action="pop-open" data-pop="mset"><ha-icon icon="mdi:cog-outline"></ha-icon></button><button class="secondary" data-action="pop-open" data-pop="mtask:new"><ha-icon icon="mdi:plus"></ha-icon>Aufgabe</button>` : ""}</section>
-      ${grid("Fällig", due, 60)}${grid("Demnächst", soon, 30)}
-      ${rest.length ? (this._mwLater ? `${grid("Später und aus den Geräten", rest, 60)}<button class="secondary mw-more" data-action="mw-later">Später ausblenden</button>`
-        : `<button class="secondary mw-more" data-action="mw-later"><ha-icon icon="mdi:chevron-down"></ha-icon>Später und aus den Geräten anzeigen (${rest.length})</button>`) : ""}</div>`;
-  }
-
   // ------------------------------------------------------------ Minimal Control: Wartung und Termine
   /** Wartung im MC-Stil: Kopf mit Logo, Fällig und Demnächst als flache Zeilen, Später zugeklappt; Kosten und Zuletzt erledigt. */
   _mcMaint(hd) {
@@ -3765,10 +3616,6 @@ class HauswerkPanel extends HTMLElement {
 
   /** Termine als Seite (Minimal Control): Kopf mit Termine-Logo, Müllabfuhr, die nächsten 14 Tage nach Tagen; Tablet zweispaltig. */
   _viewAgenda() {
-    if (!this._mc) {
-      const p = this._agendaPop();
-      return `<section class="card"><h2>${esc(p.title)}</h2><p class="muted small">${esc(p.sub || "")}</p>${p.body}</section>`;
-    }
     return this._mcAgenda();
   }
 
@@ -3838,33 +3685,7 @@ class HauswerkPanel extends HTMLElement {
   _viewMaint() {
     const hd = this._status?.dienste;
     if (!hd) return `<section class="card"><div class="chart-empty"><div class="spinner"></div></div></section>`;
-    if (this._mc && this._data) return this._mcMaint(hd);
-    if (this._tablet) return this._maintWall(hd);
-    const tasks = hd.tasks || [];
-    const due = tasks.filter((t) => t.left != null && t.left <= 0);
-    const soon = tasks.filter((t) => !due.includes(t) && ((t.left != null && t.left <= 30) || t.book));
-    const devs = tasks.filter((t) => t.dev && !due.includes(t) && !soon.includes(t));
-    const later = tasks.filter((t) => !due.includes(t) && !soon.includes(t) && !devs.includes(t));
-    const hist = hd.history || [];
-    const c = due.some((t) => t.left < -14) ? "#ef4444" : due.length ? "#f59e0b" : "#22c55e";
-    const yr = String(new Date().getFullYear());
-    const costs = hd.costs || {};
-    const head = `<section class="card mhead" style="--c:${c}"><span class="vhead-ic" style="--c:${c}"><ha-icon icon="${due.length ? "mdi:wrench-clock" : "mdi:check-circle-outline"}"></ha-icon></span>
-      <span class="grow"><b>${due.length ? `${due.length} ${due.length === 1 ? "Aufgabe" : "Aufgaben"} fällig` : "Nichts fällig"}</b>
-        <small>${soon.length ? `${soon.length} in den nächsten 30 Tagen` : "in den nächsten 30 Tagen nichts"} · ${tasks.filter((t) => !t.auto).length} eigene Aufgaben${costs.years?.[yr] ? ` · ${fmt(costs.years[yr], 0)} € in ${yr}` : ""}</small></span>
-      ${this._admin ? `<button class="icon" data-action="pop-open" data-pop="mset" title="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>
-        <button class="secondary" data-action="pop-open" data-pop="mtask:new"><ha-icon icon="mdi:plus"></ha-icon>Aufgabe</button>` : ""}</section>`;
-    const sec = (t, list, open = true, extra = "") => list.length ? `<section class="card msec"><details ${open ? "open" : ""}><summary><b>${t}</b><span class="vsec-n">${list.length}</span><span class="grow"></span><ha-icon icon="mdi:chevron-down"></ha-icon></summary>${list.map((x) => this._maintRow(x)).join("")}${extra}</details></section>` : "";
-    const hHtml = hist.length ? `<section class="card msec"><details><summary><b>Zuletzt erledigt</b><span class="vsec-n">${hist.length}</span><span class="grow"></span><ha-icon icon="mdi:chevron-down"></ha-icon></summary>
-      ${hist.slice(0, 20).map((h) => this._maintHistRow(h)).join("")}</details></section>` : "";
-    const years = Object.entries(costs.years || {}).sort((a, b) => b[0].localeCompare(a[0]));
-    const cHtml = years.length ? `<section class="card msec"><details><summary><b>Kosten</b><span class="vsec-n">${fmt(costs.years[yr] || 0, 0)} €</span><span class="grow"></span><ha-icon icon="mdi:chevron-down"></ha-icon></summary>
-      <div class="mcost">${years.slice(0, 5).map(([y, v]) => `<div class="mcost-y"><span>${y}</span><i><i style="width:${(v / Math.max(...years.map((x) => x[1])) * 100).toFixed(0)}%"></i></i><b>${fmt(v, 0)} €</b></div>`).join("")}</div>
-      ${Object.keys(costs.tasks || {}).length ? `<div class="lbl">${yr} je Aufgabe</div>${Object.entries(costs.tasks).map(([n, v]) => `<div class="kv"><span>${esc(n)}</span><b>${fmt(v, 2)} €</b></div>`).join("")}` : ""}</details></section>` : "";
-    const empty = !tasks.length ? `<section class="card empty"><ha-icon icon="mdi:wrench-clock" style="--mdc-icon-size:44px;color:#14b8a6"></ha-icon><h2>Wartung im Haus</h2>
-      <p>Hier laufen Aufgaben auf, die regelmäßig anfallen – nach Zeit, nach Saison oder nach Nutzung (z. B. Waschmaschine nach 30 Durchläufen). Batterien, Melder, Mähermesser und was aus Meldungen folgt (Heizkörper blieb kalt → entlüften) erscheinen automatisch.</p>
-      ${this._admin ? `<button class="primary" data-action="pop-open" data-pop="mtask:new"><ha-icon icon="mdi:plus"></ha-icon>Erste Aufgabe anlegen</button>` : ""}</section>` : "";
-    return head + empty + sec("Fällig", due) + sec("Demnächst", soon) + sec("Alle weiteren Aufgaben", later, false) + sec("Aus den Geräten", devs, false) + cHtml + hHtml;
+    return this._mcMaint(hd);
   }
 
   _maintHistRow(h) {
@@ -4133,49 +3954,7 @@ class HauswerkPanel extends HTMLElement {
 
   // ------------------------------------------------------------ Modul 1: Räume
   _viewOverview() {
-    if (this._mc && this._data) return this._mcHeat();
-    const rooms = this._rooms();
-    const st = this._status?.rooms || {};
-    const s = this._status || {};
-    const set = this._data.settings;
-    const f = this._facts();
-    const n = rooms.length;
-    const avgOf = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
-    const avg = avgOf(rooms.map((r) => st[r.id]?.room_temp).filter((t) => t != null));
-    const avgTarget = avgOf(rooms.filter((r) => !["fenster", "aus", "sommer"].includes(st[r.id]?.mode)).map((r) => st[r.id]?.target).filter((t) => t != null));
-    const hum = avgOf(rooms.map((r) => st[r.id]?.humidity).filter((h) => h != null));
-    const below = rooms.filter((r) => {
-      const x = st[r.id] || {};
-      return x.room_temp != null && x.target != null && !["aus", "fenster", "sommer", "warm", "entkalken"].includes(x.mode) && x.target - x.room_temp >= 0.5;
-    });
-    const rep = this._report(14);
-    const today = rep ? this._sumDay(rep, 13) : null;
-    const w = this._weather();
-    const compact = this._roomView() === "compact";
-
-    return `
-      ${this._heatBriefHtml()}
-
-      <div class="shead outer">
-        <ha-icon icon="mdi:floor-plan"></ha-icon><h3>Räume</h3><span class="count">${n}</span><span class="grow"></span>
-        ${n && !this._wall() ? `<div class="vtog" role="group" aria-label="Ansicht">
-          <button class="${compact ? "" : "on"}" data-action="room-view" data-v="detail" title="Detailliert"><ha-icon icon="mdi:view-agenda-outline"></ha-icon><span>Detailliert</span></button>
-          <button class="${compact ? "on" : ""}" data-action="room-view" data-v="compact" title="Kompakt"><ha-icon icon="mdi:view-grid-outline"></ha-icon><span>Kompakt</span></button>
-        </div>` : ""}
-        ${this._admin && n ? `<button class="link" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon>Raum</button>` : ""}
-      </div>
-      ${
-        n && this._wall()
-          ? `<div class="wgrid">${rooms.map((r) => this._roomWall(r)).join("")}</div>`
-          : n
-          ? `<div class="rooms ${compact ? "compact" : ""}">${rooms.map((r) => (compact ? this._roomMini(r) : this._roomCard(r))).join("")}</div>`
-          : `<section class="card empty">
-              <ha-icon icon="mdi:home-plus-outline"></ha-icon>
-              <h2>Noch keine Räume</h2>
-              <p>Lege einen Raum an und ordne Thermostate, Fensterkontakte und einen Raumsensor zu.</p>
-              ${this._admin ? `<button class="primary" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon>Raum anlegen</button>` : ""}
-            </section>`
-      }`;
+    return this._data ? this._mcHeat() : "";
   }
 
   /** Heizwerk im Stil Minimal Control: Statuskopf, Raumkacheln mit Ist/Soll, Betriebsart, Tagesleiste mit Jetzt-Marke. */
@@ -4245,161 +4024,7 @@ class HauswerkPanel extends HTMLElement {
       ${rooms.length ? `<div class="mc-grid mc-heat-g" style="${T ? `--cols:${rooms.length >= 7 ? 4 : 3}` : ""}">${rooms.map(tile).join("")}${add}</div>` : `<section class="card empty"><ha-icon icon="mdi:home-plus-outline"></ha-icon><h2>Noch keine Räume</h2>${add}</section>`}</div>`;
   }
 
-  // ------------------------------------------------------------ Lage-Kachel (Kopf jedes Moduls)
-  /** Kopfkachel: ein Satz zum Stand (Farbe = Zustand), darunter was gerade zählt, dazu passende Werte. */
-  _brief({ cls = "", tone = "ok", icon, label, big = "", title, act = "", side = "", lines = [], chips = [] }) {
-    const TONE = { ok: "#22c55e", active: "#fb923c", info: "#22d3ee", warn: "#ef4444", calm: "#94a3b8", hand: "#8b5cf6" };
-    const line = (l) => {
-      const tag = l.act ? "button" : "div";
-      return `<${tag} class="br-l" ${l.act || ""} style="--c:${l.c || "var(--muted)"}"><ha-icon icon="${l.icon}"></ha-icon><span class="grow">${l.html ?? esc(l.text)}</span>${l.act ? `<ha-icon class="br-go" icon="mdi:chevron-right"></ha-icon>` : ""}</${tag}>`;
-    };
-    // Gleicher Aufbau in allen Modulen: Kopfzeile (Beschriftung, rechts kompakt), große Zahl + Satz, 2 Zeilen, Werte
-    return `
-      <section class="brief ${cls}" style="--tone:${TONE[tone] || tone}" data-tone="${tone}">
-        <div class="br-head">${label ? `<div class="br-label">${label}</div>` : ""}<span class="grow"></span>${side}</div>
-        <div class="br-line">${big ? `<div class="br-big">${big}</div>` : ""}
-          <${act ? "button" : "div"} class="br-h" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(title)}</span></${act ? "button" : "div"}></div>
-        <div class="br-lines">${lines.slice(0, 2).map(line).join("")}</div>
-        ${chips.length ? `<div class="br-chips">${chips.map(([i, v, l, c]) => `<span class="br-c" ${c ? `style="--c:${c}"` : ""}><ha-icon icon="${i}"></ha-icon><b>${v}</b><small>${l}</small></span>`).join("")}</div>` : ""}
-      </section>`;
-  }
 
-  /** Uhrzeit „16:50“, „morgen 05:30“ oder „Mi 06:00“ in so vielen Minuten. */
-  _whenIn(mins) {
-    const now = new Date();
-    const at = new Date(now.getTime() + mins * 60000);
-    const tomorrow = new Date(now.getTime() + 864e5).toDateString() === at.toDateString();
-    const hm = at.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-    return at.toDateString() === now.toDateString() ? hm : tomorrow ? `morgen ${hm}` : `${at.toLocaleDateString("de-DE", { weekday: "short" })} ${hm}`;
-  }
-
-  _inMin(mins) {
-    return mins < 60 ? `in ${Math.max(1, Math.round(mins))} Min.` : mins < 24 * 60 ? `in ${fmt(mins / 60, mins < 600 ? 1 : 0)} h` : "";
-  }
-
-  /** Heizwerk-Lage aus dem aktuellen Stand (für Kopfkachel und Widget „Lage“). */
-  _heatBriefHtml() {
-    const rooms = this._rooms();
-    const st = this._status?.rooms || {};
-    const s = this._status || {};
-    const set = this._data.settings;
-    const f = this._facts();
-    const avgOf = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
-    const avg = avgOf(rooms.map((r) => st[r.id]?.room_temp).filter((t) => t != null));
-    const hum = avgOf(rooms.map((r) => st[r.id]?.humidity).filter((h) => h != null));
-    const below = rooms.filter((r) => {
-      const x = st[r.id] || {};
-      return x.room_temp != null && x.target != null && !["aus", "fenster", "sommer", "warm", "entkalken"].includes(x.mode) && x.target - x.room_temp >= 0.5;
-    });
-    const rep2 = this._report(14);
-    const today = rep2 ? this._sumDay(rep2, 13) : null;
-    return this._heatBrief({ rooms, st, s, set, f, avg, below, today, hum, w: this._weather() });
-  }
-
-
-
-  /** Heizwerk-Lage: Stand, Gründe, Nächstes. */
-  _heatBrief(ctx) {
-    const { rooms, st, s, set, f, avg, below, today, hum, w } = ctx;
-    const n = rooms.length;
-    const roomAct = (r) => `data-action="room-page" data-id="${esc(r.id)}"`;
-    const diffTxt = (r) => fmt((st[r.id].target - st[r.id].room_temp));
-    // Kopfsatz und Zustand
-    let tone = "ok", icon = "mdi:check-circle-outline", title;
-    let act = "";
-    const comfortNow = rooms.filter((r) => ["komfort", "vorheizen"].includes(st[r.id]?.mode)).length;
-    if (!n) { tone = "calm"; icon = "mdi:home-plus-outline"; title = "Noch keine Räume angelegt"; }
-    else if (s.summer) { tone = "calm"; icon = "mdi:weather-sunny"; title = "Sommerpause – die Thermostate ruhen"; }
-    else if (f.open) { tone = "info"; icon = "mdi:window-open-variant"; title = `${f.open} ${f.open > 1 ? "Räume lüften" : "Raum lüftet"} – dort pausiert die Heizung`; }
-    else if (s.vacation) { tone = "calm"; icon = "mdi:palm-tree"; title = `Urlaub – alle Räume auf ${fmt(set.vacation_temp)} °C`; }
-    else if (s.away) { tone = "calm"; icon = "mdi:home-export-outline"; title = this._awayInfo(rooms[0] || {})?.text?.replace("Niemand da", "Niemand zu Hause") || "Niemand zu Hause – abgesenkt"; }
-    else if (s.approaching) { tone = "active"; icon = "mdi:home-import-outline"; title = "Jemand kommt heim – es wird schon geheizt"; }
-    else if (below.length === 1) {
-      const r = below[0];
-      tone = st[r.id].heating ? "active" : "warn"; icon = "mdi:thermometer-chevron-up";
-      title = `${r.name} ${diffTxt(r)} °C unter Soll – ${st[r.id].heating ? "wird aufgeheizt" : "Heizung prüfen"}`;
-      act = roomAct(r);
-    } else if (below.length) {
-      const heating = below.filter((r) => st[r.id].heating).length;
-      tone = heating ? "active" : "warn"; icon = "mdi:thermometer-chevron-up";
-      title = `${below.length} Räume unter Soll – ${heating === below.length ? "werden aufgeheizt" : heating ? `${heating} heizen` : "Heizung prüfen"}`;
-    } else title = comfortNow ? `Alles im Plan – ${comfortNow} ${comfortNow > 1 ? "Räume" : "Raum"} auf Komfort` : "Alles im Plan";
-    // Was gerade zählt
-    const lines = [];
-    const now = Date.now();
-    for (const o of this._openWindows().slice(0, 2)) {
-      const m = o.s.last_changed ? Math.round((now - new Date(o.s.last_changed)) / 60000) : null;
-      lines.push({ icon: "mdi:window-open-variant", c: "#22d3ee", text: `Fenster ${this._entityName(o.id)} offen${m != null ? ` – Pause seit ${m < 90 ? `${m} Min.` : `${fmt(m / 60)} h`}` : ""}`, act: roomAct(o.room) });
-    }
-    for (const r of rooms) {
-      const x = st[r.id] || {};
-      if (!["manuell", "boost"].includes(x.mode)) continue;
-      const until = x.override_until ? new Date(x.override_until).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : null;
-      lines.push({ icon: x.mode === "boost" ? "mdi:rocket-launch-outline" : "mdi:hand-back-right-outline", c: "#8b5cf6",
-        text: x.mode === "boost" ? `${r.name}: Boost${until ? ` bis ${until}` : ""}` : `${r.name} von Hand auf ${fmt(x.target)} °C${until ? ` bis ${until}` : ""}`, act: roomAct(r) });
-    }
-    if (below.length > 1) for (const r of below.slice(0, 2))
-      lines.push({ icon: "mdi:thermometer-chevron-up", c: "#fb923c", text: `${r.name}: ${diffTxt(r)} °C unter Soll${st[r.id].heating ? " – heizt" : ""}`, act: roomAct(r) });
-    const doneV = rooms.filter((r) => st[r.id]?.air?.open?.done);
-    if (doneV.length) lines.unshift({ icon: "mdi:window-closed-variant", c: "#ef4444", text: `Genug gelüftet – Fenster schließen: ${doneV.map((r) => r.name).join(", ")}`, act: `data-action="tab" data-tab="vent"` });
-    const needV = rooms.filter((r) => st[r.id]?.vent);
-    if (needV.length) lines.push({ icon: "mdi:weather-windy", c: "#0891b2", text: `Lüften: ${needV.map((r) => `${r.name} ${st[r.id].vent.minutes} Min.`).join(", ")}`, act: `data-action="tab" data-tab="vent"` });
-    const wx = this._wxAlerts()[0];
-    if (wx) lines.push({ icon: wx.icon, c: "#38bdf8", text: `${wx.text} – ${wx.sub}` });
-    // Nächster Wechsel (gleiche Zeit zusammengefasst)
-    if (!s.summer && !s.vacation) {
-      const next = new Map();
-      for (const r of rooms) {
-        if (r.enabled === false) continue;
-        const info = this._schedInfo(r, st[r.id] || {});
-        const mins = info.blocks && info.blocks.length ? this._nextSwitch(info.blocks, r, info.comfort) : st[r.id]?.next_change;
-        if (mins == null || mins > 36 * 60) continue;
-        const key = `${Math.round(mins)}|${info.comfort ? "eco" : "komfort"}`;
-        if (!next.has(key)) next.set(key, { mins, comfort: info.comfort, names: [], lead: 0 });
-        const e = next.get(key);
-        e.names.push(r.name);
-        if (!info.comfort) e.lead = Math.max(e.lead, this._preLead(r, st[r.id] || {}) || 0);
-      }
-      const first = [...next.values()].sort((a, b) => a.mins - b.mins)[0];
-      if (first) {
-        const names = first.names.length > 2 ? `${first.names.length} Räumen` : first.names.join(" und ");
-        const pre = !first.comfort && first.lead && !s.away ? ` (Vorheizen ab ${this._whenIn(first.mins - first.lead).replace("morgen ", "")})` : "";
-        lines.push({ icon: first.comfort ? "mdi:leaf" : "mdi:sofa-outline", c: first.comfort ? "#60a5fa" : "#facc15",
-          text: `${this._whenIn(first.mins).replace(/^(\d)/, "Um $1")} ${first.comfort ? "Eco" : "Komfort"} in ${names}${pre}` });
-      }
-    }
-    const chips = [
-      [f.heating ? "mdi:fire" : "mdi:fire-off", `${f.heating} von ${n}`, "heizen", f.heating ? "#fb923c" : ""],
-      ...(hum != null && (hum >= 65 || hum <= 35) ? [[humidityInfo(hum).i, `${fmt(hum, 0)} %`, `Luftfeuchte · ${humidityInfo(hum).t}`, "#38bdf8"]] : []),
-      ["mdi:timer-outline", today ? `${fmt(today.heat / 60)} h` : "–", "heute geheizt", ""],
-    ];
-    const date = new Date().toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
-    const side = w ? `<span class="br-wx" title="${esc(w.name)}${w.extra ? ` · ${String(w.extra).replace(/<[^>]+>/g, "")}` : ""}"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)} °C</b><small>${esc(w.label)}</small></span>` : "";
-    return this._brief({ cls: "card br-heat br-mod-heat", tone, icon, act, label: `<ha-icon icon="mdi:home-thermometer-outline"></ha-icon>Im Haus · ${date}`,
-      big: `${fmt(avg)}<span>°C</span>`, title, side, lines, chips });
-  }
-
-  /** Raumkacheln: detailliert oder kompakt (je Gerät gemerkt). */
-  /** Rollläden: detailliert oder kompakt (je Gerät gemerkt). */
-  _rwView() {
-    if (this._rwv) return this._rwv;
-    try {
-      this._rwv = localStorage.getItem("hauswerk.rollansicht") || "detail";
-    } catch (e) {
-      this._rwv = "detail";
-    }
-    return this._rwv;
-  }
-
-  _roomView() {
-    if (this._view) return this._view;
-    try {
-      this._view = localStorage.getItem("hauswerk.raumansicht") || localStorage.getItem("heizwerk.raumansicht") || "detail";
-    } catch (e) {
-      this._view = "detail";
-    }
-    return this._view;
-  }
 
   /** Wetter aus der gewählten weather-Entität, sonst der ersten gefundenen. */
   // ------------------------------------------------------------ Wetter: Satz, fürs Haus, Details
@@ -5061,104 +4686,6 @@ class HauswerkPanel extends HTMLElement {
   }
 
 
-  // ------------------------------------------------------------ Tablet: Wand-Kacheln (groß, eine Statuszeile, Rest beim Antippen)
-  _wallTile({ act, color, ic, area, name, flags = "", value, unit = "", status = "", ctl = "", cls = "" }) {
-    return `<article class="card wt ${cls}" style="--wc:${color}" ${act} role="button" tabindex="0">
-      <div class="wt-h">${ic}<span class="wt-n">${area ? `<small>${esc(area)}</small>` : ""}<b>${esc(name)}</b></span>${flags ? `<span class="wt-f">${flags}</span>` : ""}</div>
-      <div class="wt-v"><b>${value}</b>${unit ? `<small>${unit}</small>` : ""}</div>
-      ${status ? `<div class="wt-s">${status}</div>` : ""}
-      ${ctl ? `<div class="wt-ctl">${ctl}</div>` : ""}
-    </article>`;
-  }
-
-  _roomWall(room) {
-    if (!(room.climates || []).length) return this._roomSetup(room, true);
-    const s = this._status?.rooms?.[room.id] || {};
-    const m = MODE[s.mode || "aus"] || MODE.aus;
-    const info = room.enabled === false ? null : this._schedInfo(room, s);
-    const fl = [];
-    if (s.heating) fl.push(`<ha-icon icon="mdi:fire" style="color:#f97316" title="heizt"></ha-icon>`);
-    // Fenster offen: immer sichtbar, mit Dauer
-    if (s.windows_open) {
-      const mins = s.window_since ? Math.max(0, Math.round((Date.now() - Date.parse(s.window_since)) / 60000)) : null;
-      fl.push(`<span class="wt-chip" style="color:${C.air}" title="Fenster offen"><ha-icon icon="mdi:window-open-variant"></ha-icon>${mins != null ? (mins < 60 ? `${mins} Min.` : `${Math.floor(mins / 60)} Std.`) : "offen"}</span>`);
-    }
-    const vc = this._ventChip(s);
-    if (vc) fl.push(`<ha-icon icon="${vc[0]}" style="color:${vc[2]}" title="${esc(vc[3])}"></ha-icon>`);
-    const fc = this._fireChip(s);
-    if (fc) fl.push(`<ha-icon icon="${fc[0]}" style="color:${fc[2]}" title="${esc(fc[3])}"></ha-icon>`);
-    const sc = this._sunChip(s);
-    if (sc) fl.push(`<ha-icon icon="${sc[0]}" style="color:${sc[2]}" title="${esc(sc[3])}"></ha-icon>`);
-    return this._wallTile({
-      act: `id="room-${room.id}" data-action="room-quick" data-id="${room.id}"`, color: s.windows_open && (s.window_hmip || s.mode === "fenster") ? C.air : m.c,
-      ic: `<span class="wt-ic"><ha-icon icon="${esc(roomIcon(room))}"></ha-icon></span>`, name: room.name, flags: fl.join(""),
-      value: s.room_temp != null ? `${fmt(s.room_temp)}°` : "–",
-      status: (() => {
-        // Betriebsart mit Symbol, dahinter der nächste Wechsel: „Komfort · bis 21:00“, „Eco · Komfort ab 18:00“
-        if (s.windows_open && (s.window_hmip || s.mode === "fenster")) {
-          // Fenster offen – bei Direktverknüpfung in der CCU stellt Homematic selbst um: „HmIP 12,0°“
-          const t = s.window_hmip ? s.hmip_target : s.target;
-          return `<span style="color:${tint(C.air)}"><ha-icon icon="mdi:window-open-variant"></ha-icon><b>Fenster offen</b></span><span class="wt-dim" style="margin-left:6px">· ${s.window_hmip ? "HmIP " : ""}${t != null ? `${fmt(t)}°` : ""}</span>`;
-        }
-        const lbl = s.mode_label || "Automatik aus";
-        let nx = ["komfort", "eco", "vorheizen"].includes(s.mode) ? info?.text || "" : "";
-        if (s.mode === "komfort") nx = nx.replace(/^Komfort (bis|ab) /, "$1 ");
-        if (nx && /^Komfortzeit läuft$/.test(nx)) nx = "";
-        return `<span style="color:${tint(m.c)}"><ha-icon icon="${m.i}"></ha-icon><b>${esc(lbl)}${s.target != null && s.mode !== "aus" ? ` ${fmt(s.target)}°` : ""}</b></span>${nx ? `<span class="wt-dim" style="margin-left:6px">· ${esc(nx)}</span>` : ""}`;
-      })(),
-      cls: s.mode === "aus" ? "off" : "",
-    });
-  }
-
-  _coverWall(c, area) {
-    const p = this._rwPos(c.st);
-    const bad = !c.st || ["unavailable", "unknown"].includes(c.st.state);
-    const moving = c.st?.state === "opening" ? "fährt hoch" : c.st?.state === "closing" ? "fährt runter" : "";
-    const cat = c.rs.cat;
-    const flag = cat === "storm" ? ["mdi:weather-windy-variant", "Sturmschutz", "#ef4444"] : c.rs.contact_open ? ["mdi:door-open", "Tür offen", "#f59e0b"]
-      : cat === "shading" ? ["mdi:sun-thermometer-outline", "Beschattung", "#f97316"] : c.rs.manual ? ["mdi:hand-back-right-outline", "von Hand", C.hand]
-      : c.rs.contact_tilted ? ["mdi:window-open-variant", "gekippt", C.air] : c.cfg.auto === false ? ["mdi:robot-off-outline", "Automatik aus", C.rest] : null;
-    const nx = c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "";
-    const btn = (a, i, t) => {
-      const stop = (a === "open" && c.st?.state === "opening") || (a === "close" && c.st?.state === "closing");
-      return `<button class="wbtn" data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="${stop ? "stop" : a}" title="${stop ? "Stopp" : t}" ${bad ? "disabled" : ""}><ha-icon icon="${stop ? "mdi:stop" : i}"></ha-icon></button>`;
-    };
-    return this._wallTile({
-      act: `data-action="pop-open" data-pop="rwpos:${esc(c.id)}"`, color: flag ? flag[2] : p != null && p <= 5 ? "#3b82f6" : C.rest,
-      ic: bad ? `<span class="wt-ic"><ha-icon icon="mdi:window-shutter-alert"></ha-icon></span>` : `<span class="wt-win">${this._rwWin(c, p)}</span>`,
-      area: area && area.toLowerCase() !== this._entityName(c.id).toLowerCase() ? area : "", name: this._entityName(c.id),
-      value: bad ? "–" : p == null ? esc(c.st.state) : `${fmt(p, 0)} %`,
-      status: bad ? "nicht erreichbar" : moving || (flag ? `<span style="color:${flag[2]}"><ha-icon icon="${flag[0]}"></ha-icon>${flag[1]}</span>` : nx ? `<span class="wt-dim">als Nächstes ${nx}</span>` : ""),
-      ctl: btn("open", "mdi:arrow-up", "hoch") + btn("close", "mdi:arrow-down", "runter"),
-      cls: bad ? "bad" : "",
-    });
-  }
-
-  /** Rollläden eines Raums als eine Wand-Kachel (ein Rollladen: seine eigene Kachel). */
-  _coverAreaWall(area, list) {
-    if (list.length === 1) return this._coverWall(list[0], area);
-    const pos = list.map((c) => this._rwPos(c.st));
-    const ok = list.filter((c) => c.st && !["unavailable", "unknown"].includes(c.st.state));
-    const open = pos.filter((p) => p != null && p >= 95).length, shut = pos.filter((p) => p != null && p <= 5).length;
-    const ids = ok.map((c) => c.id).join(",");
-    const fl = list.map((c) => c.rs.cat === "storm" ? ["mdi:weather-windy-variant", "Sturmschutz", "#ef4444"] : c.rs.contact_open ? ["mdi:door-open", "Tür offen", "#f59e0b"]
-      : c.rs.cat === "shading" ? ["mdi:sun-thermometer-outline", "Beschattung", "#f97316"] : c.rs.manual ? ["mdi:hand-back-right-outline", "von Hand", C.hand] : null).find(Boolean);
-    const nx = list.map((c) => (c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "")).find(Boolean);
-    const run = (dir) => ok.some((c) => c.st.state === dir);
-    const btn = (a, i, t) => {
-      const stop = (a === "open" && run("opening")) || (a === "close" && run("closing"));
-      return `<button class="wbtn" data-action="rw-cmd" data-ids="${esc(ids)}" data-a="${stop ? "stop" : a}" title="${stop ? "Stopp" : t} – alle im Raum" ${ok.length ? "" : "disabled"}><ha-icon icon="${stop ? "mdi:stop" : i}"></ha-icon></button>`;
-    };
-    const avg = pos.filter((p) => p != null);
-    return this._wallTile({
-      act: `data-action="pop-open" data-pop="rwarea:${esc(area)}"`, color: fl ? fl[2] : shut === list.length ? "#3b82f6" : C.rest,
-      ic: `<span class="wt-win">${this._rwWin(list[0], avg.length ? avg.reduce((a, b) => a + b, 0) / avg.length : null)}</span>`, name: area,
-      value: avg.length ? `${fmt(avg.reduce((a, b) => a + b, 0) / avg.length, 0)} %` : "–", unit: `${open} von ${list.length} offen`,
-      status: fl ? `<span style="color:${fl[2]}"><ha-icon icon="${fl[0]}"></ha-icon>${fl[1]}</span>` : nx ? `<span class="wt-dim">als Nächstes ${nx}</span>` : "",
-      ctl: btn("open", "mdi:arrow-up", "hoch") + btn("close", "mdi:arrow-down", "runter"),
-    });
-  }
-
   /** Lichter eines Raums als eine Wand-Kachel (ein Licht: seine eigene Kachel). */
   /** Was eine Leuchte kann: dimmen, Weißton, Farbe (mit Kelvin-Bereich). */
   _lwCaps(l) {
@@ -5238,57 +4765,6 @@ class HauswerkPanel extends HTMLElement {
     return rows;
   }
 
-  /** Haus bei Nacht: je Stockwerk eine Fensterreihe (oben das oberste), Außenbereiche als Laternen neben dem Haus. */
-  _lwHouse(sorted) {
-    const rows = this._lwFloors(sorted);
-    const floors = [...rows.keys()].filter((f) => f !== 9).sort((a, b) => b - a);
-    const outside = rows.get(9) || [];
-    const perRow = Math.max(2, ...floors.map((f) => rows.get(f).length));
-    const ww = 40, gap = 8, lab = 16, wh = 30;
-    const side = outside.length ? 38 : 8;
-    const bodyW = perRow * ww + (perRow - 1) * gap + 24;
-    const W = side * 2 + bodyW;
-    const roofH = 34, top = roofH + 6;
-    const H = top + floors.length * (wh + lab + 6) + 8;
-    const FL = { "-1": "KG", 0: "EG", 1: "OG", 2: "DG", 3: "DG" };
-    const win = (x, y, w, { area, list }) => {
-      const on = list.filter((l) => l.st?.state === "on");
-      const c = on.length ? this._lwColor(on[0]) : "";
-      const pct = on.length ? Math.max(...on.map((l) => this._lwPct(l) ?? 100)) : 0;
-      const pop = list.length === 1 ? `lwbri:${list[0].id}` : `lwarea:${area}`;
-      const maxCh = Math.max(5, Math.floor(w / 5.6));
-      return `<g class="lwh-w ${on.length ? "on" : ""}" data-action="pop-open" data-pop="${esc(pop)}" style="--wc:${c};--wo:${(0.45 + 0.55 * pct / 100).toFixed(2)}" role="button">
-        <title>${esc(area)} – ${on.length ? `${on.length} an` : "aus"}</title>
-        <rect x="${x}" y="${y}" width="${w}" height="${wh}" rx="4"></rect>
-        <line x1="${x + w / 2}" y1="${y}" x2="${x + w / 2}" y2="${y + wh}"></line><line x1="${x}" y1="${y + wh / 2}" x2="${x + w}" y2="${y + wh / 2}"></line>
-        <text x="${x + w / 2}" y="${y + wh + 12}">${esc(area.length > maxCh ? `${area.slice(0, maxCh - 1)}…` : area)}</text></g>`;
-    };
-    let out = "";
-    floors.forEach((f, r) => {
-      const list = rows.get(f);
-      const y = top + r * (wh + lab + 6);
-      const n = list.length;
-      const w = Math.min(ww * 1.6, (bodyW - 24 - (n - 1) * gap) / n);
-      const span = n * w + (n - 1) * gap;
-      const x0 = side + (bodyW - span) / 2;
-      out += `<text class="lwh-fl" x="${side + 4}" y="${y - 3}">${FL[f] ?? ""}</text>`;
-      list.forEach((it, k) => { out += win(x0 + k * (w + gap), y, w, it); });
-    });
-    const lamp = (x, { area, list }) => {
-      const on = list.filter((l) => l.st?.state === "on");
-      const c = on.length ? this._lwColor(on[0]) : "";
-      const pop = list.length === 1 ? `lwbri:${list[0].id}` : `lwarea:${area}`;
-      return `<g class="lwh-l ${on.length ? "on" : ""}" data-action="pop-open" data-pop="${esc(pop)}" style="--wc:${c}" role="button"><title>${esc(area)} – ${on.length ? `${on.length} an` : "aus"}</title>
-        <line x1="${x}" y1="${H - 4}" x2="${x}" y2="${H - 34}"></line><circle cx="${x}" cy="${H - 38}" r="7"></circle>
-        <text x="${x}" y="${H - 50}">${esc(area.length > 8 ? `${area.slice(0, 7)}…` : area)}</text></g>`;
-    };
-    outside.forEach((it, k) => { out += lamp(k % 2 === 0 ? side / 2 : W - side / 2, it); });
-    return `<svg class="lwhouse" viewBox="0 0 ${W} ${H}" aria-label="Haus" style="width:${Math.round(Math.min(360, W * 1.35))}px">
-      <path class="lwh-roof" d="M${side - 6} ${roofH} L${W / 2} 4 L${W - side + 6} ${roofH}"></path>
-      <rect class="lwh-body" x="${side}" y="${roofH - 2}" width="${bodyW}" height="${H - roofH - 2}" rx="6"></rect>${out}
-      ${this._admin ? `<g class="lwh-gear" data-action="pop-open" data-pop="lwhouse" role="button"><title>Räume im Haus anordnen</title><circle cx="${W - side - 12}" cy="${roofH + 10}" r="9"></circle><text x="${W - side - 12}" y="${roofH + 14}">⋯</text></g>` : ""}</svg>`;
-  }
-
   /** Fenster „Räume im Haus“: Stockwerk und Reihenfolge je Raum. */
   _lwHousePop() {
     const lights = this._lwLights();
@@ -5339,123 +4815,6 @@ class HauswerkPanel extends HTMLElement {
     } catch (e) { /* Fehler meldet _ws */ }
   }
 
-  /** Zeitleiste des Abends: schmale Leiste mit Punkten (jetzt, Schaltungen, Sonne) und darunter die nächsten Schaltungen als Knöpfe. */
-  _lwTimeline(lights) {
-    const now = new Date();
-    const nowM = now.getHours() * 60 + now.getMinutes();
-    const raw = [];
-    for (const l of lights) {
-      if (l.cfg.auto === false) continue;
-      for (const p of l.ls.plan || []) {
-        if (p.start > nowM) raw.push({ m: p.start, action: "on", l });
-        if (p.end > nowM && p.end <= 1440 + 720) raw.push({ m: p.end, action: "off", l });
-      }
-      const nx = l.ls.next;
-      if (nx) raw.push({ m: nx.min + (nx.day ? 1440 : 0), action: nx.action, l });
-    }
-    // je Leuchte und Richtung nur der erste Wechsel; Wechsel derselben Richtung binnen 20 Min. zusammenfassen
-    const seen = new Set();
-    const evs = raw.sort((a, b) => a.m - b.m).filter((e) => { const k = `${e.l.id}:${e.action}:${e.m}`; if (seen.has(k)) return false; seen.add(k); return true; });
-    const groups = [];
-    for (const e of evs) {
-      const g = groups.find((x) => x.action === e.action && e.m - x.m <= 20 && e.m >= x.m);
-      if (g) { if (!g.ls.some((l) => l.id === e.l.id)) g.ls.push(e.l); g.m2 = e.m; }
-      else groups.push({ m: e.m, m2: e.m, action: e.action, ls: [e.l] });
-    }
-    const S = this._hass.states[this._data?.settings?.sun_entity || "sun.sun"]?.attributes || {};
-    const sunM = (iso) => { if (!iso) return null; const d = new Date(iso); let m = d.getHours() * 60 + d.getMinutes(); if (d.toDateString() !== now.toDateString()) m += 1440; return m; };
-    const set = sunM(S.next_setting), rise = sunM(S.next_rising);
-    const endM = Math.min(nowM + 1080, Math.max(nowM + 360, (rise != null && rise <= nowM + 1080 ? rise : 0), (groups[groups.length - 1]?.m2 ?? 0) + 30));
-    const span = endM - nowM;
-    const pct = (m) => ((Math.min(endM, Math.max(nowM, m)) - nowM) / span) * 100;
-    const tt = (m) => `${m >= 1440 ? "morgen " : ""}${t2(m % 1440)}`;
-    const darkFrom = set != null && set <= endM ? set : this._sunDark() ? nowM : null;
-    const darkTo = rise != null && rise <= endM ? rise : endM;
-    const dark = darkFrom != null ? `<i class="lwtl-dark" style="left:${pct(darkFrom).toFixed(1)}%;width:${(pct(darkTo) - pct(darkFrom)).toFixed(1)}%"></i>` : "";
-    // Stunden-Marken alle 3 Std.
-    const ticks = [];
-    for (let m = Math.ceil((nowM + 30) / 180) * 180; m < endM - 20; m += 180) ticks.push(`<span class="lwtl-tick" style="left:${pct(m).toFixed(1)}%">${t2(m % 1440)}</span>`);
-    const sun = [[set, "mdi:weather-sunset-down"], [rise, "mdi:weather-sunset-up"]].filter(([m]) => m != null && m > nowM && m <= endM)
-      .map(([m, i]) => `<span class="lwtl-sun" style="left:${pct(m).toFixed(1)}%" title="${tt(m)}"><ha-icon icon="${i}"></ha-icon></span>`).join("");
-    const shown = groups.filter((g) => g.m <= endM);
-    const dots = shown.map((g) => `<i class="lwtl-dot ${g.action}" style="left:${pct(g.m).toFixed(1)}%"></i>`).join("");
-    const who = (g) => g.ls.length === 1 ? this._lwName(g.ls[0]) : g.ls.length <= 2 ? g.ls.map((l) => this._lwName(l)).join(", ") : `${g.ls.length} Lichter`;
-    const chips = shown.slice(0, 4).map((g) => {
-      const areas = [...new Set(g.ls.map((l) => l.ls.area || "Ohne Raum"))];
-      const pop = g.ls.length === 1 ? `lwbri:${g.ls[0].id}` : areas.length === 1 ? `lwarea:${areas[0]}` : `lwtl:${g.m}:${g.action}`;
-      return `<button class="lwtl-c ${g.action}" data-action="pop-open" data-pop="${esc(pop)}" title="${esc(g.ls.map((l) => this._lwNameRoom(l)).join(", "))}">
-        <ha-icon icon="${g.action === "on" ? "mdi:lightbulb-on" : "mdi:lightbulb-off-outline"}"></ha-icon><b>${tt(g.m)}${g.m2 > g.m ? `–${t2(g.m2 % 1440)}` : ""}</b><span>${g.action === "on" ? "an" : "aus"} · ${esc(who(g))}</span></button>`;
-    }).join("");
-    this._lwTlGroups = shown;
-    return `<div class="lwtl"><div class="lwtl-track">${dark}${ticks.join("")}${sun}${dots}<i class="lwtl-now"></i></div>
-      <div class="lwtl-cs">${chips || `<small class="muted">Keine Schaltung geplant bis ${tt(endM)}</small>`}${shown.length > 4 ? `<small class="muted">+${shown.length - 4}</small>` : ""}</div></div>`;
-  }
-
-  /** Kachel einer eingeschalteten Leuchte: Lampe mit Schein in Lichtfarbe, Pegel = Helligkeit, Wischen dimmt. */
-  _lwOnTile(l, area) {
-    const pct = this._lwPct(l);
-    const c = this._lwCaps(l);
-    const col = this._lwColor(l);
-    const off = l.ls.off;
-    const ring = off?.at && off.dur ? `<svg class="lwt-ring" viewBox="0 0 100 100" data-lw-ring="${esc(off.at)}" data-dur="${off.dur}" style="--rf:${this._lwRingFrac(off.at, off.dur)}"><circle cx="50" cy="50" r="46"></circle><circle class="rf" cx="50" cy="50" r="46" pathLength="1"></circle></svg>` : "";
-    const st = off?.at ? `<span class="lwt-tm"><ha-icon icon="mdi:timer-outline"></ha-icon>aus in <span data-lw-until="${esc(off.at)}">${this._lwLeft(off.at)}</span></span>`
-      : l.ls.ccu ? `<span style="color:#38bdf8"><ha-icon icon="mdi:link-variant"></ha-icon>HmIP</span>`
-      : l.ls.manual && l.cfg.auto !== false ? `<span style="color:${C.hand}"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>von Hand</span>`
-      : l.ls.night ? `<span><ha-icon icon="mdi:weather-night"></ha-icon>Nachtlicht</span>`
-      : l.cfg.auto !== false && l.ls.cause ? `<span>${esc(l.ls.cause)}</span>` : "";
-    const nx = l.ls.next && l.cfg.auto !== false && l.ls.next.action === "off" ? `<span class="lwt-nx">aus ${this._lwWhen(l.ls.next)}</span>` : "";
-    return `<article class="card lwt" style="--lc:${col};--lv:${pct ?? 100}" data-lwdim="${esc(l.id)}" data-dim="${c.dim ? 1 : 0}" role="button" tabindex="0" aria-label="${esc(this._lwName(l))}">
-      <i class="lwt-fill"></i>
-      <div class="lwt-top"><span class="lwt-lamp">${ring}<i class="lwt-glow"></i><ha-icon icon="${this._lwIco(l, true)}"></ha-icon></span>
-        <button class="lwt-more" data-action="pop-open" data-pop="lwbri:${esc(l.id)}" title="Helligkeit und Farbe"><ha-icon icon="mdi:dots-horizontal"></ha-icon></button></div>
-      <div class="lwt-n">${area && area !== this._lwName(l) && area !== "Ohne Raum" ? `<small>${esc(area)}</small>` : ""}<b>${esc(this._lwName(l))}</b></div>
-      ${c.dim && pct != null ? `<div class="lwt-v"><b data-lwval>${pct}</b><small>%</small></div>` : ""}
-      <div class="lwt-s">${st}${nx}</div>
-    </article>`;
-  }
-
-  /** Ausgeschaltete (oder nicht erreichbare) Leuchte als kleiner Knopf: Lampe schaltet ein, Name öffnet das Fenster. */
-  _lwOffChip(l, area) {
-    const bad = !l.st || ["unavailable", "unknown"].includes(l.st.state);
-    const mot = this._lwMotion(l);
-    const nx = l.ls.next && l.cfg.auto !== false && l.ls.next.action === "on" ? `an ${this._lwWhen(l.ls.next)}` : "";
-    return `<div class="lwoff ${bad ? "bad" : ""}">
-      <button class="lwoff-b" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="on" ${bad ? "disabled" : ""} title="Einschalten"><ha-icon icon="${this._lwIco(l, false, false)}"></ha-icon>${bad ? `<span class="lwoff-warn"><ha-icon icon="mdi:alert"></ha-icon></span>` : mot ? `<span class="lw-mot"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : ""}</button>
-      <button class="lwoff-n" data-action="pop-open" data-pop="lwbri:${esc(l.id)}"><b>${esc(this._lwName(l))}</b><small>${esc(bad ? "nicht erreichbar" : [area !== "Ohne Raum" && area !== this._lwName(l) ? area : "", l.ls.manual && l.cfg.auto !== false ? "von Hand aus" : nx].filter(Boolean).join(" · ") || "aus")}</small></button>
-    </div>`;
-  }
-
-  /** Lichtwerk im Tablet (Wand): Haus bei Nacht, Zeitleiste, Stimmungen; eingeschaltete Lichter groß, ausgeschaltete als Knöpfe. */
-  _lwWallPage(lights, sorted) {
-    const isBad = (l) => !l.st || ["unavailable", "unknown"].includes(l.st.state);
-    const on = lights.filter((l) => !isBad(l) && l.st.state === "on");
-    const rest = lights.filter((l) => !on.includes(l));
-    const areaOf = (l) => l.ls.area || "Ohne Raum";
-    const s = this._lwStatus || {};
-    const manual = lights.filter((l) => l.ls.manual && !l.ls.ccu && l.cfg.auto !== false);
-    const bad = lights.filter(isBad);
-    const sub = s.away && on.length ? `<span style="color:${C.sun}">Niemand zu Hause – ${on.length === 1 ? "1 Licht brennt" : `${on.length} Lichter brennen`}</span>`
-      : manual.length ? `<span style="color:${C.hand}">${esc(manual.map((l) => this._lwNameRoom(l)).slice(0, 2).join(", "))} von Hand – Automatik wartet</span>`
-      : bad.length ? `<span style="color:${C.alert}">${bad.length} nicht erreichbar</span>`
-      : on.length ? esc(on.map((l) => this._lwName(l)).slice(0, 3).join(", ")) : "Alles aus";
-    const head = `<section class="card lwhead">
-      ${this._lwHouse(sorted)}
-      <div class="lwh-txt"><div class="lwh-big"><b>${on.length}</b><span>von ${lights.length} an</span>${this._admin ? `<button class="br-act lwh-add" data-action="pop-open" data-pop="lwadd" title="Licht hinzufügen"><ha-icon icon="mdi:plus"></ha-icon></button>` : ""}</div><small>${sub}</small></div>
-      ${this._lwTimeline(lights)}
-      ${on.length ? `<div class="lwh-moods">${this._lwMoodBar(on, LW_MOODS_HOUSE, true)}</div>` : ""}
-    </section>`;
-    const cols = on.length <= 3 ? 3 : 4;
-    let onHtml;
-    if (!on.length) onHtml = `<div class="lwall-off"><ha-icon icon="mdi:weather-night"></ha-icon><b>Alles aus</b><small>Lampe unten antippen zum Einschalten</small></div>`;
-    else if (on.length > 8) {
-      const g = new Map();
-      for (const l of on) { const a = areaOf(l); if (!g.has(a)) g.set(a, []); g.get(a).push(l); }
-      onHtml = [...g.entries()].map(([a, ls]) => `<div class="lwarea-h">${esc(a)}</div><div class="lwgrid" style="--cols:${cols}">${ls.map((l) => this._lwOnTile(l, "")).join("")}</div>`).join("");
-    } else onHtml = `<div class="lwgrid" style="--cols:${cols}">${on.map((l) => this._lwOnTile(l, areaOf(l))).join("")}</div>`;
-    const offHtml = rest.length ? `<div class="lwoffs"><div class="lwoffs-h"><ha-icon icon="mdi:lightbulb-outline"></ha-icon>Aus · ${rest.length}</div><div class="lwoffs-g">${rest.sort((a, b) => isBad(a) - isBad(b) || areaOf(a).localeCompare(areaOf(b), "de")).map((l) => this._lwOffChip(l, areaOf(l))).join("")}</div></div>` : "";
-    return `<div class="lwwall ${this._sunDark() ? "night" : ""}">${head}${onHtml}${offHtml}</div>`;
-  }
-
   /** Wischen auf einer Licht-Kachel: hoch/runter dimmt (Pegel füllt sich), Tippen schaltet aus, lange drücken öffnet das Fenster. */
   _lwDimStart(e) {
     const tile = e.composedPath().find((n) => n.dataset?.lwdim !== undefined);
@@ -5497,40 +4856,6 @@ class HauswerkPanel extends HTMLElement {
   }
 
 
-
-  _roomMini(room) {
-    if (!(room.climates || []).length) return this._roomSetup(room, true);
-    const s = this._status?.rooms?.[room.id] || {};
-    const mode = s.mode || "aus";
-    const m = MODE[mode] || MODE.aus;
-    const info = room.enabled === false ? null : this._schedInfo(room, s);
-    const day = this._planDay(0);
-    return `
-      <article class="rmini tap ${mode === "aus" ? "off" : ""}" id="room-${room.id}" style="--rc:${this._roomColor(room.id)}; --c:${m.c}" data-action="room-quick" data-id="${room.id}" title="Tippen für manuelle Änderungen">
-        <div class="rm-head">
-          <span class="rm-ic"><ha-icon icon="${esc(roomIcon(room))}"></ha-icon></span>
-          <button class="rm-name rlink" data-action="room-page" data-id="${room.id}" title="Raum öffnen">${esc(room.name)}</button>
-          ${this._admin ? `<button class="icon tiny" data-action="room-edit" data-id="${room.id}" title="Bearbeiten"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
-        </div>
-        ${`<div class="rm-ind">${`
-          ${s.heating ? `<ha-icon class="rm-fire" icon="mdi:fire" title="Heizt"></ha-icon>` : ""}
-          ${(() => { const fc = this._fireChip(s); return fc ? `<span class="rm-dev on" style="color:${fc[2]}" title="${esc(fc[3])}"><ha-icon icon="${fc[0]}"></ha-icon>${esc(fc[1])}</span>` : ""; })()}
-          ${(() => { const vc = this._ventChip(s); return vc ? `<span class="rm-dev on" style="color:${vc[2]}" title="${esc(vc[3])}"><ha-icon icon="${vc[0]}"></ha-icon>${esc(vc[1])}</span>` : s.windows_open ? `<ha-icon class="rm-win" icon="mdi:window-open-variant" title="Fenster offen"></ha-icon>` : ""; })()}
-          ${(() => {
-            const dv = this._devIndicators(room);
-            return (dv.valve != null ? `<span class="rm-dev ${dv.valve > 0 ? "on" : ""}" title="Ventil ${fmt(dv.valve, 0)} % offen"><ha-icon icon="mdi:valve"></ha-icon>${fmt(dv.valve, 0)}%</span>` : "")
-              + (dv.floor?.on ? `<span class="rm-dev on" title="${esc(dv.floor.label)} heizt – ${esc(dv.floor.names)}"><ha-icon icon="mdi:heating-coil"></ha-icon></span>` : "")
-              + (s.assist?.on ? `<span class="rm-dev on" title="Heizkörper hilft nach (Mischbetrieb)"><ha-icon icon="mdi:radiator"></ha-icon></span>` : "");
-          })()}
-        `.trim()}</div>`}
-        <div class="rm-body">
-          <span class="rm-temp">${fmt(s.room_temp)}<small>°C</small></span>
-          <span class="rm-tgt"><small>Soll</small><b style="color:${tint(tempColor(s.target))}">${fmt(s.target)} °C</b></span>
-        </div>
-        <div class="rm-mode" title="${esc(s.cause || "")}"><ha-icon icon="${m.i}"></ha-icon>${esc(s.mode_label || "Automatik aus")}${info ? `<span class="grow"></span><small>${esc(info.text)}</small>` : ""}</div>
-        ${info?.blocks ? this._dayBar(info.blocks, room, day, true, this._preLead(room, s), this._awayInfo(room), this._todaySegs(s)) : `<div class="rm-nobar"></div>`}
-      </article>`;
-  }
 
   // ------------------------------------------------------------ Heizpläne: gemeinsame Pläne, im Raum auswählbar
   _viewPlans() {
@@ -6070,44 +5395,6 @@ class HauswerkPanel extends HTMLElement {
     return `<div class="mc-page ${T ? "mc-lw-wall" : ""}">${head}${secs}</div>`;
   }
 
-  _lwBrief(lights) {
-    const s = this._lwStatus || {};
-    const on = lights.filter((l) => l.st?.state === "on");
-    const manual = lights.filter((l) => l.ls.manual && !l.ls.ccu && l.cfg.auto !== false);
-    const hmip = lights.filter((l) => l.ls.ccu);
-    const motion = lights.filter((l) => l.ls.motion);
-    const bad = lights.filter((l) => !l.st || ["unavailable", "unknown"].includes(l.st.state));
-    const act = (l) => `data-action="pop-open" data-pop="lwbri:${esc(l.id)}"`;
-    let tone = "ok", icon = "mdi:lightbulb-outline", title;
-    const nx = s.next;
-    if (s.away && on.length) { tone = "warn"; icon = "mdi:home-alert-outline"; title = `Niemand zu Hause – ${on.length} ${on.length === 1 ? "Licht brennt" : "Lichter brennen"}`; }
-    else if (nx) {
-      const l = lights.find((x) => x.id === nx.entity_id);
-      tone = manual.length ? "hand" : on.length ? "active" : "ok";
-      icon = nx.action === "on" ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-off-outline";
-      title = `${nx.day ? "Morgen um" : "Um"} ${t2(nx.min)} ${nx.action === "on" ? "an" : "aus"} – ${nx.count > 1 ? `${nx.count} Lichter` : esc(l ? this._lwNameRoom(l) : "Licht")} (${nx.reason})`;
-    } else {
-      tone = on.length ? "active" : "calm";
-      icon = on.length ? "mdi:lightbulb-group" : "mdi:weather-night";
-      title = on.length ? `${on.length} ${on.length === 1 ? "Licht an" : "Lichter an"} – keine Schaltung geplant` : "Alles aus – keine Schaltung geplant";
-    }
-    const lines = [];
-    for (const l of hmip.slice(0, 2))
-      lines.push({ icon: "mdi:link-variant", c: "#0ea5e9", text: `${this._lwNameRoom(l)} HmIP an`, act: act(l) });
-    for (const l of manual.slice(0, 2))
-      lines.push({ icon: "mdi:hand-back-right-outline", c: C.hand, text: `${this._lwNameRoom(l)} von Hand ${l.st?.state === "on" ? "an" : "aus"} – Automatik wartet${l.ls.manual.until ? ` bis ${new Date(l.ls.manual.until).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : " bis zum nächsten Wechsel"}`, act: act(l) });
-    for (const l of motion.slice(0, 1)) lines.push({ icon: "mdi:motion-sensor", c: C.ok, text: `${this._lwNameRoom(l)}: Bewegung`, act: act(l) });
-    const night = on.filter((l) => l.ls.night);
-    if (night.length) lines.push({ icon: "mdi:weather-night", c: "#6366f1", text: `Nachtlicht: ${night.map((l) => this._lwNameRoom(l)).join(", ")}` });
-    if (bad.length) lines.push({ icon: "mdi:lightbulb-alert-outline", c: C.alert, text: `${bad.length} nicht erreichbar: ${bad.slice(0, 3).map((l) => this._lwNameRoom(l)).join(", ")}` });
-    const chips = [["mdi:lightbulb-on-outline", String(on.length), "an", ""], ["mdi:lightbulb-outline", String(lights.length - on.length), "aus", ""],
-      ...(manual.length ? [["mdi:hand-back-right-outline", String(manual.length), "von Hand", C.hand]] : []),
-      ...(motion.length ? [["mdi:motion-sensor", String(motion.length), "Bewegung", C.ok]] : [])];
-    const ids = on.map((l) => l.id).join(",");
-    const side = `<span class="br-acts">${this._admin ? `<button class="br-act" data-action="pop-open" data-pop="lwadd" title="Licht hinzufügen"><ha-icon icon="mdi:plus"></ha-icon></button>` : ""}${on.length ? `<button class="br-act" data-action="lw-cmd" data-ids="${ids}" data-a="off" title="Alle aus"><ha-icon icon="mdi:lightbulb-off-outline"></ha-icon><span>Alle aus</span></button>` : ""}</span>`;
-    return this._brief({ cls: "card br-mod-lw", tone, icon, label: `<ha-icon icon="mdi:lightbulb-outline"></ha-icon>Lichtwerk · jetzt`, big: `${on.length}<span>/${lights.length} an</span>`, title, side, lines, chips });
-  }
-
 
   _viewLights() {
     if (!this._data.lichtwerk) return `<section class="card empty"><ha-icon icon="mdi:lightbulb-alert-outline"></ha-icon><h2>Lichtwerk nicht geladen</h2><p>Bitte Home Assistant neu starten.</p></section>`;
@@ -6116,79 +5403,7 @@ class HauswerkPanel extends HTMLElement {
       return `<section class="card empty"><ha-icon icon="mdi:lightbulb-outline"></ha-icon><h2>Noch keine Lichter</h2>
         <p>Wähle die Lichter, die Lichtwerk schalten soll – nach Sonne, Helligkeit, Uhrzeit, Bewegung oder einer anderen Entität, mit Nachtlicht und dynamischem Licht. Vorbild ist das Blueprint „Smart Light“.</p>
         ${this._admin ? `<button class="primary" data-action="pop-open" data-pop="lwadd"><ha-icon icon="mdi:auto-fix"></ha-icon>Licht hinzufügen</button>` : ""}</section>`;
-    if (this._mc) return this._mcLights(lights);
-    const head = this._lwBrief(lights);
-    const groups = new Map();
-    for (const l of lights) {
-      const area = l.ls.area || "Ohne Raum";
-      if (!groups.has(area)) groups.set(area, []);
-      groups.get(area).push(l);
-    }
-    const view = this._lwView();
-    const compact = view === "compact";
-    const tile = (l, areaLabel = "") => {
-      const bad = !l.st || ["unavailable", "unknown"].includes(l.st.state);
-      const on = l.st?.state === "on";
-      const pct = this._lwPct(l);
-      const dim = l.id.startsWith("light.") && (l.ls.modes || []).some((m) => m !== "onoff");
-      const stTxt = bad ? "nicht erreichbar" : on ? `an${dim && pct != null ? ` · ${pct} %` : ""}` : "aus";
-      const flags = [];
-      const mot = this._lwMotion(l);
-      const ccuMotion = this._lwLinkPeers(l).some((x) => x.name === l.ls.ccu && x.kind === "motion");
-      if (l.ls.ccu) flags.push([ccuMotion ? "mdi:motion-sensor" : "mdi:link-variant", "HmIP", "#0ea5e9"]);
-      else if (l.ls.manual && l.cfg.auto !== false) flags.push(["mdi:hand-back-right-outline", "von Hand – Automatik wartet", C.hand]);
-      if (l.ls.motion) flags.push(["mdi:motion-sensor", "Bewegung", C.ok]);
-      if (on && l.ls.night) flags.push(["mdi:weather-night", "Nachtlicht", "#6366f1"]);
-      if (on && l.ls.off) flags.push(["mdi:timer-outline", this._lwOffTxt(l.ls.off), C.ok]);
-      const hl = l.ls.health || {};
-      if (hl.fail) flags.push(["mdi:alert-circle-outline", `schaltet nicht (sollte ${hl.fail.want === "on" ? "an" : "aus"})`, C.alert]);
-      if (hl.battery_low) flags.push(["mdi:battery-alert-variant-outline", hl.battery != null ? `Batterie ${hl.battery} %` : "Batterie schwach", C.alert]);
-      if (hl.weak) flags.push(["mdi:wifi-strength-1-alert", `Funk schwach${hl.signal != null ? ` · ${hl.signal} dBm` : ""}`, C.sun]);
-      const nx = l.ls.next;
-      const info = [
-        ...(on && l.ls.since ? [["mdi:clock-outline", `an seit ${new Date(l.ls.since).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`]] : []),
-        ...(nx && l.cfg.auto !== false ? [[nx.action === "on" ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-off-outline", `${nx.action === "on" ? "an" : "aus"} ${this._lwWhen(nx)}`, nx.reason]] : []),
-        ...(l.cfg.auto !== false ? [["mdi:tune-variant", this._lwProfName(l.cfg.profile)]] : []),
-      ];
-      return `
-        <article class="card lw-c ${bad ? "bad" : ""} ${on ? "on" : ""}" style="--lc:${this._lwColor(l)}">
-          <div class="rw-top">
-            <button class="lw-bulb ${on ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${on ? "off" : "on"}" title="${on ? "Ausschalten" : "Einschalten"}" ${bad ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, on, bad)}"></ha-icon>${mot ? `<span class="lw-mot" title="Schaltet über Bewegungsmelder: ${esc(mot.join(", "))}"><ha-icon icon="mdi:motion-sensor"></ha-icon></span>` : ""}</button>
-            <button class="grow lw-name" data-action="pop-open" data-pop="lwbri:${esc(l.id)}" title="Helligkeit">${areaLabel && areaLabel.toLowerCase() !== this._lwName(l).toLowerCase() ? `<small class="rw-al">${esc(areaLabel)}</small>` : ""}<b>${esc(this._lwName(l))}</b><small>${esc(stTxt)}${l.ls.cause && l.cfg.auto !== false ? ` · ${esc(l.ls.cause)}` : ""}</small></button>
-            ${this._admin ? `<button class="icon" data-action="pop-open" data-pop="lwl:${esc(l.id)}" title="Einstellungen dieses Lichts"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
-          </div>
-          ${l.cfg.auto !== false ? `<div class="rw-next">${this._lwDayBar(l, true)}</div>` : ""}
-          ${flags.length ? `<div class="rw-flags">${flags.map(([i, t, c]) => `<span style="--c:${c}"><ha-icon icon="${i}"></ha-icon>${t}</span>`).join("")}${l.ls.manual && !l.ls.ccu && l.cfg.auto !== false ? `<button class="link" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="resume"><ha-icon icon="mdi:robot-outline"></ha-icon>Automatik übernimmt</button>` : ""}</div>` : ""}
-          <div class="rw-info">${info.map(([i, t, tt]) => `<span title="${esc(tt || t)}"><ha-icon icon="${i}"></ha-icon>${esc(t)}</span>`).join("")}</div>
-          ${dim && !bad ? `<div class="lw-dim"><ha-icon icon="mdi:brightness-6"></ha-icon><div class="lw-meter"><i style="width:${pct ?? 0}%"></i></div><b>${pct != null ? `${pct} %` : "aus"}</b><button class="sbtn" data-action="pop-open" data-pop="lwbri:${esc(l.id)}" title="Helligkeit"><ha-icon icon="mdi:tune-vertical"></ha-icon></button></div>` : ""}
-        </article>`;
-    };
-    const mini = (l) => {
-      const bad = !l.st || ["unavailable", "unknown"].includes(l.st.state);
-      const on = l.st?.state === "on";
-      const pct = this._lwPct(l);
-      const mot = this._lwMotion(l);
-      const flag = l.ls.ccu ? [this._lwLinkPeers(l).some((x) => x.name === l.ls.ccu && x.kind === "motion") ? "mdi:motion-sensor" : "mdi:link-variant", "#0ea5e9"] : l.cfg.auto === false ? (mot ? ["mdi:motion-sensor", "var(--muted)"] : null) : l.ls.manual ? ["mdi:hand-back-right-outline", C.hand] : l.ls.motion ? ["mdi:motion-sensor", C.ok] : on && l.ls.night ? ["mdi:weather-night", "#6366f1"] : mot ? ["mdi:motion-sensor", "var(--muted)"] : null;
-      return `
-        <article class="card rw-m lw-m ${bad ? "bad" : ""}" style="--lc:${this._lwColor(l)}" data-action="pop-open" data-pop="lwbri:${esc(l.id)}" role="button" tabindex="0" title="Helligkeit">
-          <div class="rwm-top"><b>${esc(this._lwName(l))}</b>${on && l.ls.off?.at ? `<small class="lw-offm"><span data-lw-until="${esc(l.ls.off.at)}">${this._lwLeft(l.ls.off.at)}</span></small>` : ""}${flag ? `<ha-icon icon="${flag[0]}" style="color:${flag[1]}"></ha-icon>` : ""}</div>
-          <div class="rwm-pos"><ha-icon class="lw-mi" icon="${this._lwIco(l, on, bad)}"></ha-icon><b>${bad ? "–" : on ? (pct != null && pct < 100 ? `${pct} %` : "an") : "aus"}</b>${l.ls.next && l.cfg.auto !== false ? `<small class="rwm-nx">${this._lwWhen(l.ls.next).replace("morgen ", "")} ${l.ls.next.action === "on" ? "↑" : "↓"}</small>` : ""}</div>
-          <div class="rwm-ctl"><button class="sbtn" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${on ? "off" : "on"}" ${bad ? "disabled" : ""} title="${on ? "Aus" : "An"}"><ha-icon icon="mdi:power"></ha-icon></button></div>
-        </article>`;
-    };
-    const tog = `<div class="shead outer"><ha-icon icon="mdi:lightbulb-group-outline"></ha-icon><h3>Licht</h3><span class="count">${lights.length}</span><span class="grow"></span>
-      <div class="vtog" role="group" aria-label="Ansicht">
-        <button class="${view === "detail" || !["compact", "rooms"].includes(view) ? "on" : ""}" data-action="lw-view" data-v="detail" title="Detailliert"><ha-icon icon="mdi:view-agenda-outline"></ha-icon><span>Detailliert</span></button>
-        <button class="${compact ? "on" : ""}" data-action="lw-view" data-v="compact" title="Kompakt"><ha-icon icon="mdi:view-grid-outline"></ha-icon><span>Kompakt</span></button>
-        <button class="${view === "rooms" ? "on" : ""}" data-action="lw-view" data-v="rooms" title="Räume"><ha-icon icon="mdi:floor-plan"></ha-icon><span>Räume</span></button>
-      </div></div>`;
-    const sorted = [...groups.entries()].sort((a, b) => (a[0] === "Ohne Raum") - (b[0] === "Ohne Raum") || a[0].localeCompare(b[0], "de"));
-    if (this._wall()) return this._lwWallPage(lights, sorted);
-    if (view === "rooms") return head + tog + `<div class="rw-grid ${this._tablet ? "tgrid" : ""}">${sorted.map(([area, list]) => this._lwRoomTile(area, list)).join("")}</div>`;
-    if (this._tablet && !compact) return head + tog + `<div class="rw-grid tgrid">${sorted.map(([area, list]) => list.map((l) => tile(l, area)).join("")).join("")}</div>`;
-    // meist nur ein Licht je Raum: ein gemeinsames Raster, der Raum steht in der Kachel (statt fast leerer Zeilen)
-    if (!compact && lights.length / groups.size < 1.6) return head + tog + `<div class="rw-grid">${sorted.map(([area, list]) => list.map((l) => tile(l, area)).join("")).join("")}</div>`;
-    return head + tog + sorted.map(([area, list]) => `<div class="rw-area ${compact ? "compact" : ""}"><h3>${esc(area)}</h3><div class="rw-grid ${compact ? "compact" : ""}">${list.map((l) => (compact ? mini(l) : tile(l))).join("")}</div></div>`).join("");
+    return this._mcLights(lights);
   }
 
   /** Lichtwerk › Bericht: Vorschläge, Gerätezustand, Brenndauer und Energie der letzten 7 Tage, von Hand. */
@@ -6279,10 +5494,6 @@ class HauswerkPanel extends HTMLElement {
         </div>
         <div class="lwr-list">${list.map(row).join("")}</div>
       </article>`;
-  }
-
-  _lwView() {
-    try { return localStorage.getItem("hauswerk_lw_view") || "detail"; } catch (e) { return "detail"; }
   }
 
   /** Einstellungen von Lichtwerk (Liste). */
@@ -7809,6 +7020,7 @@ class HauswerkPanel extends HTMLElement {
       (() => { const sim = profiles.filter((x) => x.simulate); return { g: "Anwesenheit", id: "lwsim", val: sim.length ? `${sim.length} ${sim.length === 1 ? "Profil" : "Profile"}` : "aus", icon: "mdi:palm-tree", c: "#34d399", title: "Urlaub: Anwesenheit vortäuschen",
         sum: sim.length ? sim.map((x) => x.name).join(", ") : "Kein Profil schaltet im Urlaub", words: "urlaub simulation vortäuschen zufällig" }; })(),
       { g: "Sensoren", id: "lwgeneral", val: lux, icon: "mdi:brightness-auto", c: "#6366f1", title: "Helligkeitssensor", sum: "Für „Helligkeit fällt“ und „Dynamisch nach Helligkeit“ in den Profilen", words: "lux helligkeit sensor" },
+      { g: "Sensoren", id: "lwhouse", icon: "mdi:home-floor-1", c: "#6366f1", title: "Räume im Haus anordnen", sum: "Stockwerk und Reihenfolge der Räume in Lichtwerk", words: "stockwerk reihenfolge räume anordnen etage" },
       ...(this._lwStatus?.links?.available ? [{ g: "Sensoren", id: "lwlinks", val: (this._lwStatus.links.findings || []).length ? `${this._lwStatus.links.findings.length} Hinweis${this._lwStatus.links.findings.length > 1 ? "e" : ""}` : "ok", warn: (this._lwStatus.links.findings || []).some((f) => f.level === "warn"), icon: "mdi:link-variant", c: (this._lwStatus.links.findings || []).some((f) => f.level === "warn") ? "#f97316" : "#0ea5e9", title: "Homematic-Verknüpfungen",
         sum: (() => { const n = Object.values(this._lwStatus.links.lights || {}).filter((x) => x.peers.length).length; return `${n ? `${n} ${n === 1 ? "Leuchte schaltet" : "Leuchten schalten"} auch direkt in der CCU` : "keine Leuchte direkt verknüpft"}${(this._lwStatus.links.findings || []).length ? ` · ${this._lwStatus.links.findings.length} Hinweis${this._lwStatus.links.findings.length === 1 ? "" : "e"}` : ""}`; })(),
         words: "homematic ccu direktverknüpfung verknüpfung bewegungsmelder taster" }] : []),
@@ -8471,7 +7683,7 @@ class HauswerkPanel extends HTMLElement {
     const cons = root.getElementById("kw-cons");
     if (cons) cons.innerHTML = this._kwConsHtml(fl);
     const brief = root.getElementById("kw-brief");
-    if (brief) brief.innerHTML = this._mc ? this._mcKwHead(fl, this._kwPrefs()?.ok ? this._kwStats("today") : null) : this._kwBrief(fl, this._kwPrefs()?.ok ? this._kwStats("today") : null);
+    if (brief) brief.innerHTML = this._mcKwHead(fl, this._kwPrefs()?.ok ? this._kwStats("today") : null);
   }
 
   _kwConsHtml(fl) {
@@ -8606,12 +7818,8 @@ class HauswerkPanel extends HTMLElement {
   _kwKpis(t, P) {
     const k = (icon, c, val, cap, sub = "") => `<div class="kk" style="--c:${c}"><ha-icon icon="${icon}"></ha-icon><b>${val}</b><small>${cap}</small>${sub ? `<em>${sub}</em>` : ""}</div>`;
     const net = t.costV != null || t.compV != null ? (t.costV ?? 0) - (t.compV ?? 0) : null;
-    if (this._mc) {
-      const map = { "#f59e0b": "var(--en-solar)", "#0ea5e9": "var(--en-home)", "#8b5cf6": "var(--en-grid)", "#10b981": "var(--en-exp)", "#ec4899": "var(--en-batt)", "#ef4444": "var(--mc-err)", "#22c55e": "var(--mc-on)" };
-      const raw = this._kwKpisRaw(t, P, net, k);
-      return raw.replace(/--c:(#[0-9a-f]{6})/g, (m, c) => `--c:${map[c] || c}`);
-    }
-    return this._kwKpisRaw(t, P, net, k);
+    const map = { "#f59e0b": "var(--en-solar)", "#0ea5e9": "var(--en-home)", "#8b5cf6": "var(--en-grid)", "#10b981": "var(--en-exp)", "#ec4899": "var(--en-batt)", "#ef4444": "var(--mc-err)", "#22c55e": "var(--mc-on)" };
+    return this._kwKpisRaw(t, P, net, k).replace(/--c:(#[0-9a-f]{6})/g, (m, c) => `--c:${map[c] || c}`);
   }
 
   _kwKpisRaw(t, P, net, k) {
@@ -8658,17 +7866,7 @@ class HauswerkPanel extends HTMLElement {
     const consHtml = fl.cons.length && (!this._tablet || fl.cons.some((c) => (c.w ?? 0) >= 50)) ? `<section class="card">${this._sectionHead("mdi:power-plug-outline", "Verbraucher jetzt")}<div id="kw-cons" class="kc">${this._kwConsHtml(fl)}</div></section>` : "";
     const todayHtml = P && !P.ok ? this._kwEnergyHint() : `<section class="card">${this._sectionHead("mdi:calendar-today", "Heute", `<button class="link tiny" data-action="tab" data-tab="kwrep"><span>Verlauf</span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`)}${today}</section>`;
     const finds = this._kwFindings();
-    if (this._mc) return this._mcKw(fl, st, P, finds);
-    if (this._wall()) return this._kwWall(fl, st, P, flowHtml, finds);
-    if (this._tablet) return `<div id="kw-brief">${this._kwBrief(fl, st)}</div>${finds}
-      <div class="kw2"><div>${flowHtml}${consHtml}</div><div>${todayHtml}${this._kwForecastCard(fl)}</div></div>`;
-    return `
-      <div id="kw-brief">${this._kwBrief(fl, st)}</div>
-      ${finds}
-      ${flowHtml}
-      ${this._kwForecastCard(fl)}
-      ${consHtml}
-      ${todayHtml}`;
+    return this._mcKw(fl, st, P, finds);
   }
 
   /** Kraftwerk-Kopf im Stil Minimal Control (live aktualisiert über #kw-brief). */
@@ -8722,30 +7920,6 @@ class HauswerkPanel extends HTMLElement {
     const list = this._status?.kw_watch?.findings || [];
     if (!list.length) return "";
     return `<section class="card kw-find">${this._sectionHead("mdi:alert-circle-outline", "Auffällig")}<div class="evlist">${list.map((f) => `<div class="ev"><ha-icon icon="${f.icon || "mdi:alert"}" style="color:#f59e0b"></ha-icon><span class="grow"><b>${esc(f.title)}</b><small>${esc(f.text)}</small></span></div>`).join("")}</div></section>`;
-  }
-
-  /** Tablet (Wand): großer Energiefluss, daneben „jetzt“ in einem Satz, heute als Ringe, Prognose und Auffälliges. */
-  _kwWall(fl, st, P, flowHtml, finds) {
-    const W = (x) => this._kwFmt(Math.abs(x));
-    const grid = fl.grid, solar = fl.solar ?? 0, batt = fl.batt ?? 0;
-    const apps = (this._data.settings.kw_appliances || []).filter((c) => !["running", "ending"].includes(this._status?.appliances?.[c.id]?.state)).map((c) => c.name);
-    const what = apps.length ? apps.slice(0, 3).join(", ") : "Waschmaschine, Trockner & Co.";
-    let tone = "#94a3b8", icon = "mdi:flash-outline", big, sub;
-    if (grid != null && grid < -100) { tone = "#22c55e"; icon = "mdi:solar-power-variant"; big = `${W(grid)} Überschuss`; sub = `Jetzt ist eine gute Zeit für ${what}.`; }
-    else if (fl.has.solar && solar > 50 && (grid == null || Math.abs(grid) <= 100)) { tone = "#22c55e"; icon = "mdi:solar-power-variant"; big = "Solar deckt den Verbrauch"; sub = `${W(solar)} vom Dach – Großes lieber erst bei Überschuss starten.`; }
-    else if (fl.has.batt && batt > 50 && (grid == null || grid <= 100)) { tone = "#ec4899"; icon = "mdi:home-battery-outline"; big = `Akku liefert ${W(batt)}`; sub = fl.soc != null ? `Ladestand ${fmt(fl.soc, 0)} % – Großes lieber später.` : "Großes lieber später."; }
-    else if (grid != null && grid > 0) { tone = grid > 2500 ? "#ef4444" : "#8b5cf6"; icon = "mdi:transmission-tower-import"; big = `Netz ${W(grid)}`; sub = (() => { const plan = fl.has.solar ? this._kwSolarPlan(this._kwForecast(), this._kwBase()?.w) : null; return plan?.surplus ? `Überschuss erwartet ab ${plan.surplus.from.getHours()} Uhr – ${what} dann starten.` : "Strom kommt gerade aus dem Netz."; })(); }
-    else { big = fl.home != null ? `Verbrauch ${W(fl.home)}` : "Keine Leistungswerte"; sub = ""; }
-    const t = st?.total;
-    const ring = (pct, c, label, val) => `<div class="kwr"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"></circle><circle class="f" cx="50" cy="50" r="42" pathLength="100" style="stroke:${c};stroke-dasharray:${Math.max(0, Math.min(100, pct ?? 0)).toFixed(1)} 100"></circle></svg><b>${pct != null ? `${fmt(pct, 0)} %` : "–"}</b><small>${label}</small>${val ? `<em>${val}</em>` : ""}</div>`;
-    const today = t ? `<section class="card kwwall-today">${this._sectionHead("mdi:calendar-today", "Heute")}<div class="kwrs">
-        ${ring(t.autark, "#0ea5e9", "autark", `${this._kwKwh(t.use)} verbraucht`)}${P?.solar.length ? ring(t.own, "#f59e0b", "selbst genutzt", `${this._kwKwh(t.solar)} erzeugt`) : ""}</div></section>` : "";
-    return `<div class="kwwall">
-      <div class="kwwall-l">${flowHtml}</div>
-      <div class="kwwall-r">
-        <section class="card kwwall-now" style="--c:${tone}"><ha-icon icon="${icon}"></ha-icon><div><b>${esc(big)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</div></section>
-        ${finds}${today}${this._kwForecastCard(fl)}
-      </div></div>`;
   }
 
   /** Standby je Gerät: niedrigste übliche Leistung (10 % der Stunden der letzten 7 Tage) und Kosten im Jahr. */
@@ -8866,53 +8040,6 @@ class HauswerkPanel extends HTMLElement {
       <p class="muted small">Gemessen am ${b.src}${b.src === "Netzbezug" ? " (nachts ohne Solar; ein Akku, der nachts liefert, ist nicht enthalten)" : ""}.</p></section>`;
   }
 
-  /** Kraftwerk-Lage: was der Strom gerade bedeutet. */
-  _kwBrief(fl, st) {
-    const W = (x) => this._kwFmt(Math.abs(x));
-    const solar = fl.solar ?? 0, grid = fl.grid, batt = fl.batt ?? 0, home = fl.home;
-    let tone = "calm", icon = "mdi:flash-outline", title;
-    const top = (fl.cons || []).find((c) => (c.w ?? 0) > 200);
-    if (grid != null && grid < -100) { tone = "ok"; icon = "mdi:solar-power-variant"; title = `${W(grid)} Überschuss – gute Zeit für Waschmaschine & Co.`; }
-    else if (fl.has.solar && solar > 50 && (grid == null || Math.abs(grid) <= 100)) { tone = "ok"; icon = "mdi:solar-power-variant"; title = `Solar deckt den Verbrauch${home != null ? ` (${W(home)})` : ""}`; }
-    else if (fl.has.batt && batt > 50 && (grid == null || grid <= 100)) { tone = "ok"; icon = "mdi:home-battery-outline"; title = `Akku versorgt das Haus – ${W(batt)}`; }
-    else if (grid != null && grid > 2500) { tone = "active"; icon = "mdi:transmission-tower-import"; title = `Hoher Netzbezug – ${W(grid)}${top ? `, vor allem ${top.name}` : ""}`; }
-    else if (grid != null && grid > 0) { icon = "mdi:transmission-tower-import"; title = `Bezug ${W(grid)}${home != null && home < 400 ? " – nur Grundlast" : ""}`; }
-    else title = home != null ? `Verbrauch ${W(home)}` : "Keine Leistungswerte";
-    const lines = [];
-    for (const c of this._data?.settings?.kw_appliances || []) {
-      const a = this._status?.appliances?.[c.id];
-      if (a && ["running", "ending", "done"].includes(a.state))
-        lines.unshift({ icon: APP_TYPES[c.type]?.icon || "mdi:power-plug-outline", c: a.state === "done" ? "#22c55e" : "#0ea5e9", text: `${c.name}: ${this._appLine(a)}`, act: `data-action="tab" data-tab="kwdev"` });
-    }
-    const topLine = top && !title.includes(top.name) ? { icon: top.icon, c: "#0ea5e9", text: `Größter Verbraucher: ${top.name} ${W(top.w)}` } : null;
-    if (fl.has.batt && fl.soc != null) {
-      const bt = this._kwBatt(fl);
-      const hm = (d) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-      const rest = bt?.until ? (bt.empty ? ` – leer ca. ${hm(bt.until)}, vor Sonnenaufgang (${hm(bt.sunrise)})` : ` – reicht bis ca. ${hm(bt.until)}`) : "";
-      lines.push({ icon: "mdi:home-battery-outline", c: bt?.empty || fl.soc < 15 ? "#ef4444" : "#ec4899",
-        text: `Akku ${fmt(fl.soc, 0)} %${bt ? ` · ${fmt(bt.wh / 1000, 2)} kWh` : ""}${batt > 5 ? ` – entlädt ${W(batt)}` : batt < -5 ? ` – lädt ${W(batt)}` : ""}${rest}` });
-    }
-    const plan = fl.has.solar ? this._kwSolarPlan(this._kwForecast(), this._kwBase()?.w) : null;
-    if (plan) {
-      const h = (d) => `${d.getHours()} Uhr`;
-      const when = plan.off ? "Morgen" : "Heute";
-      lines.push(plan.surplus
-        ? { icon: "mdi:solar-power-variant", c: "#f59e0b", text: `${when} ab ${h(plan.surplus.from)} ca. ${W(plan.surplus.w)} Überschuss – Waschmaschine & Co. dann starten` }
-        : { icon: "mdi:weather-partly-cloudy", c: "#94a3b8", text: `${when} ${plan.off ? "" : "noch "}ca. ${fmt(plan.kwh, 1)} kWh Solar, Spitze gegen ${h(plan.peak.at)} (${W(plan.peak.w)}) – kaum Überschuss` });
-    }
-    if (topLine) lines.push(topLine);
-    const t = st?.total;
-    if (t && (t.autark != null || t.exp)) lines.push({ icon: "mdi:calendar-today", c: "#22c55e", text: `Heute ${t.autark != null ? `${fmt(t.autark, 0)} % selbst gedeckt` : ""}${t.autark != null && t.exp ? ", " : ""}${t.exp ? `${this._kwKwh(t.exp)} eingespeist` : ""}`, act: `data-action="tab" data-tab="kwrep"` });
-    const chips = [
-      ...(fl.has.solar ? [["mdi:solar-power-variant", W(solar), "Solar", "#f59e0b"]] : []),
-      ...(home != null ? [["mdi:home-lightning-bolt-outline", W(home), "Haus", "#0ea5e9"]] : []),
-      ...(grid != null ? [[grid > 0 ? "mdi:transmission-tower-import" : "mdi:transmission-tower-export", W(grid), grid > 0 ? "Bezug" : "Einspeisung", grid > 0 ? "#8b5cf6" : "#10b981"]] : []),
-    ];
-    const hv = home != null ? W(home).split(" ") : null;
-    return this._brief({ cls: "card br-mod-kw", tone, icon, label: `<ha-icon icon="mdi:flash-outline"></ha-icon>Kraftwerk · jetzt`, big: hv ? `${hv[0]}<span>${hv[1] || ""} Haus</span>` : "",
-      side: `<span class="kw-live"><i></i>live</span>`, title, lines, chips });
-  }
-
   // ------------------------------------------------------------ Geräte mit Fertigerkennung
   _durTxt(sec) {
     if (sec == null) return "–";
@@ -8920,29 +8047,16 @@ class HauswerkPanel extends HTMLElement {
     return m < 60 ? `${m} Min.` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Std.`;
   }
 
-  /** Kurzer Stand für Zeilen: „läuft seit 0:45 Std. – noch ca. 50 Min.“ */
-  _appLine(a) {
-    const now = Date.now() / 1000;
-    if (a.state === "running" && a.run) {
-      const rest = a.run.eta ? a.run.eta - now : null;
-      return `läuft seit ${this._durTxt(a.run.elapsed)}${rest != null ? (rest > 60 ? ` – noch ca. ${this._durTxt(rest)}` : " – müsste gleich fertig sein") : ""}`;
-    }
-    if (a.state === "ending" && a.run) return `Ende wird geprüft – ${this._durTxt(a.run.quiet)} von ${this._durTxt(a.run.wait)} Ruhe`;
-    if (a.state === "done" && a.last) return `fertig seit ${new Date(a.last.end * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} – ausräumen`;
-    return a.learning ? "Lernphase – bereit" : "bereit";
-  }
-
   _viewKwDev() {
     const list = this._data.settings.kw_appliances || [];
     const st = this._status?.appliances || {};
     const S = (c) => st[c.id] || { state: "idle", learning: true, n: 0, model: {} };
-    const T = this._tablet && this._mc;
+    const T = this._tablet;
     const fl = this._kwConfigured(this._data.settings) ? this._kwFlow() : null;
     const pr = this._kwPrices(null);
     const busy = list.filter((c) => ["running", "ending", "done"].includes(S(c).state));
     const ready = list.filter((c) => !busy.includes(c));
-    const add = this._admin ? `<button class="link" data-action="pop-open" data-pop="kwapp:new"><ha-icon icon="mdi:plus"></ha-icon>Gerät</button>` : "";
-    const head = this._mc ? this._kwDevHead(list, S, fl) : this._sectionHead("mdi:washing-machine", "Geräte mit Fertigerkennung", add);
+    const head = this._kwDevHead(list, S, fl);
     const ctlCard = this._kwCtlCard();
     if (!list.length)
       return head + ctlCard + `<section class="card empty"><ha-icon icon="mdi:washing-machine"></ha-icon><h2>Waschmaschine, Trockner & Co. melden, wenn sie fertig sind</h2>
@@ -8951,10 +8065,10 @@ class HauswerkPanel extends HTMLElement {
     const cards = busy.length ? `<div class="ap-grid">${busy.map((c) => this._apCard(c, S(c), pr)).join("")}</div>` : "";
     const today = this._apToday(list, S, pr);
     const hint = this._apStartHint(fl);
-    const rows = ready.length ? `${this._mc ? `<div class="mc-sec">Bereit</div>` : ""}<section class="card ap-ready">${ready.map((c) => this._apRow(c, S(c), hint)).join("")}</section>` : "";
-    const cons = this._mc && fl ? this._kwDevCons(fl) : "";
+    const rows = ready.length ? `<div class="mc-sec">Bereit</div><section class="card ap-ready">${ready.map((c) => this._apRow(c, S(c), hint)).join("")}</section>` : "";
+    const cons = fl ? this._kwDevCons(fl) : "";
     if (T) return `<div class="mc-page mc-kwdev-wall">${head}<div class="mc-kw2 ap-wall"><div>${cards || `<section class="card mc-card ap-none"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Gerade läuft nichts.</span></section>`}${today}</div><div>${ctlCard}${rows}${cons}</div></div></div>`;
-    return `${this._mc ? `<div class="mc-page">` : ""}${head}${cards}${ctlCard}${today}${rows}${cons}${this._mc ? "</div>" : ""}`;
+    return `<div class="mc-page">${head}${cards}${ctlCard}${today}${rows}${cons}</div>`;
   }
 
   /** Kopf im Stil Minimal Control: was läuft, wann es fertig ist, Haus jetzt und Überschuss. */
@@ -9312,7 +8426,7 @@ class HauswerkPanel extends HTMLElement {
     const pr = c.protect || {};
     const sbr = p.kw_standby_on ? `<button class="kws-r" data-action="pop-open" data-pop="kwsby"><ha-icon icon="mdi:power-sleep" style="color:#6366f1"></ha-icon><span class="grow"><b>Standby nachts aus</b><small>${(sb.items || []).length} Steckdosen · ${esc(p.kw_standby_off || "23:30")}–${esc(p.kw_standby_back || "06:30")}${sb.kwh_year ? ` · spart ca. ${fmt(sb.kwh_year, 0)} kWh im Jahr` : ""}</small></span><em>${sb.off_now ? `${sb.off_now} aus` : ""}</em></button>` : "";
     const prr = p.kw_protect_on ? `<button class="kws-r" data-action="pop-open" data-pop="kwprot"><ha-icon icon="mdi:battery-heart-variant" style="color:#ec4899"></ha-icon><span class="grow"><b>Akku schützen</b><small>${esc(pr.why || `prüft um ${p.kw_protect_at || "20:00"} die Prognose für morgen`)}</small></span><em style="color:${pr.active ? "#ec4899" : "inherit"}">${pr.active ? "Reserve hoch" : ""}</em></button>` : "";
-    return `${this._mc ? `<div class="mc-sec">Steuern</div>` : this._sectionHead("mdi:tune-variant", "Steuern")}<section class="card kw-ctl">${r}${sbr}${prr}
+    return `<div class="mc-sec">Steuern</div><section class="card kw-ctl">${r}${sbr}${prr}
       ${this._admin ? `<div class="ap-acts">${rules.length ? "" : `<button class="link" data-action="pop-open" data-pop="kwsur"><ha-icon icon="mdi:plus"></ha-icon>Überschuss nutzen</button>`}</div>` : ""}</section>`;
   }
 
@@ -9447,7 +8561,7 @@ class HauswerkPanel extends HTMLElement {
     const bal = comp + selfV - cost;
     const without = (t.use || 0) * pr.imp;
     const adv = selfV + comp;
-    const [cG, cE, cS] = this._mc ? ["var(--en-grid)", "var(--en-exp)", "var(--en-solar)"] : ["#e57373", "#6cd4a0", "#f0c14b"];
+    const [cG, cE, cS] = ["var(--en-grid)", "var(--en-exp)", "var(--en-solar)"];
     const cols = [["Netzbezug", -cost, cG, "mdi:transmission-tower-import"], ["Einspeisung", comp, cE, "mdi:transmission-tower-export"], ["Selbst genutzt", selfV, cS, "mdi:solar-power-variant"], ["Bilanz", bal, bal < 0 ? cG : cE, "mdi:scale-balance"]];
     const mx = Math.max(0.01, ...cols.map(([, v]) => Math.abs(v)));
     const H = 120;
@@ -10052,56 +9166,6 @@ class HauswerkPanel extends HTMLElement {
     return `<span class="rwm-win ${cls}" style="--v:${p ?? 0}${mark ? `;--t:${want}` : ""}" ${mark ? `title="Automatik will ${want >= 100 ? "offen" : want === 0 ? "zu" : `${want} %`}"` : ""}><i></i>${mark ? "<em></em>" : ""}</span>`;
   }
 
-  /** Zusatz-Infos einer Rollladen-Kachel, wichtigstes zuerst: [icon, Text, Farbe, Titel]. */
-  _rwInfo(c) {
-    const S = this._hass?.states || {};
-    const rs = c.rs || {};
-    const out = [];
-    const ago = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 60 ? `${Math.max(1, m)} Min.` : m < 1440 ? `${Math.floor(m / 60)} Std.` : `${Math.floor(m / 1440)} Tg.`; };
-    // Gerät: nur wenn auffällig
-    const dev = rs.dev || {};
-    const low = Number(this._data?.settings?.battery_low ?? 20);
-    if (dev.battery != null && dev.battery <= low) out.push(["mdi:battery-alert-variant-outline", `Batterie ${dev.battery} %`, "#ef4444", "Batterie am Rollladen schwach"]);
-    if (dev.weak) out.push(["mdi:wifi-strength-1-alert", "Funk schwach", "#f59e0b", `Signal ${dev.signal}`]);
-    if (rs.cal?.busy) out.push(["mdi:arrow-expand-vertical", `kalibriert · ${rs.cal.busy}`, "#0ea5e9", "Kalibrierfahrt: ganz zu, ganz auf, zurück"]);
-    else if (rs.cal?.slow?.length) out.push(["mdi:speedometer-slow", "fährt langsamer", "#f59e0b", "Der Motor braucht deutlich länger als anfangs – Gurt, Lager oder Behang prüfen"]);
-    // Fenster/Tür und Raum aus Heizwerk
-    const ct = rs.contacts || {};
-    const opened = [...(ct.open || []), ...(ct.tilted || [])].filter((e) => ["on", "open", "opening", "tilted"].includes(S[e]?.state));
-    const temp = rs.room_temp != null ? `${fmt(rs.room_temp)} °C` : "";
-    if (opened.length || rs.contact_open || rs.contact_tilted) {
-      const since = opened.map((e) => S[e]?.last_changed).filter(Boolean).sort()[0];
-      const door = rs.contact_open;
-      out.push([door ? "mdi:door-open" : "mdi:window-open-variant", `${door ? "offen" : "gekippt"}${since ? ` seit ${ago(since)}` : ""}${temp ? ` · ${temp}` : ""}`, door ? C.sun : C.air, opened.map((e) => this._entityName(e)).join(", ")]);
-    } else if (temp) out.push(["mdi:thermometer", temp, "", rs.room?.name ? `Raum ${rs.room.name}` : "Raumtemperatur"]);
-    // Sonne aufs Fenster bzw. Beschattung später
-    const tl = this._rwStatus?.timelines?.[rs.profile || c.cfg?.profile || "standard"] || {};
-    const nowHm = new Date().toTimeString().slice(0, 5);
-    if (rs.sun_on) out.push(["mdi:white-balance-sunny", rs.shading ? "Sonne – beschattet" : "Sonne aufs Fenster", "#f59e0b", "Die Sonne steht gerade in der Fensterrichtung des Profils"]);
-    else {
-      // nur, wenn die Außentemperatur-Bedingung der Beschattung gerade erfüllt ist (sonst ganz ausblenden)
-      const next = rs.shade_temp_ok === true && rs.shade_likely !== false ? (tl.shade || []).find(([a]) => a && a > nowHm) : null;
-      if (next) out.push(["mdi:weather-sunny", `Beschattung ab ${next[0]}`, "#f97316", `voraussichtlich ${next[0]}–${next[1]}`]);
-    }
-    // letzte Fahrt
-    const last = rs.last;
-    if (last?.at) {
-      const d = new Date(last.at * 1000);
-      const today = d.toDateString() === new Date().toDateString();
-      const t = `${today ? "" : `${d.toLocaleDateString("de-DE", { weekday: "short" })} `}${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`;
-      const dir = last.pos == null ? "" : last.pos >= 95 ? "↑" : last.pos <= 5 ? "↓" : `→ ${last.pos} %`;
-      const why = last.by === "hand" ? "von Hand" : last.by === "panel" ? "im Panel" : String(last.why || "");
-      out.push(["mdi:history", `${t} ${dir} · ${why.length > 26 ? `${why.slice(0, 25)}…` : why}`.replace(/\s+/g, " ").trim(), last.by === "auto" ? "" : "#8b5cf6", `Letzte Fahrt: ${why}`]);
-    }
-    // Lamellen
-    const tilt = c.st?.attributes?.current_tilt_position;
-    if (tilt != null) out.push(["mdi:blinds-horizontal", `Lamellen ${fmt(tilt, 0)} %`, "", "Lamellenstellung"]);
-    // Profil
-    const prof = this._data?.rollwerk?.profiles?.[rs.profile || c.cfg?.profile || "standard"];
-    if (prof?.name) out.push(["mdi:tune-variant", prof.name, "", "Profil"]);
-    return out;
-  }
-
   /** Felder „Öffnet“ / „Stufe 1“ / „Schließt“: nur die berechnete Uhrzeit, sonst ein neutraler Platzhalter. */
   _rwTimes(c) {
     const t = c.rs?.times;
@@ -10193,157 +9257,12 @@ class HauswerkPanel extends HTMLElement {
 
   _viewShutters() {
     const covers = this._rwCovers();
-    const s = this._rwStatus || {};
-    if (this._mc && this._data.rollwerk && covers.length) return this._mcShutters();
     if (!this._data.rollwerk) return `<section class="card empty"><ha-icon icon="mdi:window-shutter-alert"></ha-icon><h2>Rollwerk nicht geladen</h2><p>Bitte Home Assistant neu starten.</p></section>`;
     if (!covers.length)
       return `<section class="card empty"><ha-icon icon="mdi:window-shutter"></ha-icon><h2>Noch keine Rollläden</h2>
         <p>Wähle die Rollläden, die Rollwerk fahren soll – morgens auf, abends zu, Sonnenschutz, Lüften und Sturmschutz.</p>
         ${this._admin ? `<button class="primary" data-action="cwiz-open"><ha-icon icon="mdi:auto-fix"></ha-icon>Rollladen hinzufügen</button>` : ""}</section>`;
-    const pos = covers.map((c) => this._rwPos(c.st)).filter((x) => x != null);
-    const nOpen = pos.filter((x) => x >= 95).length;
-    const nClosed = pos.filter((x) => x <= 5).length;
-    const sun = s.sun || {};
-    const fact = (icon, val, cap, c = "") => `<div class="kv2" ${c ? `style="--c:${c}"` : ""}><ha-icon icon="${icon}"></ha-icon><span><b>${esc(val)}</b><small>${esc(cap)}</small></span></div>`;
-    const all = covers.map((c) => c.id).join(",");
-    const first = (covers.find((c) => (c.cfg.profile || "standard") === "standard") || covers[0])?.rs || {};
-    const head = this._rwBrief({ covers, s, all, first, nOpen, nClosed, pos });
-    const groups = new Map();
-    for (const c of covers) {
-      const area = c.rs.area || "Ohne Raum";
-      if (!groups.has(area)) groups.set(area, []);
-      groups.get(area).push(c);
-    }
-    const tile = (c, areaLabel = "") => {
-      const p = this._rwPos(c.st);
-      const bad = !c.st || ["unavailable", "unknown"].includes(c.st.state);
-      const moving = c.st?.state === "opening" ? "fährt hoch" : c.st?.state === "closing" ? "fährt runter" : "";
-      const posTxt = bad ? "nicht erreichbar" : moving || (p == null ? c.st.state : p >= 95 ? "offen" : p <= 5 ? "zu" : `${fmt(p, 0)} % offen`);
-      const flags = [];
-      const cat = c.rs.cat;
-      if (cat === "storm") flags.push(["mdi:weather-windy-variant", "Sturmschutz", "#ef4444"]);
-      else if (cat === "force") flags.push(["mdi:gesture-tap-button", "Erzwungen", "#ef4444"]);
-      else if (c.rs.contact_open) flags.push(["mdi:door-open", "offen – Aussperrschutz", "#f59e0b"]);
-      else if (c.rs.contact_tilted) flags.push(["mdi:window-open-variant", "gekippt – lüften", "#22c55e"]);
-      else if (cat === "shading") flags.push(["mdi:sun-thermometer-outline", "Beschattung", "#f97316"]);
-      else if (cat === "away") flags.push(["mdi:home-export-outline", "niemand zu Hause", "#94a3b8"]);
-      if (c.rs.resident) flags.push(["mdi:sleep", "Bewohner schläft", "#a78bfa"]);
-      if (c.rs.manual) flags.push(["mdi:hand-back-right-outline", c.rs.blocked ? "von Hand – Automatik wartet" : "von Hand", "#8b5cf6"]);
-      if (c.cfg.auto === false) flags.push(["mdi:robot-off-outline", "Automatik aus", "#94a3b8"]);
-      const icon = bad ? "mdi:window-shutter-alert" : p != null && p >= 95 ? "mdi:window-shutter-open" : "mdi:window-shutter";
-      const info = bad ? [] : this._rwInfo(c);
-      const infoHtml = info.map(([i, t, k, tt]) => `<span ${k ? `style="--c:${k}" class="on"` : ""} title="${esc(tt || t)}"><ha-icon icon="${i}"></ha-icon>${esc(t)}</span>`).join("");
-      const why = c.rs.reason && c.cfg.auto !== false ? `Automatik: ${c.rs.reason}${c.rs.target != null ? ` → ${c.rs.target >= 100 ? "offen" : c.rs.target === 0 ? "zu" : `${c.rs.target} %`}` : ""}` : "";
-      return `
-        <article class="card rw-c ${bad ? "bad" : ""}" data-action="pop-open" data-pop="rwpos:${esc(c.id)}" role="button" tabindex="0" title="Höhe einstellen">
-          <div class="rw-top">
-            ${bad ? `<span class="sr-ic" style="--c:#64748b"><ha-icon icon="${icon}"></ha-icon></span>` : this._rwWin(c, p, "big")}
-            <span class="grow">${areaLabel ? `<small class="rw-al">${esc(areaLabel)}</small>` : ""}<b>${esc(this._entityName(c.id))}</b><small>${esc(posTxt)}${why ? ` · ${esc(why)}` : ""}</small></span>
-            ${this._admin ? `<button class="icon" data-action="pop-open" data-pop="rwc:${esc(c.id)}" title="Einstellungen dieses Rollladens"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
-          </div>
-          ${c.cfg.auto !== false && this._rwStatus?.timelines?.[c.cfg.profile || "standard"] ? `<div class="rw-next">${this._rwDayBar(this._rwStatus.timelines[c.cfg.profile || "standard"], true, c.rs.shade_likely !== false)}${this._rwTimes(c)}</div>` : ""}
-          ${flags.length ? `<div class="rw-flags">${flags.map(([i, l, k]) => `<span style="--c:${k}"><ha-icon icon="${i}"></ha-icon>${l}</span>`).join("")}${c.rs.manual ? `<button class="link" data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="resume"><ha-icon icon="mdi:robot-outline"></ha-icon>Automatik übernimmt</button>` : ""}</div>` : ""}
-          ${info.length && !this._tablet ? `<div class="rw-info">${infoHtml}</div>` : ""}
-          <div class="rw-ctl">
-            <button class="sbtn" data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="open" title="hoch" ${bad ? "disabled" : ""}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
-            <button class="sbtn" data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="stop" title="Stopp" ${bad ? "disabled" : ""}><ha-icon icon="mdi:stop"></ha-icon></button>
-            <button class="sbtn" data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="close" title="runter" ${bad ? "disabled" : ""}><ha-icon icon="mdi:arrow-down"></ha-icon></button>
-            ${this._tablet && info.length ? `<span class="rw-info in-ctl">${infoHtml}</span>` : `<span class="rw-h" data-rwh="${esc(c.id)}"><ha-icon icon="mdi:arrow-expand-vertical"></ha-icon>Behanghöhe <b>${p != null && !bad ? `${fmt(p, 0)} %` : "–"}</b></span>`}
-          </div>
-        </article>`;
-    };
-    // kompakt: Name, Stellung als Balken, ↑ ↓ – Tipp öffnet „Höhe einstellen“
-    const mini = (c) => {
-      const p = this._rwPos(c.st);
-      const bad = !c.st || ["unavailable", "unknown"].includes(c.st.state);
-      const moving = c.st?.state === "opening" ? "fährt hoch" : c.st?.state === "closing" ? "fährt runter" : "";
-      const flag = c.rs.cat === "storm" ? ["mdi:weather-windy-variant", "#ef4444"] : c.rs.contact_open ? ["mdi:door-open", "#f59e0b"] : c.rs.cat === "shading" ? ["mdi:sun-thermometer-outline", "#f97316"]
-        : c.rs.manual ? ["mdi:hand-back-right-outline", "#8b5cf6"] : c.rs.contact_tilted ? ["mdi:window-open-variant", C.air] : c.cfg.auto === false ? ["mdi:robot-off-outline", "#94a3b8"] : null;
-      return `
-        <article class="card rw-m ${bad ? "bad" : ""}" data-action="pop-open" data-pop="rwpos:${esc(c.id)}" role="button" tabindex="0" title="Höhe einstellen">
-          <div class="rwm-top"><b>${esc(this._entityName(c.id))}</b>${flag ? `<ha-icon icon="${flag[0]}" style="color:${flag[1]}"></ha-icon>` : ""}</div>
-          <div class="rwm-pos">${this._rwWin(c, p)}<b>${bad ? "–" : moving || (p == null ? "" : `${fmt(p, 0)} %`)}</b>${c.cfg.auto !== false && this._rwNextShort(c.rs.next) ? `<small class="rwm-nx" title="Als Nächstes: ${esc(c.rs.next)}">${this._rwNextShort(c.rs.next)}</small>` : ""}</div>
-          <div class="rwm-ctl">
-            <button class="sbtn" data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="open" title="hoch" ${bad ? "disabled" : ""}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
-            <button class="sbtn" data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="close" title="runter" ${bad ? "disabled" : ""}><ha-icon icon="mdi:arrow-down"></ha-icon></button>
-          </div>
-        </article>`;
-    };
-    const compact = this._rwView() === "compact";
-    const tog = `<div class="shead outer"><ha-icon icon="mdi:window-shutter"></ha-icon><h3>Rollläden</h3><span class="count">${covers.length}</span><span class="grow"></span>
-      <div class="vtog" role="group" aria-label="Ansicht">
-        <button class="${compact ? "" : "on"}" data-action="rw-view" data-v="detail" title="Detailliert"><ha-icon icon="mdi:view-agenda-outline"></ha-icon><span>Detailliert</span></button>
-        <button class="${compact ? "on" : ""}" data-action="rw-view" data-v="compact" title="Kompakt"><ha-icon icon="mdi:view-grid-outline"></ha-icon><span>Kompakt</span></button>
-      </div></div>`;
-    // Tabletmodus, detailliert: ein gemeinsames Raster (2 Reihen je Seite, wie die Heizwerk-Räume), Raum steht in der Kachel
-    if (this._wall()) {
-      const sorted = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], "de"));
-      return head + `<div class="wgrid">${sorted.map(([area, list]) => this._coverAreaWall(area, list)).join("")}</div>`;
-    }
-    if (this._tablet && !compact) {
-      const sorted = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], "de"));
-      return head + tog + `<div class="rw-grid tgrid">${sorted.map(([area, list]) => list.map((c) => tile(c, area)).join("")).join("")}</div>`;
-    }
-    return head + tog + [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], "de"))
-      .map(([area, list]) => `<div class="rw-area ${compact ? "compact" : ""}"><h3>${esc(area)}</h3><div class="rw-grid ${compact ? "compact" : ""}">${list.map((c) => (compact ? mini(c) : tile(c))).join("")}</div></div>`).join("");
-  }
-
-  /** Rollwerk-Lage: Sturm, nächste Fahrt, was abweicht. */
-  _rwBrief({ covers, s, all, first, nOpen, nClosed, pos }) {
-    const now = new Date();
-    const nowMin = now.getHours() * 60 + now.getMinutes();
-    const name = (c) => this._entityName(c.id);
-    const list = (cs) => (cs.length > 2 ? `${cs.length} Rollläden` : cs.map(name).join(" und "));
-    const coverAct = (c) => `data-action="pop-open" data-pop="rwpos:${esc(c.id)}"`;
-    let tone = "ok", icon = "mdi:check-circle-outline", title;
-    // nächste Fahrt: „16:50 schließt“ je Rollladen, gleiche zusammengefasst
-    const nexts = new Map();
-    for (const c of covers) {
-      const m = /(\d{1,2}):(\d{2}) (.+)$/.exec(c.rs?.next || "");
-      if (!m) continue;
-      const at = Number(m[1]) * 60 + Number(m[2]);
-      const key = `${at}|${m[3]}`;
-      if (!nexts.has(key)) nexts.set(key, { at, what: m[3], approx: (c.rs.next || "").startsWith("ca."), covers: [] });
-      nexts.get(key).covers.push(c);
-    }
-    const nx = [...nexts.values()].filter((x) => x.at > nowMin).sort((a, b) => a.at - b.at)[0];
-    const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-    const shading = covers.filter((c) => c.rs.cat === "shading");
-    const manual = covers.filter((c) => c.rs.manual);
-    if (s.storm) { tone = "warn"; icon = "mdi:weather-windy-variant"; title = `Sturm – alle Rollläden oben${s.gust != null ? ` (Böen ${fmt(s.gust, 0)} km/h)` : ""}`; }
-    else if (nx) {
-      tone = shading.length ? "active" : manual.length ? "hand" : "ok";
-      icon = /schließt|Stufe/.test(nx.what) ? "mdi:arrow-down-circle-outline" : /öffnet/.test(nx.what) ? "mdi:arrow-up-circle-outline" : "mdi:sun-thermometer-outline";
-      title = `${nx.approx ? "Ca. " : ""}${nx.approx ? "um" : "Um"} ${hm(nx.at)} ${nx.what} – ${list(nx.covers)} (${this._inMin(nx.at - nowMin)})`;
-    } else {
-      tone = shading.length ? "active" : manual.length ? "hand" : "calm";
-      icon = "mdi:weather-night";
-      title = `Heute keine Fahrten mehr${first.up ? ` – morgen öffnet ab ${first.up[0]}` : ""}`;
-    }
-    const lines = [];
-    if (shading.length) {
-      const sun = s.sun || {};
-      lines.push({ icon: "mdi:sun-thermometer-outline", c: "#f97316", text: `Beschattung: ${list(shading)}${sun.elevation != null ? ` – Sonne ${fmt(sun.elevation, 0)}° hoch, Richtung ${fmt(sun.azimuth, 0)}°` : ""}`, act: coverAct(shading[0]) });
-    }
-    for (const c of manual.slice(0, 2)) {
-      const p = this._rwPos(c.st);
-      const until = /(\d{1,2}:\d{2})/.exec(c.rs.next || "")?.[1];
-      lines.push({ icon: "mdi:hand-back-right-outline", c: "#8b5cf6", text: `${name(c)} von Hand${p != null ? ` auf ${fmt(p, 0)} %` : ""} – Automatik wartet${until ? ` bis ${until}` : ""}`, act: coverAct(c) });
-    }
-    for (const c of covers.filter((x) => x.rs.contact_open).slice(0, 1))
-      lines.push({ icon: "mdi:door-open", c: "#f59e0b", text: `${name(c)}: Tür offen – bleibt oben`, act: coverAct(c) });
-    if (!s.storm && s.gust != null && s.storm_kmh && s.gust >= 0.6 * s.storm_kmh)
-      lines.push({ icon: "mdi:weather-windy", c: "#ef4444", text: `Böen ${fmt(s.gust, 0)} km/h – Sturmschutz ab ${fmt(s.storm_kmh, 0)}` });
-    if (s.free_day) lines.push({ icon: "mdi:calendar-star", text: "Heute gilt der Wochenend-Zeitplan" });
-    const half = pos.length - nOpen - nClosed;
-    const chips = [
-      ["mdi:window-shutter-open", String(nOpen), "offen", ""],
-      ["mdi:window-shutter", String(nClosed), "zu", ""],
-      ...(half ? [["mdi:window-shutter-settings", String(half), "halb", ""]] : []),
-      ...(shading.length ? [["mdi:sun-thermometer-outline", String(shading.length), "beschattet", "#f97316"]] : []),
-    ];
-    const side = `<span class="br-acts">${this._admin ? `<button class="br-act" data-action="cwiz-open" title="Rollladen hinzufügen"><ha-icon icon="mdi:plus"></ha-icon></button>` : ""}<button class="br-act" data-action="rw-cmd" data-ids="${all}" data-a="open" title="Alle hoch"><ha-icon icon="mdi:arrow-up"></ha-icon><span>Alle</span></button><button class="br-act" data-action="rw-cmd" data-ids="${all}" data-a="close" title="Alle runter"><ha-icon icon="mdi:arrow-down"></ha-icon><span>Alle</span></button></span>`;
-    return this._brief({ cls: "card br-mod-rw", tone, icon, label: `<ha-icon icon="mdi:window-shutter"></ha-icon>Rollwerk · jetzt`, big: `${nOpen}<span>/${covers.length} offen</span>`, title, side, lines, chips });
+    return this._mcShutters();
   }
 
   _rwProfiles() {
@@ -11312,37 +10231,25 @@ class HauswerkPanel extends HTMLElement {
     const dhwOn = /domestic|warmwasser|hot_water/i.test(S[E.burner]?.state || "");
     const trouble = E.trouble && S[E.trouble]?.state === "on";
     const pressure = n("pressure");
-    if (this._mc) {
-      const T = this._tablet;
-      const col = trouble ? "var(--mc-err)" : burning ? "var(--mc-heat)" : dhwOn ? "#0ea5e9" : "var(--muted)";
-      const big = trouble ? "Störung" : burning ? `Heizt · ${set != null ? `${fmt(set, 0)} °C` : "–"}` : dhwOn ? "Warmwasser" : "Brenner aus";
-      const line = [out != null ? `außen ${fmt(out)} °C` : "", c.S != null ? `Heizkurve ${this._stp(c.S)}` : "", c.room != null ? `Raumsoll ${fmt(c.room)} °C` : ""].filter(Boolean).join(" · ");
-      const dhw = n("dhw_temp"), dhwSet = n("dhw_set");
-      const chip = (icon, text, tone, act = "") => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
-      const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${col}">
-        <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.heizen}</span>
-        <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
-        <div class="mc-chips">
-          ${pressure != null ? chip("mdi:gauge", `${fmt(pressure, 1)} bar${pressure < 1 ? " – nachfüllen" : pressure > 2.5 ? " – hoch" : ""}`, pressure < 1 || pressure > 2.5 ? "warn" : "") : ""}
-          ${dhw != null ? chip("mdi:water-boiler", `Warmwasser ${fmt(dhw, 0)}${dhwSet != null ? ` / ${fmt(dhwSet, 0)}` : ""} °C`, dhwOn ? "on" : "") : ""}
-          ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="settings-go" data-sub="boiler"`) : ""}
-        </div></section>`;
-      const g = `<section class="card mc-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${this._bGraphic(E, { burning, dhwOn, trouble })}</section>`;
-      const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
-      if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-boil-g"><div class="mc-boil-l">${g}${this._bAdvice(E, c, out, true)}</div>${this._bCurveCard(E, c, out, true)}</div>
-        <div class="mc-kw2 mc-ww2"><div>${this._bFlowCard()}</div><div>${this._bCurveTrial()}</div></div></div>`;
-      return `<div class="mc-page">${head}${g}${rest}</div>`;
-    }
-    const head = this._brief({
-      cls: "card br-mod-heat", tone: trouble ? "warn" : burning ? "active" : "ok", icon: "mdi:water-boiler",
-      label: `<ha-icon icon="mdi:water-boiler"></ha-icon>Heizwerk · Therme`, big: set != null ? `${fmt(set, 0)}<span> °C</span>` : "",
-      title: trouble ? "Therme meldet eine Störung" : burning ? `Heizt – Vorlauf-Soll ${set != null ? `${fmt(set, 0)} °C` : "–"}` : dhwOn ? "Bereitet Warmwasser" : "Brenner aus", side: setBtn,
-      lines: [
-        ...(out != null ? [{ icon: "mdi:thermometer", text: `Außen ${fmt(out)} °C${c.S != null ? ` · Heizkurve ${fmt(c.S, 1)}` : ""}${c.room != null ? ` · Raumsoll der Therme ${fmt(c.room)} °C` : ""}` }] : []),
-        ...(pressure != null ? [{ icon: "mdi:gauge", text: `Anlagendruck ${fmt(pressure, 1)} bar${pressure < 1 ? " – zu niedrig, Wasser nachfüllen" : pressure > 2.5 ? " – hoch" : ""}` }] : []),
-      ],
-    });
-    return head + `<section class="card">${this._sectionHead("mdi:pipe", "Anlage jetzt")}${this._bGraphic(E, { burning, dhwOn, trouble })}</section>` + this._bCurveCard(E, c, out) + this._bFlowCard() + this._bCurveTrial() + this._bAdvice(E, c, out);
+    const T = this._tablet;
+    const col = trouble ? "var(--mc-err)" : burning ? "var(--mc-heat)" : dhwOn ? "#0ea5e9" : "var(--muted)";
+    const big = trouble ? "Störung" : burning ? `Heizt · ${set != null ? `${fmt(set, 0)} °C` : "–"}` : dhwOn ? "Warmwasser" : "Brenner aus";
+    const line = [out != null ? `außen ${fmt(out)} °C` : "", c.S != null ? `Heizkurve ${this._stp(c.S)}` : "", c.room != null ? `Raumsoll ${fmt(c.room)} °C` : ""].filter(Boolean).join(" · ");
+    const dhw = n("dhw_temp"), dhwSet = n("dhw_set");
+    const chip = (icon, text, tone, act = "") => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${col}">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.heizen}</span>
+      <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
+      <div class="mc-chips">
+        ${pressure != null ? chip("mdi:gauge", `${fmt(pressure, 1)} bar${pressure < 1 ? " – nachfüllen" : pressure > 2.5 ? " – hoch" : ""}`, pressure < 1 || pressure > 2.5 ? "warn" : "") : ""}
+        ${dhw != null ? chip("mdi:water-boiler", `Warmwasser ${fmt(dhw, 0)}${dhwSet != null ? ` / ${fmt(dhwSet, 0)}` : ""} °C`, dhwOn ? "on" : "") : ""}
+        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="settings-go" data-sub="boiler"`) : ""}
+      </div></section>`;
+    const g = `<section class="card mc-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${this._bGraphic(E, { burning, dhwOn, trouble })}</section>`;
+    const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
+    if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-boil-g"><div class="mc-boil-l">${g}${this._bAdvice(E, c, out, true)}</div>${this._bCurveCard(E, c, out, true)}</div>
+      <div class="mc-kw2 mc-ww2"><div>${this._bFlowCard()}</div><div>${this._bCurveTrial()}</div></div></div>`;
+    return `<div class="mc-page">${head}${g}${rest}</div>`;
   }
 
   /** Heizwerk › Auf dem Heimweg: Geräte der Integration „Nähe“, Abstand, Dauer – wie Proximity / Geo Fencing. */
@@ -11682,17 +10589,12 @@ class HauswerkPanel extends HTMLElement {
   /** „Das Wichtigste“: höchstens vier Punkte mit Handlungsbedarf, ein Tipp springt zur Karte. */
   _repSummary(mod, warn) {
     const items = warn.slice(0, 4);
-    if (this._mc) {
-      const [logo, col] = { hw: [MODULE_LOGOS.heizen, "var(--mc-heat)"], kw: [MODULE_LOGOS.kraftwerk, "var(--mc-power)"], lw: [MODULE_LOGOS.lichtwerk, "var(--mc-light)"] }[mod] || [MODULE_LOGOS.hauswerk, "var(--mc-on)"];
-      const c = items.length ? "var(--mc-warn)" : "var(--mc-on)";
-      return `<section class="card mc-hh mc-rep" style="--mc:${col}"><span class="mc-bgicon" aria-hidden="true">${logo || ""}</span>
-        <b class="mc-v" style="color:${c}">${items.length ? `${warn.length} ${warn.length === 1 ? "Hinweis" : "Hinweise"}` : "Alles gut"}</b>
-        <small>${items.length ? "Antippen springt zur Karte" : "Alles im grünen Bereich – nichts zu tun"}</small>
-        ${items.length ? `<div class="mc-rep-l">${items.map((x) => `<button class="mc-rep-i" data-action="rep-jump" data-mod="${mod}" data-v="${x.t}" data-id="${x.id}"><ha-icon icon="${x.icon}"></ha-icon><span class="grow"><b>${esc(x.key || x.title)}</b><small>${x.title}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}</div>` : ""}</section>`;
-    }
-    return `<section class="card rep-sum ${items.length ? "warn" : "ok"}">${this._sectionHead(items.length ? "mdi:alert-circle-outline" : "mdi:check-circle-outline", "Das Wichtigste")}
-      ${items.length ? `<div class="evlist">${items.map((c) => `<button class="ev rep-j" data-action="rep-jump" data-mod="${mod}" data-v="${c.t}" data-id="${c.id}"><ha-icon icon="${c.icon}" style="color:#f59e0b"></ha-icon><span class="grow"><b>${esc(c.key || c.title)}</b><small>${c.title}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}</div>`
-        : `<p class="rep-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles im grünen Bereich</p>`}</section>`;
+    const [logo, col] = { hw: [MODULE_LOGOS.heizen, "var(--mc-heat)"], kw: [MODULE_LOGOS.kraftwerk, "var(--mc-power)"], lw: [MODULE_LOGOS.lichtwerk, "var(--mc-light)"] }[mod] || [MODULE_LOGOS.hauswerk, "var(--mc-on)"];
+    const c = items.length ? "var(--mc-warn)" : "var(--mc-on)";
+    return `<section class="card mc-hh mc-rep" style="--mc:${col}"><span class="mc-bgicon" aria-hidden="true">${logo || ""}</span>
+      <b class="mc-v" style="color:${c}">${items.length ? `${warn.length} ${warn.length === 1 ? "Hinweis" : "Hinweise"}` : "Alles gut"}</b>
+      <small>${items.length ? "Antippen springt zur Karte" : "Alles im grünen Bereich – nichts zu tun"}</small>
+      ${items.length ? `<div class="mc-rep-l">${items.map((x) => `<button class="mc-rep-i" data-action="rep-jump" data-mod="${mod}" data-v="${x.t}" data-id="${x.id}"><ha-icon icon="${x.icon}"></ha-icon><span class="grow"><b>${esc(x.key || x.title)}</b><small>${x.title}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}</div>` : ""}</section>`;
   }
 
   /** Berichtsseite mit Unterreitern: build(tab) → {period, top, cards, empty}. „Das Wichtigste“ über alle Reiter auf dem ersten. */
@@ -12571,17 +11473,8 @@ class HauswerkPanel extends HTMLElement {
 
   _settingsPage(scope) {
     if (scope === "house" && this._setSys) scope = "sys";
-    const mod = EXPERT_MOD[scope];
-    const xon = mod && this._expertOn(mod);
-    if (this._mc && this._data) return `${this._setNav(scope)}${this._mcSetHead(scope)}
+    return `${this._setNav(scope)}${this._mcSetHead(scope)}
       <div class="settop"><div class="setsearch search"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" data-action="set-search" placeholder="Einstellung oder Wert suchen …" value="${esc(this._setQuery || "")}" autocomplete="off"></div></div>
-      <div id="set-list">${this._settingsList(scope)}</div>`;
-    return `
-      ${this._setNav(scope)}
-      <div class="settop">
-        <div class="setsearch search"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" data-action="set-search" placeholder="Einstellung oder Wert suchen …" value="${esc(this._setQuery || "")}" autocomplete="off"></div>
-        ${mod ? `<button class="xsw ${xon ? "on" : ""}" data-action="expert-mod" data-mod="${mod}" role="switch" aria-checked="${!!xon}" title="${xon ? "Experteneinstellungen ausblenden" : "Experteneinstellungen einblenden"}"><ha-icon icon="mdi:school-outline"></ha-icon><span>Experte</span><i></i></button>` : ""}
-      </div>
       <div id="set-list">${this._settingsList(scope)}</div>`;
   }
 
@@ -17942,10 +16835,7 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .ttl b { font-size:19px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ttl span { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .hacts { display:flex; gap:8px; flex:none; }
-.abtn { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:7px; padding:9px 15px; border-radius:99px; font-weight:600; font-size:14px;
-  background:var(--card); border:1px solid var(--line); }
-.abtn:hover { border-color:var(--line2); }
-.abtn.active { border-color:var(--accent); color:var(--accent); }
+
 .mtabs { display:flex; gap:10px; overflow-x:auto; padding:10px 0 12px; scrollbar-width:none; }
 .mtabs::-webkit-scrollbar { display:none; }
 .mtab { all:unset; cursor:pointer; flex:none; display:inline-flex; align-items:center; gap:10px; padding:9px 14px; border-radius:16px;
@@ -17987,8 +16877,8 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
   --text:var(--mc-text); --muted:var(--mc-muted); --card:var(--mc-card); --line:var(--mc-line); --line2:color-mix(in srgb, var(--mc-text) 18%, transparent); color:var(--mc-text); }
 :host([mc][sky]:not([xmas])) .top .ttl small { color:var(--accent); opacity:1; }
 :host([mc]) .card, :host([mc]) section.card { box-shadow:var(--shadow); border:1px solid var(--line); border-radius:16px; background-image:none; }
-:host([mc]) .hero, :host([mc]) .khero, :host([mc]) .mhead { background-image:none !important; }
-:host([mc]) .wtile, :host([mc]) .room, :host([mc]) .rmini, :host([mc]) .hs-room { box-shadow:none; }
+:host([mc]) .hero { background-image:none !important; }
+:host([mc]) .room,:host([mc]) .rmini,:host([mc]) .hs-room { box-shadow:none; }
 /* ---------- Minimal Control: Startseite ---------- */
 .sheet-foot:empty { display:none; }
 .mc-start { display:flex; flex-direction:column; gap:12px; }
@@ -18035,7 +16925,7 @@ span.mc-chip { cursor:default; }
 .mc-tile { all:unset; cursor:pointer; box-sizing:border-box; position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; gap:2px; min-width:0; min-height:104px; padding:14px; border-radius:16px; background:var(--card); border:1px solid var(--line); transition:border-color .2s; }
 .mc-tile:active { transform:scale(.98); }
 .mc-tile.on { border-color:color-mix(in srgb, var(--mc, var(--mc-on)) 45%, var(--line)); }
-.mc-ic.logo { display:block; width:30px; height:30px; margin-bottom:6px; } .mc-ic.logo svg { width:30px; height:30px; display:block; }
+ 
 .mc-n { font-size:14px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mc-v { font-size:24px; font-weight:600; line-height:1.2; font-variant-numeric:tabular-nums; }
 .mc-tile small { font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -18072,7 +16962,7 @@ span.mc-chip { cursor:default; }
 .mc-hours span { flex:none; min-width:46px; display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 2px; border-radius:10px; }
 .mc-hours span:first-child { background:var(--card2); }
 .mc-hours small { font-size:11.5px; color:var(--muted); } .mc-hours ha-icon { --mdc-icon-size:22px; color:var(--muted); } .mc-hours b { font-size:14px; font-weight:600; } .mc-hours i { font-style:normal; font-size:11px; color:var(--mc-shutter); }
-.mc-days { display:grid; grid-template-columns:repeat(5, 1fr); gap:4px; } .mc-days span { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; } .mc-days small { color:var(--muted); } .mc-days ha-icon { --mdc-icon-size:22px; color:var(--muted); } .mc-days em { font-style:normal; color:var(--muted); font-size:12px; }
+    
 .mc-wn + .mc-wn { border-top:1px solid var(--line); margin-top:10px; padding-top:10px; } .mc-wn b { font-size:15px; } .mc-wn p { margin:6px 0; white-space:pre-line; line-height:1.45; } .mc-wn small { color:var(--muted); }
 .mc-wall .mc-grid { grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:12px; }
 .mc-wall .mc-tile { min-height:128px; padding:16px 18px; border-radius:18px; }
@@ -18094,7 +16984,7 @@ span.mc-chip { cursor:default; }
 .mc-soll { font-size:15px; color:var(--muted); font-variant-numeric:tabular-nums; } .mc-soll::before { content:"→ "; opacity:.6; }
 .mc-soll.low { color:var(--mc-heat); }
 .mc-mode { display:flex; align-items:center; gap:6px; } .mc-mode i { width:8px; height:8px; border-radius:50%; background:var(--mm); flex:none; }
-.mc-tl { position:relative; display:block; margin-top:8px; } .mc-tl .daybar, .mc-tl > * { margin:0 !important; }
+.mc-tl { position:relative; display:block; margin-top:8px; } .mc-tl > * { margin:0 !important; }
 :host([mc]) .dbar .now { width:2px; top:-3px; bottom:-3px; border-radius:1px; background:var(--text); box-shadow:0 0 0 2px var(--card); }
 :host([mc]) .dbar { border-radius:4px; }
 .mc-heat-t.off { opacity:.6; }
@@ -18370,16 +17260,15 @@ span.mc-chip { cursor:default; }
 .mc-ps { padding:4px 0 12px; } .mc-ps + .mc-ps { border-top:1px solid var(--line); padding-top:12px; }
 .mc-ph { display:flex; align-items:center; gap:8px; font-weight:600; font-size:14px; margin-bottom:8px; } .mc-ph small { font-weight:400; color:var(--muted); }
 .mc-temp { display:flex; align-items:baseline; gap:10px; } .mc-temp b { font-size:32px; font-weight:600; } .mc-temp span { color:var(--muted); font-size:14px; }
-.mc-wide { all:unset; cursor:pointer; box-sizing:border-box; width:100%; display:flex; align-items:center; gap:10px; margin-top:8px; padding:12px; border-radius:12px; background:var(--card2); font-size:14px; }
-.mc-wide ha-icon:last-child { margin-left:auto; color:var(--muted); }
+
 .mc-li { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; padding:6px 0; }
 .mc-lb { all:unset; cursor:pointer; width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--card2); color:var(--muted); --mdc-icon-size:22px; }
 .mc-lb.on { color:var(--lc); background:color-mix(in srgb, var(--lc) 18%, var(--card2)); }
 .mc-lt { all:unset; cursor:pointer; display:flex; flex-direction:column; min-width:0; } .mc-lt b { font-weight:500; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mc-lt small { font-size:12.5px; color:var(--muted); }
-.mc-bar { width:56px; height:4px; border-radius:2px; background:var(--card2); overflow:hidden; } .mc-bar i { display:block; height:100%; }
+ 
 .mc-cb { display:flex; gap:6px; } .mc-cb button { all:unset; cursor:pointer; width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--card2); --mdc-icon-size:20px; }
 .mc-cb button:active { background:color-mix(in srgb, var(--mc-shutter) 22%, var(--card2)); }
-.mc-scn { display:flex; flex-wrap:wrap; gap:8px; } .mc-scn button { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:9px 14px; border-radius:12px; background:var(--card2); font-size:14px; }
+ 
 .bw-sc { display:flex; align-items:center; gap:12px; width:100%; padding:10px 8px; border:0; background:none; color:inherit; text-align:left; cursor:pointer; border-radius:12px; }
 .bw-sc .grow { display:flex; flex-direction:column; gap:2px; min-width:0; } .bw-sc b { font-size:16px; } .bw-sc small { font-size:13px; }
 .bw-sc .bw-art.sm { width:72px; flex:0 0 72px; }
@@ -18416,32 +17305,11 @@ span.mc-chip { cursor:default; }
 .hnav em.ok { --c:#fb923c; color:var(--ct); background:color-mix(in srgb, var(--c) 14%, transparent); }
 .hnav em.warn { --c:#06b6d4; color:var(--ct); background:color-mix(in srgb, var(--c) 14%, transparent); }
 
-/* Status-Chips */
-.schips { display:flex; gap:10px; overflow-x:auto; padding:2px 0 14px; scrollbar-width:none; }
-.schips::-webkit-scrollbar { display:none; }
-.schip { all:unset; flex:none; display:inline-flex; align-items:center; gap:9px; padding:8px 15px 8px 12px; border-radius:99px; background:var(--card); border:1px solid var(--line); }
-.schip > ha-icon { --mdc-icon-size:20px; color:var(--ct); }
-.schip:not([style]) > ha-icon { color:var(--muted); }
-.schip > span { display:flex; flex-direction:column; line-height:1.15; }
-.schip b { font-size:13.5px; } .schip small { font-size:10.5px; color:var(--muted); }
+ 
 
-/* Start */
-.start .stit { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
-.start .stit ha-icon { --mdc-icon-size:20px; color:var(--accent); }
 .hl { margin:0 0 4px; font-size:26px; font-weight:800; letter-spacing:-.01em; --c:#14b8a6; color:var(--ct); }
 .hl.warn { --c:#f59e0b; }
-.hsub { margin:0 0 16px; color:var(--muted); font-size:14px; }
-.mtiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
-.mtile { all:unset; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:6px; padding:18px 10px; border-radius:18px; text-align:center;
-  background:color-mix(in srgb, var(--card2) 55%, var(--card)); border:1px solid var(--line); }
-.mtile:hover { border-color:var(--line2); transform:translateY(-1px); }
-.mtile.warn { --c:#f59e0b !important; background:color-mix(in srgb, #f59e0b 12%, var(--card)); border-color:color-mix(in srgb, #f59e0b 60%, transparent); }
-.mico { width:46px; height:46px; border-radius:14px; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 18%, transparent); color:var(--ct); }
-.mico ha-icon { --mdc-icon-size:26px; }
-.mtile b { font-size:15px; }
-.mtile small { font-size:12.5px; color:var(--muted); }
-.mtile small.g { --c:#14b8a6; color:var(--ct); font-weight:600; }
-.gmini { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
+
 .gm { all:unset; cursor:pointer; display:flex; flex-direction:column; gap:4px; padding:12px 14px; border-radius:14px; background:color-mix(in srgb, var(--card2) 55%, var(--card));
   border:1px solid var(--line); border-left:4px solid var(--acc); }
 .gm:hover { border-color:var(--line2); border-left-color:var(--acc); }
@@ -18474,13 +17342,7 @@ span.mc-chip { cursor:default; }
              linear-gradient(115deg, #0f5f63 0%, #11505a 40%, #0c3446 100%);
   box-shadow:0 10px 40px rgba(0,0,0,.35); }
 .hero::after { content:""; position:absolute; inset:auto -10% -60% 30%; height:120%; background:radial-gradient(closest-side, rgba(255,255,255,.06), transparent); pointer-events:none; }
-.hero-text { flex:1; min-width:0; position:relative; z-index:1; }
-.hero-label { display:flex; gap:7px; align-items:center; font-size:14px; color:rgba(255,255,255,.85); }
-.hero-big { font-size:64px; font-weight:800; letter-spacing:-.03em; line-height:1.05; margin-top:6px; }
-.hero-big span { font-size:22px; font-weight:500; margin-left:6px; letter-spacing:0; }
-.hero-date { color:rgba(255,255,255,.75); font-size:14px; margin-bottom:16px; }
-.hero-chips { display:flex; gap:8px; flex-wrap:wrap; }
-.hchip { display:inline-flex; align-items:center; gap:7px; padding:7px 13px; border-radius:99px; background:rgba(255,255,255,.12); backdrop-filter:blur(6px); font-size:13px; font-weight:500; }
+
 .gauge { width:190px; flex:none; position:relative; z-index:1; }
 .gauge svg { width:100%; display:block; }
 .g-small { fill:rgba(255,255,255,.7); font-size:12px; }
@@ -18549,7 +17411,7 @@ span.mc-chip { cursor:default; }
 .acts { display:flex; align-items:center; gap:2px; padding:2px; border-radius:12px; background:var(--card2); }
 .acts .icon { width:32px; height:32px; }
 .acts:empty { display:none; }
-.icon.auto-on { color:var(--accent); }
+
 .icon.auto-off { color:#f87171; background:color-mix(in srgb, #f87171 14%, transparent); }
 .room.off .acts { opacity:1; }
 .room-t { flex:1; min-width:0; }
@@ -18570,9 +17432,7 @@ span.mc-chip { cursor:default; }
 .room-note { display:flex; align-items:center; gap:7px; font-size:13px; padding:8px 10px; border-radius:10px; background:color-mix(in srgb, #a78bfa 12%, transparent); margin-bottom:10px; }
 .room-note.warn { background:color-mix(in srgb, #f59e0b 14%, transparent); }
 .room-foot { display:flex; align-items:center; gap:10px; flex-wrap:wrap; border-top:1px solid var(--line); padding-top:12px; margin-top:auto; }
-.dot-l { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--ct); }
-.dot-l i { width:8px; height:8px; border-radius:50%; background:var(--c); box-shadow:0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); }
-.dot-l.plain { color:var(--muted); font-weight:500; }
+
 .icon { all:unset; cursor:pointer; width:34px; height:34px; display:grid; place-items:center; border-radius:10px; color:var(--muted); }
 .icon:hover { background:var(--card2); color:var(--text); }
 .icon.boxed { border:1px solid var(--line2); }
@@ -18673,25 +17533,17 @@ td small { display:block; color:var(--muted); font-weight:400; font-size:12px; m
 .sheet-body > .sub-h:first-of-type, .sheet-body > p:first-child + .sub-h { margin-top:4px; padding-top:0; border-top:none; }
 .segs.small { grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); }
 .savebar[hidden] { display:none; }
-.subnav { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; margin-bottom:14px; padding-bottom:2px; }
-.snav { all:unset; cursor:pointer; flex:none; display:inline-flex; align-items:center; gap:8px; padding:9px 14px; border-radius:12px; color:var(--muted); font-weight:600; font-size:14px; border:1px solid transparent; }
-.snav:hover { color:var(--text); background:var(--card); }
-.snav.on { color:var(--text); background:var(--card); border-color:var(--line2); }
-.snav.on ha-icon { color:var(--accent); }
-.snav em { font-style:normal; font-size:11px; font-weight:700; padding:1px 7px; border-radius:99px; background:color-mix(in srgb, var(--accent) 20%, transparent); color:var(--accent); }
+
 .field > span ha-icon { --mdc-icon-size:14px; vertical-align:-2px; }
 .seg ha-icon { --mdc-icon-size:18px; }
 .rr-ic { width:36px; height:36px; border-radius:11px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--rc) 18%, transparent); color:var(--rct); }
 .rrow small { display:inline-flex !important; align-items:center; gap:4px; }
 .rrow small ha-icon { --mdc-icon-size:13px; }
 .rrow.off { opacity:.55; }
-.rr-extras { display:flex; gap:6px; color:var(--muted); }
-.rr-extras ha-icon { --mdc-icon-size:17px; }
+
 p ha-icon { --mdc-icon-size:16px; vertical-align:-3px; color:var(--accent); margin-right:6px; }
 .presence { padding:14px; }
-.heat-sub .presence { padding:0; }
-.heat-sub { margin-top:18px; padding-top:16px; border-top:1px solid var(--line); }
-.mnum { font-size:10.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:2px 8px; border-radius:99px; background:var(--card2); }
+
 .pbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .psegs { display:flex; flex:1 1 360px; padding:4px; gap:4px; border-radius:14px; background:var(--bg); border:1px solid var(--line); }
 .pseg { all:unset; cursor:pointer; flex:1; display:flex; align-items:center; justify-content:center; gap:8px; padding:10px 12px; border-radius:11px; font-weight:600; font-size:14px; color:var(--muted); }
@@ -18708,7 +17560,7 @@ p ha-icon { --mdc-icon-size:16px; vertical-align:-3px; color:var(--accent); marg
 .presence .ptext ha-icon { --mdc-icon-size:16px; flex:none; }
 .link.inline { font-size:13px; }
 .count { font-size:12px; font-weight:700; color:var(--muted); background:var(--card2); border-radius:99px; padding:2px 9px; }
-.hchip.warn { background:rgba(250,204,21,.22); }
+
 .notes { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 6px; }
 .note { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:99px; font-size:13px; font-weight:600; color:var(--ct); background:color-mix(in srgb, var(--c) 13%, transparent); border:1px solid color-mix(in srgb, var(--c) 30%, transparent); }
 .room-note.pre { background:color-mix(in srgb, #fb923c 13%, transparent); }
@@ -18738,7 +17590,7 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .check { display:flex; align-items:center; gap:14px; justify-content:space-between; padding:12px 0; border-top:1px solid var(--line); cursor:pointer; }
 .check b { display:block; font-size:14px; }
 .check small { display:block; color:var(--muted); font-size:12px; margin-top:3px; line-height:1.4; }
-.rlist { display:grid; }
+
 .rrow { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
 .rrow:first-child { border-top:none; }
 .rrow small { display:block; color:var(--muted); font-size:12px; }
@@ -18765,9 +17617,7 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .rwday-bar .d-now { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--text); border-radius:2px; }
 .rwday-lab { position:relative; height:16px; font-size:11px; color:var(--muted); }
 .rwday-lab span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
-.rw-next { display:flex; flex-direction:column; gap:4px; margin:4px 0 2px; }
-.rw-next small { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:12px; }
-.rw-next small ha-icon { --mdc-icon-size:14px; }
+
 .rw-times { display:flex; gap:14px; flex-wrap:nowrap; }
 .rw-t { display:flex; flex-direction:column; min-width:0; }
 .rw-t small { display:flex; align-items:center; gap:3px; font-size:11px; color:var(--muted); white-space:nowrap; }
@@ -18804,9 +17654,7 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .cwiz-c > b { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
 .cwiz-c > b ha-icon { color:#0ea5e9; }
 .cwiz-c select { width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--line2); background:var(--card); color:var(--text); font:inherit; }
-/* Bericht: Heizleistung */
-.pw-sum { display:flex; flex-direction:column; gap:3px; margin:0 0 12px; }
-.pw-sum small { color:var(--muted); font-size:12px; }
+
 .pw-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:10px; }
 .pw-room { padding:12px 14px; border-radius:16px; border:1px solid var(--line2); border-left:4px solid var(--c); background:var(--card); display:flex; flex-direction:column; gap:8px; }
 .pw-h { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -18822,7 +17670,7 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .bgraph svg, .bcurve svg { width:100%; height:auto; display:block; }
 .bgraph .bbox { fill:var(--card2); stroke:var(--line); stroke-width:2; }
 .bgraph .bbox.bad { stroke:#ef4444; }
-.bgraph .bgauge { fill:var(--card2); }
+
 .bgraph .bmix { fill:var(--card2); stroke:var(--muted); stroke-width:2; }
 .bgraph .bpipe { fill:none; stroke-width:7; stroke-linecap:round; stroke-linejoin:round; opacity:.8; }
 .bgraph .bpipe.flow { stroke-dasharray:14 8; animation:bflow 1.2s linear infinite; }
@@ -18849,12 +17697,9 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .btable td, .btable th { text-align:right; }
 .btable td:first-child, .btable th:first-child { text-align:left; }
 @media (prefers-reduced-motion: reduce) { .bgraph .bpipe.flow, .bgraph .bflame { animation:none; } }
-.wxopen { all:unset; cursor:pointer; box-sizing:border-box; width:100%; }
-.wxopen .wxchev { margin-left:auto; color:var(--muted); --mdc-icon-size:22px; }
+
 .wxh { margin-top:8px; }
-.fcrb { display:block; width:8px; height:22px; margin:4px auto 0; border-radius:4px; background:color-mix(in srgb, #3b82f6 14%, transparent); position:relative; overflow:hidden; }
-.fcrb i { position:absolute; left:0; right:0; bottom:0; background:#3b82f6; border-radius:4px; }
-.fcrp { font-size:10.5px !important; color:#60a5fa !important; min-height:13px; }
+
 .sheet.pop.wide { width:min(980px, 96vw); max-width:min(980px, 96vw); }
 .wxdet { display:flex; flex-direction:column; gap:10px; }
 .wxnow { display:flex; align-items:center; gap:16px; }
@@ -18910,10 +17755,10 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .segs.small.rp-per { display:flex; gap:6px; } .segs.small.rp-per .seg { flex:1; padding:9px 4px; }
 .rp-per.rp-nav { display:flex; align-items:center; gap:6px; }
 .rp-per.rp-nav b { flex:1; text-align:center; font-size:16px; }
-.rep-sum .evlist { margin-bottom:0; }
+
 .rep-j { all:unset; cursor:pointer; display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:12px; background:color-mix(in srgb, #f59e0b 10%, var(--card2)); }
 .rep-j small { display:block; color:var(--muted); font-size:12px; }
-.rep-ok { display:flex; align-items:center; gap:8px; margin:0; font-weight:600; color:#22c55e; }
+
 .rc { padding-top:12px; padding-bottom:12px; }
 .rc-h { display:flex; align-items:center; gap:8px; }
 .rc-tg { all:unset; cursor:pointer; flex:1; min-width:0; display:flex; align-items:center; gap:10px; }
@@ -18968,12 +17813,11 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .rp-sb { height:10px; border-radius:99px; background:var(--card2); overflow:hidden; }
 .rp-sb i { display:block; height:100%; border-radius:99px; }
 .rp-s em { font-style:normal; font-weight:700; min-width:52px; text-align:right; }
-.rp-plist { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+
 .rp-p { display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:12px; background:var(--card2); box-shadow:inset 3px 0 0 var(--c); }
 .rp-p .grow { display:flex; flex-direction:column; min-width:0; }
 .rp-p small { color:var(--muted); font-size:12.5px; }
-.rp-p small.rp-tip { color:var(--text); }
-.rp-pct { font-style:normal; font-weight:700; font-size:18px; color:var(--c); }
+
 .pw-f i { font-style:normal; font-size:11px; color:var(--muted); }
 .pw-list { display:flex; flex-direction:column; gap:6px; }
 .pw-i { display:flex; gap:8px; align-items:flex-start; }
@@ -19016,11 +17860,7 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 /* Entitätsauswahl */
 .picker { position:relative; }
 .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
-.echip { display:inline-flex; align-items:center; gap:7px; padding:5px 5px 5px 12px; border-radius:99px; background:color-mix(in srgb, var(--accent) 14%, var(--card2)); border:1px solid color-mix(in srgb, var(--accent) 30%, transparent); font-size:13px; font-weight:500; max-width:100%; }
-.echip em { font-style:normal; color:var(--muted); font-size:12px; font-weight:400; }
-.echip.missing { background:color-mix(in srgb, #f87171 15%, var(--card2)); border-color:color-mix(in srgb, #f87171 40%, transparent); }
-.echip button { all:unset; cursor:pointer; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; color:var(--muted); }
-.echip button:hover { background:var(--line2); color:var(--text); }
+
 .search { position:relative; }
 .search ha-icon { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--muted); }
 .search input { padding-left:38px; }
@@ -19088,10 +17928,6 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
   .wxr.ctl .pchips { justify-content:flex-start; }
 }
 .pick-list { position:absolute; left:0; right:0; top:100%; margin-top:6px; max-height:270px; overflow:auto; z-index:10; background:var(--card2); border:1px solid var(--line2); border-radius:14px; box-shadow:0 16px 40px rgba(0,0,0,.5); padding:4px; }
-.pick-item { all:unset; cursor:pointer; display:flex; flex-direction:column; padding:9px 12px; width:100%; box-sizing:border-box; border-radius:10px; }
-.pick-item:hover { background:color-mix(in srgb, var(--accent) 14%, transparent); }
-.pick-item small { color:var(--muted); font-size:11px; }
-.pick-empty { padding:12px; color:var(--muted); }
 
 /* Dialog */
 .backdrop { position:fixed; inset:0; background:rgba(0,0,0,.6); backdrop-filter:blur(3px); z-index:20; }
@@ -19138,7 +17974,7 @@ summary { cursor:pointer; font-weight:600; margin-bottom:14px; }
 .bell.warn { color:#f59e0b; }
 .bell em { position:absolute; top:-5px; right:-5px; min-width:18px; height:18px; padding:0 5px; box-sizing:border-box; border-radius:99px; background:#f59e0b; color:#1f1300; font-style:normal; font-size:11px; font-weight:800; display:grid; place-items:center; }
 .bell.on { color:var(--accent); border-color:var(--accent); background:color-mix(in srgb, var(--accent) 12%, var(--card)); }
-.setintro { display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin:0 2px 12px; }
+
 .bell i { position:absolute; top:7px; right:8px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
 .now-strip { cursor:default; } .now-strip .now-t { flex-direction:row; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .now-box { padding:12px 14px; margin-bottom:14px; border-left:4px solid #f59e0b; }
@@ -19156,35 +17992,24 @@ summary { cursor:pointer; font-weight:600; margin-bottom:14px; }
   background:color-mix(in srgb, #f59e0b 12%, var(--card)); border:1px solid color-mix(in srgb, #f59e0b 35%, transparent); }
 .hstrip > ha-icon { color:#f59e0b; }
 .hstrip .grow { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.hs-go { display:inline-flex; align-items:center; color:var(--accent); font-weight:600; white-space:nowrap; }
+
 .hints { display:grid; gap:6px; }
 .hint { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; gap:12px; padding:9px 10px; border-radius:14px; border:1px solid var(--line); }
 .hint:hover { background:var(--card2); }
 .hint[disabled] { cursor:default; }
 .hint.warn .sr-ic { --c:#f59e0b; }
 .hint.info .sr-ic { --c:#60a5fa; }
-/* Startseite: Module und Widgets */
-.modtiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; }
-.modtile { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:16px; border:1px solid var(--line2); background:var(--card); min-width:0; }
-.modtile:hover { border-color:var(--accent); }
-.modtile .mico { width:44px; height:44px; border-radius:14px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--c) 18%, transparent); color:var(--ct); }
-.modtile .mico ha-icon { --mdc-icon-size:24px; }
+
 .mt-t { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
 .mt-t b { font-size:16px; }
 .mt-t small { color:var(--muted); font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mt-go { color:var(--muted); }
-.modtile.soon { cursor:default; opacity:.45; border-style:dashed; --c:#94a3b8; }
+
 .wgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px; grid-auto-flow:dense; }
-.wdg.sz-s { grid-column:span 1; }
-.wdg.sz-m { grid-column:span 2; }
-.wdg.sz-l { grid-column:1 / -1; }
-.wdg.sz-s { padding:12px 13px; }
-.wdg.sz-s .wh { margin-bottom:8px; }
-.wdg.sz-s .wh .link span { display:none; }
-.wdg.sz-s.edit .wh b, .wdg.sz-s.edit .wic { display:none; }
+
 .wline { display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12.5px; font-weight:600; color:var(--ct); --c:var(--muted); min-width:0; }
 .wline ha-icon { --mdc-icon-size:15px; flex:none; }
-.wsplit { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.3fr); gap:20px; align-items:start; }
+
 .wrooms { display:grid; gap:2px; }
 .wroom { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:10px; font-size:13px; }
 .wroom:nth-child(odd) { background:var(--card2); }
@@ -19194,27 +18019,13 @@ summary { cursor:pointer; font-weight:600; margin-bottom:14px; }
 .wroom small { color:var(--muted); }
 .wroom .wm { color:var(--c); --mdc-icon-size:16px; }
 .wroom .gf { color:#fb923c; --mdc-icon-size:15px; }
-.wstate { font-size:18px; font-weight:700; margin-bottom:10px; }
-.pqs { display:flex; gap:6px; }
-.pq { all:unset; cursor:pointer; flex:1; display:grid; place-items:center; padding:9px 0; border-radius:12px; background:var(--card2); color:var(--muted); }
-.pq.on { background:color-mix(in srgb, var(--accent) 18%, var(--card2)); color:var(--accent); }
-.pq[disabled] { cursor:default; }
+
 .ppl { display:grid; gap:4px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line); }
-.prow { display:flex; align-items:center; gap:10px; padding:5px 0; min-width:0; }
-.prow b { display:block; font-size:14px; font-weight:600; }
-.prow small { display:flex; align-items:center; gap:4px; color:var(--muted); font-size:12px; }
-.prow small ha-icon { --mdc-icon-size:13px; }
-.prow.home small { color:var(--ct); --c:#34d399; }
-.prow em { font-style:normal; font-weight:700; font-size:14px; white-space:nowrap; }
+
 .pav { position:relative; width:34px; height:34px; border-radius:50%; flex:none; display:grid; place-items:center; overflow:visible; background:var(--card2); border:2px solid var(--line2); font-weight:700; color:var(--muted); }
 .pav img { width:100%; height:100%; border-radius:50%; object-fit:cover; }
-.prow.home .pav, .pav.home { border-color:#34d399; }
-.ppl-s { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
-.ppl-s .pav { width:30px; height:30px; font-size:13px; }
-.ppl-s .pav em { position:absolute; bottom:-8px; left:50%; transform:translateX(-50%); font-style:normal; font-size:9.5px; font-weight:700; white-space:nowrap; padding:0 4px; border-radius:6px; background:var(--card); color:var(--text); border:1px solid var(--line); }
-.wdots { display:flex; flex-wrap:wrap; gap:5px; margin-top:10px; }
-.wdots i { width:12px; height:12px; border-radius:4px; }
-.gmini.two { grid-template-columns:repeat(2, 1fr); }
+.pav.home { border-color:#34d399; }
+
 .wsc.s { grid-template-columns:repeat(auto-fill, minmax(44px, 1fr)); gap:6px; }
 .wsc.s .sc { align-items:center; padding:10px 0; }
 .wval b { display:block; font-size:24px; font-weight:800; letter-spacing:-.02em; line-height:1.1; word-break:break-word; }
@@ -19227,8 +18038,7 @@ summary { cursor:pointer; font-weight:600; margin-bottom:14px; }
 .rdot { width:9px; height:9px; border-radius:50%; flex:none; }
 .wbar em { font-style:normal; font-size:10.5px; color:var(--muted); }
 .fc.tight { grid-auto-columns:minmax(38px, 1fr); }
-.fc.tight .fci { padding:5px 0; gap:2px; }
-.fc.tight .fci > ha-icon { --mdc-icon-size:21px; }
+
 .wdg { margin:0; padding:14px 16px; display:flex; flex-direction:column; min-width:0; }
 
 .wdg.edit { outline:2px dashed color-mix(in srgb, var(--accent) 60%, transparent); outline-offset:-2px; }
@@ -19236,8 +18046,7 @@ summary { cursor:pointer; font-weight:600; margin-bottom:14px; }
 .wh b { font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .wic { width:30px; height:30px; border-radius:10px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--c) 16%, transparent); color:var(--ct); }
 .wic ha-icon { --mdc-icon-size:18px; }
-.wtools { display:inline-flex; gap:2px; }
-.wdrag { cursor:grab; touch-action:none; }
+
 .dbar .dpre { background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--pc) 85%, transparent) 0 3px, color-mix(in srgb, var(--pc) 30%, transparent) 3px 6px) !important; opacity:1; }
 .xcard { display:flex; align-items:center; gap:12px; width:100%; margin:0 0 12px; padding:12px 14px; border-radius:14px; border:1px solid var(--line); background:var(--card); color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .xcard b { display:block; font-size:14px; }
@@ -19276,30 +18085,15 @@ kbd { font:600 11px/1 ui-monospace, monospace; padding:2px 6px; border-radius:5p
 .wdg.dragging { opacity:.55; transform:scale(.98); box-shadow:0 12px 30px rgba(0,0,0,.25); z-index:2; }
 .whint { display:flex; align-items:center; gap:6px; margin:-4px 0 10px; }
 .whint ha-icon { --mdc-icon-size:16px; }
-@media (pointer: coarse) { .wtools .wmv { display:none; } }
-.wcat-i.on { border-color:var(--c); background:color-mix(in srgb, var(--c) 7%, var(--card2)); }
-.wprev { display:grid; gap:10px; padding:10px 4px 14px; }
-.wprev .segs { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; }
-.wprev-g { pointer-events:none; }
-.wprev-g .wdg { box-shadow:none; border:1px solid var(--line); }
-.wprev > .primary { justify-self:stretch; justify-content:center; }
-.wtools .icon[disabled] { opacity:.3; cursor:default; }
-.danger-t { color:#f87171; }
+
 .wb { flex:1; min-width:0; }
 .wb .presence { margin:0; }
 .wlink { all:unset; cursor:pointer; display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12.5px; font-weight:600; color:var(--ct); }
-.wmore { margin-top:8px; }
-.wbtns { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
-.wbtns button { flex:1; justify-content:center; }
-.wverd { display:inline-flex; align-items:center; gap:4px; font-style:normal; font-size:12px; font-weight:700; color:var(--ct); white-space:nowrap; padding:3px 8px; border-radius:99px; background:color-mix(in srgb, var(--c) 14%, transparent); }
-.wverd ha-icon { --mdc-icon-size:14px; }
+
 .wtime { font-style:normal; font-weight:800; font-size:15px; min-width:48px; }
 .wtl { margin-bottom:8px; }
 .wtl small { display:block; color:var(--muted); font-size:11px; margin-bottom:2px; }
-.wbig { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-.wbig > span:first-child { font-size:38px; font-weight:800; letter-spacing:-.03em; line-height:1; }
-.wbig small { font-size:15px; font-weight:500; color:var(--muted); margin-left:3px; }
-.wverdict { display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:99px; font-size:13px; font-weight:600; color:var(--ct); background:color-mix(in srgb, var(--c) 14%, transparent); }
+
 .wminis { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:12px; }
 .wmini { display:flex; flex-direction:column; align-items:flex-start; gap:1px; padding:8px 10px; border-radius:12px; background:var(--card2); }
 .wmini ha-icon { --mdc-icon-size:16px; color:var(--muted); }
@@ -19330,42 +18124,26 @@ kbd { font:600 11px/1 ui-monospace, monospace; padding:2px 6px; border-radius:5p
 .wrow .grow { min-width:0; }
 .wrow em { font-style:normal; font-size:12.5px; font-weight:600; white-space:nowrap; }
 .wrow em.hot { color:var(--ct); --c:#f59e0b; }
-.wbars { display:flex; align-items:flex-end; gap:8px; height:110px; }
+
 .wbar { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:4px; }
 .wbar i { width:100%; max-width:34px; border-radius:6px 6px 3px 3px; background:linear-gradient(180deg, #fb923c, color-mix(in srgb, #fb923c 45%, var(--card2))); }
 .wbar small { font-size:11px; color:var(--muted); }
-.wcat { display:grid; gap:6px; }
-.fchints { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-.fchint { --c:#94a3b8; display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:99px; font-size:12.5px; font-weight:600; color:var(--ct); background:color-mix(in srgb, var(--c) 14%, transparent); }
-.fchint ha-icon { --mdc-icon-size:15px; }
+
 .fc { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(52px, 1fr); gap:4px; overflow-x:auto; scrollbar-width:thin; padding-bottom:4px; }
-.fci { display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 2px; border-radius:12px; text-align:center; }
-.fci:first-child { background:var(--card2); }
-.fci > small { font-size:11.5px; color:var(--muted); white-space:nowrap; }
-.fci > ha-icon { --mdc-icon-size:26px; color:#f59e0b; }
-.fci b { font-size:15px; }
-.fci em { font-style:normal; font-size:12.5px; color:var(--muted); }
-.fcr { position:relative; width:6px; height:46px; border-radius:99px; background:var(--card2); }
-.fci:first-child .fcr { background:var(--line2); }
-.fcr i { position:absolute; left:0; right:0; border-radius:99px; background:linear-gradient(0deg, #60a5fa, #fb923c); }
-.fcp { display:inline-flex; align-items:center; gap:1px; }
-.fcp ha-icon { --mdc-icon-size:12px; }
-.fcp.wet { color:#60a5fa !important; font-weight:600; }
-.wcat-i { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; gap:12px; padding:10px; border-radius:14px; border:1px solid var(--line); }
-.wcat-i:hover { border-color:var(--accent); background:var(--card2); }
+
 .sr-t small.wrap { white-space:normal; }
 @media (max-width:700px) {
   .wgrid { grid-template-columns:1fr 1fr; gap:10px; }
-  .wdg.sz-m, .wdg.sz-l { grid-column:1 / -1; }
-  .wsplit { grid-template-columns:1fr; }
-  .modtiles { grid-template-columns:1fr 1fr; gap:8px; }
-  .modtile { padding:10px; gap:9px; }
-  .modtile .mico { width:36px; height:36px; border-radius:11px; }
-  .modtile .mt-go { display:none; }
+  
+  
+  
+  
+  
+  
 }
 /* Banner der Raumübersicht */
 .hero { flex-direction:column; align-items:stretch; gap:18px; }
-.hero-row { display:flex; align-items:center; gap:22px; position:relative; z-index:1; }
+
 .verdict { display:inline-flex; align-items:center; gap:8px; margin-top:12px; padding:8px 14px; border-radius:99px; font-size:14px; font-weight:600;
   background:color-mix(in srgb, var(--c) 26%, rgba(255,255,255,.08)); border:1px solid color-mix(in srgb, var(--c) 55%, transparent); }
 .verdict ha-icon { color:var(--c); filter:brightness(1.3); }
@@ -19373,18 +18151,7 @@ kbd { font:600 11px/1 ui-monospace, monospace; padding:2px 6px; border-radius:5p
 .wx > ha-icon { --mdc-icon-size:40px; color:#fde68a; }
 .wx b { display:block; font-size:22px; font-weight:700; }
 .wx small { display:block; font-size:12px; color:rgba(255,255,255,.8); }
-.hstats { display:grid; grid-template-columns:repeat(auto-fit, minmax(128px, 1fr)); gap:8px; position:relative; z-index:1; }
-.hstat { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:14px; background:rgba(255,255,255,.09); border:1px solid rgba(255,255,255,.1); min-width:0; }
-.hstat > ha-icon { --mdc-icon-size:22px; color:var(--c, rgba(255,255,255,.85)); flex:none; }
-.hstat span { display:flex; flex-direction:column; min-width:0; }
-.hstat small { font-size:11px; color:rgba(255,255,255,.7); text-transform:uppercase; letter-spacing:.04em; }
-.hstat b { font-size:16px; font-weight:700; white-space:nowrap; }
-.hstat em { font-style:normal; font-size:11.5px; color:rgba(255,255,255,.72); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-/* Ansicht der Raumkacheln */
-.vtog { display:inline-flex; padding:3px; border-radius:12px; background:var(--card); border:1px solid var(--line); margin-right:6px; }
-.vtog button { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:9px; font-size:13px; font-weight:600; color:var(--muted); }
-.vtog button.on { background:color-mix(in srgb, var(--accent) 16%, var(--card)); color:var(--text); }
-.vtog button.on ha-icon { color:var(--accent); }
+
 /* Zeitplan in der Raumkarte */
 .rsched { margin:0 0 12px; padding:9px 11px 10px; border-radius:12px; background:var(--card2); }
 .rs-top { display:flex; align-items:center; gap:7px; font-size:12.5px; margin-bottom:7px; min-width:0; }
@@ -19406,15 +18173,7 @@ kbd { font:600 11px/1 ui-monospace, monospace; padding:2px 6px; border-radius:5p
 .rq-quick { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
 .segs.small.rq-dur { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:6px; }
 .segs.small.rq-dur .seg { padding:10px 2px; font-size:12.5px; white-space:nowrap; }
-.rw-sum-h { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.rw-sum-h h2 { margin:2px 0 0; font-size:22px; }
-.rw-all { display:flex; gap:8px; }
-.kv2s { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-top:14px; }
-.kv2 { display:flex; align-items:center; gap:10px; background:var(--card2); border-radius:14px; padding:10px 12px; }
-.kv2 > ha-icon { color:var(--c, var(--accent)); --mdc-icon-size:22px; }
-.kv2 span { display:flex; flex-direction:column; }
-.kv2 b { font-size:15px; }
-.kv2 small { color:var(--muted); font-size:12px; }
+
 .rw-area h3 { margin:18px 4px 8px; font-size:15px; color:var(--muted); font-weight:700; }
 .rw-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; }
 .rw-c { padding:14px; display:flex; flex-direction:column; gap:10px; margin:0; }
@@ -19423,18 +18182,10 @@ kbd { font:600 11px/1 ui-monospace, monospace; padding:2px 6px; border-radius:5p
 .rw-top .grow { display:flex; flex-direction:column; min-width:0; }
 .rw-top b { font-size:15.5px; }
 .rw-top small { color:var(--muted); font-size:12.5px; }
-.rw-flags { display:flex; flex-wrap:wrap; gap:6px; }
-.rw-flags span { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; padding:3px 9px; border-radius:99px; color:var(--c); background:color-mix(in srgb, var(--c) 14%, var(--card)); }
-.rw-flags ha-icon { --mdc-icon-size:15px; }
-.rw-ctl { display:flex; align-items:center; gap:8px; }
-.rw-ctl .sbtn { width:40px; height:40px; flex:none; }
-.rw-ctl .sbtn ha-icon { --mdc-icon-size:20px; }
+
 .rw-c[data-action] { cursor:pointer; }
 .rw-c[data-action]:hover { border-color:color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.rw-h { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:13px; color:var(--muted); white-space:nowrap; min-width:0; }
-.rw-c .rw-ctl { flex-wrap:wrap; row-gap:8px; }
-.rw-h ha-icon { --mdc-icon-size:18px; }
-.rw-h b { color:var(--text, inherit); font-size:15px; font-variant-numeric:tabular-nums; }
+
 .rwpos { display:flex; gap:18px; align-items:stretch; margin:4px 0 14px; }
 .rwwin { --v:50; position:relative; width:150px; height:220px; flex:none; border-radius:12px; border:6px solid color-mix(in srgb, var(--muted) 45%, var(--card)); background:color-mix(in srgb, var(--card) 70%, #bae6fd); overflow:hidden; cursor:ns-resize; touch-action:none; user-select:none; }
 .rwwin.off { opacity:.5; cursor:not-allowed; }
@@ -19461,8 +18212,7 @@ kbd { font:600 11px/1 ui-monospace, monospace; padding:2px 6px; border-radius:5p
 .rwpre-b ha-icon { --mdc-icon-size:26px; color:var(--muted); }
 .rwpre-b.on { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--card)); }
 .rwpre-b.on ha-icon { color:var(--accent); }
-.segs.small.rw-fac { display:grid; grid-template-columns:repeat(9, minmax(0, 1fr)); gap:4px; }
-.segs.small.rw-fac .seg { padding:8px 0; font-size:12.5px; justify-content:center; }
+
 .rwsug { padding:12px 14px; margin:4px 0 12px; border-radius:16px; background:color-mix(in srgb, #eab308 9%, var(--card)); border:1px solid color-mix(in srgb, #eab308 40%, transparent); }
 .rwsug.ok { background:color-mix(in srgb, #22c55e 8%, var(--card)); border-color:color-mix(in srgb, #22c55e 40%, transparent); }
 .rwsug-h { display:flex; align-items:center; gap:8px; }
@@ -19498,7 +18248,7 @@ button.icon.danger ha-icon { color:#dc2626; }
 select.rwsel { width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--line2); background:var(--card); color:var(--text); font:inherit; }
 button.danger { color:#ef4444; }
 select[data-rwc] { width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--line2); background:var(--card); color:var(--text); font:inherit; }
-@media (max-width:600px) { .rw-grid { grid-template-columns:1fr; } .segs.small.rw-fac { grid-template-columns:repeat(5, minmax(0, 1fr)); } }
+@media (max-width:600px) { .rw-grid { grid-template-columns:1fr; }  }
 .mlogo { display:inline-flex; width:24px; height:24px; flex:none; border-radius:7px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.18)); }
 .mlogo svg { width:100%; height:100%; display:block; }
 /* Kraftwerk */
@@ -19626,9 +18376,7 @@ select[data-rwc] { width:100%; padding:10px 12px; border-radius:12px; border:1px
 .rq-more .qbtn { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:10px 14px; border-radius:12px; background:var(--card2); font-size:13.5px; font-weight:600; color:var(--text); }
 .rq-more .qbtn ha-icon { --mdc-icon-size:18px; color:var(--accent); }
 .rq-more .qbtn.hot ha-icon { color:#fb923c; }
-.rm-dev { display:inline-flex; align-items:center; gap:2px; font-size:11px; font-weight:700; color:var(--muted); }
-.rm-dev ha-icon { --mdc-icon-size:16px; }
-.rm-dev.on { color:#f97316; }
+
 .rmini { position:relative; overflow:hidden; display:flex; flex-direction:column; gap:8px; padding:12px 12px 12px 15px; border-radius:16px; background:var(--card); border:1px solid var(--line); }
 .rmini::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--rc); }
 .rmini.off { opacity:.62; }
@@ -19636,39 +18384,24 @@ select[data-rwc] { width:100%; padding:10px 12px; border-radius:12px; border:1px
 .rm-ic { width:28px; height:28px; border-radius:9px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--rc) 18%, transparent); color:var(--rct); }
 .rm-ic ha-icon { --mdc-icon-size:17px; }
 .rm-name { flex:1; min-width:0; font-size:15px; line-height:1.25; text-align:left; white-space:normal; overflow-wrap:break-word; hyphens:manual; }
-.rm-ind { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-height:0; }
-.rm-ind:empty { display:none; }
-.rm-fire { color:#fb923c; --mdc-icon-size:16px; }
-.rm-win { color:#22d3ee; --mdc-icon-size:16px; }
+
 .icon.tiny { width:28px; height:28px; }
 .icon.tiny ha-icon { --mdc-icon-size:16px; }
-.rm-body { display:flex; align-items:flex-end; justify-content:space-between; gap:6px; }
-.rm-tgt { display:flex; flex-direction:column; align-items:flex-end; line-height:1.15; }
-.rm-tgt small { font-size:11px; color:var(--muted); }
-.rm-tgt b { font-size:16px; }
-.rm-temp { font-size:28px; font-weight:800; letter-spacing:-.02em; line-height:1; }
-.rm-temp small { font-size:13px; font-weight:500; color:var(--muted); margin-left:2px; }
-.rm-mode { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--ct); min-width:0; }
-.rm-mode ha-icon { --mdc-icon-size:14px; }
-.rm-mode small { color:var(--muted); font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
 .rmini .dbar.mini { height:6px; }
 /* feste Plätze: Name 2 Zeilen, Symbolzeile immer reserviert, Temperatur/Betriebsart/Leiste unten – in jeder Kachel an derselben Stelle */
 .rmini .rm-head { min-height:42px; align-items:flex-start; }
 .rmini .rm-name.rlink { flex:1; min-width:0; display:block; max-height:2.5em; overflow:hidden; padding-top:4px; overflow-wrap:break-word; hyphens:manual; }
-.rmini .rm-ind { min-height:18px; flex-wrap:nowrap; overflow:hidden; }
-.rmini .rm-ind:empty { display:flex; }
-.rmini .rm-body { margin-top:auto; }
-.rmini .rm-mode { white-space:nowrap; overflow:hidden; }
-.rm-nobar { height:6px; }
+
 .link.back { margin:0 0 10px; }
 @media (max-width:600px) {
-  .hero-row { flex-wrap:wrap; }
+  
   .hero .gauge { display:none; }
   .wx { flex:1 1 100%; }
-  .hstats { grid-template-columns:1fr 1fr; }
-  .vtog span { display:none; }
+  
+  
   .rooms.compact { grid-template-columns:1fr 1fr; }
-  .rm-mode small { display:none; }
+  
 
 }
 /* Einstellungen: flache Liste, Details im Pop-up */
@@ -19683,12 +18416,9 @@ select[data-rwc] { width:100%; padding:10px 12px; border-radius:12px; border:1px
 .sn-ic { width:26px; height:26px; border-radius:8px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--text) 10%, transparent); color:var(--text); } .sn-ic ha-icon { --mdc-icon-size:18px; }
 .sn-ic:has(.mlogo) { background:none; } .sn-ic .mlogo svg { width:26px; height:26px; display:block; } .sn-ic .mlogo { width:26px; height:26px; border-radius:8px; display:block; }
 .settop { display:flex; gap:10px; align-items:center; margin-bottom:14px; }
-.xsw { all:unset; cursor:pointer; flex:none; display:inline-flex; align-items:center; gap:6px; padding:8px 10px; border-radius:12px; border:1px solid var(--line); background:var(--card); font-size:13px; font-weight:600; color:var(--muted); }
-.xsw ha-icon { --mdc-icon-size:18px; }
-.xsw i { width:28px; height:16px; border-radius:99px; background:var(--line2); position:relative; transition:background .15s; }
-.xsw i::after { content:""; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:#fff; transition:left .15s; }
-.xsw.on { color:var(--text); border-color:color-mix(in srgb, var(--accent) 55%, transparent); } .xsw.on ha-icon { color:var(--accent); }
-.xsw.on i { background:var(--accent); } .xsw.on i::after { left:14px; }
+
+ 
+ 
 .sr-v { flex:none; max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13.5px; font-weight:600; color:var(--muted); font-variant-numeric:tabular-nums; }
 .sr-v.warn { color:#f59e0b; }
 .sr-x { --mdc-icon-size:15px; color:var(--muted); }
@@ -19789,26 +18519,17 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .hero { color:var(--text); padding:14px 18px; gap:12px; border-radius:var(--r); border:1px solid var(--line); box-shadow:none;
   background:linear-gradient(100deg, color-mix(in srgb, #fb923c 10%, var(--card)) 0%, var(--card) 55%); }
 .hero::after { display:none; }
-.hero .hero-label { color:var(--muted); font-size:12.5px; }
-.hero-line { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:2px; }
-.hero .hero-big { font-size:38px; margin-top:0; }
-.hero .hero-big span { font-size:16px; color:var(--muted); }
+
 .hero .verdict { margin-top:0; padding:5px 12px; font-size:13px; color:var(--ct); background:color-mix(in srgb, var(--c) 13%, transparent); border-color:color-mix(in srgb, var(--c) 35%, transparent); }
 .hero .verdict ha-icon { filter:none; }
 .hero .wx { background:var(--card2); padding:8px 12px; border-radius:14px; backdrop-filter:none; }
 .hero .wx > ha-icon { --mdc-icon-size:30px; color:#f59e0b; }
 .hero .wx b { font-size:17px; }
 .hero .wx small { color:var(--muted); }
-.hero .hstats { grid-template-columns:repeat(auto-fit, minmax(118px, 1fr)); gap:6px; }
-.hero .hstat { background:var(--card2); border:none; padding:7px 10px; border-radius:12px; }
-.hero .hstat > ha-icon { --mdc-icon-size:18px; color:var(--ct); --c:var(--muted); }
-.hero .hstat[style] > ha-icon { color:var(--ct); }
-.hero .hstat small { color:var(--muted); font-size:10.5px; }
-.hero .hstat b { font-size:14.5px; }
-.hero .hstat em { color:var(--muted); font-size:11px; }
+
 @media (max-width:600px) {
   .hero { padding:12px 14px; }
-  .hero .hero-big { font-size:32px; }
+  
 }
 /* Untere Navigationsleiste (nur Handy) */
 .bnav { display:none; }
@@ -19825,10 +18546,10 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .bnm .bi em.dot { position:absolute; top:-3px; right:-7px; width:11px; height:11px; border-radius:50%; background:#f59e0b; box-shadow:0 0 0 2px var(--card2); }
 .bnm.alert { background:color-mix(in srgb, #f59e0b 14%, var(--card2)); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, #f59e0b 55%, transparent); }
 .bnm.alert small { color:#f59e0b; font-weight:600; font-size:12px; }
-.pline { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; width:100%; padding:4px 0; }
-.pl-ic { color:var(--c); --mdc-icon-size:28px; } .pline b { display:block; font-size:17px; } .pline small { display:block; color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  
 .pl-chip { display:inline-flex; align-items:center; gap:3px; padding:3px 8px; border-radius:99px; font-size:12px; font-weight:600; background:var(--card2); --mdc-icon-size:14px; }
-.pl-go { color:var(--muted); }
+
 @media (max-width:600px) {
   .bnav { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:8; padding:6px 8px calc(6px + env(safe-area-inset-bottom)); gap:4px;
     background:color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter:blur(12px); border-top:1px solid var(--line); }
@@ -19915,14 +18636,9 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .rmini .setup-b .secondary { padding:7px 11px; font-size:13px; }
 .wroom.setup { opacity:.6; }
 .wroom.setup small { font-style:italic; }
-/* Gleichmäßiges Widget-Raster: klein und mittel gleich hoch, groß nach Inhalt */
-.wdg.sz-s, .wdg.sz-m { height:236px; }
+
 .wdg .wb { min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; margin-right:-6px; padding-right:6px; }
-.wdg.sz-s .wb, .wdg.sz-m .wb { padding-bottom:16px; mask-image:linear-gradient(180deg, #000 calc(100% - 14px), transparent); -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 14px), transparent); }
-@media (max-width:700px) {
-  .wdg.sz-s { height:176px; }
-  .wdg.sz-m { height:auto; max-height:340px; }
-}
+
 /* Experten-Schalter im Raum-Dialog */
 .xtog { all:unset; cursor:pointer; flex:none; display:inline-flex; align-items:center; gap:6px; margin:6px 0; padding:5px 10px; border-radius:99px; font-size:12.5px; font-weight:600; color:var(--muted); border:1px solid var(--line2); }
 .xtog ha-icon { --mdc-icon-size:16px; }
@@ -19966,11 +18682,11 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 }
 /* Einheitliche Schrift: Wert groß, Titel, Nebeninfo */
 :host { --fs-val:34px; --fs-title:15px; --fs-sub:12.5px; }
-.room-temp, .wbig > span:first-child, .wval b, .wwx b, .hero .hero-big, .kpi-v, .rm-temp { font-size:var(--fs-val) !important; letter-spacing:-.02em; }
-.rm-temp, .wdg.sz-s .wbig > span:first-child, .wdg.sz-s .wval b, .wdg.sz-s .wwx b { font-size:28px !important; }
-.room-t h4, .wh b, .sr-t b, .stit b, .shead h3, .rm-name, .prow b, .wrow b, .mt-t b, .ev b { font-size:var(--fs-title) !important; }
-.room-t small, .sr-t small, .wrow small, .prow small, .wmini small, .ev small, .kv, .rs-top, .room-note, .muted.small, .trend, .gm .gl, .rm-mode { font-size:var(--fs-sub) !important; }
-.room-temp span, .wbig small, .hero .hero-big span, .rm-temp small { font-size:14px !important; }
+.room-temp,.wval b,.wwx b,.kpi-v { font-size:var(--fs-val) !important; letter-spacing:-.02em; }
+
+.room-t h4,.wh b,.sr-t b,.shead h3,.rm-name,.wrow b,.mt-t b,.ev b { font-size:var(--fs-title) !important; }
+.room-t small,.sr-t small,.wrow small,.wmini small,.ev small,.kv,.rs-top,.room-note,.muted.small,.trend,.gm .gl { font-size:var(--fs-sub) !important; }
+.room-temp span { font-size:14px !important; }
 /* Darstellung: Himmel nach Tageszeit, schlichter Hintergrund, Größe, Uhrzeit und Wetter oben rechts */
 :host {
   --sky-night:radial-gradient(1.5px 1.5px at 12% 30%, #fff, transparent), radial-gradient(1px 1px at 32% 62%, #fffc, transparent),
@@ -20135,7 +18851,7 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 @media (max-width:820px) {
   .kpis { grid-template-columns:1fr 1fr; }
   .gauge { width:130px; }
-  .hero-big { font-size:52px; }
+  
 }
 @media (max-width:600px) {
   /* unten Platz für die Navigationsleiste lassen, sonst verdeckt sie das Ende der letzten Kachel */
@@ -20145,17 +18861,17 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
   .brand svg { width:36px; height:36px; }
   .ttl b { font-size:16px; }
   .ttl span { display:none; }
-  .abtn span { display:none; }
-  .abtn { padding:9px; }
+  
+  
   .mtab { padding:8px 12px; gap:8px; }
-  .mtiles { grid-template-columns:repeat(2, 1fr); gap:8px; }
-  .mtile { padding:12px 8px; gap:4px; }
-  .mico { width:38px; height:38px; border-radius:12px; }
-  .gmini { grid-template-columns:1fr 1fr; }
+  
+  
+  
+  
   .hl { font-size:22px; }
   .hero { flex-direction:column; align-items:stretch; padding:20px; }
   .gauge { position:absolute; right:10px; top:10px; width:96px; opacity:.95; }
-  .hero-big { font-size:46px; }
+  
   .row2, .row3, .types { grid-template-columns:1fr; }
   .rooms { grid-template-columns:1fr; }
   .card { padding:16px; }
@@ -20176,7 +18892,7 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
   .pseg span { font-size:13px; }
   .ptoggles { width:100%; }
   .ptoggle { flex:1; justify-content:center; }
-  .snav:not(.on) span { display:none; }
+  
   .si .t { display:none; }
   .si { padding:0 6px; }
 }
@@ -20241,23 +18957,18 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 /* Wand-Startseite */
 .wstart { display:grid; grid-template-columns:minmax(300px, 36%) 1fr; gap:18px; box-sizing:border-box; padding-bottom:4px; }
 .ws-l { display:flex; flex-direction:column; gap:10px; min-height:0; overflow:hidden; }
-.ws-time { font-size:96px; font-weight:200; line-height:.95; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
-.ws-date { font-size:22px; font-weight:500; color:var(--muted); }
-.ws-wx { display:flex; align-items:center; gap:10px; font-size:20px; } .ws-wx ha-icon { --mdc-icon-size:40px; } .ws-wx b { font-size:34px; font-weight:400; }
-.ws-wxb { all:unset; cursor:pointer; display:flex; flex-direction:column; gap:8px; box-sizing:border-box; width:100%; }
-.ws-wx .wxchev { --mdc-icon-size:26px; color:var(--muted); margin-left:auto; }
-.ws-wxs { font-size:17px; line-height:1.35; color:var(--text); }
-.ws-days { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; margin-top:2px; }
-.ws-days span { display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 4px; border-radius:14px; background:color-mix(in srgb, var(--text) 6%, transparent); }
-.ws-days small { font-size:13px; color:var(--muted); } .ws-days ha-icon { --mdc-icon-size:28px; color:#f59e0b; }
-.ws-days b { font-size:18px; } .ws-days em { font-style:normal; font-size:13px; color:var(--muted); } .ws-days i { font-style:normal; font-size:12px; color:#60a5fa; min-height:14px; }
-.ws-wxh { display:flex; align-items:center; gap:8px; font-size:15px; } .ws-wxh ha-icon { color:var(--c); --mdc-icon-size:20px; }
+
+  
+
+ 
+  
+ 
 .ws-l .now-box { margin:6px 0 0; flex:1; min-height:0; overflow:hidden; }
 .ws-l .now-t b { font-size:16px; } .ws-l .now-t small { font-size:13px; }
 .ws-ok { display:flex; align-items:center; gap:8px; font-size:18px; color:#22c55e; margin-top:8px; } .ws-ok ha-icon { --mdc-icon-size:26px; }
-.ws-sw { align-self:flex-start; margin-top:auto; }
+
 .ws-r { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:minmax(0, 1fr); gap:14px; min-height:0; }
-.wt-ic.logo { background:none; } .wt-ic.logo svg, .wt-ic.logo .mlogo { width:40px; height:40px; border-radius:22%; }
+ 
 /* Kraftwerk im Querformat: zwei Spalten */
 .kw2 { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:14px; align-items:start; }
 .kw2 > div { display:flex; flex-direction:column; gap:14px; } .kw2 > div > .card { margin:0; }
@@ -20267,44 +18978,37 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .wt { display:flex; flex-direction:column; gap:6px; padding:16px 18px; box-sizing:border-box; overflow:hidden; cursor:pointer; min-width:0;
   background:color-mix(in srgb, var(--wc) 13%, var(--card)); border:1px solid color-mix(in srgb, var(--wc) 40%, var(--line)); border-left:5px solid var(--wc); }
 .wt.off, .wt.bad { opacity:.75; }
-.wt-h { display:flex; align-items:center; gap:10px; min-width:0; }
-.wt-ic { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--wc) 22%, transparent); color:var(--wc); }
-.wt-ic ha-icon { --mdc-icon-size:24px; }
-.wt-win { flex:none; display:flex; }
+
 .wt-n { flex:1; min-width:0; display:flex; flex-direction:column; }
 .wt-n small { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .wt-n b { font-size:19px; font-weight:650; line-height:1.15; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
-.wt-f { display:flex; gap:4px; flex:none; } .wt-f ha-icon { --mdc-icon-size:24px; }
-.wt-v { display:flex; align-items:baseline; gap:4px; margin-top:auto; line-height:1; }
-.wt-v b { font-size:48px; font-weight:300; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
-.wt-v small { font-size:20px; color:var(--muted); }
+ 
+
 .wt-s { display:block; font-size:16px; line-height:1.3; min-height:21px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .wt-s span { display:inline-flex; align-items:center; gap:4px; vertical-align:middle; } .wt-s ha-icon { --mdc-icon-size:18px; }
-.wt-dim { color:var(--muted); }
+
 .pop-tl { margin:4px 0 14px; display:flex; flex-direction:column; gap:4px; } .pop-tl > small { font-size:14px; }
 .pop-tl .rwday-bar { height:14px; }
 .pop-tl .rwday-lab { height:46px !important; margin-top:8px; font-size:15px; font-weight:600; color:var(--text); }
 .pop-tl .rwday-lab span.s1 { top:22px; }
 .pop-tl .dscale { margin-top:6px; font-size:14px; }
 .pop-tl + .pop-tl { margin-top:8px; }
-.wt-ctl { display:flex; gap:10px; margin-top:4px; }
+
 .wbtn { all:unset; cursor:pointer; flex:1; height:48px; border-radius:14px; display:grid; place-items:center; background:color-mix(in srgb, var(--text) 8%, transparent); }
 .wbtn ha-icon { --mdc-icon-size:26px; } .wbtn:disabled { opacity:.4; }
-/* Wartung */
-.mhead { display:flex; align-items:center; gap:12px; padding:14px 16px; border-left:4px solid var(--c); }
-.mhead b { display:block; font-size:18px; } .mhead small { color:var(--muted); }
-.msec { padding:0; } .msec summary { list-style:none; display:flex; align-items:center; gap:8px; padding:14px 16px; cursor:pointer; } .msec summary::-webkit-details-marker { display:none; }
-.msec details[open] summary > ha-icon { transform:rotate(180deg); } .vsec-n { background:var(--card2); border-radius:99px; padding:0 8px; font-weight:700; font-size:13px; }
+
+ 
+  
+ .vsec-n { background:var(--card2); border-radius:99px; padding:0 8px; font-weight:700; font-size:13px; }
 .mrow { display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--line, color-mix(in srgb, var(--text) 8%, transparent)); }
-.mlist .mrow { padding:8px 0; } .mlist .mrow:first-child { border-top:0; }
+ 
 .mrow-ic { width:36px; height:36px; flex:none; display:grid; place-items:center; border-radius:12px; color:var(--c); background:color-mix(in srgb, var(--c) 14%, transparent); --mdc-icon-size:20px; }
 .mrow.done .mrow-ic { --c:#22c55e; } .mrow .grow { min-width:0; }
 .mrow b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mrow small { display:block; color:var(--muted); font-size:13px; }
 .mrow.due small { color:var(--text); opacity:.85; font-weight:600; }
-.mrow-bar { display:block; height:4px; margin-top:5px; border-radius:99px; background:var(--card2); max-width:240px; } .mrow-bar i { display:block; height:100%; border-radius:99px; background:var(--c); }
+ 
 .mrow button.sm { min-height:34px; padding:0 12px; font-size:13px; white-space:nowrap; }
-.mrow-act { display:flex; align-items:center; gap:6px; flex:none; } .mrow-act:empty { display:none; }
-@media (max-width:600px) { .msec .mrow { flex-wrap:wrap; } .msec .mrow-act { width:100%; padding-left:46px; } }
+ 
 .pf-t { font-size:13px; margin:4px 0 10px; } .pf-h, .pf-r { display:grid; grid-template-columns:minmax(0,1fr) 44px 48px 48px 48px; gap:6px; padding:5px 0; border-bottom:1px solid var(--line); align-items:center; }
 .pf-h { color:var(--muted); font-size:12px; } .pf-r > span:not(:first-child), .pf-h > span:not(:first-child) { text-align:right; font-variant-numeric:tabular-nums; }
 .pf-r > span:first-child { overflow-wrap:anywhere; line-height:1.25; }
@@ -20329,28 +19033,17 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 .ctrial .ct-head .grow b { display:block; font-size:16px; } .ctrial .ct-head small { display:block; color:var(--muted); line-height:1.35; margin-top:2px; }
 .ct-bar { height:8px; border-radius:99px; background:var(--card2); margin:2px 0 10px; } .ct-bar > i { display:block; height:100%; border-radius:99px; background:#f97316; }
 .ct-btns { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 8px; } .ct-rooms { margin:4px 0 8px; }
-.mwall { display:flex; flex-direction:column; gap:12px; }
-.mw-head { padding:12px 16px; } .mw-head b { font-size:22px; } .mw-head small { font-size:15px; } .mw-head button { min-height:48px; font-size:16px; }
-.mw-more { align-self:flex-start; min-height:48px; padding:0 18px; font-size:16px; border-radius:14px; }
-.mw-sec { display:flex; align-items:center; gap:8px; margin:6px 4px 0; font-size:18px; }
-.mgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px; }
-.mtile { text-align:left; align-items:stretch; display:flex; flex-direction:column; gap:8px; padding:14px 16px; border-radius:18px; background:var(--card); border:1px solid var(--line, color-mix(in srgb, var(--text) 10%, transparent)); border-left:6px solid var(--c); color:var(--text); }
-.mtile-h { display:flex; align-items:flex-start; gap:12px; } .mtile-h .grow { min-width:0; }
-.mtile-h b { display:block; font-size:19px; line-height:1.25; color:var(--text); } .mtile-h small { display:block; font-size:15px; color:var(--text); opacity:.75; margin-top:2px; }
-.mtile-ic { width:44px; height:44px; flex:none; display:grid; place-items:center; border-radius:14px; color:var(--c); background:color-mix(in srgb, var(--c) 18%, transparent); --mdc-icon-size:26px; }
-.mtile-when { flex:none; padding:4px 10px; border-radius:99px; font-size:14px; font-weight:700; background:var(--c); color:#111; white-space:nowrap; }
-.mtile:not(.due) .mtile-when { background:var(--card2); color:var(--text); }
-.mtile-info { font-size:15px; line-height:1.35; color:var(--text); opacity:.85; }
-.mtile-wx { display:flex; align-items:center; gap:6px; font-size:14px; padding:6px 10px; border-radius:10px; background:var(--card2); --mdc-icon-size:18px; }
-.mtile-wx.ok { background:color-mix(in srgb, #22c55e 15%, transparent); } .mtile-wx.ok ha-icon { color:#16a34a; }
-.mtile-wx.warn { background:color-mix(in srgb, #f59e0b 15%, transparent); } .mtile-wx.warn ha-icon { color:#d97706; }
-.mtile-bar { display:block; height:6px; border-radius:99px; background:var(--card2); } .mtile-bar > i { display:block; height:100%; border-radius:99px; background:var(--c); }
-.mtile-btns { display:flex; align-items:center; justify-content:flex-start; gap:8px; margin-top:auto; flex-wrap:wrap; }
-.mtile-btns > button:not(.icon), .mtile-call { min-height:48px; padding:0 16px; font-size:16px; border-radius:14px; }
-.mtile-btns > button.icon { margin-left:auto; width:48px; height:48px; }
-.mtags { display:flex; flex-wrap:wrap; gap:4px 6px; margin-top:5px; }
-.mtag { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:99px; font-size:12px; background:var(--card2); color:var(--muted); --mdc-icon-size:14px; white-space:nowrap; }
-.mtag.warn { background:color-mix(in srgb, #f59e0b 16%, transparent); color:#d97706; } .mtag.ok { background:color-mix(in srgb, #22c55e 15%, transparent); color:#16a34a; }
+
+   
+
+ 
+ 
+
+ 
+ 
+ 
+
+ 
 .btnlink { display:inline-flex; align-items:center; justify-content:center; gap:6px; text-decoration:none; cursor:pointer; }
 a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; border:1px solid var(--line); color:var(--text); }
 .mt-sec { border:1px solid var(--line); border-radius:14px; margin:10px 0; }
@@ -20363,16 +19056,15 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .pill.on { background:color-mix(in srgb, #14b8a6 20%, var(--card)); border-color:#14b8a6; color:var(--text); font-weight:600; }
 .mphoto-row { display:flex; align-items:center; gap:12px; margin:6px 0; } .mphoto-row label.secondary { padding:10px 14px; border:1px solid var(--line); border-radius:12px; }
 .mphoto-th { width:84px; height:84px; object-fit:cover; border-radius:12px; } .mphoto-big { display:block; max-width:100%; max-height:70vh; margin:0 auto; border-radius:12px; }
-.mcost { padding:4px 16px 10px; } .mcost-y { display:grid; grid-template-columns:44px 1fr auto; align-items:center; gap:10px; padding:4px 0; }
-.mcost-y > i { display:block; height:8px; border-radius:99px; background:var(--card2); } .mcost-y > i > i { display:block; height:100%; border-radius:99px; background:#14b8a6; }
-.msec .lbl, .msec > details > .kv { margin-left:16px; margin-right:16px; }
+ 
+ 
+
 /* Kraftwerk: Wand, Auffälliges, Abschlag */
 .kwwall { display:grid; grid-template-columns:1.25fr 1fr; gap:14px; align-items:start; }
-.kwwall-l .kw-flow { min-height:100%; } .kwwall-l .kw-flow svg { width:100%; height:auto; max-height:520px; }
-.kwwall-r { display:flex; flex-direction:column; gap:14px; }
-.kwwall-now { display:flex; align-items:center; gap:16px; padding:18px 20px; border-left:5px solid var(--c); background:color-mix(in srgb, var(--c) 10%, var(--card)); --mdc-icon-size:44px; }
-.kwwall-now > ha-icon { color:var(--c); } .kwwall-now b { display:block; font-size:28px; line-height:1.15; } .kwwall-now small { display:block; color:var(--muted); font-size:16px; margin-top:4px; }
-.kwrs { display:flex; gap:20px; justify-content:space-around; }
+ 
+
+  
+
 .kwr { position:relative; width:150px; text-align:center; } .kwr svg { width:120px; height:120px; transform:rotate(-90deg); }
 .kwr circle { fill:none; stroke:var(--card2); stroke-width:10; } .kwr .f { stroke-linecap:round; }
 .kwr b { position:absolute; top:40px; left:0; right:0; font-size:26px; } .kwr small { display:block; color:var(--muted); font-weight:600; } .kwr em { display:block; font-style:normal; font-size:12px; color:var(--muted); }
@@ -20387,8 +19079,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .kb-line { position:absolute; left:-4px; right:-4px; height:0; border-top:2px dashed #ef4444; z-index:1; }
 .klegend i.ist { background:#8b5cf6; } .klegend i.sch { background:color-mix(in srgb, #8b5cf6 40%, transparent); } .klegend i.ab { background:#ef4444; height:2px; }
 @media (max-width:1000px) { .kwwall { grid-template-columns:1fr; } }
-/* Kraftwerk › Bericht: Monat, Kosten, Sparschwein, Geräte */
-.kwm-nav { display:flex; gap:4px; }
+
 .kwm-chart { display:flex; gap:6px; margin-top:6px; }
 .kwm-ax { position:relative; width:30px; height:var(--h); flex:none; font-size:11px; color:var(--muted); }
 .kwm-ax span { position:absolute; right:2px; transform:translateY(-50%); } .kwm-ax em { position:absolute; top:-16px; right:0; font-style:normal; }
@@ -20427,14 +19118,11 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .kwd-r.rest .kwd-bar i { background:var(--muted); }
 .kwd-v { text-align:right; } .kwd-v b { display:block; } .kwd-v small { color:var(--muted); font-size:12px; white-space:nowrap; }
 @media (max-width:600px) { .kwc-c b { font-size:13px; } .kwp-sum { font-size:34px; } .kwp-pig { width:90px; } .kwc-chart { gap:8px; } }
-/* Heizwerk › Lüften */
-.vhead { padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
-.vhead-t { display:flex; align-items:center; gap:12px; }
-.vhead-ic { width:46px; height:46px; flex:none; border-radius:14px; display:grid; place-items:center; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); --mdc-icon-size:26px; }
-.vhead-t b { display:block; font-size:18px; } .vhead-t small { color:var(--muted); }
-.vhead-best { display:flex; flex-wrap:wrap; align-items:center; gap:8px; } .vhead-best > small { color:var(--muted); width:100%; }
-.vbest { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:99px; background:color-mix(in srgb, var(--air, #14b8a6) 14%, var(--card2)); --mdc-icon-size:16px; color:#14b8a6; }
-.vbest b { color:var(--text); } .vbest small { color:var(--muted); }
+
+ 
+ 
+
+ 
 .vday { display:grid; grid-template-columns:repeat(24, 1fr); gap:2px; height:26px; margin-top:2px; }
 .vday span { position:relative; border-radius:3px; background:var(--card2); }
 .vday span.good { background:color-mix(in srgb, #14b8a6 55%, transparent); } .vday span.rain { background:color-mix(in srgb, #3b82f6 55%, transparent); }
@@ -20448,7 +19136,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .vsec { display:flex; align-items:center; gap:8px; margin:6px 4px 0; font-size:14px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 .vsec span { background:var(--card2); border-radius:99px; padding:0 8px; font-weight:700; }
 .vt2 { padding:14px 16px; display:flex; flex-direction:column; gap:10px; cursor:pointer; border-left:4px solid var(--c); }
-.vt2-h { display:flex; align-items:center; gap:8px; } .vt2-h b { font-size:16px; } .vt2-go { color:var(--muted); }
+  
 .vt2-say { display:flex; gap:10px; align-items:flex-start; color:var(--c); --mdc-icon-size:26px; }
 .vt2-say b { display:block; font-size:18px; color:var(--text); } .vt2-say small { display:block; color:var(--muted); margin-top:2px; }
 .vt2-say.big b { font-size:20px; }
@@ -20481,54 +19169,38 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .vweek small { position:absolute; bottom:0; font-size:10px; color:var(--muted); } .vweek ha-icon { position:absolute; top:0; --mdc-icon-size:12px; color:#6366f1; }
 .vok { padding:0; } .vok summary { list-style:none; display:flex; align-items:center; gap:10px; padding:14px 16px; cursor:pointer; } .vok summary::-webkit-details-marker { display:none; }
 .vok[open] summary ha-icon { transform:rotate(180deg); }
-.vok-dots { display:flex; gap:3px; } .vok-dots i { width:8px; height:8px; border-radius:50%; }
-.vok-r { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:12px; width:100%; padding:10px 16px; border-top:1px solid var(--line, color-mix(in srgb, var(--text) 8%, transparent)); }
-.vok-r > i { width:10px; height:10px; border-radius:50%; flex:none; } .vok-r b { display:block; } .vok-r small { display:block; color:var(--muted); font-size:13px; }
-.vok-r em { font-style:normal; font-weight:700; } .vok-r ha-icon { color:var(--muted); }
-.vt-wic { position:relative; } .vt-ring.sm { position:absolute; inset:-6px; width:auto; height:auto; }
+ 
+
+  
+ 
+ .vt-ring.sm { position:absolute; inset:-6px; width:auto; height:auto; }
 .vwall { display:flex; flex-direction:column; gap:12px; }
-.vhead.compact { gap:8px; padding:10px 14px; }
-.vhead.compact .vhead-ic { width:40px; height:40px; --mdc-icon-size:22px; } .vhead.compact .vhead-t b { font-size:17px; }
-.vhead-best.in { display:flex; align-items:center; gap:6px; flex-wrap:nowrap; } .vhead-best.in > small { color:var(--muted); font-size:12px; margin-right:2px; }
-.vhead-best.in .vbest { padding:4px 10px; font-size:13px; white-space:nowrap; }
+
+ 
+ 
+
 .vday.sm { height:14px; gap:1px; } .vday.sm span ha-icon { --mdc-icon-size:9px; } .vday.sm span small { font-size:9px; }
-.vday.sm + * { margin-top:0; } .vhead.compact .vday.sm { margin-bottom:12px; }
-.vgrid { display:grid; grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
-.vtile { all:unset; box-sizing:border-box; cursor:pointer; display:flex; flex-direction:column; gap:4px; min-height:128px; padding:12px 14px; border-radius:18px;
-  background:color-mix(in srgb, var(--c) 9%, var(--card)); border:1px solid color-mix(in srgb, var(--c) 30%, transparent); }
-.vtile.act { background:color-mix(in srgb, var(--c) 20%, var(--card)); border-color:var(--c); }
-.vtile.ok { background:var(--card); border-color:var(--line, color-mix(in srgb, var(--text) 8%, transparent)); }
-.vtile-h { display:flex; align-items:center; gap:8px; min-width:0; } .vtile-h b { font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.vtile-ic { position:relative; width:30px; height:30px; flex:none; display:grid; place-items:center; border-radius:10px; color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); --mdc-icon-size:18px; }
-.vtile-ic .vt-ring { position:absolute; inset:-5px; width:auto; height:auto; }
-.vtile-v { font-size:36px; font-weight:300; line-height:1; display:flex; align-items:baseline; gap:2px; } .vtile-v small { font-size:15px; color:var(--muted); } .vtile-v em { margin-left:auto; font-style:normal; font-size:12px; color:var(--muted); }
-.vtile-s b { display:block; font-size:14px; color:var(--c); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .vtile.ok .vtile-s b { color:var(--muted); font-weight:600; }
-.vtile-s small { display:block; font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vday.sm + * { margin-top:0; } 
+
+ 
+
+  
+ 
+
 /* Lichtwerk im Tablet (Wand) */
 .lwwall { display:flex; flex-direction:column; gap:14px; }
-.lwhead { display:grid; grid-template-columns:auto minmax(150px, 0.6fr) 1.6fr; grid-template-areas:"house txt tl" "house moods moods"; gap:8px 22px; align-items:center; padding:14px 18px; }
+
 .lwhouse { grid-area:house; height:auto; overflow:visible; max-width:100%; }
-.lwh-fl { font-size:9px; fill:var(--muted); font-weight:700; }
+
 .lwh-l line { stroke:color-mix(in srgb, var(--text) 35%, transparent); stroke-width:3; }
 .lwh-l circle { fill:color-mix(in srgb, var(--bg, #000) 70%, #000); stroke:color-mix(in srgb, var(--text) 30%, transparent); }
 .lwh-l.on circle { fill:var(--wc); stroke:var(--wc); filter:drop-shadow(0 0 7px var(--wc)); }
 .lwh-l text { font-size:9px; fill:var(--muted); text-anchor:middle; } .lwh-l.on text { fill:var(--text); font-weight:600; } .lwh-l { cursor:pointer; }
-.lwh-gear { cursor:pointer; } .lwh-gear circle { fill:var(--card2); } .lwh-gear text { font-size:12px; text-anchor:middle; fill:var(--muted); font-weight:800; }
+  
 .lwh-list { display:flex; flex-direction:column; gap:6px; } .lwh-row { display:flex; align-items:center; gap:8px; } .lwh-row select { max-width:180px; }
-.lwh-roof { fill:none; stroke:color-mix(in srgb, var(--text) 35%, transparent); stroke-width:3; stroke-linejoin:round; stroke-linecap:round; }
-.lwh-body { fill:color-mix(in srgb, var(--text) 6%, transparent); stroke:color-mix(in srgb, var(--text) 18%, transparent); }
-.lwh-w { cursor:pointer; }
-.lwh-w rect { fill:color-mix(in srgb, var(--bg, #000) 70%, #000); stroke:color-mix(in srgb, var(--text) 25%, transparent); }
-.lwh-w line { stroke:color-mix(in srgb, var(--text) 18%, transparent); }
-.lwh-w text { font-size:10px; fill:var(--muted); text-anchor:middle; }
-.lwh-w.on rect { fill:var(--wc); fill-opacity:var(--wo); stroke:var(--wc); filter:drop-shadow(0 0 7px var(--wc)); }
-.lwh-w.on line { stroke:color-mix(in srgb, #000 35%, var(--wc)); }
-.lwh-w.on text { fill:var(--text); font-weight:600; }
-.lwh-txt { grid-area:txt; position:relative; min-width:0; }
-.lwh-big { display:flex; align-items:baseline; gap:6px; } .lwh-big b { font-size:46px; font-weight:300; line-height:1; } .lwh-big span { color:var(--muted); font-size:16px; }
-.lwh-txt > small { display:block; margin-top:4px; font-size:14px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.lwh-big .lwh-add { margin-left:auto; align-self:center; }
-.lwh-moods { grid-area:moods; }
+
+  
+
 .lwmoods { display:flex; flex-wrap:wrap; gap:8px; }
 .lwmood { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; min-height:38px; padding:0 14px 0 10px; border-radius:99px; font-weight:600; font-size:14px;
   background:color-mix(in srgb, var(--sw) 16%, var(--card2)); border:1px solid color-mix(in srgb, var(--sw) 40%, transparent); }
@@ -20537,65 +19209,34 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .lwmood:active { transform:scale(0.97); }
 .pop .lwmoods { margin-bottom:12px; }
 .lwtl { grid-area:tl; min-width:0; display:flex; flex-direction:column; gap:10px; }
-.lwtl-track { position:relative; height:28px; margin:0 10px; }
-.lwtl-track::before { content:""; position:absolute; left:0; right:0; top:13px; height:3px; border-radius:2px; background:color-mix(in srgb, var(--text) 16%, transparent); }
-.lwtl-dark { position:absolute; top:11px; height:7px; border-radius:4px; background:color-mix(in srgb, #818cf8 35%, transparent); }
-.lwtl-now { position:absolute; left:0; top:8px; width:13px; height:13px; margin-left:-6px; border-radius:50%; background:var(--accent, #14b8a6); box-shadow:0 0 0 4px color-mix(in srgb, var(--accent, #14b8a6) 25%, transparent); }
-.lwtl-dot { position:absolute; top:9px; width:11px; height:11px; margin-left:-5px; border-radius:50%; border:2px solid var(--card); }
-.lwtl-dot.on { background:#facc15; } .lwtl-dot.off { background:#94a3b8; }
-.lwtl-tick { position:absolute; top:-6px; transform:translateX(-50%); font-size:11px; color:var(--muted); }
-.lwtl-tick::after { content:""; position:absolute; left:50%; top:16px; width:1px; height:8px; background:color-mix(in srgb, var(--text) 25%, transparent); }
-.lwtl-sun { position:absolute; top:-10px; transform:translateX(-50%); color:#f59e0b; --mdc-icon-size:16px; }
-.lwtl-cs { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-.lwtl-c { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:6px 12px 6px 8px; border-radius:12px; background:var(--card2); font-size:14px; max-width:260px; --mdc-icon-size:18px; }
-.lwtl-c.on ha-icon { color:#facc15; } .lwtl-c.off ha-icon { color:#94a3b8; }
-.lwtl-c b { white-space:nowrap; } .lwtl-c span { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.lwgrid { display:grid; grid-template-columns:repeat(var(--cols, 3), minmax(0, 1fr)); gap:10px; }
-.lwarea-h { font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; font-size:13px; margin:4px 2px -4px; }
+
+ 
+
+ 
+ 
+
 .lwt { position:relative; overflow:hidden; height:118px; padding:10px 12px; display:flex; flex-direction:column; cursor:pointer; touch-action:none; user-select:none; -webkit-user-select:none;
   border:1px solid color-mix(in srgb, var(--lc) 45%, transparent);
   background:radial-gradient(circle at 46px 46px, color-mix(in srgb, var(--lc) calc(14% + var(--lv) * 0.22%), transparent), transparent 70%), var(--card); }
-.lwt-fill { position:absolute; inset:auto 0 0 0; height:calc(var(--lv) * 1%); background:linear-gradient(to top, color-mix(in srgb, var(--lc) 18%, transparent), color-mix(in srgb, var(--lc) 5%, transparent)); transition:height .25s; pointer-events:none; }
-.lwt.dimming .lwt-fill { transition:none; }
+
 .lwt.dimming { outline:2px solid var(--lc); }
-.lwt > .lwt-top, .lwt > .lwt-n, .lwt > .lwt-s { position:relative; }
-.lwt-top { display:flex; justify-content:space-between; align-items:flex-start; }
-.lwt-lamp { position:relative; width:40px; height:40px; display:grid; place-items:center; color:var(--lc); --mdc-icon-size:26px; }
-.lwt-lamp ha-icon { filter:drop-shadow(0 0 calc(4px + var(--lv) * 0.14px) var(--lc)); }
-.lwt-glow { position:absolute; inset:-8px; border-radius:50%; background:radial-gradient(circle, var(--lc), transparent 65%); opacity:calc(0.1 + var(--lv) * 0.003); filter:blur(5px); }
-.lwt-ring { position:absolute; inset:-5px; transform:rotate(-90deg); }
-.lwt-ring circle { fill:none; stroke:color-mix(in srgb, var(--lc) 18%, transparent); stroke-width:5; }
-.lwt-ring .rf { stroke:#22c55e; stroke-linecap:round; stroke-dasharray:var(--rf) 1; transition:stroke-dasharray 1s linear; }
-.lwt-more { all:unset; cursor:pointer; width:34px; height:34px; display:grid; place-items:center; border-radius:12px; color:var(--muted); background:color-mix(in srgb, var(--text) 6%, transparent); }
-.lwt-n { margin-top:auto; min-width:0; } .lwt-n small { display:block; font-size:10px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
-.lwt-n b { display:block; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.lwt > .lwt-v { position:absolute; right:54px; top:12px; display:flex; align-items:baseline; gap:2px; } .lwt-v b { font-size:28px; font-weight:300; line-height:1; } .lwt-v small { color:var(--muted); font-size:13px; }
-.lwt-s { display:flex; gap:10px; margin-top:2px; font-size:12px; color:var(--muted); min-height:20px; white-space:nowrap; overflow:hidden; }
-.lwt-s ha-icon { --mdc-icon-size:16px; margin-right:3px; vertical-align:-2px; } .lwt-tm { color:#22c55e; } .lwt-nx { opacity:.8; }
-.lwall-off { display:flex; flex-direction:column; align-items:center; gap:4px; padding:34px; color:var(--muted); --mdc-icon-size:44px; } .lwall-off b { font-size:22px; color:var(--text); }
-.lwoffs-h { display:flex; align-items:center; gap:6px; font-weight:700; color:var(--muted); font-size:14px; margin:0 2px 8px; --mdc-icon-size:18px; }
-.lwoffs-g { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; }
-.lwoff { display:flex; align-items:center; gap:10px; padding:8px 12px 8px 8px; border-radius:16px; background:var(--card); border:1px solid var(--line, transparent); min-width:0; }
-.lwoff-b { all:unset; cursor:pointer; position:relative; width:52px; height:52px; flex:none; display:grid; place-items:center; border-radius:14px; background:color-mix(in srgb, var(--text) 7%, transparent); color:var(--muted); --mdc-icon-size:26px; }
-.lwoff-b:active { background:color-mix(in srgb, #facc15 30%, transparent); color:#facc15; }
-.lwoff-n { all:unset; cursor:pointer; min-width:0; flex:1; } .lwoff-n b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .lwoff-n small { display:block; font-size:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.lwoff.bad { background:repeating-linear-gradient(-45deg, var(--card), var(--card) 8px, color-mix(in srgb, var(--text) 6%, var(--card)) 8px, color-mix(in srgb, var(--text) 6%, var(--card)) 16px); opacity:.8; }
-.lwoff.bad .lwoff-n small { color:#ef4444; }
-/* Lichtwerk: nicht erreichbare Leuchte – dezenter roter Rahmen (überall: Kacheln, Zeilen, Wand, Minimal Control) */
-.mc-tile.mc-lw-t.bad, .mc-tile.mc-lw-r.bad, .lw-c.bad, .lw-m.bad, .lwoff.bad, .wt.lwbad, .lwr.bad {
+
+ 
+
+  
+
+  
+ 
+
+  
+
+.mc-tile.mc-lw-t.bad,.mc-tile.mc-lw-r.bad,.lw-c.bad,.lw-m.bad,.lwr.bad {
   border-color:color-mix(in srgb, var(--mc-err, #ef4444) 45%, var(--line)) !important;
   box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--mc-err, #ef4444) 30%, transparent) !important; }
 .lwr.bad { border-radius:10px; padding-left:6px; padding-right:6px; }
-.lwoff-warn { position:absolute; right:-4px; bottom:-4px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; background:#ef4444; color:#fff; --mdc-icon-size:13px; }
-.lwoff-b .lw-mot { position:absolute; right:-4px; bottom:-4px; }
-/* nachts: Ausgeschaltetes tritt zurück, Licht leuchtet */
-.lwwall.night .lwoffs { opacity:.45; }
+
 .lwwall.night .lwt { box-shadow:0 0 18px -10px var(--lc); }
-.lwwall.night .lwhead { background:color-mix(in srgb, #000 30%, var(--card)); }
-@media (max-width:1000px) { .lwhead { grid-template-columns:auto 1fr; grid-template-areas:"house txt" "tl tl" "moods moods"; } .lwgrid { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
-.wt-bulb { all:unset; cursor:pointer; position:relative; width:64px; height:64px; border-radius:16px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--text) 8%, transparent); color:var(--muted); }
-.wt-bulb.on { background:color-mix(in srgb, var(--lc) 30%, transparent); color:var(--lc); box-shadow:0 0 22px color-mix(in srgb, var(--lc) 45%, transparent); }
-.wt-bulb ha-icon { --mdc-icon-size:36px; }
+
 :host([tablet]) .tdots { display:flex; justify-content:center; gap:4px; min-height:22px; padding:8px 0 0; }
 .tdots button { all:unset; cursor:pointer; width:12px; height:12px; border-radius:99px; background:var(--track); background-clip:content-box; padding:12px 10px; margin:-12px 0; transition:width .15s; }
 .tdots button.on { width:30px; background:var(--accent); background-clip:content-box; }
@@ -20622,17 +19263,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .sv-i { display:inline-flex; align-items:center; gap:5px; }
 .sv-i ha-icon { --mdc-icon-size:min(2vw, 2.8vh); color:#94a3b8; }
 .sv-i b { font-weight:600; font-variant-numeric:tabular-nums; }
-.sv-next ha-icon:nth-of-type(2) { margin-left:4px; }
-.sv-facts { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 26px; font-size:min(2.2vw, 3.2vh); color:#94a3b8; }
-.sv-facts span { display:flex; align-items:center; gap:8px; }
-.sv-facts ha-icon { --mdc-icon-size:min(2.8vw, 4vh); }
-.sv-hints { display:flex; flex-direction:column; gap:8px; margin-top:6px; min-width:min(60vw, 720px); }
-.sv-h { display:flex; align-items:center; gap:12px; padding:min(1vh, 10px) 16px; border-radius:14px; background:rgba(255,255,255,.06); text-align:left; font-size:min(1.6vw, 2.3vh); }
-.sv-h ha-icon { --mdc-icon-size:min(2.2vw, 3vh); color:#94a3b8; }
-.sv-h.warn ha-icon { color:#fbbf24; }
-.sv-h b { display:block; font-weight:600; }
-.sv-h small { display:block; color:#94a3b8; font-size:.8em; }
-.sv-h.new { background:rgba(251,191,36,.16); box-shadow:0 0 0 2px rgba(251,191,36,.55); animation:svpulse 2s ease-in-out infinite; }
+
 @keyframes svpulse { 50% { box-shadow:0 0 0 6px rgba(251,191,36,.15); } }
 .saver .sv-more { color:#64748b; }
 .sv-tap { margin-top:8px; font-size:13px; color:#475569; }
@@ -20665,126 +19296,58 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 /* ---------- Lage-Kachel (Kopf der Module) ---------- */
 /* Tabletmodus: alle Kopfleisten gleich schmal (Höhe wie Kraftwerk) */
 :host([tablet]) .brief { height:66px; box-sizing:border-box; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
-:host([tablet]) .brief .br-head { position:absolute; right:14px; top:50%; transform:translateY(-50%); min-height:0; z-index:2; }
-:host([tablet]) .brief .br-line { min-height:0; margin-top:0; padding-right:220px; }
-:host([tablet]) .brief .br-lines { flex:none; padding-right:220px; }
+
 :host([tablet]) .brief.card { padding:8px 14px !important; }
-:host([tablet]) .brief .br-l { margin:0; }
-:host([tablet]) .brief .br-line { flex-wrap:nowrap; min-width:0; gap:10px; }
-:host([tablet]) .brief .br-h { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
-:host([tablet]) .brief .br-h span { overflow:hidden; text-overflow:ellipsis; }
-:host([tablet]) .brief .br-big { font-size:19px !important; line-height:1.1; }
-:host([tablet]) .brief .br-big span { font-size:11px !important; }
-:host([tablet]) .brief .br-top { min-height:0; }
+
 :host([tablet]) .brief .wx b { font-size:15px; }
 :host([tablet]) .brief .wx ha-icon { --mdc-icon-size:20px !important; }
 :host([tablet]) .brief.hero { padding-top:8px !important; padding-bottom:8px !important; }
-:host([tablet]) .brief .br-lines { flex-wrap:nowrap !important; overflow:hidden; margin-top:4px !important; }
-:host([tablet]) .brief .br-l { white-space:nowrap; flex:none; }
+
 :host([tablet]) .brief .wx { padding:0 !important; }
 :host([tablet]) .brief .wx div { display:flex; align-items:baseline; gap:6px; }
 :host([tablet]) .brief .wx small { display:none; }
 :host([tablet]) .brief .wx small:first-of-type { display:inline; }
-:host([tablet]) .brief .rw-all .secondary { padding:5px 10px !important; font-size:13px; }
+
 /* Tabletmodus: Kachel-Raster mit 2 Reihen je Seite – Räume und Rollläden gleich proportioniert */
 :host([tablet]) .tgrid { display:grid !important; gap:12px; }
 :host([tablet]) .tgrid > * { height:100%; box-sizing:border-box; overflow:hidden; width:auto !important; margin:0; }
-.rw-al { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+
 /* Tabletmodus: dezent – eine Zeile mit Stand, Hinweise als kleine Zeile, ohne Hintergrundbild */
 :host([tablet]) .brief { padding:10px 14px !important; margin-bottom:10px; border-left-width:3px !important; background:var(--card) !important; color:var(--text) !important; box-shadow:none !important; border-radius:14px; }
 :host([tablet]) .brief.hero::before, :host([tablet]) .brief.hero::after { display:none !important; }
-:host([tablet]) .brief .br-top { align-items:center; gap:12px; }
-:host([tablet]) .brief .br-label { display:none; }
-:host([tablet]) .brief .br-big { font-size:26px; }
-:host([tablet]) .brief .br-big span { font-size:12px; }
-:host([tablet]) .brief .br-h { font-size:15px; font-weight:600; }
-:host([tablet]) .brief .br-h ha-icon { --mdc-icon-size:19px; }
-:host([tablet]) .brief .br-lines { flex-direction:row; flex-wrap:wrap; gap:4px 16px; margin-top:6px; }
-:host([tablet]) .brief .br-l { padding:2px 0; font-size:12.5px; color:var(--muted); }
-:host([tablet]) .brief .br-l:nth-child(n+3) { display:none; }
-:host([tablet]) .brief .br-l .br-go { display:none; }
-:host([tablet]) .brief .br-l > ha-icon:first-child { --mdc-icon-size:15px; }
-:host([tablet]) .brief .br-chips { display:none; }
+
 :host([tablet]) .brief .wx { padding:6px 10px; background:none; }
 :host([tablet]) .brief .wx ha-icon { --mdc-icon-size:22px; }
 :host([tablet]) .brief .wx small:last-child { display:none; }
-:host([tablet]) .brief .rw-all .secondary { padding:6px 10px; }
+
 .brief { position:relative; margin-bottom:14px; border-left:4px solid var(--tone) !important; }
-/* Modulthema: Farbe wie das Modul-Logo (Heizwerk orange, Rollwerk blau, Kraftwerk gelb) */
-.brief.br-mod-heat { --mc:#ea580c; --mc2:#fdba74; }
-.brief.br-mod-rw { --mc:#0284c7; --mc2:#7dd3fc; }
-.brief.br-mod-kw { --mc:#d97706; --mc2:#fde047; }
-.brief.br-mod-lw { --mc:#4f46e5; --mc2:#a5b4fc; }
-:host([dark]) .brief.br-mod-heat { --mc:#fb923c; }
-:host([dark]) .brief.br-mod-rw { --mc:#38bdf8; }
-:host([dark]) .brief.br-mod-kw { --mc:#fbbf24; }
-:host([dark]) .brief.br-mod-lw { --mc:#a5b4fc; }
+
 .brief[class*="br-mod-"] { background:
     radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--mc2) 26%, transparent), transparent 60%),
     linear-gradient(135deg, color-mix(in srgb, var(--mc) 9%, var(--card)), var(--card) 70%) !important;
   border-color:color-mix(in srgb, var(--mc) 28%, var(--line)); }
-.brief[class*="br-mod-"] .br-label, .brief[class*="br-mod-"] .br-label ha-icon { color:var(--mc); font-weight:600; }
-.brief[class*="br-mod-"] .br-big { color:var(--mc); }
-.brief[class*="br-mod-"] .br-c { background:color-mix(in srgb, var(--mc) 10%, transparent); }
+
 :host([tablet]) .brief[class*="br-mod-"] { background:linear-gradient(90deg, color-mix(in srgb, var(--mc) 14%, var(--card)), var(--card) 65%) !important; }
 /* gleiche Größe in allen Modulen */
 .brief.card { padding:14px 18px; height:204px; box-sizing:border-box; display:flex; flex-direction:column; overflow:hidden; }
-.br-head { display:flex; align-items:center; gap:10px; min-height:30px; }
-.br-label { display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); }
-.br-label ha-icon { --mdc-icon-size:16px; }
-.br-line { display:flex; align-items:center; gap:14px; min-height:52px; min-width:0; margin-top:2px; }
-.br-big { font-size:40px; font-weight:700; line-height:1; letter-spacing:-.02em; white-space:nowrap; flex:none; }
-.br-big span { font-size:15px; font-weight:500; margin-left:4px; color:var(--muted); letter-spacing:0; }
-.br-h { all:unset; display:flex; align-items:center; gap:10px; min-width:0; font-size:17px; font-weight:700; line-height:1.3; }
-.br-h span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-button.br-h { cursor:pointer; }
-.br-h ha-icon { --mdc-icon-size:24px; color:var(--tone); flex:none; }
-.br-lines { flex:1; min-height:0; display:flex; flex-direction:column; gap:0; margin-top:6px; overflow:hidden; }
-.br-l { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; padding:4px 8px; margin:0 -8px; border-radius:10px; font-size:13.5px; line-height:1.35; min-width:0; }
-.br-l .grow { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-button.br-l { cursor:pointer; }
-button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); }
-.br-l > ha-icon:first-child { --mdc-icon-size:18px; color:var(--c); flex:none; }
-.br-l .br-go { --mdc-icon-size:18px; opacity:.45; flex:none; }
-.br-chips { display:flex; flex-wrap:nowrap; gap:8px; margin-top:8px; overflow:hidden; flex:none; }
-.br-c { display:inline-flex; align-items:baseline; gap:6px; padding:6px 11px; border-radius:12px; background:color-mix(in srgb, var(--text) 6%, transparent); font-size:13px; flex:none; white-space:nowrap; }
-.br-c ha-icon { --mdc-icon-size:16px; align-self:center; color:var(--c, var(--muted)); }
-.br-c b { font-size:14.5px; }
-.br-c small { color:var(--muted); }
-.br-wx { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
-.br-wx ha-icon { --mdc-icon-size:22px; color:#f59e0b; }
-.br-wx small { color:var(--muted); }
-.br-acts { display:inline-flex; gap:6px; }
-.br-act { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:4px; height:30px; padding:0 10px; border-radius:9px; border:1px solid var(--line); background:var(--card2, transparent); font-size:12.5px; font-weight:600; }
-.br-act ha-icon { --mdc-icon-size:17px; }
-.br-act:hover { border-color:var(--accent); }
+
 @media (max-width:600px) {
   .brief.card { height:232px; padding:12px 14px; }
-  .br-big { font-size:32px; }
-  .br-h { font-size:15.5px; }
-  .br-line { gap:10px; }
-  .br-wx small { display:none; }
-  .br-chips { -webkit-mask-image:linear-gradient(90deg, #000 85%, transparent); mask-image:linear-gradient(90deg, #000 85%, transparent); }
+  
+  
+  
+  
+  
 }
 
 /* ---------- Rollläden kompakt ---------- */
 .rw-grid.compact { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; }
-.rw-m { padding:12px 12px 10px; cursor:pointer; display:flex; flex-direction:column; gap:8px; }
-.rw-m.bad { opacity:.6; }
-.rwm-top { display:flex; align-items:center; gap:6px; }
-.rwm-top b { flex:1; min-width:0; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.rwm-top ha-icon { --mdc-icon-size:18px; flex:none; }
-.rwm-pos { display:flex; align-items:center; gap:10px; }
-.rwm-pos b { font-size:20px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+
 .rwm-win { --v:50; position:relative; width:26px; height:32px; flex:none; border-radius:5px; border:2px solid color-mix(in srgb, var(--muted) 50%, transparent); background:linear-gradient(160deg, #e0f2fe, #7dd3fc); overflow:hidden; }
 .rwm-win i { position:absolute; left:0; right:0; top:0; height:calc((100 - var(--v)) * 1%); background:repeating-linear-gradient(180deg, #94a3b8 0 4px, #64748b 4px 5px); }
 .rwm-win em { position:absolute; left:-2px; right:-2px; top:calc((100 - var(--t)) * 1%); height:0; border-top:2px dashed #f97316; }
 .rwm-win.big { width:34px; height:42px; border-radius:7px; }
-.rwm-nx { margin-left:auto; display:inline-flex; align-items:center; gap:3px; font-size:12px; color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
-.rwm-nx ha-icon { --mdc-icon-size:13px; }
-.nk-tabs { display:flex; margin-bottom:14px; }
-.nk-tabs .seg { flex:1; }
-.nk-badge { font-style:normal; background:#ef4444; color:#fff; border-radius:9px; padding:0 6px; font-size:11px; margin-left:4px; }
+
 .nk-tpl { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:12px; }
 .nk-tpl small { color:var(--muted); font-weight:600; font-size:12px; margin-right:4px; }
 .nk-view { margin-bottom:10px; }
@@ -20944,7 +19507,7 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .nk-hr { display:flex; gap:10px; align-items:flex-start; }
 .nk-hr b { display:block; font-size:13px; } .nk-hr small { display:block; font-size:12px; }
 .nk-hr em { font-style:normal; font-size:12px; color:var(--muted); }
-@media (max-width:560px) { .nk-stats { grid-template-columns:repeat(2,1fr); } .nk-tabs .seg { font-size:12px; padding:0 6px; } }
+@media (max-width:560px) { .nk-stats { grid-template-columns:repeat(2,1fr); }  }
 .block .blk-no { font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
 .block.conflict { box-shadow:0 0 0 2px #ef4444 inset; }
 .block.ecoblk { background:color-mix(in srgb, #60a5fa 8%, var(--card)); }
@@ -20997,18 +19560,13 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .lwrep-b span { width:14px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:2px; }
 .lwrep-b i { width:100%; background:#6366f1; border-radius:3px 3px 1px 1px; }
 .lwrep-b small { font-size:9px; color:var(--muted); line-height:1; }
-.lw-offm { margin-left:auto; font-variant-numeric:tabular-nums; color:#22c55e; font-weight:600; }
+
 .lw-mot { position:absolute; right:-5px; bottom:-5px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; background:var(--card); border:1.5px solid var(--line, var(--card2)); color:#22c55e; }
 .lw-mot ha-icon { --mdc-icon-size:13px !important; }
 .lw-bulb.on { background:color-mix(in srgb, var(--lc) 26%, var(--card2)); color:var(--lc); box-shadow:0 0 18px color-mix(in srgb, var(--lc) 45%, transparent); }
 .lw-name { all:unset; cursor:pointer; min-width:0; display:block; }
 .lw-name b { display:block; font-size:15px; } .lw-name small { display:block; color:var(--muted); font-size:12.5px; }
-.lw-dim { display:flex; align-items:center; gap:8px; margin-top:6px; }
-.lw-dim > ha-icon { color:var(--muted); --mdc-icon-size:18px; }
-.lw-dim b { font-size:13px; min-width:44px; text-align:right; }
-.lw-meter { flex:1; height:8px; border-radius:6px; background:var(--card2); overflow:hidden; }
-.lw-meter i { display:block; height:100%; border-radius:6px; background:linear-gradient(90deg, color-mix(in srgb, var(--lc) 50%, transparent), var(--lc)); }
-.lw-m .lw-mi { --mdc-icon-size:26px; color:var(--lc); }
+
 .lwbar { position:relative; height:12px; border-radius:7px; overflow:hidden; margin:4px 0 2px; }
 .lwbar.small { height:10px; }
 .lwtrack { position:absolute; inset:0; background:color-mix(in srgb, #6366f1 10%, var(--card2)); }
@@ -21040,7 +19598,7 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .lw-preset ha-icon { color:#6366f1; --mdc-icon-size:22px; flex:none; }
 .lw-preset b { display:block; font-size:13.5px; } .lw-preset small { display:block; color:var(--muted); font-size:12px; }
 .lwsum { margin:-4px 0 8px; }
-.wnext { display:block; margin:-4px 0 6px; }
+
 .hl-list { display:flex; flex-direction:column; gap:10px; }
 .hl-room { border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:6px; }
 .hl-room > b { font-size:14px; }
@@ -21130,11 +19688,7 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .ap-learn { display:flex; flex-direction:column; gap:6px; font-size:13px; } .ap-learn span { display:flex; gap:8px; align-items:center; } .ap-learn ha-icon { --mdc-icon-size:16px; color:var(--muted); }
 .mc-kwdev-wall .ap-wall > div { display:flex; flex-direction:column; gap:12px; } .mc-kwdev-wall .ap-grid { grid-template-columns:1fr; }
 .ap-c { padding:14px 16px; display:flex; flex-direction:column; gap:10px; margin:0; }
-.ap-run { display:flex; flex-direction:column; gap:4px; }
-.ap-run small { color:var(--muted); font-size:12.5px; }
-.ap-run.ending .vt-bar i { background:#f59e0b; }
-.ap-run.running .vt-bar i { background:#0ea5e9; }
-.ap-run.done b { color:#16a34a; }
+
 .ap-w { display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); }
 .ap-w ha-icon { --mdc-icon-size:15px; }
 .ap-w .warn { color:#f59e0b; font-weight:600; }
@@ -21142,21 +19696,16 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .ap-acts button { padding:8px 12px; min-height:0; font-size:13px; }
 .ap-hist { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--muted); }
 .ap-hist b { color:var(--text); font-weight:600; margin-right:6px; }
-.vt-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:14px; }
+
 .vt-c { padding:14px 16px; display:flex; flex-direction:column; gap:10px; margin:0; cursor:pointer; }
-.vt-h { display:flex; align-items:center; gap:8px; }
-.vt-h b { flex:1; font-size:15.5px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.vt-amp { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--c); font-weight:600; margin-left:6px; }
-.vt-amp i { width:9px; height:9px; border-radius:50%; background:var(--c); box-shadow:0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); }
+
 .vt-chip { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:700; color:var(--c); padding:3px 9px; border-radius:99px; background:color-mix(in srgb, var(--c) 14%, var(--card)); white-space:nowrap; }
 .vt-chip ha-icon { --mdc-icon-size:14px; }
-.vt-need, .vt-ok { display:flex; align-items:center; gap:10px; }
-.vt-need ha-icon { --mdc-icon-size:26px; color:#0891b2; }
-.vt-need span, .vt-run { display:flex; flex-direction:column; }
-.vt-need small, .vt-run small { color:var(--muted); font-size:12.5px; }
-.vt-ok { color:var(--muted); font-size:13px; }
-.vt-ok ha-icon { color:#22c55e; }
-.brief.br-mod-bw { --mc:#15803d; --mc2:#86efac; } :host([dark]) .brief.br-mod-bw { --mc:#86efac; }
+
+.vt-run { display:flex; flex-direction:column; }
+.vt-run small { color:var(--muted); font-size:12.5px; }
+
+ 
 .bw-hero { display:flex; align-items:center; gap:16px; }
 .bw-hero-t { display:flex; flex-direction:column; gap:3px; min-width:0; flex:1; } .bw-hero-t b { font-size:17px; } .bw-hero-t small { color:var(--muted); font-size:13px; }
 .bw-st { font-weight:700; font-size:15px; }
@@ -21182,7 +19731,7 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .bw-guard { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 12px; border-radius:14px; background:color-mix(in srgb, var(--muted) 8%, transparent); }
 .bw-guard-a { flex-basis:100%; } .bw-guard .grow b { display:block; font-size:14px; } .bw-guard .grow small { color:var(--muted); font-size:12px; } .bw-ic.sm { width:34px; height:34px; border-radius:11px; } .bw-ic.sm ha-icon { --mdc-icon-size:20px; }
 .bw-pop > .card { box-shadow:none; border:0; padding:0; background:none; }
-.wt-ic.wt-art { width:72px; min-width:72px; background:none !important; overflow:visible; } .wt-art .bw-art { width:68px; } .wt-art .bw-art-b { width:22px; height:22px; } .wt-art .bw-art-b ha-icon { --mdc-icon-size:14px; }
+   
 .bw-sub { display:flex; flex-direction:column; gap:10px; padding-top:12px; border-top:1px solid var(--line, color-mix(in srgb, var(--muted) 20%, transparent)); }
 .bw-sub-h { display:flex; align-items:center; gap:8px; } .bw-sub-h ha-icon { --mdc-icon-size:20px; color:#16a34a; } .bw-sub-h b { font-size:15px; } .bw-sub-h small { color:var(--muted); font-size:12px; margin-left:auto; }
 .bwt { display:flex; flex-direction:column; gap:5px; }
@@ -21197,13 +19746,13 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .bwp-heat { background:color-mix(in srgb, #f97316 55%, transparent); } .bwp-frost { background:color-mix(in srgb, #38bdf8 35%, #fff); }
 .bwp-leg { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:11px; color:var(--muted); } .bwp-leg span { display:inline-flex; align-items:center; gap:5px; }
 .bwp-leg i { display:inline-block; width:16px; height:10px; border-radius:3px; position:static; }
-.wt-chip { display:inline-flex; align-items:center; gap:3px; font-size:14px; font-weight:700; white-space:nowrap; }
+
 .vt-run.night { display:grid; grid-template-columns:auto 1fr; gap:2px 10px; align-items:center; } .vt-run.night ha-icon { color:#6366f1; grid-row:span 2; }
 .vt-run.night small { grid-column:2; }
 .bwt-time { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .bws { display:flex; align-items:flex-end; gap:4px; height:90px; } .bws-b { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:3px; }
 .bws-b i { width:100%; border-radius:4px 4px 2px 2px; background:#16a34a; min-height:2px; } .bws-b small { font-size:10px; color:var(--muted); }
-.bw-w { display:flex; align-items:center; gap:12px; } .bw-w-t { display:flex; flex-direction:column; } .bw-w-t small { color:var(--muted); }
+.bw-w { display:flex; align-items:center; gap:12px; }  
 .sv-t { font-size:.8em; color:#cbd5e1; }
 .qrow { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
 .qrow .qbtn { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 16px; border-radius:12px; border:1px solid var(--line); background:color-mix(in srgb, var(--text) 6%, transparent); font-size:14px; font-weight:600; }
@@ -21225,7 +19774,7 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .wk-prev .lbl { margin:0; display:flex; align-items:center; gap:6px; }
 .wk-prev.ai { border-color:color-mix(in srgb, #8b5cf6 45%, var(--line)); background:color-mix(in srgb, #8b5cf6 7%, var(--card)); }
 .wk-prev.ai .lbl ha-icon { color:#8b5cf6; --mdc-icon-size:18px; }
-.bw-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px; margin-top:14px; }
+
 .bw-c { display:flex; flex-direction:column; gap:12px; }
 .bw-h { display:flex; align-items:center; gap:12px; } .bw-h b { display:block; font-size:16px; } .bw-h small { color:var(--muted); font-size:13px; }
 .bw-ic { width:44px; height:44px; border-radius:14px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--c) 18%, transparent); color:var(--c); }
@@ -21253,29 +19802,19 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 :host([dark]) .bw-act .qbtn.hot { color:#86efac; }
 :host([tablet]) .bw-act .qbtn { min-height:56px; font-size:16px; }
 .empty-logo .mlogo { width:56px; height:56px; display:block; margin:0 auto 8px; }
-.vt-wait { display:flex; align-items:center; gap:10px; } .vt-wait ha-icon { --mdc-icon-size:26px; color:#94a3b8; }
-.vt-wait span { display:flex; flex-direction:column; } .vt-wait small { color:var(--muted); font-size:12.5px; }
-.vt-learn { font-style:normal; font-size:11px; font-weight:700; padding:1px 7px; margin-left:6px; border-radius:99px; color:#0891b2; background:color-mix(in srgb, #0891b2 14%, transparent); vertical-align:middle; }
+ 
+ 
+
 .vt-run { gap:4px; }
-.vt-bar { height:8px; border-radius:99px; background:var(--card2); overflow:hidden; }
-.vt-bar i { display:block; height:100%; border-radius:inherit; background:#22c55e; transition:width .5s; }
-.vt-run.done .vt-bar i { background:#ef4444; }
+
 .vt-run.done b { color:#ef4444; }
 .vt-f { display:flex; flex-wrap:wrap; gap:8px 16px; }
 .vt-f span { display:flex; flex-direction:column; min-width:0; }
 .vt-f b { font-size:15px; font-variant-numeric:tabular-nums; }
 .vt-f span.on b { color:var(--c); }
 .vt-f small { font-size:11.5px; color:var(--muted); }
-.rw-info { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; color:var(--muted); }
-.rw-info span { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; min-width:0; }
-.rw-info span.on { color:var(--c); font-weight:600; }
-.rw-info ha-icon { --mdc-icon-size:14px; flex:none; }
-.rw-info.in-ctl { margin-left:6px; flex:1; min-width:0; flex-wrap:nowrap; overflow:hidden; gap:10px; -webkit-mask-image:linear-gradient(90deg, #000 85%, transparent); mask-image:linear-gradient(90deg, #000 85%, transparent); }
-.rw-info.in-ctl span { flex:none; }
-.rwm-ctl { display:flex; gap:6px; }
-.rwm-ctl .sbtn { flex:1; }
+
 :host([tablet]) .tpages .rw-area.compact .rw-grid { display:flex; flex-wrap:wrap; }
-:host([tablet]) .tpages .rw-area.compact .rw-m { width:190px; }
 
 /* ---------- Anwesenheit kompakt (Widget) ---------- */
 .pc-row { display:flex; gap:8px; flex-wrap:wrap; }
@@ -21303,55 +19842,30 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .pc-p.home small { color:#16a34a; }
 .pc-p small ha-icon { --mdc-icon-size:14px; }
 
-/* ---------- Widgets: Lage, Ereignisse, Termine, Vorschläge ---------- */
-.wlage { display:flex; flex-direction:column; gap:6px; }
 .wl { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:12px; cursor:pointer; border-left:3px solid var(--c); background:color-mix(in srgb, var(--c) 7%, transparent); }
 .wl b { display:block; font-size:13.5px; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .wl small { display:block; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.wlage.s .wl b { font-size:12.5px; }
-.wl-logo { display:inline-flex; width:26px; height:26px; flex:none; }
-.wl-logo .mlogo, .wl-logo svg { width:100%; height:100%; border-radius:7px; }
-.wl-go { --mdc-icon-size:18px; opacity:.4; flex:none; }
-.wev { display:flex; flex-direction:column; gap:2px; }
+
 .we { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; padding:6px 4px; border-radius:10px; }
 button.we { cursor:pointer; }
 button.we:hover { background:color-mix(in srgb, var(--text) 5%, transparent); }
-.we-t { width:66px; flex:none; font-size:13px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--muted); }
+
 .we ha-icon { --mdc-icon-size:18px; flex:none; }
 .we b { display:block; font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .we small { display:block; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .wcal { display:flex; flex-direction:column; gap:4px; }
 .wc-d { font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-top:4px; }
 .wc-d:first-child { margin-top:0; }
-.wc-e { display:flex; align-items:center; gap:10px; }
-.wc-e b { flex:1; min-width:0; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.wc-e small { color:var(--muted); font-size:12px; }
+
 .wc-i { width:30px; height:30px; border-radius:9px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, var(--c) 16%, transparent); color:var(--c); }
 .wc-i ha-icon { --mdc-icon-size:18px; }
-.wsetup { display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
-.wsetup p { margin:0; }
-.wsetup-b { display:flex; flex-wrap:wrap; gap:6px; }
-.wsetup-b button { padding:6px 12px; font-size:13px; }
+
 .wsug { display:flex; flex-wrap:wrap; gap:6px; }
 .wsug span { display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:99px; background:color-mix(in srgb, var(--text) 6%, transparent); font-size:12.5px; }
 .wsug ha-icon { --mdc-icon-size:15px; color:var(--muted); }
-.wlage-t span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.wl-sub { color:var(--muted); font-size:12.5px; }
-.wl-sub span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.wshr { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:8px; }
-.wsha > span { display:block; font-size:11px; color:var(--muted); margin-bottom:3px; }
-.wsha > div { display:flex; gap:6px; }
-.wsh { all:unset; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
-.wsh .rwm-win { width:22px; height:28px; }
-.wsh[style*="--f"] .rwm-win { border-color:var(--f); }
-.wsh small { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+
 .wflow { display:flex; align-items:center; justify-content:space-between; gap:4px; margin:4px 0 8px; }
-.wfn { display:flex; flex-direction:column; align-items:center; gap:1px; min-width:0; }
-.wfn ha-icon { --mdc-icon-size:22px; color:var(--c); }
-.wfn b { font-size:14px; white-space:nowrap; }
-.wfn small { font-size:11px; color:var(--muted); }
-.wfa { font-size:18px; color:var(--line); font-weight:700; }
-.wfa.on { color:var(--accent); animation:wfa 1.6s ease-in-out infinite; }
+
 @keyframes wfa { 50% { opacity:.4; } }
 
 `;

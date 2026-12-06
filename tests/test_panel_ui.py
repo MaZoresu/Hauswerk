@@ -107,13 +107,11 @@ class Panel:
 
 
 # Die meisten Tests prüfen noch das frühere Layout: dafür das Legacy-Flag setzen (Nutzer sehen nur Minimal Control).
-LEGACY = "try { if (!localStorage.getItem('hauswerk.legacy-set')) { localStorage.setItem('hauswerk.legacy', '1'); localStorage.setItem('hauswerk.legacy-set', '1'); } } catch (e) {}"
 
 
 @pytest.fixture
 def panel(browser, server):
     page = browser.new_page(viewport={"width": 390, "height": 900})
-    page.add_init_script(LEGACY)
     page.goto(f"{server}/dev/vorschau.html")
     page.wait_for_function(f"{EL} && {EL}._data")
     p = Panel(page)
@@ -296,15 +294,12 @@ def test_rollwerk_profile_und_rolllaeden(panel):
 
 
 def test_rollladen_hoehe_popup(panel):
-    """Kein Schieberegler in der Kachel, Behanghöhe nur als Info; Tipp auf die Kachel öffnet das Pop-up mit 100/50/25/0 %."""
+    """Höhe einstellen: Pop-up mit 100/50/25/0 %, Antippen fährt, im Fenster ziehen."""
     panel.view("shutters")
-    assert not panel.has(".rw-range, input[type=range], button.rw-h")
+    assert not panel.has(".rw-range, input[type=range]")
     cover = panel.js(f"{EL}._data.settings.rw_covers[0]")
-    assert panel.has(f'.rw-h[data-rwh="{cover}"]')
-    # Knöpfe in der Kachel öffnen das Pop-up nicht
-    panel.click(f'.rw-c[data-pop="rwpos:{cover}"] [data-a="stop"]')
-    assert not panel.js(f"{EL}._pop")
-    panel.click(f'.rw-c[data-pop="rwpos:{cover}"] .rw-top b')
+    panel.js(f"() => {EL}._openPop('rwpos:{cover}')")
+    panel.wait(300)
     assert panel.js(f"{EL}._pop?.id") == f"rwpos:{cover}"
     vals = panel.js(f"[...{EL}.shadowRoot.querySelectorAll('#pop .rwpre-b')].map((x) => Number(x.dataset.v))")
     assert vals == [100, 50, 25, 0], vals
@@ -326,11 +321,6 @@ def test_rollladen_hoehe_popup(panel):
     msg = [m for m in panel.sent()[n:] if m.get("action") == "position"]
     assert msg and msg[-1]["position"] == 70, msg
     panel.click('#pop [data-action="pop-close"]')
-    # Kachel zeigt eine neue Stellung sofort (ohne auf Rollwerk zu warten)
-    panel.js(f"""(id) => {{ const h = {EL}.hass; const st = h.states[id];
-        {EL}.hass = {{ ...h, states: {{ ...h.states, [id]: {{ ...st, state: 'open', attributes: {{ ...st.attributes, current_position: 40 }} }} }} }}; }}""", cover)
-    panel.wait(400)
-    assert panel.js(f"(id) => {EL}.shadowRoot.querySelector(`.rw-h[data-rwh=\"${{id}}\"] b`).textContent", cover) == "40 %"
     panel.ok("Höhe einstellen")
 
 
@@ -444,9 +434,9 @@ def test_experte_je_modul(panel, view, mod, rows):
     if view == "house":
         panel.click('.sn[data-sys="1"]')  # Funk-Auslastung steht unter System
     pops = lambda: panel.js(f"[...{EL}.shadowRoot.querySelectorAll('.srow[data-action=\"pop-open\"]')].map((x) => x.dataset.pop)")
-    assert panel.js(f"{EL}.shadowRoot.querySelector('.xsw').dataset.mod") == mod
+    assert panel.js(f"{EL}.shadowRoot.querySelector('[data-action=\"expert-mod\"]').dataset.mod") == mod
     assert not set(rows) & set(pops()), pops()
-    panel.click(".xsw")
+    panel.click('[data-action="expert-mod"]')
     assert panel.js(f"{EL}._expertOn('{mod}')") is True
     assert set(rows) <= set(pops()), pops()
     assert panel.js(f"localStorage.getItem('hauswerk.experte.{mod}')") == "1"
@@ -458,28 +448,9 @@ def test_experte_je_modul(panel, view, mod, rows):
         panel.wait()
         assert panel.has('#pop [data-k="kw_grid_invert"], #pop input[data-set="kw_grid_invert"]') or "Vorzeichen umdrehen" in panel.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
         panel.js(f"{EL}._closePop()")
-    panel.click(".xsw")
+    panel.click('[data-action="expert-mod"]')
     assert not set(rows) & set(pops())
     panel.ok(f"Experte {mod}")
-
-
-def test_abwesend_im_tagesplan(panel):
-    """Ist niemand da, zeigt die Raumkachel ab jetzt die Absenkung im Tagesplan und darunter die Abwesend-Einstellung."""
-    panel.js(f"() => {{ {EL}._view = 'detail'; {EL}._status = {{ ...{EL}._status, away: true }}; }}")
-    panel.view("overview")
-    legend = panel.js(f"[...{EL}.shadowRoot.querySelectorAll('.rs-abs')].map((x) => x.textContent.trim())")
-    assert legend and all(t == "Niemand da – höchstens 17,0 °C" for t in legend), legend
-    titles = panel.js(f"[...{EL}.shadowRoot.querySelectorAll('.dbar .dabs')].map((x) => x.title)")
-    assert all("Abwesend:" in t and "statt" in t for t in titles), titles
-    # Thermostate aus statt absenken
-    panel.js(f"() => {{ {EL}._data.settings = {{ ...{EL}._data.settings, away_action: 'off' }}; }}")
-    panel.view("overview")
-    legend = panel.js(f"[...{EL}.shadowRoot.querySelectorAll('.rs-abs')].map((x) => x.textContent.trim())")
-    assert legend and all(t == "Niemand da – Thermostate aus" for t in legend), legend
-    panel.js(f"() => {{ {EL}._data.settings = {{ ...{EL}._data.settings, away_action: 'lower' }}; {EL}._status = {{ ...{EL}._status, away: false }}; }}")
-    panel.view("overview")
-    assert panel.js(f"{EL}.shadowRoot.querySelectorAll('.rs-abs, .dabs').length") == 0
-    panel.ok("Abwesend im Tagesplan")
 
 
 def test_modul_logos_passen_in_ihren_platz(panel):
@@ -496,7 +467,6 @@ def test_modul_logos_passen_in_ihren_platz(panel):
 @pytest.fixture
 def tablet(browser, server):
     page = browser.new_page(viewport={"width": 1280, "height": 800})
-    page.add_init_script(LEGACY)
     page.goto(f"{server}/dev/vorschau.html?tablet")
     page.wait_for_function(f"{EL} && {EL}._data")
     p = Panel(page)
@@ -613,7 +583,7 @@ def test_tablet_sperren_und_groesse(tablet):
     p.js("localStorage.setItem('hauswerk.tablet.lock', '0')")
     # Größe „Groß“ macht im Tablet größer
     p.view("overview")
-    h = lambda: p.js(f"{EL}.shadowRoot.querySelector('.shead.outer h3').getBoundingClientRect().height")
+    h = lambda: p.js(f"{EL}.shadowRoot.querySelector('.mc-page .card').getBoundingClientRect().height")
     before = h()
     p.js(f"() => {{ localStorage.setItem('hauswerk.groesse', 'l'); {EL}._renderMain(); }}")
     p.wait(200)
@@ -647,22 +617,6 @@ def test_tablet_schoner_wecken_und_nacht(tablet):
     p.ok("Schoner wecken und Nacht")
 
 
-def test_lage_kacheln(panel):
-    """Kopfkachel jedes Moduls: ein Satz zum Stand mit Zustandsfarbe, darunter was gerade zählt."""
-    panel.js(f"(kw) => Object.assign({EL}._data.settings, kw)", KW)
-    for view, want in (("overview", "unter Soll"), ("shutters", "Rollwerk · jetzt"), ("kwflow", "Kraftwerk · jetzt")):
-        panel.view(view)
-        b = panel.js(f"(() => {{ const b = {EL}.shadowRoot.querySelector('.brief'); return b && [b.dataset.tone, b.innerText, b.querySelectorAll('.br-l').length]; }})()")
-        assert b, f"{view}: keine Kopfkachel"
-        assert b[0] in ("ok", "active", "info", "warn", "calm", "hand") and want in b[1], b
-        panel.ok(f"Lage {view}")
-    # Kraftwerk: Überschuss wird als Empfehlung genannt, Zeilen führen weiter
-    assert "Überschuss" in panel.js(f"{EL}.shadowRoot.querySelector('.brief').innerText")
-    panel.view("shutters")
-    panel.click(".brief button.br-l")
-    assert panel.js(f"{EL}._pop?.id || ''").startswith("rwpos:")
-
-
 def test_schoner_module_als_symbole(tablet):
     """Bildschirmschoner: je Modul Logo + Symbole mit Zahlen statt Sätzen."""
     p = tablet
@@ -682,118 +636,6 @@ def test_schoner_module_als_symbole(tablet):
     assert mods[1][1] == 2, mods[1]
     assert "%" not in mods[2][2], mods[2]
     assert mods[3][1] == 1 and mods[3][2].strip().isdigit(), mods[3]
-
-
-def test_tablet_alle_raeume_sichtbar(browser, server):
-    """Fünf Räume im Tabletmodus: jede Raumkachel ist auf einer der Seiten vollständig zu sehen (ohne CSS-Spalten)."""
-    page = browser.new_page(viewport={"width": 1180, "height": 760})
-    page.add_init_script(LEGACY)
-    page.goto(f"{server}/dev/vorschau.html?tablet")
-    page.wait_for_function(f"{EL} && {EL}._data")
-    p = Panel(page)
-    p.js(f"""() => {{ const el = {EL}; const d = el._data; const ids = Object.keys(d.rooms); let i = 0;
-        while (Object.keys(d.rooms).length < 5) {{ const src = ids[i++ % ids.length]; const id = src + '_k' + i;
-          d.rooms[id] = {{ ...d.rooms[src], id, name: d.rooms[src].name + ' ' + i }};
-          if (el._status?.rooms?.[src]) el._status.rooms[id] = {{ ...el._status.rooms[src] }}; }}
-        el._tFit = {{}}; }}""")
-    p.js("localStorage.setItem('hauswerk.tablet.tview', 'wall')")
-    p.view("overview")
-    p.wait(300)
-    n = p.js(f"{EL}._tPages")
-    assert n <= 2
-    seen = set()
-    for i in range(n):
-        p.js(f"(i) => {{ {EL}._tPage.overview = -1; {EL}._tabletGo(i); }}", i)
-        p.wait(100)
-        vis = p.js(f"""(() => {{ const m = {EL}.shadowRoot.getElementById('main').getBoundingClientRect();
-            return [...{EL}.shadowRoot.querySelectorAll('.wgrid > article')].filter((a) => {{ const r = a.getBoundingClientRect();
-              return r.top >= m.top - 1 && r.bottom <= m.bottom + 1 && r.left >= m.left - 1 && r.right <= m.right + 1; }}).map((a) => a.id); }})()""")
-        seen.update(vis)
-    assert len(seen) == 5, f"nur {len(seen)} von 5 Räumen sichtbar"
-    assert p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.tin')).columnWidth") in ("auto", "")
-    page.close()
-
-
-def test_rollwerk_kompakt(panel):
-    panel.view("shutters")
-    panel.click('[data-action="rw-view"][data-v="compact"]')
-    assert panel.has(".rw-m") and not panel.has(".rw-c")
-    assert panel.js("localStorage.getItem('hauswerk.rollansicht')") == "compact"
-    cover = panel.js(f"{EL}._data.settings.rw_covers[0]")
-    n = len(panel.sent())
-    panel.click(f'.rw-m[data-pop="rwpos:{cover}"] [data-a="open"]')
-    assert any(m.get("action") == "open" for m in panel.sent()[n:]) and not panel.js(f"{EL}._pop")
-    panel.click(f'.rw-m[data-pop="rwpos:{cover}"] .rwm-top b')
-    assert panel.js(f"{EL}._pop?.id") == f"rwpos:{cover}"
-    panel.js(f"{EL}._closePop()")
-    panel.click('[data-action="rw-view"][data-v="detail"]')
-    assert panel.has(".rw-c")
-    panel.ok("Rollwerk kompakt")
-
-
-def test_tablet_gleiche_leisten_und_kacheln(browser, server):
-    """Tablet: alle Kopfleisten gleich hoch; Wand-Kacheln im festen Seitenraster, keine angeschnitten,
-    gleichmäßig verteilt (5 → 3 + 2), große Schrift."""
-    page = browser.new_page(viewport={"width": 1180, "height": 760})
-    page.add_init_script(LEGACY)
-    page.goto(f"{server}/dev/vorschau.html?tablet")
-    page.wait_for_function(f"{EL} && {EL}._data")
-    p = Panel(page)
-    p.js(f"(kw) => Object.assign({EL}._data.settings, kw)", KW)
-    p.js("localStorage.setItem('hauswerk.tablet.tview', 'wall')")
-    heights = {}
-    for view in ("overview", "shutters"):
-        p.view(view)
-        p.wait(300)
-        heights[view] = p.js(f"Math.round({EL}.shadowRoot.querySelector('.brief').getBoundingClientRect().height)")
-        cut = p.js(f"""(() => {{ const m = {EL}.shadowRoot.getElementById('main').getBoundingClientRect(); const pg = {EL}._tPage[{EL}._tab] || 0;
-            const per = Math.ceil({EL}.shadowRoot.querySelectorAll('.wgrid > *').length / {EL}._tPages);
-            return [...{EL}.shadowRoot.querySelectorAll('.wgrid > *')].slice(pg * per, pg * per + per).filter((a) => {{ const r = a.getBoundingClientRect();
-              return r.left < m.left - 1 || r.right > m.right + 1 || r.bottom > m.bottom + 1; }}).length; }})()""")
-        assert cut == 0, f"{view}: {cut} Kacheln angeschnitten"
-        fs = p.js(f"[parseFloat(getComputedStyle({EL}.shadowRoot.querySelector('.wt-v b')).fontSize), parseFloat(getComputedStyle({EL}.shadowRoot.querySelector('.wt-n b')).fontSize)]")
-        assert fs[0] >= 40 and fs[1] >= 16, fs
-    assert len(set(heights.values())) == 1, heights
-    # gleichmäßig verteilen: 5 Kacheln auf kleinem Bildschirm (2 Seiten) → 3 + 2
-    p.js(f"""() => {{ const d = {EL}._data, s = {EL}._status; const src = Object.keys(d.rooms)[0];
-      for (let i = 0; i < 3; i++) {{ d.rooms['z' + i] = {{ ...d.rooms[src], id: 'z' + i, name: 'Raum ' + i }}; s.rooms['z' + i] = {{ ...s.rooms[src] }}; }} }}""")
-    page.set_viewport_size({"width": 760, "height": 560})
-    p.view("overview")
-    p.wait(400)
-    n = p.js(f"{EL}._tPages")
-    cols = [p.js(f"[...{EL}.shadowRoot.querySelectorAll('.wgrid > *')].map((t) => +t.style.gridColumn)")]
-    if n == 2:
-        c = int(p.js(f"{EL}.shadowRoot.querySelector('.wgrid').dataset.cols"))
-        first = sum(1 for x in cols[0] if x <= c)
-        assert abs(first - (5 - first)) <= 1, cols
-    page.close()
-
-def test_teil_update_statt_neu_zeichnen(panel):
-    """Neue Werte: die Raumkachel bleibt dasselbe Element, nur die Zahl ändert sich; ohne Änderung passiert nichts."""
-    panel.view("overview")
-    panel.js(f"() => {{ window.hwCard = {EL}.shadowRoot.querySelector('.rooms > article'); }}")
-    rid = panel.js("window.hwCard.id.replace('room-', '')")
-    panel.js(f"(id) => {{ {EL}._status.rooms[id] = {{ ...{EL}._status.rooms[id], room_temp: 23.7 }}; {EL}._renderMain(); }}", rid)
-    assert panel.js("window.hwCard.isConnected"), "Kachel wurde neu aufgebaut"
-    assert "23,7" in panel.js("window.hwCard.innerText")
-    # ohne Änderung: nichts anfassen
-    panel.js(f"() => {{ window.hwMut = 0; new MutationObserver((m) => (window.hwMut += m.length)).observe({EL}.shadowRoot.getElementById('main'), {{ subtree: true, childList: true, attributes: true, characterData: true }}); {EL}._renderMain(); }}")
-    panel.wait(50)
-    assert panel.js("window.hwMut") == 0
-    # Eingabe behält Fokus und Text
-    panel.view("settings")
-    panel.page.locator("hauswerk-panel").locator(".setsearch input").first.fill("vor")
-    panel.js(f"{EL}._renderMain()")
-    assert panel.js(f"{EL}.shadowRoot.activeElement?.value") == "vor"
-
-
-def test_kopfkacheln_gleich_gross(panel):
-    panel.js(f"(kw) => Object.assign({EL}._data.settings, kw)", KW)
-    hs = []
-    for view in ("overview", "shutters", "kwflow"):
-        panel.view(view)
-        hs.append(panel.js(f"Math.round({EL}.shadowRoot.querySelector('.brief').getBoundingClientRect().height)"))
-    assert len(set(hs)) == 1, hs
 
 
 def test_tablet_hell_dunkel_nach_sonne(tablet):
@@ -924,20 +766,6 @@ def test_dashboard_strategie(panel):
     assert p.js("location.pathname") == "/hauswerk/start"  # eingebettet ändert die Adresse nicht
 
 
-def test_rollwerk_kachel_infos(panel):
-    """Rollwerk-Kacheln: Info-Zeile (Gerät, Fenster/Raum, Sonne, letzte Fahrt, Profil), Ziel-Marke, kompakt mit nächster Fahrt."""
-    p = panel
-    p.view("shutters")
-    info = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.rw-c .rw-info')].map((e) => e.textContent)")
-    joined = " | ".join(info)
-    assert "Batterie 12 %" in joined and "Sonne" in joined and "gekippt" in joined and "Funk schwach" in joined and "von Hand" in joined
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.rw-c .rwm-win em').length") >= 1  # Ziel-Marke
-    assert not p.js(f"[...{EL}.shadowRoot.querySelectorAll('.rw-al')].some((e) => /^\\\\d+$/.test(e.textContent))")
-    p.click('[data-action="rw-view"][data-v="compact"]')
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.rw-m .rwm-nx').length") >= 1
-    p.click('[data-action="rw-view"][data-v="detail"]')
-
-
 def test_hell_obwohl_home_assistant_dunkel(panel):
     """Darstellung „Hell“ bei dunklem Home Assistant: eigene helle Farben statt der dunklen von HA."""
     p = panel
@@ -945,52 +773,11 @@ def test_hell_obwohl_home_assistant_dunkel(panel):
         {EL}._data.settings.look_theme = 'light'; {EL}.hass = {{...h, themes: {{...h.themes, darkMode: true}}}}; }}""")
     p.wait()
     assert not p.js(f"{EL}.hasAttribute('dark')") and p.js(f"{EL}.hasAttribute('own')")
-    assert p.js(f"getComputedStyle({EL}).getPropertyValue('--bg').trim()") == "#f3f5f7"
+    assert p.js(f"getComputedStyle({EL}).getPropertyValue('--bg').trim()").lower() == "#f5f7fa"
     p.js(f"""() => {{ const h = {EL}.hass; {EL}.hass = {{...h, themes: {{...h.themes, darkMode: false}}}}; }}""")
     p.wait()
     assert not p.js(f"{EL}.hasAttribute('own')")  # gleich wie HA: Farben von HA (eigene Themes bleiben)
     p.js("() => document.body.style.removeProperty('--primary-background-color')")
-
-
-def test_lueften_seite_und_kacheln(panel):
-    """Lüften: eigene Seite, Countdown/Dauer in den Raumkacheln, Zeile in der Kopfkachel, Hinweise, Widget, Einstellungen."""
-    p = panel
-    p.view("vent")
-    text = p.js(f"{EL}.shadowRoot.textContent")
-    assert "Jetzt 10 Min. stoßlüften" in text and "Lüftet – 10 Min. empfohlen" in text and "Gefahr" in text
-    # Lüftdauer je Raum mit Lernstand direkt auf der Seite (Minimal Control)
-    p.js("localStorage.setItem('hauswerk.mc', '1')")
-    p.view("overview")
-    p.view("vent")
-    mc = p.js(f"{EL}.shadowRoot.textContent")
-    assert p.has('.mc-lrn-c .mc-lrn') and "Lüftdauer je Raum" in mc and ("lernt · " in mc or "gelernt · " in mc)
-    p.js("localStorage.removeItem('hauswerk.mc')")
-    p.view("vent")
-    p.view("overview")
-    text = p.js(f"{EL}.shadowRoot.textContent")
-    assert "4/10 Min." in text and "Lüften: " in text
-    hints = [h["text"] for h in p.js(f"{EL}._hints()")]
-    assert "Jetzt 10 Min. lüften" in hints
-    p.js(f"() => {{ {EL}._openPop('vent'); }}")
-    p.wait()
-    p.click('#pop [data-action="set-seg"][data-key="vent_morning"][data-v="07:00"]')
-    p.click('#pop [data-action="set-seg"][data-key="notify_vent"][data-v="normal"]')
-    p.click('#pop [data-action="pop-save"]')
-    p.wait(300)
-    saved = {k: v for m in p.sent() if m["type"] == "hauswerk/heizen/settings/save" for k, v in m["settings"].items()}  # Auswahl speichert sofort
-    assert saved["vent_morning"] == "07:00" and saved["notify_vent"] == "normal"
-
-
-def test_rollwerk_fenster_nur_wenn_offen(panel):
-    """Rollwerk-Kachel: Fenster nur, wenn offen/gekippt; „Sonne aufs Fenster“ nur bei sun_on (Sonne scheint wirklich)."""
-    p = panel
-    p.view("shutters")
-    joined = " | ".join(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.rw-c .rw-info')].map((e) => e.textContent)"))
-    assert "Fenster zu" not in joined and "gekippt" in joined
-    p.js(f"() => {{ for (const c of Object.values({EL}._rwStatus.covers)) c.sun_on = false; {EL}._renderMain(); }}")
-    p.wait()
-    joined = " | ".join(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.rw-c .rw-info')].map((e) => e.textContent)"))
-    assert "Sonne aufs Fenster" not in joined and "Sonne – beschattet" not in joined
 
 
 def test_kraftwerk_geraete_fertigerkennung(panel):
@@ -1033,39 +820,6 @@ def test_kraftwerk_geraete_fertigerkennung(panel):
     new = saved[-1]
     assert new["id"] == "spuelmaschine_kueche" and new["type"] == "geschirrspueler" and new["important"] is True
     assert new["power"] == "sensor.steckdose_trockner_leistung" and len(saved) == 4
-
-
-def test_rollwerk_zeiten_und_beschattung_nur_bei_waerme(panel):
-    """Kachel: „Öffnet/Schließt“ zeigt nur die Uhrzeit („16:42 Uhr“) bzw. „–“; „morgen“ steht in der Beschriftung.
-    „Beschattung ab …“ nur, wenn die Außentemperatur-Bedingung erfüllt ist."""
-    p = panel
-    p.view("shutters")
-    vals = p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.rw-t')].map((e) => [e.dataset.rwt, e.querySelector('small').textContent, e.querySelector('b').textContent])")
-    assert ["close", "Schließt", "16:42 Uhr"] in vals and ["open", "Öffnet morgen", "07:41 Uhr"] in vals
-    assert ["close", "Schließt", "–"] in vals  # nicht vorhersagbar: Platzhalter, keine erfundene Uhrzeit
-    import re
-    assert all(re.fullmatch(r"\d\d:\d\d Uhr|–", v) for _, _, v in vals)
-    # Beschattung ab: nur bei erfüllter Temperatur
-    def infos():
-        return " | ".join(p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('.rw-c .rw-info')].map((e) => e.textContent)"))
-    p.js(f"() => {{ for (const c of Object.values({EL}._rwStatus.covers)) {{ c.sun_on = false; c.shade_temp_ok = true; }} const tl = {EL}._rwStatus.timelines; for (const k in tl) tl[k].shade = [['23:58', '23:59']]; {EL}._renderMain(); }}")
-    p.wait()
-    assert "Beschattung ab 23:58" in infos()
-    p.js(f"() => {{ for (const c of Object.values({EL}._rwStatus.covers)) c.shade_temp_ok = false; {EL}._renderMain(); }}")
-    p.wait()
-    assert "Beschattung ab" not in infos()
-
-
-def test_rollwerk_tagesleiste_beschattung_nur_wenn_zu_erwarten(panel):
-    """Tagesleiste in der Kachel: orange Beschattung nur, wenn sie heute wirklich zu erwarten ist."""
-    p = panel
-    p.view("shutters")
-    p.js(f"() => {{ const tl = {EL}._rwStatus.timelines; for (const k in tl) tl[k].shade = [['11:00', '15:00']]; for (const c of Object.values({EL}._rwStatus.covers)) c.shade_likely = false; {EL}._renderMain(); }}")
-    p.wait()
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.rw-c .d-shade').length") == 0
-    p.js(f"() => {{ for (const c of Object.values({EL}._rwStatus.covers)) c.shade_likely = true; {EL}._renderMain(); }}")
-    p.wait()
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.rw-c .d-shade').length") > 0
 
 
 def test_benachrichtigungskanaele(panel):
@@ -1191,7 +945,6 @@ def test_kamin(panel):
     p = panel
     p.view("overview")
     p.wait()
-    assert "vielleicht der Kamin" in p.js(f"{EL}.shadowRoot.querySelector('#room-a1').innerHTML")
     p.js(f"() => {{ {EL}._openPop('rq', {{ id: 'a1', temp: 21, hours: null }}); }}")
     p.wait()
     assert "Wärmer ohne Heizung" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
@@ -1310,15 +1063,11 @@ def test_lichtwerk(panel):
     p.view("lights")
     p.wait()
     txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    for t in ("Lichtwerk", "1/4 an", "Wohnzimmer", "Sonne unter 2°", "Flur OG", "von Hand", "nicht erreichbar", "Um 23:00 aus"):
+    for t in ("1 an", "Wohnzimmer", "Flur OG", "von Hand", "nicht erreichbar", "aus 23:00"):
         assert t in txt, t
-    assert p.has('.lw-c .lwbar .lwseg')
-    p.click('[data-action="lw-cmd"][data-ids="light.flur_og"][data-a="on"]')
+    p.click('.mc-lamp[data-ids="light.flur_og"][data-a="on"]')
     p.wait(150)
     assert [m for m in p.sent() if m["type"] == "hauswerk/lichtwerk/command"][-1] == {"type": "hauswerk/lichtwerk/command", "entity_ids": ["light.flur_og"], "action": "on"}
-    p.click('.lw-c [data-action="lw-cmd"][data-ids="light.eingang"][data-a="resume"]')
-    p.wait(150)
-    assert [m for m in p.sent() if m["type"] == "hauswerk/lichtwerk/command"][-1]["action"] == "resume"
     # Helligkeit
     p.js(f"() => {{ {EL}._openPop('lwbri:light.wohnzimmer'); }}")
     p.wait()
@@ -1327,10 +1076,6 @@ def test_lichtwerk(panel):
     p.click('#pop [data-action="lw-bri-apply"]')
     p.wait(150)
     assert [m for m in p.sent() if m["type"] == "hauswerk/lichtwerk/command"][-1] == {"type": "hauswerk/lichtwerk/command", "entity_ids": ["light.wohnzimmer"], "action": "on", "brightness": 35}
-    # kompakt
-    p.click('[data-action="lw-view"][data-v="compact"]')
-    assert p.has('.lw-m')
-    p.click('[data-action="lw-view"][data-v="detail"]')
     # Einstellungen: jede Zeile öffnet sich
     p.view("lightset")
     p.wait()
@@ -1468,18 +1213,16 @@ def test_lichtwerk_ccu_verknuepfungen(panel):
     p.js(f"() => {{ Object.assign({EL}._lwStatus.lights['light.flur_og'], {{ state: 'on', ccu: 'Bewegung Flur OG', manual: {{ since: new Date().toISOString() }} }}); }}")
     p.view("lights")
     p.wait()
-    main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    assert "HmIP" in main and "Bewegung Flur OG" not in main
+    assert p.has('.mc-tile[data-pop="lwbri:light.flur_og"] [title="HmIP · Bewegung Flur OG"]')
+    assert "von Hand" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-tile[data-pop=\"lwbri:light.flur_og\"]').innerHTML")
 
 
 def test_lichtwerk_bewegungsmelder_symbol(panel):
-    """Leuchten mit Bewegungsmelder (Profil oder HmIP-Direktverknüpfung) tragen ein Melder-Symbol – nicht bei Profil aus."""
+    """Leuchten mit Bewegungsmelder: kein Melder-Name in der Kachel, Ablauftimer läuft sekündlich."""
     p = panel
     p.view("lights")
     p.wait()
-    ids = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.lw-c')].filter((c) => c.querySelector('.lw-mot')).map((c) => c.querySelector('.lw-bulb').dataset.ids)")
-    assert "light.flur_og" in ids and "light.eingang" in ids and "light.kuche" not in ids and "light.wohnzimmer" not in ids, ids
-    txt = p.js(f"{EL}.shadowRoot.querySelector('.lw-bulb[data-ids=\"light.eingang\"]').closest('.lw-c').innerText")
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-tile[data-pop=\"lwbri:light.eingang\"]').innerText")
     assert "S_Bewegung:Vorgarten" not in txt  # kein Melder-Name in der Kachel
     # Ablauftimer: läuft sekündlich, „solange Bewegung“ als Text
     p.js(f"""() => {{ const x = {EL}._lwStatus.lights['light.flur_og']; Object.assign(x, {{ state: 'on', ccu: 'Bewegung Flur OG', off: {{ at: new Date(Date.now() + 75e3).toISOString(), src: 'HmIP' }} }});
@@ -1501,9 +1244,9 @@ def test_lichtwerk_hmip_bei_profil_aus(panel):
       {EL}._data.lichtwerk.lights['light.wohnzimmer'].auto = false; Object.assign(s.lights['light.wohnzimmer'], {{ auto: false, ccu: 'S_Bewegung:Windfang', manual: {{ since: new Date().toISOString() }} }}); }}""")
     p.view("lights")
     p.wait()
-    card = p.js(f"{EL}.shadowRoot.querySelector('.lw-bulb[data-ids=\"light.wohnzimmer\"]').closest('.lw-c').innerText")
-    assert "HmIP" in card and "S_Bewegung" not in card and "von Hand" not in card and "Automatik übernimmt" not in card, card
-    assert p.js(f"!!{EL}.shadowRoot.querySelector('.lw-bulb[data-ids=\"light.wohnzimmer\"] .lw-mot')")
+    card = p.js(f"{EL}.shadowRoot.querySelector('.mc-tile[data-pop=\"lwbri:light.wohnzimmer\"]').innerHTML")
+    assert "HmIP · S_Bewegung:Windfang" in card and "von Hand" not in card, card
+    assert p.has('.mc-tile[data-pop="lwbri:light.wohnzimmer"] ha-icon[icon="mdi:motion-sensor"]')
 
 
 def test_lichtwerk_szenen_editor(panel):
@@ -1523,39 +1266,6 @@ def test_lichtwerk_szenen_editor(panel):
     p.wait(300)
     prof = [m for m in p.sent() if m["type"] == "hauswerk/lichtwerk/profile/save"][-1]["profile"]
     assert prof["scenes_on"] is True and [x["name"] for x in prof["scenes"]] == ["Morgen", "Tag", "Abend"] and prof["scenes"][2]["brightness"] == 35
-    p.view("lights")
-    p.wait()
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('#main .lwseg.sc').length") > 0
-
-
-def test_lichtwerk_raumansicht(panel):
-    """Ansicht „Räume“: je Raum eine Kachel mit allen an/aus und Leuchten-Zeilen; Profil für den ganzen Raum."""
-    p = panel
-    p.view("lights")
-    p.wait()
-    p.click('[data-action="lw-view"][data-v="rooms"]')
-    p.wait()
-    rooms = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#main .lw-room')].map((x) => x.dataset.area)")
-    assert "Wohnzimmer" in rooms and "Vorgarten" in rooms, rooms
-    card = f"{EL}.shadowRoot.querySelector('#main .lw-room[data-area=\"Wohnzimmer\"]')"
-    assert "1 von 1 an" in p.js(f"{card}.innerText")
-    p.js(f"{card}.querySelector('.lw-bulb').click()")
-    p.wait(200)
-    cmd = [m for m in p.sent() if m["type"] == "hauswerk/lichtwerk/command"][-1]
-    assert cmd["entity_ids"] == ["light.wohnzimmer"] and cmd["action"] == "off", cmd
-    p.js(f"() => {{ {EL}._openPop('lwroom:Vorgarten'); }}")
-    p.wait()
-    p.js(f"""() => {{ const s = {EL}.shadowRoot.querySelector('#pop [data-lwroom="profile"]'); s.value = 'flur'; s.dispatchEvent(new Event('change', {{ bubbles: true, composed: true }})); }}""")
-    p.click('#pop [data-action="lw-room-save"]')
-    p.wait(300)
-    m = [x for x in p.sent() if x["type"] == "hauswerk/lichtwerk/light/save"][-1]
-    assert m["entity_id"] == "light.eingang" and m["light"] == {"profile": "flur", "auto": True}
-    # Melder-Symbol auch in der Raumansicht an der Leuchte, „HmIP“ mit Melder-Symbol
-    assert p.js(f"!!{EL}.shadowRoot.querySelector('#main .lw-room[data-area=\"Flur OG\"] .lwr-b .lw-mot')")
-    p.js(f"() => {{ Object.assign({EL}._lwStatus.lights['light.flur_og'], {{ state: 'on', ccu: 'Bewegung Flur OG' }}); {EL}._renderMain(); }}")
-    p.wait()
-    assert p.js(f"{EL}.shadowRoot.querySelector('#main .lw-room[data-area=\"Flur OG\"] .lwr-f ha-icon').getAttribute('icon')") == "mdi:motion-sensor"
-    p.js("localStorage.removeItem('hauswerk_lw_view')")
 
 
 def test_lichtwerk_bericht(panel):
@@ -1567,7 +1277,7 @@ def test_lichtwerk_bericht(panel):
     p.view("lwrep")
     p.wait()
     main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    for t in ("Das Wichtigste", "Vorschläge", "Gerätezustand", "Funk schwach (-91 dBm)", "Batterie 12 %"):
+    for t in ("Hinweis", "Vorschläge", "Gerätezustand", "Funk schwach (-91 dBm)", "Batterie 12 %"):
         assert t in main, t
     assert main.index("Vorschläge") < main.rindex("Gerätezustand"), "Vorschläge zuerst"
     p.click('[data-action="rep-tab"][data-mod="lw"][data-v="lights"]')
@@ -1590,7 +1300,7 @@ def test_lichtwerk_bericht(panel):
     assert m["light"]["watt"] == 9
     p.view("lights")
     p.wait()
-    assert "Batterie 12 %" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    assert 'title="Batterie schwach"' in p.js(f"{EL}.shadowRoot.querySelector('.mc-tile[data-pop=\"lwbri:light.flur_og\"]').innerHTML")
 
 
 def test_benachrichtigung_geraet_fertig_abwaehlbar(panel):
@@ -1632,7 +1342,7 @@ def test_kraftwerk_akku_prognose_grundlast(panel):
     p.js(f"{EL}._renderMain()")
     p.wait(300)
     main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    assert "kWh gespeichert" in main and ("bis ca." in main or "vor Sonnenaufgang" in main), main
+    assert "Akku" in main and ("bis ca." in main or "vor Sonnenaufgang" in main), main
     assert "Solar-Prognose" in main and p.js(f"{EL}.shadowRoot.querySelectorAll('#main .kf-b').length") > 0
     p.js(f"{EL}._repTabs = {{ kw: 'dev' }}")
     p.view("kwrep")
@@ -1692,68 +1402,6 @@ def test_lueft_bilanz_ampel(panel):
     assert h and h[0]["lvl"] == "warn" and "3 Tage nicht gelüftet, Feuchte morgens 68 %" in h[0]["sub"]
 
 
-def test_tablet_wand_startseite_und_details(tablet):
-    """Tablet: Wand-Startseite (Uhr, Jetzt wichtig, Modul-Kacheln) ohne Seiten; „Automatisch“ zeigt Wand-Kacheln bis zur
-    ersten Berührung, danach Details; Rollläden und Lichter je Raum mit Sammel-Fenster; Seiten-Pfeile; Kraftwerk in zwei Spalten."""
-    p = tablet
-    p.js(f"(kw) => Object.assign({EL}._data.settings, kw)", KW)
-    assert p.js(f"{EL}._wall()") is True  # Standard: Wand-Kacheln
-    p.js("localStorage.setItem('hauswerk.tablet.tview', 'auto')")
-    p.view("start")
-    p.wait(300)
-    # Startseite am Tablet: Uhr links, Modul-Kacheln rechts (Minimal Control)
-    assert p.has(".mc-wall .mc-clock") and p.has(".mc-wall .mc-mod")
-    p.view("overview")
-    p.page.mouse.click(5, 300)
-    p.wait(300)
-    assert p.js(f"{EL}._tab") == "overview"
-    # erste Berührung → Details
-    assert p.js(f"{EL}._touched") is True and not p.has(".wgrid") and p.has(".rooms")
-    p.js(f"() => {{ {EL}._touched = false; {EL}._renderMain(); }}")
-    p.view("shutters")
-    p.wait(300)
-    tiles = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.wgrid > .wt')].map((t) => t.dataset.pop)")
-    assert "rwarea:Küche" in tiles, tiles
-    # Punkt 4: große Zahl in %, nur ↑ ↓, genau eine Statuszeile
-    rw = p.js(f"""(() => {{ const t = {EL}.shadowRoot.querySelector('.wgrid > .wt[data-pop="rwarea:Küche"]');
-        return {{ v: t.querySelector('.wt-v b').textContent, n: t.querySelectorAll('.wbtn').length, fs: parseFloat(getComputedStyle(t.querySelector('.wt-v b')).fontSize),
-                  ws: getComputedStyle(t.querySelector('.wt-s') || t).whiteSpace }}; }})()""")
-    assert rw["v"].endswith("%") and rw["n"] == 2 and rw["fs"] >= 40, rw
-    p.js(f"() => {{ {EL}._openPop('rwarea:Küche'); }}")
-    p.wait()
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .lwr').length") == 3
-    p.js(f"{EL}._closePop()")
-    p.js(f"() => {{ {EL}._touched = false; }}")
-    p.js(f"() => {{ for (const ls of Object.values({EL}._lwStatus.lights)) ls.area = 'Flur'; }}")
-    p.view("lights")
-    p.wait(300)
-    # Lichtwerk: eigene Wand-Seite – Haus mit einem Fenster je Raum
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.lwhouse .lwh-w').length") == 1
-    p.view("overview")
-    p.wait(300)
-    st = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.wgrid > .wt')].map((t) => [t.querySelector('.wt-v b').textContent, t.querySelector('.wt-s')?.offsetHeight || 0])")
-    assert st and all(v.endswith("°") or v == "–" for v, _ in st) and all(h <= 24 for _, h in st), st
-    p.view("kwflow")
-    p.wait(400)
-    assert p.has(".kwwall")
-    # Zurück zur Startseite nach 2 Min. ohne Berührung (vor dem Schoner)
-    p.js(f"() => {{ localStorage.setItem('hauswerk.tablet.saver', '10'); {EL}._lastAct = Date.now() - 130000; {EL}._homed = false; {EL}._saverTick(); }}")
-    p.wait(200)
-    assert p.js(f"{EL}._tab") == "start" and p.js(f"{EL}.shadowRoot.getElementById('saver').hidden") is True
-
-
-def test_wandkachel_fenster_offen_hmip(tablet):
-    """Wand-Kachel: offenes Fenster immer mit Dauer; stellt die CCU über die Direktverknüpfung um → „Fenster offen · HmIP 12,0°“."""
-    p = tablet
-    room = p.js(f"Object.keys({EL}._data.rooms)[0]")
-    p.js(f"""(id) => {{ {EL}._touched = false; Object.assign({EL}._status.rooms[id], {{ windows_open: true, window_hmip: true, hmip_target: 12,
-        window_since: new Date(Date.now() - 4 * 60e3).toISOString(), mode: 'manuell', mode_label: 'Manuell', target: 12 }}); }}""", room)
-    p.view("overview")
-    p.wait(300)
-    t = p.js(f"(id) => {EL}.shadowRoot.querySelector('#room-' + id).innerText", room)
-    assert "Fenster offen" in t and "HmIP 12,0°" in t and "4 Min." in t and "Manuell" not in t, t
-
-
 def test_zeitleiste_in_detailfenstern(tablet):
     """Tagesleiste in den Fenstern hinter den Wand-Kacheln: Raum (Heizwerk), Rollladen, Rollläden je Raum, Licht, Lichter je Raum."""
     p = tablet
@@ -1780,24 +1428,6 @@ def test_zeitleiste_in_detailfenstern(tablet):
     p.js(f"(a) => {EL}._openPop('lwarea:' + a)", area)
     p.wait()
     assert p.has("#pop .pop-tl")
-
-
-def test_raumkacheln_kompakt_feste_plaetze(browser, server):
-    """Handy, kompakte Raumkacheln: Symbolzeile auch ohne Symbole reserviert, Temperatur und Tagesleiste in jeder Kachel an derselben Stelle."""
-    page = browser.new_page(viewport={"width": 400, "height": 860})
-    page.add_init_script(LEGACY)
-    page.goto(f"{server}/dev/vorschau.html")
-    page.wait_for_function(f"{EL} && {EL}._data")
-    p = Panel(page)
-    p.js(f"""() => {{ localStorage.setItem('hauswerk.raumansicht', 'compact'); const el = {EL}; const d = el._data; const src = Object.keys(d.rooms)[0];
-        d.rooms.x1 = {{ ...d.rooms[src], id: 'x1', name: 'Kinderzimmer Janea' }};
-        el._status.rooms.x1 = {{ ...el._status.rooms[src], heating: false, windows_open: false, air: null, valve: null }};
-        el._tab = 'overview'; el._renderMain(); }}""")
-    p.wait(300)
-    pos = p.js(f"""[...{EL}.shadowRoot.querySelectorAll('.rmini')].map((r) => {{ const t = r.getBoundingClientRect().top;
-        return [Math.round(r.querySelector('.rm-temp').getBoundingClientRect().top - t), Math.round(r.querySelector('.dbar, .rm-nobar').getBoundingClientRect().top - t)]; }})""")
-    assert len(pos) >= 3 and len({tuple(x) for x in pos}) == 1, pos
-    page.close()
 
 
 def test_einstellungen_neu_geordnet(panel):
@@ -1897,23 +1527,6 @@ def test_lichtwerk_symbol_vorschlaege(panel):
     p.page.locator('hauswerk-panel #pop input[data-lwl="icon"]').fill("ceiling")
     p.wait(100)
     assert "mdi:ceiling-light" in p.js(f"[...{EL}.shadowRoot.querySelectorAll('#ic-sug [data-v]')].map((b) => b.dataset.v)")
-
-
-def test_lueften_gelernt_beste_zeit(panel):
-    """Lüften: beste Lüftzeiten in der Kopfkachel, gelernte Dauer, „trocknet nicht“."""
-    p = panel
-    p.js(f"""() => {{ const r = Object.keys({EL}._status.rooms)[0]; const s = {EL}._status.rooms[r];
-        s.vent = null; s.air = {{ ...(s.air || {{}}), wait: {{ why: 'humid', text: 'x', dry_at: new Date(Date.now() + 5 * 3600e3).toISOString() }}, open: null }}; }}""")
-    p.view("vent")
-    p.wait(300)
-    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    p.js(f"() => {{ {EL}.shadowRoot.querySelector('details.vok').open = true; }}")
-    txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    assert "Am besten lüften" in txt and " °C · " in txt and "ct" not in txt and "€" not in txt
-    assert "Lüften trocknet gerade nicht" in txt and "trockener" in txt
-    p.js(f"{EL}._openPop('vent:' + Object.keys({EL}._status.rooms).find((r) => {EL}._status.rooms[r].air?.tau))")
-    p.wait()
-    assert "gelernte Lüftdauer" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
 
 
 def test_kraftwerk_verbraucher_name_sofort_und_geraete(panel):
@@ -2207,7 +1820,7 @@ def test_heizwerk_zusatzberichte(panel):
     main = lambda: p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     # Überblick: Unterreiter, „Das Wichtigste“ mit Sprung zur Karte
     assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('.rep-tabs button')].map((b) => b.textContent.trim().replace(/\\d+$/, ''))") == ["Überblick", "Räume", "Energie & Kosten", "Geräte"]
-    assert "Das Wichtigste" in main() and "Raum braucht Aufmerksamkeit" in main()
+    assert "Antippen springt zur Karte" in main() and "Raum braucht Aufmerksamkeit" in main()
     p.click('[data-action="rep-jump"][data-id="hw-rooms"]')
     p.wait(300)
     txt = main()
@@ -2320,87 +1933,6 @@ def test_wetter_details(panel):
     p.js(f"{EL}._closePop()")
 
 
-def test_tablet_lichtwerk_wand(tablet):
-    """Lichtwerk im Tablet: Haus bei Nacht, Zeitleiste, Stimmungen; an = große Kachel (Wischen dimmt, Tippen aus), aus = Knopf."""
-    p = tablet
-    p.view("lights")
-    p.wait(600)
-    assert p.has(".lwwall .lwhead .lwhouse") and p.has(".lwhead .lwtl")
-    lights = p.js(f"{EL}._lwLights().map((l) => [l.id, l.st?.state])")
-    on = [i for i, s in lights if s == "on"]
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.lwt').length") == len(on)
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.lwoff').length") == len(lights) - len(on)
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.lwhouse .lwh-w.on').length") >= 1
-    assert p.has(".lwoff.bad .lwoff-warn")  # nicht erreichbar: schraffiert mit Warnzeichen
-    # Stimmung „Gemütlich“ für die eingeschalteten Lichter
-    n = len(p.sent())
-    p.click('.lwhead [data-action="lw-mood"][data-m="Gemütlich"]')
-    msg = [m for m in p.sent()[n:] if m.get("type") == "hauswerk/lichtwerk/command"]
-    assert {m["entity_ids"][0] for m in msg} == set(on) and all(m["brightness"] == 35 for m in msg), msg
-    # Wischen nach unten dimmt
-    tid = p.js(f"{EL}.shadowRoot.querySelector('.lwt[data-dim=\"1\"]').dataset.lwdim")
-    x, y, w, h = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.lwt[data-dim=\"1\"]').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }})()")
-    n = len(p.sent())
-    p.page.mouse.move(x + w / 2, y + h * 0.3)
-    p.page.mouse.down()
-    p.page.mouse.move(x + w / 2, y + h * 0.6, steps=5)
-    p.page.mouse.up()
-    p.wait(200)
-    msg = [m for m in p.sent()[n:] if m.get("entity_ids") == [tid]]
-    assert msg and msg[-1]["action"] == "on" and msg[-1]["brightness"] < 80, msg
-    # Tippen schaltet aus
-    n = len(p.sent())
-    p.page.mouse.click(x + w / 2, y + h * 0.5)
-    p.wait(200)
-    assert any(m.get("entity_ids") == [tid] and m.get("action") == "off" for m in p.sent()[n:])
-    # Knopf einer ausgeschalteten Lampe schaltet ein
-    oid = [i for i, s in lights if s == "off"][0]
-    n = len(p.sent())
-    p.click(f'.lwoff-b[data-ids="{oid}"]')
-    assert any(m.get("entity_ids") == [oid] and m.get("action") == "on" for m in p.sent()[n:])
-    # Raum-Fenster mit Stimmungen
-    p.js(f"{EL}._openPop('lwarea:Wohnzimmer')")
-    p.wait(300)
-    assert p.has('#pop [data-action="lw-mood"][data-m="Nachtlicht"]')
-
-
-def test_lueften_uebersichtlich(panel, browser, server):
-    """Lüften: Bereiche nach Bedarf, eine Aussage je Raum, Ring mit Haken, Anzeigen, Woche, „Alles gut“-Liste, Details-Fenster; Tablet als Wand-Kacheln."""
-    p = panel
-    p.js(f"""() => {{ const s = {EL}._status.rooms; const ids = Object.keys(s).sort((a, b) => !!s[b].air?.open - !!s[a].air?.open);
-        s[ids[0]].air.week = {{ ...(s[ids[1]].air.week || {{}}), days: [0,1,2,3,4,5,6].map((i) => ({{ d: new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10), count: i % 3, min: (i % 3) * 8, night: i === 2 }})) }};
-        s[ids[0]].air.open.rh0 = 60; s[ids[0]].air.open.t0 = 21; }}""")
-    p.view("vent")
-    p.wait(300)
-    secs = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.vsec b')].map((x) => x.textContent)")
-    assert secs == ["Jetzt lüften", "Lüftet gerade"], secs
-    assert p.has(".vt2 .vt-ring") and p.has(".vt-checks span") and p.has(".vgs .vg-bar em") and p.has(".vweek span i")
-    # „Alles gut“: Raum ohne Bedarf als Zeile
-    p.js(f"""() => {{ const s = {EL}._status.rooms; const id = Object.keys(s).find((r) => !s[r].air?.open); s[id].vent = null; s[id].air = {{ ...s[id].air, mold: null, balance: null, open: null }}; {EL}._renderMain(); }}""")
-    p.wait(200)
-    assert p.has("details.vok .vok-r")
-    # Details-Fenster und Info
-    p.click(".vok-r")
-    p.wait(300)
-    assert "Alle Werte" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    p.js(f"{EL}._closePop()")
-    p.click('[data-pop="ventinfo"]')
-    p.wait(200)
-    assert "Richtwert Stoßlüften" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    # Tablet: Wand-Kacheln je Raum
-    page = browser.new_page(viewport={"width": 1280, "height": 800})
-    page.add_init_script(LEGACY)
-    page.goto(f"{server}/dev/vorschau.html?tablet")
-    page.wait_for_function(f"{EL} && {EL}._data")
-    t = Panel(page)
-    t.view("vent")
-    t.wait(400)
-    n = t.js(f"{EL}._rooms().filter((r) => r.enabled !== false).length")
-    assert t.js(f"{EL}.shadowRoot.querySelectorAll('.vwall .vgrid .vtile').length") == n
-    assert t.has(".vhead.compact .vday.sm") and not t.has(".vhead.compact .vday-leg")
-    page.close()
-
-
 def test_kraftwerk_bericht_monat(panel):
     """Kraftwerk › Bericht: Energie pro Tag (Monat blättern, Tag öffnen), Kosten und Vorteil, Geräte aus dem Energie-Dashboard, Sparschwein."""
     p = panel
@@ -2441,12 +1973,11 @@ def test_kraftwerk_bericht_monat(panel):
 
 
 def test_tablet_lichtwerk_haus_anordnen(tablet):
-    """Haus-Bild: Stockwerke als Reihen, Außen als Laterne; Räume im Haus anordnen (Stockwerk, Reihenfolge) wird gespeichert. Zeitleiste mit Knöpfen."""
+    """Lichtwerk › Einstellungen › Räume im Haus anordnen: Stockwerk und Reihenfolge werden gespeichert."""
     p = tablet
-    p.view("lights")
-    p.wait(600)
-    assert p.has(".lwhouse .lwh-l")  # Vorgarten = außen
-    assert p.has(".lwtl .lwtl-c b")
+    p.view("lightset")
+    p.wait(400)
+    assert p.has('[data-pop="lwhouse"], [data-id="lwhouse"], [data-sub="lwhouse"]') or "Räume im Haus anordnen" in p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText")
     p.js(f"{EL}._openPop('lwhouse')")
     p.wait(300)
     assert "Räume im Haus" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
@@ -2501,13 +2032,13 @@ def test_handy_start_anwesenheit_leiste_mehr(panel):
     assert p.js("JSON.parse(localStorage.getItem('hauswerk-scroll')).start.y") >= 0
 
 
-def test_kraftwerk_abschlag_standby_wand(panel, browser, server):
-    """Kraftwerk: Auffälliges oben und unter der Glocke, Bericht mit Standby und Abschlag (Einstellung speichert), Tablet-Wand."""
+def test_kraftwerk_abschlag_standby_wand(panel):
+    """Kraftwerk: Auffälliges oben und unter der Glocke, Bericht mit Standby und Abschlag (Einstellung speichert)."""
     p = panel
     p.js(f"(kw) => Object.assign({EL}._data.settings, kw)", KW)
     p.view("kwflow")
     p.wait(800)
-    assert "Kühlschrank braucht mehr Strom" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    assert "auffällig" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     assert any(h["text"] == "Kühlschrank braucht mehr Strom" for h in p.js(f"{EL}._hints()"))
     p.js(f"{EL}._repTabs = {{ kw: 'dev' }}")
     p.view("kwrep")
@@ -2530,16 +2061,6 @@ def test_kraftwerk_abschlag_standby_wand(panel, browser, server):
     p.view("kwrep")
     p.wait(2000)
     assert "Guthaben ca." in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText") or "Nachzahlung ca." in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    page = browser.new_page(viewport={"width": 1280, "height": 800})
-    page.add_init_script(LEGACY)
-    page.goto(f"{server}/dev/vorschau.html?tablet")
-    page.wait_for_function(f"{EL} && {EL}._data")
-    t = Panel(page)
-    t.js(f"(kw) => Object.assign({EL}._data.settings, kw)", KW)
-    t.view("kwflow")
-    t.wait(1500)
-    assert t.has(".kwwall .kwwall-now") and t.has(".kwwall .kw-flow")
-    page.close()
 
 
 def test_wartung_bereich(panel):
@@ -2548,9 +2069,9 @@ def test_wartung_bereich(panel):
     p.view("maint")
     p.wait(400)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    assert "fällig" in txt and p.has('.mrow [data-action="maint-done"]')
-    tid = p.js(f"{EL}.shadowRoot.querySelector('.mrow [data-action=\"maint-done\"]').dataset.id")
-    p.click(f'.mrow [data-action="maint-done"][data-id="{tid}"]')
+    assert "fällig" in txt and p.has('.mc-mt-r [data-action="maint-done"]')
+    tid = p.js(f"{EL}.shadowRoot.querySelector('.mc-mt-r [data-action=\"maint-done\"]').dataset.id")
+    p.click(f'.mc-mt-r [data-action="maint-done"][data-id="{tid}"]')
     p.wait(300)
     assert any(m["type"] == "hauswerk/dienste/task_done" and m["task"] == tid for m in p.sent())
     if p.has('[data-action="maint-snooze"]'):
@@ -2620,7 +2141,7 @@ def test_wartung_bereich(panel):
 def test_kopfzeile_anwesenheit(panel):
     """Kopfzeile: Anwesenheit mit Personen (Punkt zu Hause/unterwegs); Antippen öffnet die Auswahl; abschaltbar."""
     p = panel
-    p.view("start")
+    p.view("overview")
     p.wait(300)
     # Handy: nicht in der Kopfzeile
     assert p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.top .hpeople')).display") == "none"
@@ -2652,26 +2173,6 @@ def test_leistung(panel):
     p.wait(300)
     assert any(m["type"] == "hauswerk/perf" for m in p.sent())
     assert "Tablet · Android · Fully" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
-
-
-def test_wartung_tablet(tablet):
-    """Tablet: Wartung als große Kacheln (lesbar aus Abstand), scrollt statt zu blättern; Erledigt in der Kachel."""
-    p = tablet
-    p.view("maint")
-    p.wait(500)
-    assert p.has(".mwall .mtile") and not p.has(".msec")
-    # Später erst auf Wunsch
-    assert "Später und aus den Geräten" not in p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mw-sec')].map((x) => x.textContent).join()")
-    if p.has('[data-action="mw-later"]'):
-        p.click('[data-action="mw-later"]')
-        p.wait(300)
-        assert "Später" in p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mw-sec')].map((x) => x.textContent).join()")
-    fs = p.js(f"parseFloat(getComputedStyle({EL}.shadowRoot.querySelector('.mtile-h b')).fontSize)")
-    assert fs >= 18, fs
-    n = p.js(f"{EL}.shadowRoot.querySelectorAll('.mtile').length")
-    p.click('.mtile [data-action="maint-done"]')
-    p.wait(300)
-    assert any(m["type"] == "hauswerk/dienste/task_done" for m in p.sent()) and n >= 1
 
 
 def test_tablet_zeichnet_sparsam(tablet):
@@ -3310,10 +2811,10 @@ def test_wartung_spaeter(panel):
 
 
 def test_lichtwerk_nicht_erreichbar_roter_rahmen(panel):
-    """Lichtwerk: eine nicht erreichbare Leuchte hat einen dezenten roten Rahmen – in Minimal Control und in der normalen Ansicht."""
+    """Lichtwerk: eine nicht erreichbare Leuchte hat einen dezenten roten Rahmen."""
     p = panel
-    sel = {"mc": '.mc-tile.bad', "alt": '.lw-c.bad, .lw-m.bad, .lwoff.bad, .lwr.bad, .wt.lwbad'}
-    for mode in ("mc", "alt"):
+    sel = {"mc": '.mc-tile.bad'}
+    for mode in ("mc",):
         p.js("localStorage.setItem('hauswerk.mc','1')" if mode == "mc" else "localStorage.removeItem('hauswerk.mc')")
         p.view("lights")
         p.wait()
