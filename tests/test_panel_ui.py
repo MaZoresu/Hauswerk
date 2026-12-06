@@ -3654,7 +3654,8 @@ def test_putzwerk_grundriss(panel):
     p.view("overview")
     p.view("vacuum")
     p.wait()
-    assert p.has('.mc-pw-map .mc-pw-plan') and p.has('.mc-pw-rooms .mc-pw-grid') and not p.has('.mc-pw-map img')
+    # Handy: Grundriss in der Raum-Karte über den Kacheln, keine eigene Karte mit dem Kartenbild
+    assert p.has('.mc-pw-rooms .mc-pw-plan') and p.has('.mc-pw-rooms .mc-pw-grid') and not p.has('.mc-pw-map')
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r').length") == 6
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
     assert "Wohnzimmer" in txt and "Küche Anbau" in txt and "fällig" in txt, txt

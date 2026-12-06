@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.33 – 6. Dezember 2026
+
+### Geändert – Putzwerk › Räume am Handy
+- **Grundriss gleich oben:** Am Handy steht der Grundriss jetzt in der Karte „Räume“ direkt über den Kacheln, statt ganz unten als eigene Karte. Ampel, Fortschritt und Antippen funktionieren wie am Tablet. „Kartenbild“ unter dem Plan öffnet das Bild des Roboters.
+- Tablet und PC bleiben unverändert: links die Kacheln, rechts der Grundriss.
+
 ## 2026.12.32 – 6. Dezember 2026
 
 ### Geändert – Putzwerk › Räume
