@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.32 – 6. Dezember 2026
+
+### Geändert – Putzwerk › Räume
+- **Grundriss statt Kartenbild:** Die Karte rechts (am Handy unter den Räumen) zeigt jetzt den Grundriss – mit Ampel, Fortschritt beim Saugen und Antippen zum Auswählen. Das Kartenbild des Roboters öffnet „Kartenbild“ oben in der Karte.
+- **Die Raum-Kacheln bleiben** wie vor 2026.12.31. Plan und Kacheln teilen sich die Auswahl: Ein Raum, den du im Plan antippst, ist auch in den Kacheln gewählt. Der Umschalter „Kacheln/Grundriss“ entfällt.
+
 ## 2026.12.31 – 6. Dezember 2026
 
 ### Neu – Putzwerk › Räume als Grundriss

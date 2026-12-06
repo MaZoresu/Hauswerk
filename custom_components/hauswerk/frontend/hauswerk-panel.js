@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.31";
+const VERSION = "2026.12.32";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6518,9 +6518,13 @@ class HauswerkPanel extends HTMLElement {
     // Karte vom Roboter
     const img = ps.map_img ? this._hass.states[ps.map_img] : null;
     const pic = img?.attributes?.entity_picture;
-    const mapC = pic ? `<section class="card mc-card mc-pw-map"><div class="mc-ch"><span>Karte</span><small>${esc(ps.active_map || "")}${rnow && !["unknown", "unavailable"].includes(rnow) ? ` · 📍 ${esc(rnow)}` : ""}</small></div>
-      <div class="mc-pw-mi" role="button" data-action="more-info" data-entity="${esc(ps.map_img)}"><img src="${esc(pic)}" alt="Karte" loading="lazy"></div></section>` : "";
     const roomsC = this._pwRooms(ps, v, rnow);
+    const PL = this._pwPlanOut;
+    const here = rnow && !["unknown", "unavailable"].includes(rnow) ? ` · 📍 ${esc(rnow)}` : "";
+    const mapC = PL ? `<section class="card mc-card mc-pw-map"><div class="mc-ch"><span>Karte</span><small>${esc(PL.map || "")}${PL.map === ps.active_map ? here : ""}${pic ? ` · <button class="link tiny" data-action="more-info" data-entity="${esc(ps.map_img)}">Kartenbild</button>` : ""}</small></div>
+      ${PL.html}<div class="mc-pw-pv"><span class="mc-pw-lg">${PL.legend}</span></div></section>`
+      : pic ? `<section class="card mc-card mc-pw-map"><div class="mc-ch"><span>Karte</span><small>${esc(ps.active_map || "")}${here}</small></div>
+      <div class="mc-pw-mi" role="button" data-action="more-info" data-entity="${esc(ps.map_img)}"><img src="${esc(pic)}" alt="Karte" loading="lazy"></div></section>` : "";
     const hm = (t) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     const evs = [...(ps.events || [])].reverse().slice(0, 6);
     const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div><ol class="mc-ww-tl">${evs.map((e) => `<li style="--c:var(--mc-clean)"><time>${hm(e.t)}</time><i></i><ha-icon icon="mdi:robot-vacuum"></ha-icon><span>${esc(e.x)}</span></li>`).join("")}</ol></section>` : "";
@@ -6539,6 +6543,7 @@ class HauswerkPanel extends HTMLElement {
 
   /** Räume: Kacheln mit „zuletzt gereinigt“ und Ampel, antippen = auswählen, dann „Reinigen“. */
   _pwRooms(ps, v, rnow) {
+    this._pwPlanOut = null;
     const all = (ps.rooms || []).filter((r) => !r.off);
     if (!all.length) {
       return `<section class="card mc-card"><div class="mc-ch"><span>Räume</span></div><p class="muted small">${(ps.rooms || []).length ? "Alle Räume sind ausgeblendet." : "Der Roboter meldet keine Räume an Home Assistant (bei Roborock kommen sie von der Karte)."}</p>
@@ -6561,12 +6566,11 @@ class HauswerkPanel extends HTMLElement {
       <i class="dot"></i><b>${esc(r.name)}</b><small>${live === r.key ? "wird gerade gereinigt" : (run.visited || []).includes(r.key) ? "gerade gereinigt" : (run.rooms || []).includes(r.key) ? "geplant" : esc(ago(r))}</small>
       <em>alle ${fmt(r.days, r.days % 1 ? 1 : 0)} ${r.days === 1 ? "Tag" : "Tage"}</em></button>`;
     const geo = (ps.geo || {})[cur] && A.some((r) => ps.geo[cur][r.seg]) ? ps.geo[cur] : null;
-    let pv = "plan";
-    try { pv = localStorage.getItem("hauswerk.pw.view") || "plan"; } catch (e) { /* ohne Speicher */ }
     const running = !!(ps.run && v.state === "cleaning" && (run.rooms || []).length);
-    const plan = geo && pv !== "list" ? this._pwPlan(A, geo, { sel, live, run, running, ago }) : "";
+    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago }) : "";
     const legend = running ? `<i style="--c:var(--mc-clean,#14b8a6)"></i>gereinigt <i style="--c:var(--muted)"></i>kommt noch`
       : `<i style="--c:var(--mc-on)"></i>sauber <i style="--c:var(--mc-warn)"></i>fällig <i style="--c:var(--mc-err)"></i>überfällig`;
+    this._pwPlanOut = plan ? { html: plan, legend, map: cur } : null;
     const due = A.filter((r) => ["due", "over"].includes(r.st)), never = A.filter((r) => r.st === "never");
     const lead = live ? `<b>Wird gerade gereinigt: ${esc(liveRoom.name)}</b>${(run.rooms || []).length ? `<span>${esc((run.rooms || []).map((k) => all.find((r) => r.key === k)?.name || k).join(", "))}${run.repeat > 1 ? ` · ${run.repeat}×` : ""}</span>` : ""}` : due.length ? `<b>${due.length} ${due.length === 1 ? "Raum ist" : "Räume sind"} fällig</b><span>${esc(due.map((r) => r.name).join(", "))}</span>`
       : never.length === A.length ? `<b>Noch keine Fahrt erkannt</b><span>Nach der nächsten Reinigung siehst du hier je Raum, wann er dran war.</span>` : `<b>Alles sauber</b><span>Kein Raum ist fällig. Tippe Räume an, um sie extra zu reinigen.</span>`;
@@ -6580,8 +6584,7 @@ class HauswerkPanel extends HTMLElement {
       : due.length && !live ? `<div class="mc-pw-bar2"><span class="muted">Tippe Räume an, die gereinigt werden sollen</span><button class="mc-chip" data-action="pw-room-due"><ha-icon icon="mdi:check-all"></ha-icon><span>Fällige wählen</span></button></div>` : "";
     const tabs = maps.length > 1 ? `<div class="segs small mc-pw-maps">${maps.map((m) => `<button class="seg ${m === cur ? "on" : ""}" data-action="pw-map" data-m="${esc(m)}">${esc(m)}${m === ps.active_map ? " ●" : ""}</button>`).join("")}</div>` : "";
     return `<section class="card mc-card mc-pw-rooms"><div class="mc-ch"><span>Räume</span><small>${A.length} ${A.length === 1 ? "Raum" : "Räume"}${maps.length > 1 ? ` · Karte ${esc(cur)}` : ""}</small></div>
-      ${tabs}<div class="mc-pw-lead">${lead}</div>${plan ? `${plan}<div class="mc-pw-pv"><span class="mc-pw-lg">${legend}</span><button class="link tiny" data-action="pw-view" data-v="list"><ha-icon icon="mdi:view-grid-outline"></ha-icon>Kacheln</button></div>`
-        : `<div class="mc-pw-grid">${A.map(tile).join("")}</div>${geo ? `<div class="mc-pw-pv"><span></span><button class="link tiny" data-action="pw-view" data-v="plan"><ha-icon icon="mdi:floor-plan"></ha-icon>Grundriss</button></div>` : ""}`}${bar}
+      ${tabs}<div class="mc-pw-lead">${lead}</div><div class="mc-pw-grid">${A.map(tile).join("")}</div>${bar}
       ${other && busy && sel.size ? `<p class="muted small">Die Karte lässt sich nur wechseln, wenn der Roboter in der Station steht.</p>` : ""}</section>`;
   }
 
@@ -17577,10 +17580,6 @@ class HauswerkPanel extends HTMLElement {
         break;
       case "hd-ign":
         this._hdIgnore(el.dataset.id, el.dataset.on === "1");
-        break;
-      case "pw-view":
-        try { localStorage.setItem("hauswerk.pw.view", el.dataset.v); } catch (e) { /* ohne Speicher */ }
-        this._renderMain();
         break;
       case "year-pick":
         this._pop.draft = { ...(this._pop.draft || {}), year: Number(el.dataset.y), yr: null, busy: false };

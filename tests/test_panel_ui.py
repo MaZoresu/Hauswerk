@@ -3648,13 +3648,13 @@ def test_geraete_gesundheit_nicht_bewerten(panel):
 
 
 def test_putzwerk_grundriss(panel):
-    """Putzwerk › Räume als Grundriss: Ampel, antippen wählt (Häkchen), Reinigen; beim Saugen Fortschritt; Umschalten auf Kacheln."""
+    """Putzwerk: Karte als Grundriss statt Kartenbild (Kacheln bleiben): Ampel, antippen wählt (Häkchen), Reinigen; beim Saugen Fortschritt."""
     p = panel
     p.js("localStorage.setItem('hauswerk.mc','1'); localStorage.removeItem('hauswerk.pw.view')")
     p.view("overview")
     p.view("vacuum")
     p.wait()
-    assert p.has('.mc-pw-plan') and not p.has('.mc-pw-grid')
+    assert p.has('.mc-pw-map .mc-pw-plan') and p.has('.mc-pw-rooms .mc-pw-grid') and not p.has('.mc-pw-map img')
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r').length") == 6
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
     assert "Wohnzimmer" in txt and "Küche Anbau" in txt and "fällig" in txt, txt
@@ -3675,7 +3675,8 @@ def test_putzwerk_grundriss(panel):
     p.wait(200)
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
     assert "fertig" in txt and "kommt noch" in txt, txt
-    p.click('[data-action="pw-view"][data-v="list"]')
+    # Auswahl in Plan und Kacheln ist dieselbe
+    p.js(f"(() => {{ const g = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:16\"]'); g.dispatchEvent(new MouseEvent('click', {{bubbles: true, composed: true}})); }})()")
     p.wait(200)
-    assert p.has('.mc-pw-grid') and not p.has('.mc-pw-plan')
+    assert p.has('.mc-pw-rt.sel[data-k="EG:16"]')
     p.js("localStorage.removeItem('hauswerk.pw.view'); localStorage.removeItem('hauswerk.mc')")
