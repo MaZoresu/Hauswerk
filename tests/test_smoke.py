@@ -96,7 +96,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -113,6 +113,7 @@ def hw(tmp_path_factory):
         Putzwerk=importlib.import_module("hw.putzwerk").Putzwerk,
         Dienste=_no_memo(importlib.import_module("hw.dienste")).Dienste,
         kw_watch=importlib.import_module("hw.kw_watch"),
+        kw_control=importlib.import_module("hw.kw_control"),
         perf=importlib.import_module("hw.perf"),
         light=importlib.import_module("hw.light_logic"),
         const=importlib.import_module("hw.const"),
@@ -4810,5 +4811,89 @@ def test_geraete_gesundheit_batterie_funk(hw):
         assert rooms[0] == "Küche" and h["radio"][0]["weak"] == 1
         # Prognose ohne Statistik-Daten bricht nicht ab
         await hd._async_bat_forecast()
+
+    asyncio.run(run())
+
+
+def test_kraftwerk_steuert(hw):
+    """Kraftwerk steuert: Überschuss (laufen lassen, einmal starten, von Hand aus), Standby nachts aus, Akku schützen."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 6, 16, 9, 0, tzinfo=timezone.utc)  # 11:00 Ortszeit
+        hass = Hass()
+        hass.set("sensor.netz", "-1500", {"unit_of_measurement": "W"}, "Netz")
+        hass.set("sensor.akku", "0", {"unit_of_measurement": "W"}, "Akku")
+        hass.set("sensor.soc", "95", {"unit_of_measurement": "%"}, "Ladestand")
+        hass.set("switch.heizstab", "off", {}, "Heizstab")
+        hass.set("button.spuel_start", "unknown", {}, "Spülmaschine Start")
+        log, haus, ctl = await _setup(hw, hass)
+        kw = hw.Kraftwerk(hass, log, haus)
+        await kw.async_load()
+        kw.settings.update({"kw_grid": "sensor.netz", "kw_battery": "sensor.akku", "kw_battery_soc": "sensor.soc",
+                            "kw_surplus": [{"id": "hs", "entity": "switch.heizstab", "mode": "run", "on_w": 1000, "delay": 5, "min_on": 10},
+                                           {"id": "sp", "entity": "button.spuel_start", "mode": "start", "on_w": 800, "delay": 0}]})
+        C = kw.control
+        await C._async_tick()
+        rs = {r["id"]: r for r in C.status()["rules"]}
+        assert "startet in" in rs["hs"]["why"], rs
+        # Spülmaschine: Knopf „unknown“ = bereit (nur nicht erreichbar zählt nicht) → sofort gestartet
+        assert ("button", "press", {"entity_id": "button.spuel_start"}) in hass.calls and rs["sp"]["state"] == "done"
+        NOW[0] += timedelta(minutes=6)
+        await C._async_tick()
+        assert ("homeassistant", "turn_on", {"entity_id": "switch.heizstab"}) in hass.calls
+        hass.set("switch.heizstab", "on", {}, "Heizstab")
+        hass.set("sensor.netz", "600", {"unit_of_measurement": "W"}, "Netz")  # Wolke: Haus zieht aus dem Netz
+        NOW[0] += timedelta(minutes=2)
+        await C._async_tick()
+        n = len(hass.calls)
+        NOW[0] += timedelta(minutes=6)  # 5 Min. Bezug, aber erst 8 von 10 Min. Mindestlaufzeit
+        await C._async_tick()
+        assert hass.calls[n:] == []
+        NOW[0] += timedelta(minutes=3)
+        await C._async_tick()
+        assert ("homeassistant", "turn_off", {"entity_id": "switch.heizstab"}) in hass.calls[n:]
+        # wieder Sonne, an – dann von Hand aus: heute nicht mehr
+        hass.set("switch.heizstab", "off", {}, "Heizstab")
+        hass.set("sensor.netz", "-2000", {"unit_of_measurement": "W"}, "Netz")
+        for _ in range(7):
+            NOW[0] += timedelta(minutes=1)
+            await C._async_tick()
+        hass.set("switch.heizstab", "on", {}, "Heizstab")
+        await C._async_tick()
+        hass.set("switch.heizstab", "off", {}, "Heizstab")
+        await C._async_tick()
+        assert {r["id"]: r for r in C.status()["rules"]}["hs"]["state"] == "manual"
+        # Akku-Ladestand unter der Mindestgrenze: nur Einspeisung zählt
+        assert hw.kw_control.available(200, 1500, 40, 80) == 200 and hw.kw_control.available(200, 1500, 90, 80) == 1700
+        assert hw.kw_control.in_window(23 * 60 + 45, "23:30", "06:30") and not hw.kw_control.in_window(12 * 60, "23:30", "06:30")
+
+        # Standby nachts: Fernseher-Steckdose aus (2 W), Router läuft (40 W) bleibt an; morgens wieder an
+        hass.set("switch.tv", "on", {"current_power_w": 2.0}, "TV-Steckdose")
+        hass.set("switch.pc", "on", {"current_power_w": 40.0}, "PC-Steckdose")
+        kw.settings.update({"kw_surplus": [], "kw_standby_on": True, "kw_standby_items": ["switch.tv", "switch.pc"], "kw_standby_max": 10})
+        NOW[0] = datetime(2026, 6, 16, 22, 35, tzinfo=timezone.utc)  # 23:35 Ortszeit
+        await C._async_tick()
+        assert ("homeassistant", "turn_off", {"entity_id": "switch.tv"}) in hass.calls
+        assert ("homeassistant", "turn_off", {"entity_id": "switch.pc"}) not in hass.calls
+        hass.set("switch.tv", "off", {}, "TV-Steckdose")
+        assert C.status()["standby"]["off_now"] == 1 and C.status()["standby"]["kwh_year"] > 0
+        NOW[0] = datetime(2026, 6, 17, 5, 31, tzinfo=timezone.utc)  # 06:31
+        await C._async_tick()
+        assert ("homeassistant", "turn_on", {"entity_id": "switch.tv"}) in hass.calls and C.status()["standby"]["off_now"] == 0
+
+        # Akku schützen: morgen 1,2 kWh → Reserve hoch; nächster Abend 18 kWh → zurück
+        hass.set("sensor.energy_production_tomorrow", "1.2", {"unit_of_measurement": "kWh"}, "Prognose morgen")
+        hass.set("number.reserve", "10", {}, "Reserve")
+        kw.settings.update({"kw_standby_on": False, "kw_protect_on": True, "kw_protect_number": "number.reserve", "kw_protect_high": 60})
+        NOW[0] = datetime(2026, 6, 17, 19, 5, tzinfo=timezone.utc)  # 20:05
+        await C._async_tick()
+        assert ("number", "set_value", {"entity_id": "number.reserve", "value": 60.0}) in hass.calls
+        assert C.status()["protect"]["active"] is True
+        hass.set("sensor.energy_production_tomorrow", "18", {"unit_of_measurement": "kWh"}, "Prognose morgen")
+        NOW[0] += timedelta(days=1)
+        await C._async_tick()
+        assert ("number", "set_value", {"entity_id": "number.reserve", "value": 10.0}) in hass.calls
+        assert C.status()["protect"]["active"] is False
 
     asyncio.run(run())

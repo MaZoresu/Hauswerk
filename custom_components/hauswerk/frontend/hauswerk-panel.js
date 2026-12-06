@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.27";
+const VERSION = "2026.12.28";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -292,6 +292,11 @@ const PICKERS = {
   kw_battery_energy: { scope: "settings", multi: false, domains: ["sensor"], deviceClass: "energy_storage" },
   kw_home: { scope: "settings", multi: false, domains: ["sensor"], deviceClass: "power" },
   kw_consumers: { scope: "settings", multi: true, domains: ["sensor"], deviceClass: "power" },
+  kw_standby_items: { scope: "settings", multi: true, domains: ["switch", "input_boolean"] },
+  kw_fc_tomorrow: { scope: "settings", multi: false, domains: ["sensor"], deviceClass: "energy" },
+  kw_protect_number: { scope: "settings", multi: false, domains: ["number", "input_number"] },
+  kws_entity: { scope: "pop", multi: false, domains: ["switch", "input_boolean", "light", "fan", "button", "input_button", "script"] },
+  kws_power: { scope: "pop", multi: false, domains: ["sensor"], deviceClass: "power" },
   outside_sensor: { scope: "settings", multi: false, domains: ["sensor"], deviceClass: "temperature" },
   season_entity: { scope: "settings", multi: false, domains: ["input_boolean", "switch", "binary_sensor", "schedule"] },
   schedule_entity: { scope: "room", multi: false, domains: ["schedule", "calendar", "input_boolean", "binary_sensor"] },
@@ -326,6 +331,10 @@ const PICK_HINTS = {
   kw_battery: ["batterie", "battery", "akku", "speicher"],
   kw_battery_soc: ["batterie", "battery", "akku", "speicher", "soc", "ladestand"],
   kw_home: ["haus", "home", "verbrauch", "load", "last"],
+  kw_standby_items: ["steckdose", "plug", "tv", "fernseh", "multimedia", "standby", "pc", "konsole", "drucker"],
+  kw_fc_tomorrow: ["prognose", "forecast", "morgen", "tomorrow", "solcast", "production"],
+  kw_protect_number: ["reserve", "soc", "entlade", "min", "akku", "batter", "speicher"],
+  kws_entity: ["heizstab", "pool", "pumpe", "wallbox", "steckdose", "start", "programm", "fernstart", "remote", "spül", "trockner", "wasch"],
   climates: ["thermostat", "heizung", "heizkörper", "heizkoerper", "trv", "climate"],
   windows: ["fenster", "tür", "tuer", "window", "door", "kontakt"],
   temp_sensor: ["temperatur", "temp"],
@@ -622,7 +631,7 @@ const APP_TYPES = {
   sonstiges: { label: "Anderes Gerät", icon: "mdi:power-plug-outline", match: null },
 };
 const APP_STATE = { idle: ["Bereit", "#64748b", "mdi:power-sleep"], running: ["Läuft", "#38bdf8", "mdi:play-circle-outline"], ending: ["Ende wird geprüft", "#f59e0b", "mdi:timer-sand"], done: ["Fertig", "#22c55e", "mdi:check-circle"] };
-const KW_POPS = ["kwdetect", "kwsolar", "kwgrid", "kwbatt", "kwhome", "kwcons", "kwinvest", "kwbill"];
+const KW_POPS = ["kwdetect", "kwsolar", "kwgrid", "kwbatt", "kwhome", "kwcons", "kwinvest", "kwbill", "kwsur", "kwsby", "kwprot"];
 // Geplante Module: nur ausgegraut angezeigt, noch ohne Funktion.
 const COMING = [];
 const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint: "wartung", agenda: "termine", ...Object.fromEntries(HEAT_VIEWS.map((v) => [v.id, `heizen/${v.slug}`])),
@@ -8815,8 +8824,9 @@ class HauswerkPanel extends HTMLElement {
     const ready = list.filter((c) => !busy.includes(c));
     const add = this._admin ? `<button class="link" data-action="pop-open" data-pop="kwapp:new"><ha-icon icon="mdi:plus"></ha-icon>Gerät</button>` : "";
     const head = this._mc ? this._kwDevHead(list, S, fl) : this._sectionHead("mdi:washing-machine", "Geräte mit Fertigerkennung", add);
+    const ctlCard = this._kwCtlCard();
     if (!list.length)
-      return head + `<section class="card empty"><ha-icon icon="mdi:washing-machine"></ha-icon><h2>Waschmaschine, Trockner & Co. melden, wenn sie fertig sind</h2>
+      return head + ctlCard + `<section class="card empty"><ha-icon icon="mdi:washing-machine"></ha-icon><h2>Waschmaschine, Trockner & Co. melden, wenn sie fertig sind</h2>
         <p class="muted">Kraftwerk lernt am Stromverbrauch einer Mess-Steckdose, wie ein Durchlauf aussieht – mit Pausen, Nachlauf und Knitterschutz – und meldet das Ende einmal aufs Handy.</p>
         ${this._admin ? `<button class="primary" data-action="pop-open" data-pop="kwapp:new"><ha-icon icon="mdi:plus"></ha-icon>Gerät einrichten</button>` : ""}</section>`;
     const cards = busy.length ? `<div class="ap-grid">${busy.map((c) => this._apCard(c, S(c), pr)).join("")}</div>` : "";
@@ -8824,8 +8834,8 @@ class HauswerkPanel extends HTMLElement {
     const hint = this._apStartHint(fl);
     const rows = ready.length ? `${this._mc ? `<div class="mc-sec">Bereit</div>` : ""}<section class="card ap-ready">${ready.map((c) => this._apRow(c, S(c), hint)).join("")}</section>` : "";
     const cons = this._mc && fl ? this._kwDevCons(fl) : "";
-    if (T) return `<div class="mc-page mc-kwdev-wall">${head}<div class="mc-kw2 ap-wall"><div>${cards || `<section class="card mc-card ap-none"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Gerade läuft nichts.</span></section>`}${today}</div><div>${rows}${cons}</div></div></div>`;
-    return `${this._mc ? `<div class="mc-page">` : ""}${head}${cards}${today}${rows}${cons}${this._mc ? "</div>" : ""}`;
+    if (T) return `<div class="mc-page mc-kwdev-wall">${head}<div class="mc-kw2 ap-wall"><div>${cards || `<section class="card mc-card ap-none"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Gerade läuft nichts.</span></section>`}${today}</div><div>${ctlCard}${rows}${cons}</div></div></div>`;
+    return `${this._mc ? `<div class="mc-page">` : ""}${head}${cards}${ctlCard}${today}${rows}${cons}${this._mc ? "</div>" : ""}`;
   }
 
   /** Kopf im Stil Minimal Control: was läuft, wann es fertig ist, Haus jetzt und Überschuss. */
@@ -9092,6 +9102,84 @@ class HauswerkPanel extends HTMLElement {
       foot: `${d.id && this._admin ? `<button class="danger" data-action="kwapp-del" title="Gerät entfernen"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>` : ""}<span class="grow"></span>
         <button class="secondary" data-action="pop-close">Abbrechen</button>${this._admin ? `<button class="primary" data-action="kwapp-save" ${d.kwa_power && String(d.name || "").trim() ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button>` : ""}`,
     };
+  }
+
+  /** Überschuss-Regel bearbeiten. */
+  _kwsPop(id) {
+    const d = this._pop.draft;
+    const list = this._data.settings.kw_surplus || [];
+    if (!d.init) {
+      const r = list.find((x) => x.id === id);
+      Object.assign(d, r ? { id: r.id, name: r.name || "", kws_entity: r.entity, mode: r.mode || "run", on_w: r.on_w ?? 800, off_w: r.off_w ?? 200, delay: r.delay ?? 5, min_on: r.min_on ?? 30,
+        soc: r.soc ?? 0, from: r.from || "09:00", to: r.to || "18:00", latest: r.latest || "", kws_power: r.power || null, off: !!r.off }
+        : { id: null, name: "", kws_entity: null, mode: "start", on_w: 800, off_w: 200, delay: 5, min_on: 30, soc: 0, from: "09:00", to: "18:00", latest: "", kws_power: null, off: false });
+      d.init = true;
+    }
+    const st = (this._status?.kw_control?.rules || []).find((r) => r.id === d.id);
+    const dom = (d.kws_entity || "").split(".")[0];
+    const press = ["button", "input_button", "script"].includes(dom);
+    if (press) d.mode = "start";
+    const num = (k, min, max, step, unit) => `<div class="unit"><input type="number" min="${min}" max="${max}" step="${step}" data-kws="${k}" value="${d[k] ?? ""}"><i>${unit}</i></div>`;
+    const row = (k, t, sub, ctl, txt) => this._setRow(k, t, sub, ctl, txt);
+    return { icon: d.mode === "start" ? "mdi:play-circle-outline" : "mdi:power-plug-outline", c: "#22c55e", title: d.id ? esc(d.name || this._entityName(d.kws_entity)) : "Gerät bei Überschuss", sub: "Kraftwerk · Überschuss nutzen",
+      body: `${st?.why ? `<div class="rq-facts"><span style="--c:#22c55e"><ha-icon icon="mdi:information-outline"></ha-icon>${esc(st.why)}${st.min_today ? ` · heute ${st.min_today} Min.` : ""}</span></div>` : ""}
+        <div class="field"><span>Was schalten</span>${this._picker("kws_entity", d.kws_entity ? [d.kws_entity] : [])}</div>
+        <p class="muted small">Schalter, Steckdose, Knopf (z. B. „Fernstart“ von Home Connect, Miele, LG) oder Skript.</p>
+        <label class="field"><span>Name (optional)</span><input type="text" maxlength="40" data-kws="name" value="${esc(d.name)}" placeholder="${esc(d.kws_entity ? this._entityName(d.kws_entity) : "z. B. Spülmaschine")}"></label>
+        <div class="field"><span>Wie</span><div class="segs small"><button class="seg ${d.mode === "start" ? "on" : ""}" data-action="kws-mode" data-v="start"><ha-icon icon="mdi:play-circle-outline"></ha-icon>Einmal starten</button><button class="seg ${d.mode === "run" ? "on" : ""}" data-action="kws-mode" data-v="run" ${press ? "disabled" : ""}><ha-icon icon="mdi:power-plug-outline"></ha-icon>Laufen lassen</button></div></div>
+        <p class="muted small">${d.mode === "start" ? "Einmal am Tag einschalten bzw. drücken. Das Gerät muss vorher bereit sein – z. B. Spülmaschine einräumen und „Start später“ bzw. Fernstart wählen. Solange der Knopf nicht erreichbar ist, wartet Kraftwerk." : "An bei Überschuss, aus, sobald das Haus 5 Min. lang mehr als die Grenze aus Netz bzw. Akku zieht – frühestens nach der Mindestlaufzeit."}</p>
+        <div class="wxrows">
+          ${row("kws1", "Ab Überschuss", "so viel muss übrig sein", num("on_w", 50, 20000, 50, "W"), "Etwa die Leistung des Geräts – dann läuft es aus Sonnenstrom.")}
+          ${row("kws2", "Zeitfenster", "", `<div class="nrow"><input type="time" data-kws="from" value="${esc(d.from)}"><span>–</span><input type="time" data-kws="to" value="${esc(d.to)}"></div>`, "")}
+          ${row("kws3", "Warten", "so lange muss der Überschuss anhalten", num("delay", 0, 60, 1, "Min."), "Gegen kurze Sonnenlücken.")}
+          ${row("kws4", "Akku zuerst bis", "Ladeleistung zählt erst ab diesem Ladestand", num("soc", 0, 100, 5, "%"), "0 % = die Ladeleistung des Akkus zählt immer als Überschuss.")}
+          ${d.mode === "start" ? row("kws5", "Spätestens", "auch ohne Überschuss starten – leer = nie", `<input type="time" data-kws="latest" value="${esc(d.latest)}">`, "Damit die Spülmaschine abends auf jeden Fall fertig ist.") : `
+          ${row("kws6", "Mindestlaufzeit", "", num("min_on", 0, 600, 5, "Min."), "Schont Geräte wie Wärmepumpe oder Pumpe – nicht ständig an und aus.")}
+          ${row("kws7", "Aus ab Bezug", "Haus zieht aus Netz bzw. Akku", num("off_w", 0, 20000, 50, "W"), "")}`}
+          ${row("kws8", "Regel aktiv", "", `<label class="switch"><input type="checkbox" data-kws-flag="off" ${d.off ? "" : "checked"}><span></span></label>`, "")}
+        </div>
+        ${d.mode === "run" ? `<details class="role-help"><summary>Leistungs-Sensor (optional)</summary><div class="field">${this._picker("kws_power", d.kws_power ? [d.kws_power] : [])}</div><p class="muted small">Nur für die Anzeige – sonst nimmt Kraftwerk die Leistung der Steckdose bzw. am selben Gerät.</p></details>` : ""}`,
+      foot: `${d.id && this._admin ? `<button class="danger" data-action="kws-del" title="Entfernen"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>` : ""}<span class="grow"></span>
+        <button class="secondary" data-action="pop-close">Abbrechen</button>${this._admin ? `<button class="primary" data-action="kws-save" ${d.kws_entity ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button>` : ""}` };
+  }
+
+  async _kwsSave(del = false) {
+    const d = this._pop.draft;
+    const list = clone(this._data.settings.kw_surplus || []);
+    let id = d.id;
+    if (!id) { id = (d.kws_entity || "regel").split(".")[1].replace(/[^a-z0-9_]/g, "_").slice(0, 34) || "regel"; while (list.some((x) => x.id === id)) id += "_2"; }
+    const n = (x, def) => (x === "" || x == null || !isFinite(Number(x)) ? def : Number(x));
+    const item = { id, name: String(d.name || "").trim().slice(0, 40), entity: d.kws_entity, mode: d.mode, on_w: n(d.on_w, 800), off_w: n(d.off_w, 200), delay: n(d.delay, 5), min_on: n(d.min_on, 30),
+      soc: n(d.soc, 0), from: d.from || "09:00", to: d.to || "18:00", latest: d.mode === "start" && d.latest ? d.latest : null, power: d.kws_power || null, off: !!d.off };
+    const next = del ? list.filter((x) => x.id !== id) : list.some((x) => x.id === id) ? list.map((x) => (x.id === id ? item : x)) : [...list, item];
+    try {
+      this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { kw_surplus: next } });
+      this._toast(del ? "Regel entfernt" : "Gespeichert");
+      this._openPop("kwsur");
+    } catch (err) {
+      this._toast(`Das hat nicht geklappt: ${err?.message || err}`);
+    }
+  }
+
+  /** Kraftwerk › Geräte: was Kraftwerk gerade steuert. */
+  _kwCtlCard() {
+    const c = this._status?.kw_control;
+    const p = this._data.settings;
+    if (!c) return "";
+    const rules = c.rules || [];
+    const any = rules.length || p.kw_standby_on || p.kw_protect_on;
+    if (!any) return this._admin ? `<section class="card mc-card kw-ctl"><div class="mc-ch"><span>Steuern</span></div><p class="muted small">Kraftwerk kann Geräte bei Sonnenstrom einschalten, Standby nachts ausschalten und den Akku vor trüben Tagen schonen.</p>
+      <div class="ap-acts"><button class="secondary small" data-action="pop-open" data-pop="kwsur"><ha-icon icon="mdi:solar-power-variant-outline"></ha-icon>Überschuss nutzen</button><button class="secondary small" data-action="pop-open" data-pop="kwsby"><ha-icon icon="mdi:power-sleep"></ha-icon>Standby nachts aus</button><button class="secondary small" data-action="pop-open" data-pop="kwprot"><ha-icon icon="mdi:battery-heart-variant"></ha-icon>Akku schützen</button></div></section>` : "";
+    const col = { on: "var(--mc-on, #22c55e)", done: "var(--mc-on, #22c55e)", wait: "#f59e0b", manual: "var(--muted)", off: "var(--muted)" };
+    const lbl = { on: "läuft", done: "gestartet", wait: "wartet", manual: "von Hand", off: "aus" };
+    const r = rules.map((x) => `<button class="kws-r" data-action="pop-open" data-pop="kwsr:${esc(x.id)}"><ha-icon icon="${x.mode === "start" ? "mdi:play-circle-outline" : "mdi:power-plug-outline"}" style="color:${col[x.state]}"></ha-icon>
+      <span class="grow"><b>${esc(x.name)}</b><small>${esc(x.why || (x.mode === "start" ? "einmal starten" : "laufen lassen"))}</small></span><em style="color:${col[x.state]}">${lbl[x.state]}${x.min_today ? ` · ${x.min_today} Min.` : ""}</em></button>`).join("");
+    const sb = c.standby || {};
+    const pr = c.protect || {};
+    const sbr = p.kw_standby_on ? `<button class="kws-r" data-action="pop-open" data-pop="kwsby"><ha-icon icon="mdi:power-sleep" style="color:#6366f1"></ha-icon><span class="grow"><b>Standby nachts aus</b><small>${(sb.items || []).length} Steckdosen · ${esc(p.kw_standby_off || "23:30")}–${esc(p.kw_standby_back || "06:30")}${sb.kwh_year ? ` · spart ca. ${fmt(sb.kwh_year, 0)} kWh im Jahr` : ""}</small></span><em>${sb.off_now ? `${sb.off_now} aus` : ""}</em></button>` : "";
+    const prr = p.kw_protect_on ? `<button class="kws-r" data-action="pop-open" data-pop="kwprot"><ha-icon icon="mdi:battery-heart-variant" style="color:#ec4899"></ha-icon><span class="grow"><b>Akku schützen</b><small>${esc(pr.why || `prüft um ${p.kw_protect_at || "20:00"} die Prognose für morgen`)}</small></span><em style="color:${pr.active ? "#ec4899" : "inherit"}">${pr.active ? "Reserve hoch" : ""}</em></button>` : "";
+    return `${this._mc ? `<div class="mc-sec">Steuern</div>` : this._sectionHead("mdi:tune-variant", "Steuern")}<section class="card kw-ctl">${r}${sbr}${prr}
+      ${this._admin ? `<div class="ap-acts">${rules.length ? "" : `<button class="link" data-action="pop-open" data-pop="kwsur"><ha-icon icon="mdi:plus"></ha-icon>Überschuss nutzen</button>`}</div>` : ""}</section>`;
   }
 
   async _kwAppSave(del = false) {
@@ -9485,6 +9573,12 @@ class HauswerkPanel extends HTMLElement {
         sum: p.kw_home ? `${names([p.kw_home])} · jetzt ${this._kwFmt(fl.home)}` : `errechnet aus Solar, Netz und Batterie${fl.home != null ? ` · jetzt ${this._kwFmt(fl.home)}` : ""}`, words: "haus verbrauch last" },
       { g: "Leistung jetzt", id: "kwcons", icon: "mdi:power-plug-outline", c: "#64748b", title: "Verbraucher",
         sum: this._kwConsIds(p).length ? this._kwConsIds(p).map((id) => this._kwConsName(id, p)).join(", ") : "z. B. Wärmepumpe, Wallbox, Waschmaschine – optional", words: "verbraucher wärmepumpe wallbox steckdose geräte" },
+      { g: "Steuern", id: "kwsur", icon: "mdi:solar-power-variant-outline", c: "#22c55e", title: "Überschuss nutzen",
+        sum: (p.kw_surplus || []).length ? (p.kw_surplus || []).map((r) => `${r.name || this._entityName(r.entity)}${r.off ? " (aus)" : ""}`).join(", ") : "Geräte bei Sonnenstrom einschalten – z. B. Spülmaschine, Heizstab", words: "überschuss steuern einschalten pv spülmaschine heizstab pool wallbox start später" },
+      { g: "Steuern", id: "kwsby", icon: "mdi:power-sleep", c: "#6366f1", title: "Standby nachts aus",
+        sum: p.kw_standby_on && (p.kw_standby_items || []).length ? `${(p.kw_standby_items || []).length} Steckdose${(p.kw_standby_items || []).length === 1 ? "" : "n"} · ${p.kw_standby_off || "23:30"}–${p.kw_standby_back || "06:30"}` : "aus", words: "standby nacht steckdose aus sparen" },
+      { g: "Steuern", id: "kwprot", icon: "mdi:battery-heart-variant", c: "#ec4899", title: "Akku schützen",
+        sum: p.kw_protect_on ? `unter ${fmt(Number(p.kw_protect_kwh ?? 3), 1)} kWh Prognose morgen${p.kw_protect_number ? ` → Reserve ${fmt(Number(p.kw_protect_high ?? 50), 0)} %` : " → Hinweis"}` : "aus", words: "akku schützen reserve prognose trüb batterie" },
       { g: "Tageswerte", act: "kw-energy", icon: "mdi:chart-box-outline", c: "#10b981", title: "Energie-Dashboard von Home Assistant",
         sum: !P ? "wird gelesen …" : P.ok ? [P.solar.length ? "Solar ✓" : "", P.imp.length ? "Netzbezug ✓" : "", P.exp.length ? "Einspeisung ✓" : "", P.bin.length || P.bout.length ? "Batterie ✓" : "", P.cost.length || P.priceImp != null ? "Preise ✓" : "ohne Preise"].filter(Boolean).join(" · ") : "Noch nicht eingerichtet – dort Netz und Solar eintragen",
         warn: !!P && !P.ok, words: "energie dashboard kwh zähler preis kosten statistik" },
@@ -9573,6 +9667,45 @@ class HauswerkPanel extends HTMLElement {
             <div class="wxrows">${p.kw_grid_export ? "" : row("kwg1", "Vorzeichen umdrehen", "an, wenn Einspeisung positiv angezeigt wird", sw("kw_grid_invert"), "Manche Zähler zeigen die Einspeisung positiv. Schalte das an, wenn unten bei Sonne „Bezug“ steht, obwohl du einspeist.")}</div>
             <div class="field"><span><ha-icon icon="mdi:transmission-tower-export"></ha-icon> Einspeisung getrennt (optional)</span>${this._picker("kw_grid_export", p.kw_grid_export)}</div>` : `<p class="muted small"><ha-icon icon="mdi:school-outline"></ha-icon>Vorzeichen umdrehen und getrennte Einspeisung: Experteneinstellungen unter Kraftwerk › Einstellungen.</p>`}
             ${p.kw_grid ? live(fl.grid == null ? "kein Wert" : `jetzt ${this._kwFmt(Math.abs(fl.grid))} ${fl.grid > 5 ? "Bezug" : fl.grid < -5 ? "Einspeisung" : "ausgeglichen"}`, fl.grid > 5 ? "#8b5cf6" : "#10b981") : ""}` };
+      case "kwsur": {
+        const ctl = this._status?.kw_control || {};
+        const rs = Object.fromEntries((ctl.rules || []).map((r) => [r.id, r]));
+        const list = p.kw_surplus || [];
+        const n = ctl.now || {};
+        return { icon: "mdi:solar-power-variant-outline", c: "#22c55e", title: "Überschuss nutzen", sub: "Kraftwerk · Steuern",
+          body: `<p class="muted">Kraftwerk schaltet Geräte ein, wenn Sonnenstrom übrig ist. <b>Laufen lassen</b> – z. B. Heizstab, Pool-Pumpe: an bei Überschuss, aus, sobald das Haus wieder aus Netz oder Akku zieht. <b>Einmal starten</b> – z. B. Spülmaschine mit „Start später“ bzw. Fernstart: einmal am Tag, sobald genug übrig ist.</p>
+            ${n.known ? live(`jetzt ${this._kwFmt(n.export)} Einspeisung${n.charge ? ` · Akku lädt ${this._kwFmt(n.charge)}` : ""}${n.soc != null ? ` · ${fmt(n.soc, 0)} %` : ""}`, "#22c55e") : `<p class="note warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Erst unter Netz einen Sensor wählen – ohne ihn kennt Kraftwerk den Überschuss nicht.</p>`}
+            <div class="kws-list">${list.map((r) => { const st = rs[r.id] || {}; const c = st.state === "on" || st.state === "done" ? "var(--mc-on, #22c55e)" : st.state === "manual" || st.state === "off" ? "var(--muted)" : "#f59e0b";
+              return `<button class="kws-r" data-action="pop-open" data-pop="kwsr:${esc(r.id)}"><ha-icon icon="${r.mode === "start" ? "mdi:play-circle-outline" : "mdi:power-plug-outline"}" style="color:${c}"></ha-icon>
+                <span class="grow"><b>${esc(r.name || this._entityName(r.entity))}</b><small>${r.mode === "start" ? "einmal starten" : "laufen lassen"} · ab ${this._kwFmt(Number(r.on_w || 800))} · ${esc(r.from || "09:00")}–${esc(r.to || "18:00")}${r.off ? " · aus" : ""}</small>${st.why ? `<small class="muted">${esc(st.why)}</small>` : ""}</span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`; }).join("") || `<p class="muted small">Noch keine Regel.</p>`}</div>
+            ${this._admin && list.length < 10 ? `<button class="secondary small" data-action="pop-open" data-pop="kwsr:new"><ha-icon icon="mdi:plus"></ha-icon>Gerät hinzufügen</button>` : ""}
+            <p class="muted small">Überschuss = Einspeisung, dazu die Ladeleistung des Akkus, sobald er den Mindest-Ladestand der Regel hat. Schaltest du ein Gerät, das Kraftwerk eingeschaltet hat, von Hand aus, bleibt es heute aus.</p>` };
+      }
+      case "kwsby": {
+        const sb = this._status?.kw_control?.standby || {};
+        const items = p.kw_standby_items || [];
+        return { icon: "mdi:power-sleep", c: "#6366f1", title: "Standby nachts aus", sub: "Kraftwerk · Steuern",
+          body: `<p class="muted">Steckdosen von Fernseher, Konsole, PC & Co. nachts aus und morgens wieder an. Ausgeschaltet wird nur, was gerade kaum Strom zieht – läuft der Fernseher noch, bleibt er an. Morgens geht nur wieder an, was Kraftwerk ausgeschaltet hat.</p>
+            <div class="wxrows">${row("kwsb1", "Standby nachts aus", "", sw("kw_standby_on"), "")}
+            ${row("kwsb2", "Aus ab – wieder an", "", `<div class="nrow"><input type="time" data-set="kw_standby_off" value="${esc(p.kw_standby_off || "23:30")}" ${this._admin ? "" : "disabled"}><span>–</span><input type="time" data-set="kw_standby_back" value="${esc(p.kw_standby_back || "06:30")}" ${this._admin ? "" : "disabled"}></div>`, "")}
+            ${row("kwsb3", "Nur aus, wenn höchstens", "Leistung an der Steckdose", `<div class="unit"><input type="number" min="0" max="500" step="1" data-set="kw_standby_max" value="${p.kw_standby_max ?? 10}"><i>W</i></div>`, "Die Leistung kommt von der Steckdose selbst bzw. einem Leistungs-Sensor am selben Gerät. Ohne Messung schaltet Kraftwerk immer aus.")}</div>
+            <div class="field"><span><ha-icon icon="mdi:power-socket-de"></ha-icon> Steckdosen</span>${this._picker("kw_standby_items", items)}</div>
+            ${items.length ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Kein Router, Kühlschrank oder Server – was nachts laufen muss, gehört nicht in die Liste.</p>` : ""}
+            ${sb.kwh_year ? live(`gemessener Standby ca. ${fmt(sb.kwh_year, 0)} kWh im Jahr eingespart${sb.off_now ? ` · jetzt ${sb.off_now} aus` : ""}`, "#6366f1") : sb.off_now ? live(`jetzt ${sb.off_now} aus`, "#6366f1") : ""}` };
+      }
+      case "kwprot": {
+        const pr = this._status?.kw_control?.protect || {};
+        return { icon: "mdi:battery-heart-variant", c: "#ec4899", title: "Akku schützen", sub: "Kraftwerk · Steuern",
+          body: `<p class="muted">Abends liest Kraftwerk die Solar-Prognose für morgen. Kommt wenig Sonne, setzt es die Entlade-Reserve des Speichers hoch – der Akku hält Strom für den trüben Tag zurück. Ist die Prognose wieder gut, geht die Reserve zurück auf normal. Ohne Reserve-Entität kommt nur ein Hinweis.</p>
+            <div class="wxrows">${row("kwp1", "Akku schützen", "", sw("kw_protect_on"), "")}
+            ${row("kwp2", "Trüber Tag", "Prognose morgen unter", `<div class="unit"><input type="number" min="0" max="200" step="0.5" data-set="kw_protect_kwh" value="${p.kw_protect_kwh ?? 3}"><i>kWh</i></div>`, "")}
+            ${row("kwp3", "Prüfen um", "", `<input type="time" data-set="kw_protect_at" value="${esc(p.kw_protect_at || "20:00")}" ${this._admin ? "" : "disabled"}>`, "")}</div>
+            <div class="field"><span><ha-icon icon="mdi:weather-partly-cloudy"></ha-icon> Solar-Prognose morgen (kWh)${!p.kw_fc_tomorrow && pr.entity ? ` – leer = automatisch: ${esc(this._entityName(pr.entity))}` : " – leer = automatisch"}</span>${this._picker("kw_fc_tomorrow", p.kw_fc_tomorrow)}</div>
+            <div class="field"><span><ha-icon icon="mdi:battery-lock-outline"></ha-icon> Entlade-Reserve des Speichers (optional)</span>${this._picker("kw_protect_number", p.kw_protect_number)}</div>
+            ${p.kw_protect_number ? `<div class="wxrows">${row("kwp4", "Reserve normal", "", `<div class="unit"><input type="number" min="0" max="100" step="1" data-set="kw_protect_normal" value="${p.kw_protect_normal ?? 10}"><i>%</i></div>`, "")}
+            ${row("kwp5", "Reserve an trüben Tagen", "", `<div class="unit"><input type="number" min="0" max="100" step="1" data-set="kw_protect_high" value="${p.kw_protect_high ?? 50}"><i>%</i></div>`, "")}</div>` : ""}
+            ${pr.fc != null ? live(`zuletzt: morgen ca. ${fmt(pr.fc, 1)} kWh Solar · ${pr.active ? "Reserve hoch" : "normal"}`, "#ec4899") : pr.why ? live(pr.why, "#94a3b8") : ""}` };
+      }
       case "kwbill":
         return { icon: "mdi:file-document-outline", c: "#8b5cf6", title: "Abschlag", sub: "Kraftwerk · Bericht",
           body: `<p class="muted">Mit dem Abschlag rechnet Kraftwerk hoch, ob am Ende des Abrechnungsjahrs ein Guthaben oder eine Nachzahlung kommt.</p>
@@ -13031,6 +13164,7 @@ class HauswerkPanel extends HTMLElement {
     if (String(id).startsWith("rwc:")) { const [eid, tab] = id.slice(4).split("|"); return this._rwcPop(eid, tab); }
     if (String(id).startsWith("rwpos:")) return this._rwPosPop(id.slice(6));
     if (String(id).startsWith("kwapp:")) return this._kwAppPop(id.slice(6));
+    if (String(id).startsWith("kwsr:")) return this._kwsPop(id.slice(5));
     if (String(id).startsWith("kwrun:")) return this._kwRunPop(id.slice(6));
     if (String(id).startsWith("bwz:")) return this._bwZonePop(id.slice(4));
     if (id === "wwdet") {
@@ -14887,6 +15021,10 @@ class HauswerkPanel extends HTMLElement {
       this._renderMain();
       return;
     }
+    if (["kws_entity", "kws_power"].includes(field)) {
+      this._renderPop();
+      return;
+    }
     if (["kwa_power", "kwa_door", "kwa_status"].includes(field)) {
       if (field === "kwa_power" && values[0] && !String(this._pop.draft.name || "").trim()) this._pop.draft.name = APP_TYPES[this._pop.draft.type]?.label || "";
       this._renderPop();
@@ -14990,6 +15128,14 @@ class HauswerkPanel extends HTMLElement {
       this._setQuery = t.value;
       const list = this.shadowRoot.getElementById("set-list");
       if (list) list.innerHTML = this._settingsList();
+      return;
+    }
+    if (t.dataset.kwsFlag && this._pop?.id?.startsWith("kwsr:")) {
+      this._pop.draft[t.dataset.kwsFlag] = !t.checked;
+      return;
+    }
+    if (t.dataset.kws && this._pop?.id?.startsWith("kwsr:")) {
+      this._pop.draft[t.dataset.kws] = t.value;
       return;
     }
     if (t.dataset.kwappFlag && this._pop?.id?.startsWith("kwapp:")) {
@@ -17291,6 +17437,16 @@ class HauswerkPanel extends HTMLElement {
         break;
       case "kwapp-save":
         this._kwAppSave();
+        break;
+      case "kws-save":
+        this._kwsSave();
+        break;
+      case "kws-del":
+        this._kwsSave(true);
+        break;
+      case "kws-mode":
+        this._pop.draft.mode = el.dataset.v;
+        this._renderPop();
         break;
       case "kwapp-del":
         this._kwAppSave(true);
@@ -20498,6 +20654,13 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .mc-ww-sub { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; cursor:pointer; }
 .mc-ww-sub.mc-pl .mc-ch { margin-top:2px; }
 .mc-note.warn { color:var(--mc-warn); }
+.kws-list { display:flex; flex-direction:column; margin:8px 0; }
+.kws-r { display:flex; align-items:center; gap:10px; width:100%; padding:10px 4px; background:none; border:0; border-bottom:1px solid var(--line); color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.kws-r:last-child { border-bottom:0; }
+.kws-r b { display:block; }
+.kws-r small { display:block; color:var(--muted); font-size:12px; }
+.kws-r em { font-style:normal; font-weight:600; font-size:13px; white-space:nowrap; }
+.kw-ctl .ap-acts { margin-top:6px; }
 .hb-chips { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 10px; }
 .hb-chip { display:flex; align-items:baseline; gap:6px; padding:8px 12px; border-radius:12px; border:1px solid var(--line); background:var(--card); }
 .hb-chip b { font-size:18px; }

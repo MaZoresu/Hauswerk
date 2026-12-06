@@ -2,6 +2,24 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.28 – 6. Dezember 2026
+
+### Neu – Kraftwerk steuert
+Unter Einstellungen › Kraftwerk › Steuern gibt es drei neue Funktionen. Was gerade läuft, zeigt Kraftwerk › Geräte in der Karte „Steuern“.
+- **Überschuss nutzen:** Kraftwerk schaltet Geräte ein, wenn Sonnenstrom übrig ist. Bis zu 10 Regeln, jeweils mit Grenze in W, Zeitfenster und Wartezeit gegen kurze Sonnenlücken.
+  - *Einmal starten* (z. B. Spülmaschine oder Trockner mit „Start später“ bzw. Fernstart): drückt den Knopf bzw. schaltet einmal am Tag ein, sobald genug übrig ist. Auf Wunsch startet das Gerät spätestens zu einer Uhrzeit, auch ohne Überschuss.
+  - *Laufen lassen* (z. B. Heizstab, Pool-Pumpe, Steckdose): an bei Überschuss. Aus, sobald das Haus 5 Min. lang aus Netz bzw. Akku zieht, frühestens nach der Mindestlaufzeit.
+  - **Akku zuerst:** Die Ladeleistung des Akkus zählt erst ab dem gewählten Ladestand als Überschuss.
+  - **Von Hand hat Vorrang:** Schaltest du ein Gerät, das Kraftwerk eingeschaltet hat, von Hand aus, bleibt es heute aus.
+- **Standby nachts aus:** Gewählte Steckdosen (Fernseher, Konsole, PC …) gehen zur Uhrzeit aus und morgens wieder an.
+  - Ausgeschaltet wird nur, was gerade kaum Strom zieht; ein laufender Fernseher bleibt an.
+  - Morgens geht nur wieder an, was Kraftwerk ausgeschaltet hat; das gilt auch nach einem Neustart.
+  - Dazu die gemessene Einsparung in kWh im Jahr.
+- **Akku schützen:** Abends liest Kraftwerk die Solar-Prognose für morgen; sie wird automatisch gefunden, z. B. bei Forecast.Solar.
+  - Bei einem trüben Tag setzt es die Entlade-Reserve des Speichers hoch und meldet das. Ist die Prognose wieder gut, geht die Reserve zurück auf normal.
+  - Ohne Reserve-Entität kommt nur der Hinweis.
+- Alle Schaltungen stehen im Protokoll (Filter Kraftwerk).
+
 ## 2026.12.27 – 6. Dezember 2026
 
 ### Geräte-Gesundheit

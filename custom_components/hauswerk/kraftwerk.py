@@ -16,6 +16,7 @@ from .appliance import Appliances
 from .appliance_logic import TYPES as APPLIANCE_TYPES, to_watt
 from .const import POWER_STORAGE_KEY
 from .core import Haus
+from .kw_control import KwControl
 from .kw_watch import KwWatch
 from .log import Protokoll, log_settings
 
@@ -41,6 +42,20 @@ KW_DEFAULTS: dict[str, Any] = {
     "kw_bill_base": None,        # Grundpreis (€ im Monat), falls nicht in den Preisen des Energie-Dashboards
     # Geräte mit Fertigerkennung: [{id, name, type, power, door?, status?, status_done?, notify[], notify_ha, important}]
     "kw_appliances": [],
+    # Steuern: Überschuss nutzen – [{id, name, entity, mode run|start, on_w, off_w, delay, min_on, soc, from, to, latest?, power?, off?}]
+    "kw_surplus": [],
+    "kw_standby_on": False,      # Standby nachts aus
+    "kw_standby_items": [],      # Steckdosen bzw. Schalter
+    "kw_standby_off": "23:30",
+    "kw_standby_back": "06:30",
+    "kw_standby_max": 10,        # nur ausschalten, wenn höchstens so viele W fließen
+    "kw_protect_on": False,      # Akku vor schlechter Solar-Prognose schützen
+    "kw_fc_tomorrow": None,      # Solar-Prognose morgen (kWh) – leer = automatisch
+    "kw_protect_kwh": 3.0,       # schlecht = weniger als … kWh
+    "kw_protect_number": None,   # Entlade-Reserve des Speichers (number/input_number)
+    "kw_protect_normal": 10,
+    "kw_protect_high": 50,
+    "kw_protect_at": "20:00",
 }
 KW_KEYS = frozenset(KW_DEFAULTS)
 
@@ -58,19 +73,24 @@ class Kraftwerk:
         haus.extra_status["appliances"] = self.appliances.status
         self.watch = KwWatch(hass, log, haus, lambda: self.settings)
         haus.extra_status["kw_watch"] = self.watch.status
+        self.control = KwControl(hass, log, haus, lambda: self.settings)
+        haus.extra_status["kw_control"] = self.control.status
 
     async def async_load(self) -> None:
         stored = await self._store.async_load() or {}
         self.settings.update({k: v for k, v in (stored.get("settings") or {}).items() if k in KW_KEYS})
         await self.appliances.async_load()
+        await self.control.async_load()
 
     async def async_start(self) -> None:
         self.appliances.async_setup()
         self.watch.async_setup()
+        self.control.async_setup()
 
     async def async_stop(self) -> None:
         self.appliances.async_stop()
         self.watch.async_stop()
+        self.control.async_stop()
         await self.appliances._store.async_save(self.appliances._data())
 
     def _save(self) -> None:
@@ -121,10 +141,11 @@ class Kraftwerk:
         out: list[str] = []
         for key in KW_KEYS:
             value = self.settings.get(key)
-            if isinstance(value, str):
+            if isinstance(value, str) and ":" not in value:
                 out.append(value)
             elif isinstance(value, list):
-                out += [v for v in value if isinstance(v, str)]
+                out += [v for v in value if isinstance(v, str) and ":" not in v]
+        out += [r["entity"] for r in self.settings.get("kw_surplus") or [] if r.get("entity")]
         for dev in self.settings.get("kw_appliances") or []:
             out += [dev[k] for k in ("power", "door", "status") if dev.get(k)]
         return out

@@ -3571,3 +3571,34 @@ def test_neu_dezember_sicherung_gesundheit_heizkosten_urlaub(panel):
     p.wait(200)
     assert "Fällige Räume automatisch reinigen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
+
+
+def test_kraftwerk_steuert(panel):
+    """Kraftwerk › Geräte: Karte „Steuern“; Überschuss-Regel anlegen (Schema geprüft); Standby und Akku schützen öffnen."""
+    p = panel
+    p.view("kwdev")
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.kw-ctl').innerText")
+    assert "Heizstab" in txt and "läuft" in txt and "Spülmaschine" in txt and "spätestens 16:00" in txt and "Standby nachts aus" in txt and "Akku schützen" in txt, txt
+    p.click('.kw-ctl [data-pop="kwsr:spueler"]')
+    p.wait(300)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Einmal starten" in body and "Spätestens" in body
+    p.js(f"{EL}._closePop()")
+    p.js(f"() => {{ {EL}._openPop('kwsr:new'); }}")
+    p.wait()
+    p.js(f"() => {{ {EL}._setPickerValue('kws_entity', ['switch.heizstab']); }}")
+    p.wait(200)
+    p.click('#pop [data-action="kws-mode"][data-v="run"]')
+    p.wait(200)
+    p.js(f"""() => {{ const i = {EL}.shadowRoot.querySelector('#pop [data-kws="on_w"]'); i.value = '1500'; i.dispatchEvent(new Event('input', {{bubbles: true, composed: true}})); }}""")
+    p.click('#pop [data-action="kws-save"]')
+    p.wait(400)
+    saved = [m for m in p.sent() if m["type"] == "hauswerk/heizen/settings/save"][-1]["settings"]["kw_surplus"]
+    assert len(saved) == 3 and saved[-1]["mode"] == "run" and saved[-1]["on_w"] == 1500 and saved[-1]["entity"] == "switch.heizstab"
+    assert p.js(f"{EL}._pop?.id") == "kwsur"
+    p.js(f"{EL}._closePop()")
+    for pop, word in (("kwsby", "Steckdosen"), ("kwprot", "Entlade-Reserve")):
+        p.js(f"() => {{ {EL}._openPop('{pop}'); }}")
+        p.wait(200)
+        assert word in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+        p.js(f"{EL}._closePop()")

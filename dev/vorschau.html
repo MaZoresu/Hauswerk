@@ -124,7 +124,9 @@ const settings = {
   look_theme: "auto", look_accent: null, look_background: "pattern", look_header_weather: true, look_header_clock: false, cold_snap_temp: 0, storm_kmh: 70, home_zone: "zone.home", proximity_m: 500,
   notify_targets: ["mobile_app_pixel_8"], notify_window: true, notify_window_min: 30, notify_offline: true, notify_offline_min: 15,
   notify_frost: true, notify_battery: true, notify_quiet: true, notify_quiet_from: "22:00", notify_quiet_to: "07:00", battery_low: 20,
-  preheat_weather: true, workday_entity: "binary_sensor.arbeitstag", workday_calendar: "calendar.arbeitstag", main_calendar: "calendar.familie", kw_appliances: [
+  preheat_weather: true, workday_entity: "binary_sensor.arbeitstag", workday_calendar: "calendar.arbeitstag", main_calendar: "calendar.familie", kw_surplus: [{ id: "heizstab", name: "Heizstab", entity: "switch.heizstab", mode: "run", on_w: 2000, off_w: 200, delay: 5, min_on: 30, soc: 80, from: "10:00", to: "17:00" },
+    { id: "spueler", name: "Spülmaschine", entity: "button.spuelmaschine_fernstart", mode: "start", on_w: 800, delay: 5, soc: 0, from: "09:00", to: "16:00", latest: "16:00" }],
+  kw_standby_on: true, kw_standby_items: ["switch.tv_steckdose"], kw_protect_on: true, kw_appliances: [
     { id: "waschmaschine", name: "Waschmaschine", type: "waschmaschine", power: "sensor.steckdose_waschmaschine_leistung", notify: ["mobile_app_jens"], notify_ha: true },
     { id: "trockner", name: "Trockner", type: "trockner", power: "sensor.steckdose_trockner_leistung", notify: ["mobile_app_jens"] },
     { id: "spueler", name: "Geschirrspüler", type: "geschirrspueler", power: "sensor.steckdose_spueler_leistung", notify: ["mobile_app_jens"] }], calendars: [], waste_calendars: ["calendar.muell"], waste_hidden: ["Sperrmüll"], waste_remind: "18:00", notify_waste: "normal", workday_as: 6, vent_rh: 65, demand_entity: "climate.vaillant_zone", demand_action: "lower", demand_low: 17, demand_valve: 15, demand_hold: 20, demand_preheat: 1, rw_covers: ["cover.ra_wohnzimmer", "cover.ra_kuche_links", "cover.ra_kuche_rechts", "cover.ma_terasse"], rw_shade: true, rw_shade_temp: 24, rw_shade_pos: 30,
@@ -293,6 +295,11 @@ const status = {
     stats: { week_hours: 18.5, week_charges: 9, week_errors: 3, cap_max: 1650,
       days: Array.from({ length: 14 }, (_, i) => ({ day: new Date(Date.now() - (13 - i) * 86400e3).toISOString().slice(0, 10), hours: [0, 3.2, 0, 4.1, 0, 2.5, 0, 3.8, 0, 4.2, 1.1, 3.6, 0, 2.4][i], charges: i % 2, errors: i === 9 ? 2 : i === 11 ? 1 : 0 })),
       errors: [{ text: "Mäher steckt fest", count: 3, from: 14, to: 15 }], last_errors: [] } },
+  kw_control: { now: { export: 1800, charge: 400, draw: 0, soc: 92, known: true },
+    rules: [{ id: "heizstab", name: "Heizstab", entity: "switch.heizstab", mode: "run", state: "on", why: "läuft mit Überschuss · 1980 W", min_today: 42, is_on: true },
+      { id: "spueler", name: "Spülmaschine", entity: "button.spuelmaschine_fernstart", mode: "start", state: "wait", why: "wartet auf 800 W Überschuss (jetzt 400 W) · spätestens 16:00", min_today: 0, is_on: false }],
+    standby: { on: true, items: [{ entity: "switch.tv_steckdose", name: "TV-Steckdose", w: 6.5, off: false }], off_now: 0, kwh_year: 16.6 },
+    protect: { on: true, active: false, fc: 14.2, why: "morgen ca. 14,2 kWh Solar – genug", entity: "sensor.energy_production_tomorrow" } },
   kw_watch: { findings: [{ key: "kw_dev:sensor.kuehlschrank_energie", icon: "mdi:trending-up", level: "warn", title: "Kühlschrank braucht mehr Strom", text: "Seit 5 Tagen im Schnitt 1,3 kWh am Tag statt 0,8 kWh (+62 %)." }], checked: null },
   appliances: {
     waschmaschine: { state: "running", label: "Läuft", learning: false, n: 6, watt: 1932, gap: false,
