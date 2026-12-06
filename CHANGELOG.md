@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.26 – 2026-12-06
+
+### Geändert – Startseite › Beetwerk
+- In der Winterpause steht auf der Beetwerk-Kachel nur noch **„Winter ❄️“**, in Eisblau und ohne Akku.
+
 ## 2026.12.25 – 2026-12-06
 
 ### Entfernt – Hausmodi

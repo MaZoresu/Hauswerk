@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.25";
+const VERSION = "2026.12.26";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3279,7 +3279,8 @@ class HauswerkPanel extends HTMLElement {
     if (bs?.entities?.mower || (bs?.zones || []).length) {
       const mv = bs.entities?.mower ? this._bwMowerState(bs) : null;
       const bat = bs.entities?.battery ? this._bwNum(bs.entities.battery) : null;
-      mods.push({ tab: "garden", logo: "beetwerk", c: "var(--mc-garden)", name: "Beetwerk", val: mv ? mv.label : `${bs.zones.length} Zonen`, sub: bat != null ? `Akku ${fmt(bat, 0)} %` : "", on: !!(mv && /mäht|gießt/i.test(mv.label)) });
+      const winter = mv?.k === "winter";
+      mods.push({ tab: "garden", logo: "beetwerk", c: winter ? "#7dd3fc" : "var(--mc-garden)", name: "Beetwerk", val: winter ? "Winter ❄️" : mv ? mv.label : `${bs.zones.length} Zonen`, sub: winter ? "" : bat != null ? `Akku ${fmt(bat, 0)} %` : "", on: !!(mv && /mäht|gießt/i.test(mv.label)) });
     }
     const pws = st.putzwerk;
     if (pws?.configured) {

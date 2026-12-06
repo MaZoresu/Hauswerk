@@ -2111,6 +2111,15 @@ def test_wachwerk_und_hausdienste(panel):
     p.js(f"() => {{ const i = {EL}.shadowRoot.querySelector('#pop input[data-set=\"ww_fire_lights\"]'); i.checked = false; i.dispatchEvent(new Event('change', {{ bubbles: true }})); }}")
     p.wait(300)
     p.js(f"{EL}._closePop()")
+    # Beetwerk-Kachel in der Winterpause: nur „Winter ❄️“
+    p.js(f"() => {{ const b = {EL}._status.beetwerk; b._w = b.entities.winter; b.entities.winter = 'switch.automower_winter'; {EL}._hass.states['switch.automower_winter'] = {{ entity_id: 'switch.automower_winter', state: 'on', attributes: {{}} }}; }}")
+    p.js("localStorage.setItem('hauswerk.mc', '1')")
+    p.view("start")
+    p.wait(300)
+    tile = p.js(f"[...{EL}.shadowRoot.querySelectorAll('[data-tab=\"garden\"]')].map((e) => e.innerText).join(' | ')")
+    assert "Winter ❄️" in tile and "Akku" not in tile, tile
+    p.js("localStorage.removeItem('hauswerk.mc')")
+    p.js(f"() => {{ const b = {EL}._status.beetwerk; b.entities.winter = b._w; }}")
     # Hausmodi gibt es nicht mehr: weder auf der Startseite noch in den Einstellungen
     p.view("start")
     p.wait(300)
