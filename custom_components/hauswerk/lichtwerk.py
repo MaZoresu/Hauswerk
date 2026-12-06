@@ -18,12 +18,13 @@ import random
 from typing import Any
 
 from homeassistant.core import Context, Event, HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import perf
+from . import geraet
 from .const import LIGHT_STORAGE_KEY
 from .core import Haus
 from .hmlinks import HmLinks, sensor_kind, split_peer
@@ -503,18 +504,7 @@ class Lichtwerk:
         return name if not area or area.lower() in name.lower() else f"{name} · {area}"
 
     def _area(self, eid: str) -> str | None:
-        try:
-            ent = er.async_get(self.hass).async_get(eid)
-            area_id = getattr(ent, "area_id", None)
-            if not area_id and getattr(ent, "device_id", None):
-                dev = dr.async_get(self.hass).async_get(ent.device_id)
-                area_id = getattr(dev, "area_id", None)
-            if area_id:
-                area = ar.async_get(self.hass).async_get_area(area_id)
-                return getattr(area, "name", None) or area_id
-        except Exception:  # noqa: BLE001
-            return None
-        return None
+        return geraet.area_of(self.hass, eid)
 
     def _covers_near(self, eid: str) -> list[str]:
         area = self._area(eid)

@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.39 – 6. Dezember 2026
+
+### Intern
+- Aufräumen, Schritt 2: gemeinsame Helfer in `geraet.py` – Gerät und Raum einer Entität, Leistung (W/kW/mW) und Leistung am Gerät, Batterie am Gerät, Langzeitstatistik aus dem Recorder.
+- Lichtwerk, Wachwerk, Rollwerk, Kraftwerk, Heizwerk, Beetwerk, Dienste, Jahresrückblick und Battery Notes nutzen diese Helfer statt eigener Kopien; nicht mehr benötigte Importe entfernt.
+- Kleine Vereinheitlichungen: Leistung in mW wird überall umgerechnet; der Wachwerk-Melder zeigt den Ladestand von Battery Notes, wenn vorhanden.
+
 ## 2026.12.38 – 6. Dezember 2026
 
 ### Intern – altes Layout vollständig entfernt

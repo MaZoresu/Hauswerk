@@ -19,12 +19,12 @@ from datetime import timedelta
 from typing import Any, Callable
 
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import perf
+from . import geraet
 from .core import Haus
 from .log import Protokoll
 from .logic import parse_hm
@@ -109,14 +109,7 @@ class KwControl:
 
     # ------------------------------------------------------------ Messwerte
     def _w(self, eid: str | None) -> float | None:
-        st = self.hass.states.get(eid) if eid else None
-        if st is None or st.state in BAD:
-            return None
-        v = _f(st.state)
-        if v is None:
-            return None
-        unit = str(st.attributes.get("unit_of_measurement") or "W").lower()
-        return v * 1000 if unit == "kw" else v / 1000 if unit == "mw" else v
+        return geraet.watts(self.hass, eid)
 
     def flow(self) -> dict[str, float | None]:
         """Netz (+ Bezug), Akku (+ Entladen), Ladestand."""
@@ -135,24 +128,7 @@ class KwControl:
 
     def dev_power(self, eid: str, own: str | None = None) -> float | None:
         """Leistung eines Geräts: eigener Sensor, Attribut der Steckdose oder Leistungs-Sensor am selben Gerät."""
-        if own:
-            return self._w(own)
-        st = self.hass.states.get(eid)
-        if st is not None:
-            for a in ("current_power_w", "power", "current_consumption"):
-                v = _f(st.attributes.get(a))
-                if v is not None:
-                    return v
-        reg = er.async_get(self.hass)
-        ent = reg.async_get(eid)
-        if ent is None or not ent.device_id:
-            return None
-        for e in er.async_entries_for_device(reg, ent.device_id):
-            if e.entity_id.startswith("sensor."):
-                s = self.hass.states.get(e.entity_id)
-                if s is not None and (s.attributes.get("device_class") == "power" or s.attributes.get("unit_of_measurement") in ("W", "kW")):
-                    return self._w(e.entity_id)
-        return None
+        return geraet.device_power(self.hass, eid, own)
 
     def _name(self, eid: str) -> str:
         st = self.hass.states.get(eid)

@@ -17,12 +17,13 @@ import random
 from typing import Any
 
 from homeassistant.core import Context, Event, HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import perf
+from . import geraet
 from .const import DOMAIN, MODULE_HEATING, MODULE_SECURITY, SHUTTER_STORAGE_KEY, WINDOW_OPEN_STATES
 from .core import Haus, async_calendar_events, parse_when
 from .log import Protokoll, log_settings
@@ -582,30 +583,10 @@ class Rollwerk:
         return state.name if state is not None else str(entity_id)
 
     def _area(self, entity_id: str) -> str | None:
-        try:
-            entry = er.async_get(self.hass).async_get(entity_id)
-            if entry is None:
-                return None
-            area_id = entry.area_id
-            if not area_id and entry.device_id:
-                device = dr.async_get(self.hass).async_get(entry.device_id)
-                area_id = getattr(device, "area_id", None)
-            area = ar.async_get(self.hass).async_get_area(area_id) if area_id else None
-            return area.name if area else None
-        except Exception:  # noqa: BLE001
-            return None
+        return geraet.area_of(self.hass, entity_id, id_fallback=False)
 
     def _area_id(self, entity_id: str) -> str | None:
-        try:
-            entry = er.async_get(self.hass).async_get(entity_id)
-            if entry is None:
-                return None
-            if entry.area_id:
-                return entry.area_id
-            device = dr.async_get(self.hass).async_get(entry.device_id) if entry.device_id else None
-            return getattr(device, "area_id", None)
-        except Exception:  # noqa: BLE001
-            return None
+        return geraet.area_id_of(self.hass, entity_id)
 
     # ------------------------------------------------------------ Raum aus Heizwerk
     def _heizwerk(self):

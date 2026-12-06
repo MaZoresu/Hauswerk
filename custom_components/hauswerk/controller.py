@@ -24,6 +24,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import perf
+from . import geraet
 from .const import (
     CALENDAR_REFRESH,
     DOMAIN,
@@ -2904,11 +2905,6 @@ class Heizen:
 
     async def async_boiler_history(self, days: int = 14) -> list[list]:
         """Stundenwerte aus den Statistiken: [Zeit, außen, Vorlauf-Soll, Heizkreis, FBH-Vorlauf, FBH-Rücklauf, Heizkreis-Rücklauf]."""
-        try:
-            from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-            from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
-        except ImportError:
-            return []
         ent = self.boiler()["entities"]
         out_id = ent.get("outside") or self.haus.settings.get("outside_sensor")
         cols = [out_id, ent.get("flow_set"), ent.get("circuit_flow"), ent.get("fbh_flow"), ent.get("fbh_return"), ent.get("circuit_return")]
@@ -2917,16 +2913,14 @@ class Heizen:
             return []
         start = dt_util.utcnow() - timedelta(days=days)
         try:
-            stats = await get_instance(self.hass).async_add_executor_job(
-                statistics_during_period, self.hass, start, None, ids, "hour", None, {"mean"})
+            stats = await geraet.async_stats(self.hass, ids, start, None, "hour", {"mean"})
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Thermen-Statistik nicht lesbar: %s", err)
             return []
         rows: dict[float, list] = {}
         for i, c in enumerate(cols):
             for r in stats.get(c) or [] if c else []:
-                t = r.get("start")
-                t = t.timestamp() if hasattr(t, "timestamp") else float(t)
+                t = geraet.row_time(r).timestamp()
                 if r.get("mean") is None:
                     continue
                 rows.setdefault(t, [round(t)] + [None] * len(cols))[i + 1] = round(r["mean"], 1)
@@ -2947,8 +2941,7 @@ class Heizen:
     async def _async_heat_energy(self, start_day, days: int, end_day=None) -> dict[str, Any] | None:
         """Wärme (Gas) je Tag in kWh aus den Statistiken, dazu Kosten aus dem Energie-Dashboard, wenn dort eingetragen."""
         try:
-            from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-            from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+            import homeassistant.components.recorder  # noqa: F401,PLC0415 – ohne Recorder keine Statistik
         except ImportError:
             return None
         src: dict[str, Any] = {}
@@ -2965,12 +2958,9 @@ class Heizen:
         st = self.hass.states.get(meter)
         unit = (st.attributes.get("unit_of_measurement") if st is not None else None) or "kWh"
         factor = 1.0 if unit.lower() in ("kwh",) else 0.001 if unit.lower() == "wh" else float(self.settings.get("gas_factor") or 10.3)
-        start = dt_util.start_of_local_day(datetime.combine(start_day, datetime.min.time()))
         ids = {meter} | ({src["stat_cost"]} if src.get("stat_cost") else set())
         try:
-            stats = await get_instance(self.hass).async_add_executor_job(
-                statistics_during_period, self.hass, start,
-                dt_util.start_of_local_day(datetime.combine(end_day, datetime.min.time())) if end_day else dt_util.utcnow(), ids, "day", None, {"change"})
+            stats = await geraet.async_stats(self.hass, ids, start_day, end_day or dt_util.utcnow(), "day", {"change"})
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Wärmestatistik nicht lesbar: %s", err)
             return None
@@ -2978,9 +2968,8 @@ class Heizen:
         def per_day(sid: str) -> dict[str, float]:
             out: dict[str, float] = {}
             for r in stats.get(sid) or []:
-                t = r.get("start")
-                t = dt_util.utc_from_timestamp(t) if isinstance(t, (int, float)) else t
-                out[dt_util.as_local(t).date().isoformat()] = (out.get(dt_util.as_local(t).date().isoformat(), 0.0) + (r.get("change") or 0))
+                d = geraet.row_day(r)
+                out[d] = out.get(d, 0.0) + (r.get("change") or 0)
             return out
         raw = per_day(meter)
         if not raw:
@@ -3169,16 +3158,10 @@ class Heizen:
         out_id = self.haus.settings.get("outside_sensor") or self.boiler()["entities"].get("outside")
         temps: dict[str, float] = {}
         if out_id:
-            from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-            from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
-            s0 = dt_util.start_of_local_day(datetime.combine(start, datetime.min.time()))
-            s1 = dt_util.start_of_local_day(datetime.combine(end, datetime.min.time()))
-            stats = await get_instance(self.hass).async_add_executor_job(statistics_during_period, self.hass, s0, s1, {out_id}, "day", None, {"mean"})
+            stats = await geraet.async_stats(self.hass, [out_id], start, end, "day", {"mean"})
             for r in stats.get(out_id) or []:
-                t = r.get("start")
-                t = dt_util.utc_from_timestamp(t) if isinstance(t, (int, float)) else t
                 if r.get("mean") is not None:
-                    temps[dt_util.as_local(t).date().isoformat()] = r["mean"]
+                    temps[geraet.row_day(r)] = r["mean"]
         kwh = sum(energy["kwh"].values())
         gt = sum(degree_days(v) for v in temps.values())
         per_gt = round(kwh / gt, 2) if gt >= 5 and len(temps) >= days * 0.7 else None

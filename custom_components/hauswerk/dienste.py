@@ -21,6 +21,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import perf
+from . import geraet
 from .const import (DOMAIN, MODE_ACTIONS, MODULE_CLEAN, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY, MODULE_SHUTTER,
                     SERVICES_STORAGE_KEY)
 from . import devmaint
@@ -208,11 +209,7 @@ class Dienste:
         if not ids:
             return
         try:
-            from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-            from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
-            start = dt_util.utcnow() - timedelta(days=120)
-            stats = await get_instance(self.hass).async_add_executor_job(
-                statistics_during_period, self.hass, start, None, ids, "day", None, {"mean"})
+            stats = await geraet.async_stats(self.hass, ids, dt_util.utcnow() - timedelta(days=120))
         except Exception:  # noqa: BLE001
             return
         from .logic import battery_forecast  # noqa: PLC0415
@@ -221,10 +218,8 @@ class Dienste:
         for eid, rows in (stats or {}).items():
             pts = []
             for r in rows or []:
-                t = r.get("start")
-                t = t if isinstance(t, (int, float)) else t.timestamp()
                 if r.get("mean") is not None:
-                    pts.append((t / 86400, float(r["mean"])))
+                    pts.append((geraet.row_time(r).timestamp() / 86400, float(r["mean"])))
             days = battery_forecast(pts, low, now / 86400)
             if days is not None:
                 out[eid] = days
@@ -1387,8 +1382,6 @@ class Dienste:
         """Energie der letzten 7 Tage aus dem Energie-Dashboard: Solar, Netzbezug, Einspeisung."""
         try:
             from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
-            from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-            from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
         except ImportError:
             return None
         try:
@@ -1402,8 +1395,7 @@ class Dienste:
                 return None
             end = dt_util.start_of_local_day()
             start = end - timedelta(days=7)
-            stats = await get_instance(self.hass).async_add_executor_job(
-                statistics_during_period, self.hass, start, end, set(ids), "day", None, {"change"})
+            stats = await geraet.async_stats(self.hass, ids, start, end, "day", {"change"})
 
             def total(group: list[str]) -> float:
                 return sum((r.get("change") or 0) for sid in group for r in stats.get(sid) or [])

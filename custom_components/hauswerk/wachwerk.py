@@ -17,7 +17,6 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.core import Context, HomeAssistant, callback
-from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -25,6 +24,7 @@ from homeassistant.util import dt as dt_util
 _LOGGER = logging.getLogger(__name__)
 
 from . import perf
+from . import geraet
 from .const import DOMAIN, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_SHUTTER, SECURITY_STORAGE_KEY
 from .core import Haus
 from .log import Protokoll, log_settings
@@ -629,18 +629,7 @@ class Wachwerk:
 
     # ------------------------------------------------------------ Wasser, Melder-Ausfall, Garagentor, Klingel-Ruhezeit
     def _area(self, eid: str) -> str | None:
-        try:
-            ent = er.async_get(self.hass).async_get(eid)
-            area_id = getattr(ent, "area_id", None)
-            if not area_id and getattr(ent, "device_id", None):
-                dev = dr.async_get(self.hass).async_get(ent.device_id)
-                area_id = getattr(dev, "area_id", None)
-            if area_id:
-                area = ar.async_get(self.hass).async_get_area(area_id)
-                return getattr(area, "name", None) or area_id
-        except Exception:  # noqa: BLE001 - Registry fehlt (Tests) bzw. Eintrag unbekannt
-            return None
-        return None
+        return geraet.area_of(self.hass, eid)
 
     async def _async_water_actions(self) -> str:
         """Wasser: Hauptventil zu, gewählte Steckdosen aus (z. B. Waschmaschine)."""
@@ -661,14 +650,7 @@ class Wachwerk:
 
     def _last_seen(self, eid: str) -> float | None:
         """Wann hat sich das Gerät des Melders zuletzt gemeldet (irgendeine seiner Entitäten, auch ohne Änderung)?"""
-        ids = [eid]
-        try:
-            reg = er.async_get(self.hass)
-            ent = reg.async_get(eid)
-            if ent is not None and ent.device_id:
-                ids = [x.entity_id for x in er.async_entries_for_device(reg, ent.device_id)] or ids
-        except Exception:  # noqa: BLE001
-            pass
+        ids = geraet.device_entities(self.hass, geraet.device_of(self.hass, eid)) or [eid]
         best = None
         for x in ids:
             st = self.hass.states.get(x)
@@ -1285,16 +1267,5 @@ class Wachwerk:
         }
 
     def _battery(self, eid: str) -> float | None:
-        """Batterie des Melders (Sensor am selben Gerät, in %)."""
-        try:
-            reg = er.async_get(self.hass)
-            ent = reg.async_get(eid)
-            if ent is None or not ent.device_id:
-                return None
-            for x in er.async_entries_for_device(reg, ent.device_id):
-                st = self.hass.states.get(x.entity_id)
-                if st is not None and x.entity_id.startswith("sensor.") and st.attributes.get("device_class") == "battery":
-                    return _f(st.state)
-        except Exception:  # noqa: BLE001
-            return None
-        return None
+        """Batterie des Melders (Sensor am selben Gerät, in %; Battery Notes bevorzugt)."""
+        return geraet.battery(self.hass, eid)

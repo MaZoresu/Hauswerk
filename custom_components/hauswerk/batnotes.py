@@ -13,27 +13,18 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.helpers import entity_registry as er
+
+from . import geraet
 
 LOW_SUFFIX = "_battery_plus_low"
 
 
 def _dev_entities(hass: HomeAssistant, device_id: str | None) -> list[str]:
-    if not device_id:
-        return []
-    try:
-        reg = er.async_get(hass)
-        return [e.entity_id for e in er.async_entries_for_device(reg, device_id)]
-    except Exception:  # noqa: BLE001
-        return []
+    return geraet.device_entities(hass, device_id)
 
 
 def device_of(hass: HomeAssistant, entity_id: str) -> str | None:
-    try:
-        ent = er.async_get(hass).async_get(entity_id)
-    except Exception:  # noqa: BLE001
-        return None
-    return getattr(ent, "device_id", None) if ent is not None else None
+    return geraet.device_of(hass, entity_id)
 
 
 def low_entity(hass: HomeAssistant, device_id: str | None) -> str | None:

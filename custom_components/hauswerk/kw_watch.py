@@ -21,6 +21,7 @@ from homeassistant.helpers.event import async_call_later, async_track_time_chang
 from homeassistant.util import dt as dt_util
 
 from . import perf
+from . import geraet
 from .core import Haus
 from .log import Protokoll
 
@@ -124,14 +125,7 @@ class KwWatch:
 
     # ------------------------------------------------------------ Live: Wechselrichter, Zähler
     def _watts(self, eid: str | None) -> float | None:
-        st = self.hass.states.get(eid) if eid else None
-        if st is None or st.state in BAD:
-            return None
-        v = _f(st.state)
-        if v is None:
-            return None
-        unit = str(st.attributes.get("unit_of_measurement") or "W")
-        return v * 1000 if unit.lower() == "kw" else v
+        return geraet.watts(self.hass, eid)
 
     def _long(self, key: str, cond: bool, now: float, minutes: float) -> bool:
         if not cond:
@@ -189,12 +183,8 @@ class KwWatch:
         self._sync("d", items)
 
     async def _stats(self, ids: set[str], start, period: str, types: set[str]) -> dict[str, list[dict]]:
-        from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-        from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
-        end = dt_util.start_of_local_day()
         # immer in kWh (Steckdosen melden oft Wh) – Ladestand (%) bleibt unverändert
-        return await get_instance(self.hass).async_add_executor_job(
-            statistics_during_period, self.hass, start, end, ids, period, {"energy": "kWh"}, types)
+        return await geraet.async_stats(self.hass, ids, start, dt_util.start_of_local_day(), period, types, {"energy": "kWh"})
 
     async def _daily_items(self) -> list[dict[str, Any]]:
         from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415

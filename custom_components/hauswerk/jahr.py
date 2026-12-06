@@ -7,19 +7,16 @@ im Vorjahr. Alle Zahlen kommen aus den Statistiken von Home Assistant (Energie-D
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.util import dt as dt_util
 
+from . import geraet
 from .const import MODULE_CLEAN, MODULE_GARDEN, MODULE_HEATING, MODULE_POWER
 from .logic import degree_days
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _ts(d: date) -> datetime:
-    return dt_util.start_of_local_day(datetime.combine(d, datetime.min.time()))
 
 
 def span(year: int, today: date) -> tuple[date, date, bool]:
@@ -45,11 +42,7 @@ def kwh(x: float | None) -> str:
 
 
 async def _stats(hass, ids: set[str], start: date, end: date, period: str, types: set[str]) -> dict[str, list[dict]]:
-    if not ids:
-        return {}
-    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-    from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
-    return await get_instance(hass).async_add_executor_job(statistics_during_period, hass, _ts(start), _ts(end), ids, period, None, types) or {}
+    return await geraet.async_stats(hass, ids, start, end, period, types)
 
 
 def _sum(stats: dict, ids) -> float:
@@ -126,10 +119,8 @@ async def _heat(hass, ctl, start: date, end: date, pstart: date, pend: date) -> 
     if out_id:
         stats = await _stats(hass, {out_id}, pstart, end, "day", {"mean"})
         for r in stats.get(out_id) or []:
-            t = r.get("start")
-            t = dt_util.utc_from_timestamp(t) if isinstance(t, (int, float)) else t
             if r.get("mean") is not None:
-                temps[dt_util.as_local(t).date().isoformat()] = r["mean"]
+                temps[geraet.row_day(r)] = r["mean"]
 
     def gt(a: date, b: date) -> tuple[float, int]:
         vals = [v for d, v in temps.items() if a.isoformat() <= d < b.isoformat()]
@@ -173,7 +164,7 @@ async def _mow(hass, bw, start: date, end: date) -> dict[str, Any] | None:
 
 
 def _clean(pw, start: date, end: date) -> dict[str, Any] | None:
-    a, b = _ts(start).timestamp(), _ts(end).timestamp()
+    a, b = geraet.to_dt(start).timestamp(), geraet.to_dt(end).timestamp()
     runs = [r for r in (pw._persist.get("runs") or []) if a <= (r.get("t") or 0) < b]
     if not runs:
         return None

@@ -10,7 +10,7 @@ Gewählte Entitäten stehen in den Einstellungen (bw_…); leer = automatisch ge
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -20,6 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import perf
+from . import geraet
 from .const import GARDEN_STORAGE_KEY
 from .logic import (GTS_START, MOW_DAYS, ZONE_KINDS, gts_forecast, gts_reached, gts_series, manual_due, plan_mowing, rain_covers,
                     rain_expected, water_week)
@@ -462,25 +463,18 @@ class Beetwerk:
         if not sensor:
             self._gts = {"error": "Kein Außentemperatur-Sensor gewählt (Hauswerk › Wetter)."}
             return
+        today = dt_util.now().date()
         try:
-            from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-            from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+            stats = await geraet.async_stats(self.hass, [sensor], date(today.year - 1, 1, 1))
         except ImportError:
             return
-        today = dt_util.now().date()
-        start = dt_util.start_of_local_day(datetime(today.year - 1, 1, 1))
-        try:
-            stats = await get_instance(self.hass).async_add_executor_job(
-                statistics_during_period, self.hass, start, None, {sensor}, "day", None, {"mean"})
         except Exception as err:  # noqa: BLE001
             self._gts = {"error": f"Statistik nicht lesbar: {err}"}
             return
         daily: dict[str, float] = {}
         for r in stats.get(sensor) or []:
-            t = r.get("start")
-            t = dt_util.utc_from_timestamp(t) if isinstance(t, (int, float)) else t
             if r.get("mean") is not None:
-                daily[dt_util.as_local(t).date().isoformat()] = float(r["mean"])
+                daily[geraet.row_day(r)] = float(r["mean"])
         self._gts_calc(daily, today)
 
     def _gts_calc(self, daily: dict[str, float], today) -> None:

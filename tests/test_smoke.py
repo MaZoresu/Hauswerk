@@ -96,7 +96,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -116,6 +116,7 @@ def hw(tmp_path_factory):
         kw_control=importlib.import_module("hw.kw_control"),
         jahr=importlib.import_module("hw.jahr"),
         batnotes=importlib.import_module("hw.batnotes"),
+        geraet=importlib.import_module("hw.geraet"),
         perf=importlib.import_module("hw.perf"),
         light=importlib.import_module("hw.light_logic"),
         const=importlib.import_module("hw.const"),
@@ -4986,3 +4987,27 @@ def test_battery_notes_nur_von_dort(hw):
         assert ("button", "press", {"entity_id": "button.tk_battery_replaced"}) in hass.calls
 
     asyncio.run(run())
+
+
+def test_geraet_helfer(hw):
+    """Gemeinsame Helfer: Gerät, Geschwister, Leistung (kW/mW), Batterie (Battery Notes zuerst), Statistik-Zeit."""
+    REG.clear()
+    hass = Hass()
+    G = hw.geraet
+    hass.set("switch.steckdose", "on", {}, "Steckdose")
+    hass.set("sensor.steckdose_leistung", "0.25", {"device_class": "power", "unit_of_measurement": "kW"}, "Leistung")
+    hass.set("sensor.steckdose_batterie", "80", {"device_class": "battery", "unit_of_measurement": "%"}, "Batterie")
+    for e, dc in (("switch.steckdose", None), ("sensor.steckdose_leistung", "power"), ("sensor.steckdose_batterie", "battery")):
+        _reg(e, "sd", dc)
+    assert G.device_of(hass, "switch.steckdose") == "sd" and G.device_of(hass, "switch.fremd") is None
+    assert set(G.siblings(hass, "switch.steckdose")) == {"sensor.steckdose_leistung", "sensor.steckdose_batterie"}
+    assert G.device_power(hass, "switch.steckdose") == 250
+    hass.set("sensor.mw", "5000", {"unit_of_measurement": "mW"}, "mW")
+    assert G.watts(hass, "sensor.mw") == 5 and G.watts(hass, None) is None
+    assert G.battery(hass, "switch.steckdose") == 80
+    hass.set("sensor.steckdose_battery_plus", "40", {"device_class": "battery", "unit_of_measurement": "%"}, "Battery+")
+    _reg("sensor.steckdose_battery_plus", "sd", "battery")
+    assert G.battery(hass, "switch.steckdose") == 40  # Battery Notes hat Vorrang
+    assert G.area_of(hass, "switch.fremd") is None
+    assert G.row_time({"start": 0}).year == 1970 and G.row_time({}) is None
+    assert asyncio.run(G.async_stats(hass, [], None)) == {}
