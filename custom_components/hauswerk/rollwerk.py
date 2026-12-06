@@ -1250,7 +1250,7 @@ class Rollwerk:
         if found is None:
             reg = er.async_get(self.hass)
             entry = reg.async_get(entity_id)
-            found = {"battery": None, "signal": None}
+            found = {"battery": None, "signal": []}
             if entry is not None and entry.device_id:
                 for e in er.async_entries_for_device(reg, entry.device_id):
                     if e.domain != "sensor" or e.disabled_by is not None:
@@ -1259,7 +1259,7 @@ class Rollwerk:
                     if dc == "battery" or (dc is None and "battery" in e.entity_id):
                         found["battery"] = found["battery"] or e.entity_id
                     elif dc == "signal_strength" or e.entity_id.endswith(("_rssi", "_rssi_device", "_signal_strength", "_linkquality")):
-                        found["signal"] = found["signal"] or e.entity_id
+                        found["signal"].append(e.entity_id)
             cache[1][entity_id] = found
         out = {}
         if found["battery"]:
@@ -1268,16 +1268,11 @@ class Rollwerk:
                 out["battery"] = round(float(st.state)) if st is not None else None
             except (TypeError, ValueError):
                 out["battery"] = 5 if st is not None and st.state == "on" else None  # binärer Sensor „Batterie schwach“
-        if found["signal"]:
-            st = self.hass.states.get(found["signal"])
-            try:
-                val = float(st.state) if st is not None else None
-            except (TypeError, ValueError):
-                val = None
-            if val is not None:
-                unit = (st.attributes.get("unit_of_measurement") or "").lower()
-                out["signal"] = round(val)
-                out["weak"] = val < -85 if "db" in unit or val < 0 else val < 30  # dBm bzw. Zigbee-Linkqualität
+        sig = geraet.best_signal(self.hass, found["signal"])
+        if sig is not None:
+            val, dbm = sig
+            out["signal"] = round(val)
+            out["weak"] = val < -85 if dbm else val < 30  # dBm (bester Wert beider Richtungen) bzw. Zigbee-Linkqualität
         return out or None
 
     async def _schedule_move(self, entity_id: str, target: int, reason: str, delay: float) -> None:

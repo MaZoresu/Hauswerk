@@ -314,7 +314,7 @@ class Lichtwerk:
             self._dev_cache = (now, {})
         found = self._dev_cache[1].get(eid)
         if found is None:
-            found = {"battery": None, "signal": None, "power": None}
+            found = {"battery": None, "signal": [], "power": None}
             reg = er.async_get(self.hass)
             entry = reg.async_get(eid)
             if entry is not None and getattr(entry, "device_id", None):
@@ -325,7 +325,7 @@ class Lichtwerk:
                     if dc == "battery" or (dc is None and ("battery" in e.entity_id or e.entity_id.endswith("low_bat"))):
                         found["battery"] = found["battery"] or e.entity_id
                     elif e.domain == "sensor" and (dc == "signal_strength" or e.entity_id.endswith(("_rssi", "_rssi_device", "_signal_strength", "_linkquality"))):
-                        found["signal"] = found["signal"] or e.entity_id
+                        found["signal"].append(e.entity_id)
                     elif e.domain == "sensor" and dc == "power":
                         found["power"] = found["power"] or e.entity_id
             self._dev_cache[1][eid] = found
@@ -348,16 +348,11 @@ class Lichtwerk:
             if bn["level"] is not None:
                 out["battery"] = round(bn["level"])  # Ladestand von Battery Notes hat Vorrang
             out["battery_low"] = bool(batnotes.device_low(self.hass, dev, float(self.haus.settings.get("battery_low") or 20)))
-        if found.get("signal"):
-            st = self.hass.states.get(found["signal"])
-            try:
-                val = float(st.state) if st is not None else None
-            except (TypeError, ValueError):
-                val = None
-            if val is not None:
-                unit = (st.attributes.get("unit_of_measurement") or "").lower()
-                out["signal"] = round(val)
-                out["weak"] = val < -85 if "db" in unit or val < 0 else val < 30
+        sig = geraet.best_signal(self.hass, found.get("signal"))
+        if sig is not None:
+            val, dbm = sig
+            out["signal"] = round(val)
+            out["weak"] = val < -85 if dbm else val < 30
         fail = (self._rt.get(eid) or {}).get("fail")
         if fail:
             out["fail"] = fail

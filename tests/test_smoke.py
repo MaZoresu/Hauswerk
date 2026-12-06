@@ -4800,6 +4800,9 @@ def test_geraete_gesundheit_batterie_funk(hw):
                                        ("binary_sensor.k2_battery_plus_low", "on", {"device_class": "battery"}),
                                        ("sensor.k2_rssi", "-60", {"device_class": "signal_strength", "unit_of_measurement": "dBm"})])
         dev("k3", "Thermostat", "wohnen", [("sensor.k3_batterie", "90", bat), ("sensor.k3b_batterie", "5", bat), ("sensor.k3_battery_type", "AA", {"battery_quantity": 2})])
+        # Homematic über einen Access Point: eine Richtung schwach (Zentrale im Keller), die andere gut – der bessere Wert zählt
+        dbm = {"device_class": "signal_strength", "unit_of_measurement": "dBm"}
+        dev("k4", "Rollladen Küche", "kueche", [("sensor.k4_rssi_device", "-90", dbm), ("sensor.k4_rssi_peer", "-59", dbm)])
         hd = hw.Dienste(hass, log, haus)
         await hd.async_load()
         hd._bat_fc = {"sensor.k1_batterie": 21, "sensor.k3_batterie": 400}
@@ -4810,6 +4813,8 @@ def test_geraete_gesundheit_batterie_funk(hw):
         assert h["installed"] == [["AA", 4], ["AAA", 2]]
         rooms = [r["area"] for r in h["radio"]]
         assert rooms[0] == "Küche" and h["radio"][0]["weak"] == 1
+        assert [x["rssi"] for x in h["radio"][0]["devs"]] == [-88, -59]
+        assert hw.geraet.best_signal(hass, ["sensor.k4_rssi_device", "sensor.k4_rssi_peer", "sensor.gibtsnicht"]) == (-59, True)
         # Prognose ohne Statistik-Daten bricht nicht ab
         await hd._async_bat_forecast()
         # Gerät nicht bewerten: fehlt überall, steht unter „hidden“

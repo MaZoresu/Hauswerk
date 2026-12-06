@@ -557,7 +557,8 @@ class Dienste:
             elif dc == "signal_strength" and str(st.attributes.get("unit_of_measurement") or "").lower() == "dbm":
                 try:
                     v = float(st.state)
-                    d["rssi"] = v if d["rssi"] is None else min(d["rssi"], v)
+                    if v < 0:  # bester Wert beider Richtungen zählt (Homematic: RSSI_DEVICE/RSSI_PEER, z. B. über einen Access Point)
+                        d["rssi"] = v if d["rssi"] is None else max(d["rssi"], v)
                 except ValueError:
                     pass
         areas = {a.id: a.name for a in ar.async_get(self.hass).async_list_areas()}

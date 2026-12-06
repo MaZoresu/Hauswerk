@@ -123,6 +123,25 @@ def device_power(hass: HomeAssistant, entity_id: str, own: str | None = None) ->
     return watts(hass, e) if e else None
 
 
+def best_signal(hass: HomeAssistant, entity_ids) -> tuple[float, bool] | None:
+    """Bester Funkwert eines Geräts (Wert, ob dBm): Homematic meldet zwei Richtungen (RSSI_DEVICE, RSSI_PEER) –
+    über einen Access Point in der Nähe ist eine davon gut, die andere bleibt der direkte Empfang der Zentrale.
+    Ausschlaggebend ist der bessere Wert. Werte ab 0 dBm sind ungültig."""
+    best: tuple[float, bool] | None = None
+    for e in entity_ids or []:
+        st = hass.states.get(e)
+        v = num(st.state) if st is not None else None
+        if v is None:
+            continue
+        unit = str(st.attributes.get("unit_of_measurement") or "").lower()
+        dbm = "db" in unit or v < 0
+        if dbm and v >= 0:
+            continue
+        if best is None or (dbm == best[1] and v > best[0]):
+            best = (v, dbm)
+    return best
+
+
 def battery_entity(hass: HomeAssistant, entity_id: str | None) -> str | None:
     """Batterie-Sensor in % am selben Gerät – der Ladestand von Battery Notes (Battery+) hat Vorrang."""
     ids = device_entities(hass, device_of(hass, entity_id))

@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.43 – 6. Dezember 2026
+
+### Geändert – Funk: der bessere Wert zählt
+- Homematic meldet den Empfang in zwei Richtungen (RSSI Gerät und RSSI Gegenstelle). Steht ein Access Point (z. B. HmIP-HAP) in der Nähe, ist eine davon gut, die andere bleibt der direkte Empfang der weiter entfernten CCU. Bisher zählte der schlechtere Wert – Geräte galten als „Funk schwach“, obwohl sie über den Access Point gut erreichbar sind.
+- Jetzt zählt überall der bessere Wert: Wartung › Geräte-Gesundheit (Funk schwach, Funk je Raum), Lichtwerk und Rollwerk.
+
 ## 2026.12.42 – 6. Dezember 2026
 
 ### Neu – Update-Übersicht (Wartung › Updates)
