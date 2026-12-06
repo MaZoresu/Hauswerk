@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.30 – 6. Dezember 2026
+
+### Neu – Geräte-Gesundheit: Geräte nicht bewerten
+- Im Fenster eines Geräts (Wartung › Geräte-Gesundheit › Gerät antippen) blendet **„Nicht bewerten“** ein Gerät aus. Gedacht ist das z. B. für ein Gerät, das absichtlich oft aus ist, oder einen Sensor, dessen Funkwert nichts bedeutet.
+- Ein ausgeblendetes Gerät zählt nicht mehr als offline, Batterie schwach oder Funk schwach. Es fehlt auch in Batterie-Prognose, Einkaufsliste und Funk je Raum.
+- **„2 nicht bewertet“** unten in der Karte listet alle ausgeblendeten Geräte; „Wieder bewerten“ holt eines zurück. Ändern dürfen das nur Administratoren.
+
 ## 2026.12.29 – 6. Dezember 2026
 
 ### Neu – Jahresrückblick über alle Module

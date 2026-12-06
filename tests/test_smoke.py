@@ -4812,6 +4812,10 @@ def test_geraete_gesundheit_batterie_funk(hw):
         assert rooms[0] == "Küche" and h["radio"][0]["weak"] == 1
         # Prognose ohne Statistik-Daten bricht nicht ab
         await hd._async_bat_forecast()
+        # Gerät nicht bewerten: fehlt überall, steht unter „hidden“
+        await hd.async_save_settings({"hd_health_ignore": ["k2"]})
+        h = hd.health()
+        assert h["low"] == [] and h["buy"] == [["AAA", 2]] and [d["name"] for d in h["hidden"]] == ["Kerze"] and h["hidden"][0]["area"] == "Wohnzimmer"
 
     asyncio.run(run())
 

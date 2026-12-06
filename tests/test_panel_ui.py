@@ -3620,3 +3620,28 @@ def test_jahresrueckblick(panel):
     p.click('#pop [data-action="year-send"]')
     p.wait(300)
     assert [m for m in p.sent() if m["type"] == "hauswerk/dienste/year"][-1]["send"] is True
+
+
+def test_geraete_gesundheit_nicht_bewerten(panel):
+    """Geräte-Gesundheit: Gerät „Nicht bewerten“ (Schema geprüft) – verschwindet aus der Liste, „1 nicht bewertet“ holt es zurück."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc', '1')")
+    p.view("overview")
+    p.view("maint")
+    p.wait()
+    p.click('.mc-health [data-pop="hdev:d1"]')
+    p.wait(400)
+    p.click('#pop [data-action="hd-ign"][data-on="1"]')
+    p.wait(400)
+    saved = [m for m in p.sent() if m["type"] == "hauswerk/heizen/settings/save"][-1]["settings"]
+    assert saved["hd_health_ignore"] == ["d1"]
+    p.js(f"{EL}._closePop()")
+    p.wait(200)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-health').innerText")
+    assert "Fensterkontakt Bad" not in txt and "1 nicht bewertet" in txt, txt
+    p.click('.mc-health [data-pop="hhidden"]')
+    p.wait(300)
+    p.click('#pop [data-action="hd-ign"][data-on="0"]')
+    p.wait(400)
+    assert [m for m in p.sent() if m["type"] == "hauswerk/heizen/settings/save"][-1]["settings"]["hd_health_ignore"] == []
+    p.js("localStorage.removeItem('hauswerk.mc')")

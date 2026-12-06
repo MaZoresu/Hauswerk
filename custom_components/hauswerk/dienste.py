@@ -113,7 +113,8 @@ HD_DEFAULTS: dict[str, Any] = {
     "hd_weekly": True,
     "hd_weekly_day": 6,           # 0 = Montag … 6 = Sonntag
     "hd_weekly_time": "18:00",
-    "hd_yearly": True,            # Jahresrückblick am 1. Januar (10 Uhr) für das vergangene Jahr
+    "hd_yearly": True,
+    "hd_health_ignore": [],       # Geräte-Gesundheit: Geräte, die nicht bewertet werden (Geräte-IDs)            # Jahresrückblick am 1. Januar (10 Uhr) für das vergangene Jahr
     "hd_ai": False,               # Wochenbericht mit KI formulieren (Home Assistant „AI Task“)
     "hd_ai_entity": None,         # ai_task.… (leer = erste gefundene)
 }
@@ -185,6 +186,8 @@ class Dienste:
         self._save()
         self._check_tasks()
         self._changed()
+        if "hd_health_ignore" in settings:
+            self._health_memo = None
         if {"hd_dev", "hd_dev_ignore"} & set(settings):
             self._scan_devices(force=True)
         if "hd_tasks" in settings or "hd_calendar" in settings:
@@ -558,7 +561,9 @@ class Dienste:
                 except ValueError:
                     pass
         areas = {a.id: a.name for a in ar.async_get(self.hass).async_list_areas()}
-        items = [d for k, d in devs.items() if k not in skip]
+        ign = set(self.settings.get("hd_health_ignore") or [])
+        hidden = [{"id": d["id"], "name": d["name"], "area": areas.get(d["area"], d["area"]) if d["area"] else None} for k, d in devs.items() if k in ign and k not in skip]
+        items = [d for k, d in devs.items() if k not in skip and k not in ign]
         for d in items:
             d["area"] = areas.get(d["area"]) if d["area"] else None
         offline = sorted((d for d in items if d["n"] and d["bad"] == d["n"] and now - (d["since"] or now) >= 3600), key=lambda d: d["since"] or now)
@@ -598,7 +603,8 @@ class Dienste:
         out = {"offline": [pick(d) for d in offline][:40], "low": [pick(d) for d in bats if is_low(d)],
                "batteries": [pick(d) for d in bats][:80], "weak": [pick(d) for d in weak][:40], "devices": len(items), "bat_low": bat_low,
                "soon": [pick(d) for d in soon][:20], "buy": tally(need), "installed": tally(items),
-               "untyped": len([d for d in need if not d["type"]]), "radio": radio_l}
+               "untyped": len([d for d in need if not d["type"]]), "radio": radio_l,
+               "hidden": sorted(hidden, key=lambda d: d["name"] or "")}
         self._health_memo = (now, out)
         return out
 

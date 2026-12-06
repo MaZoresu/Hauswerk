@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.29";
+const VERSION = "2026.12.30";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -11019,7 +11019,7 @@ class HauswerkPanel extends HTMLElement {
       <div class="mc-health-k"><div><b style="color:${off.length ? "var(--mc-err)" : "var(--mc-on)"}">${off.length}</b><small>offline</small></div><div><b style="color:${low.length ? "var(--mc-warn)" : "var(--mc-on)"}">${low.length}</b><small>Batterie schwach</small></div><div><b style="color:${weak.length ? "var(--mc-warn)" : "var(--mc-on)"}">${weak.length}</b><small>Funk schwach</small></div><div><b>${bats.length}</b><small>mit Batterie</small></div></div>
       ${open ? list.join("") || `<p class="muted small">Alle Geräte erreichbar, keine Batterie schwach, Funk überall gut.</p>` : ""}
       ${allBats}
-      <div class="mc-chips">${list.length ? `<button class="mc-chip" data-action="mh-open"><span>${open ? "Liste zuklappen" : "Auffällige zeigen"}</span></button>` : ""}${(h.buy || []).length || (h.installed || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hbuy"><ha-icon icon="mdi:cart-outline"></ha-icon><span>${(h.buy || []).length ? `Batterien kaufen · ${h.buy.map(([t, n]) => `${n}× ${t}`).slice(0, 2).join(", ")}` : "Batterien im Haus"}</span></button>` : ""}${(h.radio || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hradio"><ha-icon icon="mdi:wifi"></ha-icon><span>Funk je Raum</span></button>` : ""}<button class="mc-chip" data-action="mh-all"><ha-icon icon="mdi:battery-outline"></ha-icon><span>${this._mhAll ? "Batterien ausblenden" : "Alle Batterien"}</span></button></div></section>`;
+      <div class="mc-chips">${list.length ? `<button class="mc-chip" data-action="mh-open"><span>${open ? "Liste zuklappen" : "Auffällige zeigen"}</span></button>` : ""}${(h.buy || []).length || (h.installed || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hbuy"><ha-icon icon="mdi:cart-outline"></ha-icon><span>${(h.buy || []).length ? `Batterien kaufen · ${h.buy.map(([t, n]) => `${n}× ${t}`).slice(0, 2).join(", ")}` : "Batterien im Haus"}</span></button>` : ""}${(h.radio || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hradio"><ha-icon icon="mdi:wifi"></ha-icon><span>Funk je Raum</span></button>` : ""}<button class="mc-chip" data-action="mh-all"><ha-icon icon="mdi:battery-outline"></ha-icon><span>${this._mhAll ? "Batterien ausblenden" : "Alle Batterien"}</span></button>${(h.hidden || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hhidden"><ha-icon icon="mdi:eye-off-outline"></ha-icon><span>${h.hidden.length} nicht bewertet</span></button>` : ""}</div></section>`;
   }
 
   _batDays(d) {
@@ -11087,7 +11087,33 @@ class HauswerkPanel extends HTMLElement {
         <div class="lbl rr-l"><ha-icon icon="mdi:puzzle-outline"></ha-icon>Integration</div>${integ || `<p class="muted small">Keine Integration gefunden.</p>`}
         <div class="lbl rr-l"><ha-icon icon="mdi:format-list-bulleted"></ha-icon>Werte (${D.n_entities})</div>${ents}
         ${D.n_entities > (D.entities || []).length ? `<p class="muted small">… und ${D.n_entities - D.entities.length} weitere</p>` : ""}`,
-      foot: `${this._admin ? `<a class="secondary" href="/config/devices/device/${esc(D.id)}" target="_top">In Home Assistant öffnen</a>` : ""}<button class="primary" data-action="pop-close">Schließen</button>` };
+      foot: `${this._admin ? `${this._hdIgnored(D.id) ? `<button class="secondary" data-action="hd-ign" data-id="${esc(D.id)}" data-on="0"><ha-icon icon="mdi:eye-outline"></ha-icon>Wieder bewerten</button>` : `<button class="secondary" data-action="hd-ign" data-id="${esc(D.id)}" data-on="1" title="Gerät in der Geräte-Gesundheit nicht mehr bewerten"><ha-icon icon="mdi:eye-off-outline"></ha-icon>Nicht bewerten</button>`}<a class="secondary" href="/config/devices/device/${esc(D.id)}" target="_top">In Home Assistant öffnen</a>` : ""}<button class="primary" data-action="pop-close">Schließen</button>` };
+  }
+
+  _hdIgnored(id) {
+    return (this._data?.settings?.hd_health_ignore || []).includes(id);
+  }
+
+  /** Gerät in der Geräte-Gesundheit (nicht) bewerten. */
+  async _hdIgnore(id, on) {
+    const cur = this._data?.settings?.hd_health_ignore || [];
+    const next = on ? [...new Set([...cur, id])] : cur.filter((x) => x !== id);
+    try {
+      this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { hd_health_ignore: next } });
+    } catch (err) {
+      this._toast(`Das hat nicht geklappt: ${err?.message || err}`);
+      return;
+    }
+    const h = this._status?.dienste?.health;
+    if (h && on) {  // sofort aus der Liste nehmen, bis der neue Stand kommt
+      const d = [...(h.offline || []), ...(h.low || []), ...(h.weak || []), ...(h.batteries || []), ...(h.soon || [])].find((x) => x.id === id) || { id, name: this._hdev?.[id]?.name || "Gerät" };
+      for (const k of ["offline", "low", "weak", "batteries", "soon"]) h[k] = (h[k] || []).filter((x) => x.id !== id);
+      h.hidden = [...(h.hidden || []).filter((x) => x.id !== id), { id, name: d.name, area: d.area }];
+    } else if (h) h.hidden = (h.hidden || []).filter((x) => x.id !== id);
+    this._toast(on ? "Wird nicht mehr bewertet" : "Wird wieder bewertet");
+    if (this._pop?.id === "hhidden" && !(h?.hidden || []).length) this._closePop();
+    else if (this._pop) this._renderPop();
+    this._renderMain();
   }
 
   /** Urlaub: Anwesenheits-Simulation aller Licht-Profile auf einen Blick, mit einem Knopf für alle. */
@@ -13157,6 +13183,13 @@ class HauswerkPanel extends HTMLElement {
     if (id === "mcwarn") return this._mcWarnPop();
     if (id.startsWith("hdev:")) return this._healthDevPop(id.slice(5));
     if (id === "hbuy" || id === "hradio") return this._healthListPop(id);
+    if (id === "hhidden") {
+      const list = this._status?.dienste?.health?.hidden || [];
+      return { icon: "mdi:eye-off-outline", c: "#e11d48", title: "Nicht bewertet", sub: "Geräte-Gesundheit",
+        body: `<p class="muted">Diese Geräte zählen nicht als offline, Batterie oder Funk schwach – und stehen nicht in Einkaufsliste und Funk je Raum.</p>
+          ${list.map((d) => `<div class="hd-ent"><span><b>${esc(d.name)}</b><small>${esc(d.area || "")}</small></span>${this._admin ? `<button class="secondary small" data-action="hd-ign" data-id="${esc(d.id)}" data-on="0">Wieder bewerten</button>` : ""}</div>`).join("") || `<p class="muted small">Keine.</p>`}`,
+        foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
     if (id === "cambig") return { icon: "mdi:cctv", c: "#e11d48", title: "Garten-Wache", sub: esc(this._pop.t || ""), wide: true,
       body: `<div class="cam-big"><img src="${esc(this._pop.src || "")}" alt="Standbild"></div>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     if (id === "agenda") return this._agendaPop();
@@ -17472,6 +17505,9 @@ class HauswerkPanel extends HTMLElement {
         break;
       case "kwapp-save":
         this._kwAppSave();
+        break;
+      case "hd-ign":
+        this._hdIgnore(el.dataset.id, el.dataset.on === "1");
         break;
       case "year-pick":
         this._pop.draft = { ...(this._pop.draft || {}), year: Number(el.dataset.y), yr: null, busy: false };

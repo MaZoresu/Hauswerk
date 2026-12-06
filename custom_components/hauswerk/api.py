@@ -476,6 +476,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("hd_weekly_day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=6)),
         vol.Optional("hd_weekly_time"): _hm,
         vol.Optional("hd_yearly"): bool,
+        vol.Optional("hd_health_ignore"): vol.All([vol.All(str, vol.Match(r"^[A-Za-z0-9_]{1,64}$"))], vol.Length(max=300)),
         vol.Optional("hd_ai"): bool,
         vol.Optional("hd_ai_entity"): _opt(vol.All(str, vol.Match(r"^ai_task\.[a-z0-9_]+$"))),
         vol.Optional("bw_plan_days"): vol.All([vol.In(["mo", "tu", "we", "th", "fr", "sa", "su"])], vol.Length(min=1, max=7)),
