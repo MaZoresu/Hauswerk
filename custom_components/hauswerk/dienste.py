@@ -113,6 +113,7 @@ HD_DEFAULTS: dict[str, Any] = {
     "hd_weekly": True,
     "hd_weekly_day": 6,           # 0 = Montag … 6 = Sonntag
     "hd_weekly_time": "18:00",
+    "hd_yearly": True,            # Jahresrückblick am 1. Januar (10 Uhr) für das vergangene Jahr
     "hd_ai": False,               # Wochenbericht mit KI formulieren (Home Assistant „AI Task“)
     "hd_ai_entity": None,         # ai_task.… (leer = erste gefundene)
 }
@@ -239,6 +240,7 @@ class Dienste:
             self._snap = snap
             self._changed()
         await self._async_weekly()
+        await self._async_yearly()
 
     # ------------------------------------------------------------ Hausmodi
     def mode_actions(self, mode: str) -> list[str]:
@@ -1160,6 +1162,26 @@ class Dienste:
         self._save()
 
     # ------------------------------------------------------------ Wochenbericht
+    async def _async_yearly(self) -> None:
+        """Am 1. Januar ab 10 Uhr: Rückblick aufs vergangene Jahr, einmal."""
+        if not self.settings.get("hd_yearly", True):
+            return
+        local = dt_util.now()
+        if not (local.month == 1 and local.day <= 7 and local.hour >= 10):
+            return
+        year = local.year - 1
+        if self._persist.get("yearly_sent") == year:
+            return
+        self._persist["yearly_sent"] = year
+        self._save()
+        rep = await self.async_year_review(year)
+        if rep.get("lines"):
+            self.haus.notify(f"yearly:{year}", "weekly", rep["title"], rep["text"], actions=[{"title": "Hauswerk öffnen", "uri": "/hauswerk"}])
+
+    async def async_year_review(self, year: int | None = None) -> dict[str, Any]:
+        from .jahr import async_year_review  # noqa: PLC0415
+        return await async_year_review(self, year)
+
     async def _async_weekly(self) -> None:
         if not self.settings.get("hd_weekly", True):
             return

@@ -421,6 +421,14 @@ const hass = {
     if (msg.type === "hauswerk/putzwerk/cmd") return { status: status.putzwerk };
     if (msg.type === "hauswerk/dienste/task_snooze") return { status: status.dienste };
     if (msg.type === "hauswerk/dienste/task_done") { const t = status.dienste.tasks.find((x) => x.id === msg.task); if (t) t.left = t.days; return { status: status.dienste }; }
+    if (msg.type === "hauswerk/dienste/year") { const y = msg.year || new Date().getFullYear(); return { year: y, running: y === new Date().getFullYear(), label: "1. Januar bis 05.12." + y, vs: "Vergleich: 01.01." + (y - 1) + " – 05.12." + (y - 1), title: "Jahresrückblick " + y,
+      lines: ["🔥 Heizen: 9.840 kWh (1.180 €) – wetterbereinigt 8 % sparsamer als im Vorjahr", "☀️ Solar: 4.210 kWh, Vorteil ca. 1.020 €, 58 % autark"], text: "",
+      sections: [{ key: "heat", icon: "mdi:radiator", c: "#f97316", title: "Heizen", big: "1.180 €", small: "9.840 kWh Wärme", sub: ["wetterbereinigt 8 % sparsamer als im Vorjahr", "das Jahr war 4 % milder", "gespart: ca. 96 €"] },
+        { key: "solar", icon: "mdi:solar-power-variant", c: "#f59e0b", title: "Solar", big: "4.210 kWh", small: "Vorteil ca. 1.020 €", sub: ["71 % selbst genutzt", "58 % autark", "6 % mehr als im Vorjahr"] },
+        { key: "top", icon: "mdi:lightning-bolt-circle", c: "#ef4444", title: "Größte Verbraucher", big: "Wärmepumpe Warmwasser", small: "1.120 kWh", sub: [], rows: [["Wärmepumpe Warmwasser", "1.120 kWh", "336 €"], ["Kühlschrank", "310 kWh", "93 €"]] },
+        { key: "mow", icon: "mdi:robot-mower-outline", c: "#16a34a", title: "Mähen", big: "412 Std.", small: "gemäht", sub: [] },
+        { key: "clean", icon: "mdi:robot-vacuum", c: "#14b8a6", title: "Saugen", big: "1.940 m²", small: "gesaugt", sub: ["58 Fahrten · 41 Std."] },
+        { key: "maint", icon: "mdi:wrench-check-outline", c: "#64748b", title: "Wartung", big: "14 erledigt", small: "240 €", sub: ["Rauchmelder testen, Filter wechseln"] }] }; }
     if (msg.type === "hauswerk/dienste/weekly") return { title: "Wochenbericht", text: "", lines: ["🔥 Heizwerk: 84 Std. geheizt, Ø 20.6 °C, 23× Fenster geöffnet", "⚡ Kraftwerk: 41 kWh Solar, 96 kWh Netzbezug", "💡 Lichtwerk: 46 Std. Licht", "🛡️ Wachwerk: 4× geklingelt", "🔧 Wartung: Rauchmelder testen"],
       ...(msg.ai ? { ai_text: "Das Kinderzimmer war diese Woche 23× offen und hat dadurch gut 20 % mehr geheizt als in der Vorwoche 🪟. Sonst lief alles ruhig – 4× hat es geklingelt. Tipp: Im Kinderzimmer lieber 5 Min. stoßlüften statt kippen." } : {}) };
     if (msg.type === "hauswerk/wachwerk/alarm") { status.wachwerk.alarm.state = msg.action === "off" ? "disarmed" : `armed_${msg.action}`; return { ok: true }; }

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.28";
+const VERSION = "2026.12.29";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -684,7 +684,7 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
   ["prevent_opening_after_ventilation_end", "Nach dem Lüften nicht öffnen"], ["prevent_opening_multiple_times", "Nur einmal am Tag öffnen"],
   ["prevent_closing_multiple_times", "Nur einmal am Tag schließen"], ["prevent_shading_multiple_times", "Nur einmal am Tag beschatten"]];
 // Pop-ups, die zu den zentralen Hauswerk-Einstellungen gehören (alle anderen gehören zu Heizwerk)
-const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "weekly"];
+const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "weekly", "year"];
 // Akzentfarben der Darstellung: [gespeicherter Wert (null = Standard), Name, Anzeigefarbe]
 const ACCENTS = [
   [null, "Türkis", "#14b8a6"], ["#0ea5e9", "Himmelblau"], ["#3b82f6", "Blau"], ["#8b5cf6", "Violett"],
@@ -6998,6 +6998,24 @@ class HauswerkPanel extends HTMLElement {
               <button class="secondary" data-action="task-add">Hinzufügen</button></div>` : ""}
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Automatisch dabei: schwache Batterien, Melder am Ende ihrer Lebensdauer und die Mähermesser. Fällige Aufgaben stehen unter der Glocke; als Nachricht unter Benachrichtigungen › Hauswerk › Wartung.</p>` };
       }
+      case "year": {
+        const d = this._pop?.draft || {};
+        const Y = new Date().getFullYear();
+        const year = d.year || Y;
+        const r = d.yr && d.yr.year === year ? d.yr : null;
+        if (!r && !d.busy) this._yearLoad(year);
+        const card = (x) => `<div class="yr-c" style="--c:${x.c}"><div class="yr-h"><ha-icon icon="${x.icon}"></ha-icon><span>${esc(x.title)}</span></div>
+          <b class="yr-big">${esc(x.big)}</b>${x.small ? `<small class="yr-small">${esc(x.small)}</small>` : ""}
+          ${(x.sub || []).map((l) => `<p>${esc(l)}</p>`).join("")}
+          ${x.rows ? `<div class="yr-rows">${x.rows.map((rw) => `<div><span>${esc(rw[0])}</span><em>${esc(rw[1])}</em><i>${esc(rw[2] || "")}</i></div>`).join("")}</div>` : ""}</div>`;
+        return { icon: "mdi:calendar-star", c: "#14b8a6", title: `Jahresrückblick ${year}`, sub: r ? esc(r.label) : "Hauswerk", wide: true,
+          body: `<div class="segs small yr-years">${[Y - 2, Y - 1, Y].map((y) => `<button class="seg ${y === year ? "on" : ""}" data-action="year-pick" data-y="${y}">${y}</button>`).join("")}</div>
+            ${!r ? `<div class="chart-empty"><div class="spinner"></div></div><p class="muted small center">Hauswerk liest die Statistiken des Jahres …</p>`
+              : r.sections.length ? `<div class="yr-grid">${r.sections.map(card).join("")}</div><p class="muted small">${esc(r.vs)}. Heizen wetterbereinigt über die Gradtage (G 20/15) aus der Außentemperatur. Solar, Strom und Verbraucher aus dem Energie-Dashboard; Vorteil = selbst genutzter Solarstrom × Strompreis plus Einspeisevergütung.</p>`
+              : `<p class="muted">${esc(r.text)}</p>`}
+            ${this._admin ? `<div class="wxrows">${this._setRow("hdy", "Am 1. Januar senden", "Rückblick aufs vergangene Jahr als Nachricht", sw("hd_yearly"), "Kommt um 10 Uhr über die Kanäle des Wochenberichts.")}</div>` : ""}`,
+          foot: `${this._admin && r?.lines?.length ? `<button class="secondary" data-action="year-send"><ha-icon icon="mdi:send-outline"></ha-icon>Senden</button>` : ""}<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+      }
       case "weekly": {
         const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
         const rep = this._pop?.draft?.weekly;
@@ -7009,6 +7027,7 @@ class HauswerkPanel extends HTMLElement {
             ${hd.ai_entity ? `<div class="wxrows">${this._setRow("hdai", "Wochenbericht mit KI", `über ${esc(this._entityName(p.hd_ai_entity || hd.ai_entity))}`, sw("hd_ai"), "Hauswerk rechnet alle Zahlen selbst aus (je Raum Heizstunden, Lüften und Heizleistung mit Vorwoche, Licht, Energie, Mähen, Klingel, Wartung). Die KI macht daraus nur ein paar Sätze mit Zusammenhängen und einem Tipp – ohne eigene Zahlen. Antwortet sie nicht, kommt der normale Bericht. Dafür gehen Raum- und Gerätenamen und die Wochenwerte an den KI-Dienst, keine Personen.")}</div>
             <div class="field"><span><ha-icon icon="mdi:robot-outline"></ha-icon> KI (AI Task)${!p.hd_ai_entity ? ` – leer = ${esc(this._entityName(hd.ai_entity))}` : ""}</span>${this._picker("hd_ai_entity", p.hd_ai_entity ? [p.hd_ai_entity] : [])}</div>`
               : `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Keine KI gefunden. In Home Assistant z. B. OpenAI oder Ollama einrichten – dann erscheint hier „AI Task“.</p>`}
+            <button class="link" data-action="pop-open" data-pop="year"><ha-icon icon="mdi:calendar-star"></ha-icon>Jahresrückblick ansehen</button>
             <div class="qrow"><button class="secondary" data-action="weekly" data-send="0"><ha-icon icon="mdi:eye-outline"></ha-icon>${hd.ai_entity ? "Vorschau: normal und mit KI" : "Vorschau"}</button><button class="secondary" data-action="weekly" data-send="1"><ha-icon icon="mdi:send-outline"></ha-icon>Jetzt senden</button></div>
             ${this._pop?.draft?.weeklyBusy ? `<p class="muted small"><ha-icon icon="mdi:timer-sand"></ha-icon>Die KI schreibt …</p>` : ""}
             ${rep ? `<div class="card wk-prev"><div class="lbl">Normal</div>${(rep.lines.length ? rep.lines : [rep.text]).map((l) => `<p>${esc(l)}</p>`).join("")}</div>
@@ -9143,6 +9162,21 @@ class HauswerkPanel extends HTMLElement {
         <button class="secondary" data-action="pop-close">Abbrechen</button>${this._admin ? `<button class="primary" data-action="kws-save" ${d.kws_entity ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button>` : ""}` };
   }
 
+  async _yearLoad(year, send = false) {
+    if (!this._pop) return;
+    this._pop.draft = { ...(this._pop.draft || {}), busy: true, year };
+    try {
+      const rep = await this._ws({ type: "hauswerk/dienste/year", year, send });
+      if (this._pop?.id === "year" && (this._pop.draft.year || new Date().getFullYear()) === year) this._pop.draft = { ...this._pop.draft, yr: rep, busy: false };
+      if (send) this._toast("Jahresrückblick gesendet");
+    } catch (err) {
+      if (this._pop?.draft) this._pop.draft.busy = false;
+      this._toast(`Das hat nicht geklappt: ${err?.message || err}`);
+      return;
+    }
+    if (this._pop?.id === "year") this._renderPop();
+  }
+
   async _kwsSave(del = false) {
     const d = this._pop.draft;
     const list = clone(this._data.settings.kw_surplus || []);
@@ -9337,7 +9371,7 @@ class HauswerkPanel extends HTMLElement {
   _kwYearCard() {
     const now = new Date();
     const st = this._kwFetch("all", new Date(2015, 0, 1), now, "month");
-    const head = this._sectionHead("mdi:calendar-star", `Jahresbilanz ${now.getFullYear()}`);
+    const head = this._sectionHead("mdi:calendar-star", `Jahresbilanz ${now.getFullYear()}`, `<button class="link tiny" data-action="pop-open" data-pop="year">Rückblick über alle Module</button>`);
     if (!st) return `<section class="card">${head}<div class="chart-empty"><div class="spinner"></div></div></section>`;
     const P = this._kwPrefs();
     const Y = now.getFullYear(), M = now.getMonth();
@@ -12133,6 +12167,7 @@ class HauswerkPanel extends HTMLElement {
           return hd.modes ? [
             { g: "Alltag", id: "maint", t: "oft", icon: "mdi:wrench-clock", c: "#14b8a6", title: "Wartung", sum: due.length ? `fällig: ${due.slice(0, 3).map((t) => t.name).join(", ")}${due.length > 3 ? " …" : ""}` : `${(hd.tasks || []).length} Aufgaben · nichts fällig`, val: due.length ? String(due.length) : "", warn: due.length > 0, words: "wartung fällig rauchmelder filter entlüften batterie aufgabe erinnerung" },
             { g: "Alltag", id: "weekly", icon: "mdi:newspaper-variant-outline", c: "#14b8a6", title: "Wochenbericht", sum: p.hd_weekly !== false ? `${DAYS[Number(p.hd_weekly_day ?? 6)]} ${p.hd_weekly_time || "18:00"} Uhr` : "aus", val: p.hd_weekly !== false ? "an" : "aus", words: "wochenbericht bericht woche zusammenfassung" },
+            { g: "Alltag", id: "year", icon: "mdi:calendar-star", c: "#14b8a6", title: "Jahresrückblick", sum: `${new Date().getFullYear()} bis heute ansehen${p.hd_yearly !== false ? " · am 1. Januar als Nachricht" : ""}`, words: "jahresrückblick jahr rückblick bilanz vorjahr heizkosten solar mähen saugen" },
           ] : [];
         })(),
         { g: "Einrichten", id: "vacation", icon: "mdi:palm-tree", c: "#34d399", title: "Urlaub & Abwesenheit", sum: `${vac} · Heizen: abwesend ${p.away_action === "off" ? "aus" : p.away_mode === "offset" ? `${fmt(p.away_offset)} °C kühler` : `höchstens ${fmt(p.away_temp)} °C`}, Urlaub ${fmt(p.vacation_temp)} °C`,
@@ -13263,7 +13298,7 @@ class HauswerkPanel extends HTMLElement {
     const BWA = { bwzones: ["bwwater", "zones"], bwprice: ["bwwater", "plan"], bwtake: ["bwwater", "take"], bwheat: ["bwwatch", "heat"], bwseason: ["bwwatch", "season"], bwplanw: ["bwplan", "weather"], bwplanx: ["bwplan", "dev"] };
     if (BWA[id] && this._pop?.draft) { if (!this._pop.draft.t) this._pop.draft.t = BWA[id][1]; id = BWA[id][0]; }
     const bwTabs = (list) => { const t = this._pop?.draft?.t || list[0][0]; return `<nav class="segs small rwc-tabs">${list.map(([v, l, i]) => `<button class="seg ${t === v ? "on" : ""}" data-action="bw-tab" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</nav>`; };
-    if (["maint", "weekly"].includes(id)) return this._hdPop(id, p, { sw, head, dis });
+    if (["maint", "weekly", "year"].includes(id)) return this._hdPop(id, p, { sw, head, dis });
     const rooms = this._rooms();
     const st = s.rooms || {};
     const date = (iso, time = false) =>
@@ -17438,6 +17473,13 @@ class HauswerkPanel extends HTMLElement {
       case "kwapp-save":
         this._kwAppSave();
         break;
+      case "year-pick":
+        this._pop.draft = { ...(this._pop.draft || {}), year: Number(el.dataset.y), yr: null, busy: false };
+        this._renderPop();
+        break;
+      case "year-send":
+        this._yearLoad(this._pop?.draft?.year || new Date().getFullYear(), true);
+        break;
       case "kws-save":
         this._kwsSave();
         break;
@@ -20654,6 +20696,18 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .mc-ww-sub { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; cursor:pointer; }
 .mc-ww-sub.mc-pl .mc-ch { margin-top:2px; }
 .mc-note.warn { color:var(--mc-warn); }
+.yr-years { margin-bottom:12px; }
+.yr-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; margin-bottom:10px; }
+.yr-c { border:1px solid var(--line); border-left:4px solid var(--c); border-radius:14px; padding:12px 14px; background:var(--card); }
+.yr-h { display:flex; align-items:center; gap:6px; color:var(--c); font-weight:600; font-size:13px; }
+.yr-h ha-icon { --mdc-icon-size:18px; }
+.yr-big { display:block; font-size:26px; margin-top:6px; line-height:1.15; }
+.yr-small { display:block; color:var(--muted); font-size:13px; margin-bottom:4px; }
+.yr-c p { margin:4px 0 0; font-size:13px; }
+.yr-rows div { display:flex; gap:8px; font-size:13px; padding:3px 0; border-top:1px solid var(--line); }
+.yr-rows span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.yr-rows em { font-style:normal; font-weight:600; }
+.yr-rows i { font-style:normal; color:var(--muted); min-width:52px; text-align:right; }
 .kws-list { display:flex; flex-direction:column; margin:8px 0; }
 .kws-r { display:flex; align-items:center; gap:10px; width:100%; padding:10px 4px; background:none; border:0; border-bottom:1px solid var(--line); color:inherit; font:inherit; text-align:left; cursor:pointer; }
 .kws-r:last-child { border-bottom:0; }

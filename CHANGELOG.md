@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.29 – 6. Dezember 2026
+
+### Neu – Jahresrückblick über alle Module
+- **Ein Fenster mit allem, was das Jahr ausmacht** – unter Einstellungen › Haus › Jahresrückblick, im Wochenbericht und in Kraftwerk › Bericht › Jahr („Rückblick über alle Module“):
+  - **Heizen:** Wärme und Kosten, wetterbereinigt gegen das Vorjahr (Verbrauch je Gradtag). Dazu, ob das Jahr milder oder kälter war und was das ausmacht, z. B. „wetterbereinigt 8 % sparsamer – gespart ca. 96 €“.
+  - **Solar:** Ertrag, wie viel selbst genutzt, wie viel autark und der Vorteil in Euro, verglichen mit dem Vorjahr.
+  - **Strom aus dem Netz** mit Kosten und die **größten Verbraucher** aus dem Energie-Dashboard mit kWh und Euro.
+  - **Aufgefallen:** Hinweise des Kraftwerk-Wächters (Stromfresser, Grundlast) und was „Standby nachts aus“ spart.
+  - **Mähen** (Betriebsstunden), **Saugen** (Fahrten, Fläche, Stunden) und **Wartung** (erledigte Aufgaben, Kosten).
+- **Zeitraum:** im laufenden Jahr vom 1. Januar bis heute, verglichen mit demselben Zeitraum im Vorjahr. Die beiden Jahre davor lassen sich ebenfalls wählen.
+- **Einmal im Jahr als Nachricht:** am 1. Januar um 10 Uhr der Rückblick aufs vergangene Jahr, über die Kanäle des Wochenberichts (abschaltbar). „Senden“ im Fenster schickt ihn sofort.
+
 ## 2026.12.28 – 6. Dezember 2026
 
 ### Neu – Kraftwerk steuert

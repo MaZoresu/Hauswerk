@@ -475,6 +475,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("hd_modes_show"): bool,
         vol.Optional("hd_weekly_day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=6)),
         vol.Optional("hd_weekly_time"): _hm,
+        vol.Optional("hd_yearly"): bool,
         vol.Optional("hd_ai"): bool,
         vol.Optional("hd_ai_entity"): _opt(vol.All(str, vol.Match(r"^ai_task\.[a-z0-9_]+$"))),
         vol.Optional("bw_plan_days"): vol.All([vol.In(["mo", "tu", "we", "th", "fr", "sa", "su"])], vol.Length(min=1, max=7)),
@@ -859,6 +860,20 @@ async def ws_weekly(hass: HomeAssistant, connection, msg) -> None:
     rep = await hd.async_weekly_report(msg.get("ai"))
     if msg["send"]:
         _haus(hass).send(_haus(hass).channels_for("weekly"), rep["title"], rep["text"], key="weekly:test", kind="weekly")
+    connection.send_result(msg["id"], rep)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/year", vol.Optional("year"): vol.All(vol.Coerce(int), vol.Range(min=2000, max=2100)),
+                                  vol.Optional("send", default=False): bool})
+@websocket_api.async_response
+async def ws_year(hass: HomeAssistant, connection, msg) -> None:
+    """Jahresrückblick ansehen (alle) bzw. jetzt senden (nur wer einstellen darf)."""
+    hd = _hd(hass)
+    if hd is None:
+        return _not_ready(connection, msg)
+    rep = await hd.async_year_review(msg.get("year"))
+    if msg["send"] and connection.user and connection.user.is_admin:
+        _haus(hass).send(_haus(hass).channels_for("weekly"), rep["title"], rep["text"], key="yearly:test", kind="weekly")
     connection.send_result(msg["id"], rep)
 
 
@@ -1773,6 +1788,7 @@ COMMANDS = (
     ws_task_snooze,
     ws_task_photo,
     ws_weekly,
+    ws_year,
     ws_ww_alarm,
     ws_rw_profile_save,
     ws_rw_profile_delete,

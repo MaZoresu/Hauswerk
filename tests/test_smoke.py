@@ -96,7 +96,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -114,6 +114,7 @@ def hw(tmp_path_factory):
         Dienste=_no_memo(importlib.import_module("hw.dienste")).Dienste,
         kw_watch=importlib.import_module("hw.kw_watch"),
         kw_control=importlib.import_module("hw.kw_control"),
+        jahr=importlib.import_module("hw.jahr"),
         perf=importlib.import_module("hw.perf"),
         light=importlib.import_module("hw.light_logic"),
         const=importlib.import_module("hw.const"),
@@ -4895,5 +4896,42 @@ def test_kraftwerk_steuert(hw):
         await C._async_tick()
         assert ("number", "set_value", {"entity_id": "number.reserve", "value": 10.0}) in hass.calls
         assert C.status()["protect"]["active"] is False
+
+    asyncio.run(run())
+
+
+def test_jahresrueckblick(hw):
+    """Jahresrückblick: Zeitraum (laufendes Jahr bis heute, sonst ganzes Jahr), Wartung aus den Erledigungen; ohne Statistik keine Fehler."""
+    from datetime import date as _d
+    J = hw.jahr
+    assert J.span(2026, _d(2026, 12, 6)) == (_d(2026, 1, 1), _d(2026, 12, 6), True)
+    assert J.span(2025, _d(2026, 12, 6)) == (_d(2025, 1, 1), _d(2026, 1, 1), False)
+    assert J.pct(92, 100) == -8 and J.pct(None, 3) is None and J.eur(1180.4) == "1.180 €"
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 6, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hass.data.setdefault("hauswerk", {}).update({"dienste": hd, "heizen": ctl})
+        hd._persist["history"] = [{"at": "2026-03-02T10:00:00", "name": "Rauchmelder testen", "cost": None},
+                                  {"at": "2026-09-01T10:00:00", "name": "Filter wechseln", "cost": 24.5},
+                                  {"at": "2025-05-01T10:00:00", "name": "Filter wechseln", "cost": 20}]
+        rep = await hd.async_year_review()
+        assert rep["year"] == 2026 and rep["running"] is True
+        mt = next(x for x in rep["sections"] if x["key"] == "maint")
+        assert mt["big"] == "2 erledigt" and mt["small"] == "24 €"
+        assert "🔧 Wartung: 2 erledigt" in rep["text"]
+        rep = await hd.async_year_review(2025)
+        assert rep["running"] is False and next(x for x in rep["sections"] if x["key"] == "maint")["big"] == "1 erledigt"
+        # Am 1. Januar ab 10 Uhr einmal fürs Vorjahr
+        NOW[0] = datetime(2027, 1, 1, 9, 30, tzinfo=timezone.utc)
+        await hd._async_yearly()
+        assert hd._persist.get("yearly_sent") == 2026
+        await hd._async_yearly()
+        assert sum(1 for t in hass.sent() if t and "Jahresrückblick 2026" in t) <= 1
 
     asyncio.run(run())

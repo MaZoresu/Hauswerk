@@ -3602,3 +3602,21 @@ def test_kraftwerk_steuert(panel):
         p.wait(200)
         assert word in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
         p.js(f"{EL}._closePop()")
+
+
+def test_jahresrueckblick(panel):
+    """Jahresrückblick: Fenster mit Karten je Modul, Jahr wählbar, Senden (Schema geprüft)."""
+    p = panel
+    p.js(f"() => {{ {EL}._openPop('year'); }}")
+    p.wait(500)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Heizen" in body and "wetterbereinigt 8 % sparsamer" in body and "Solar" in body and "Größte Verbraucher" in body and "Saugen" in body and "Wartung" in body, body
+    assert p.has('#pop .yr-c') and p.has('#pop [data-action="year-send"]')
+    y = p.js("new Date().getFullYear()")
+    p.click(f'#pop [data-action="year-pick"][data-y="{y - 1}"]')
+    p.wait(500)
+    assert [m for m in p.sent() if m["type"] == "hauswerk/dienste/year"][-1]["year"] == y - 1
+    assert f"Jahresrückblick {y - 1}" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop [data-action="year-send"]')
+    p.wait(300)
+    assert [m for m in p.sent() if m["type"] == "hauswerk/dienste/year"][-1]["send"] is True
