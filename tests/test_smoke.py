@@ -68,7 +68,7 @@ def _stub_homeassistant():
          async_entries_for_device=lambda r, d: [e for e in REG.values() if e.device_id == d],
          async_entries_for_config_entry=lambda r, c: [e for e in REG.values() if getattr(e, "config_entry_id", None) == c])
     helpers.area_registry = _mod("homeassistant.helpers.area_registry",
-                                 async_get=lambda hass: types.SimpleNamespace(async_get_area=lambda a: None))
+                                 async_get=lambda hass: types.SimpleNamespace(async_get_area=lambda a: None, async_list_areas=lambda: [types.SimpleNamespace(id="kueche", name="Küche"), types.SimpleNamespace(id="wohnen", name="Wohnzimmer")]))
     _mod("homeassistant.helpers.dispatcher", async_dispatcher_send=lambda *a: None)
     _mod("homeassistant.helpers.event", async_call_later=noop, async_track_state_change_event=noop,
          async_track_time_interval=noop, async_track_time_change=noop)
@@ -129,6 +129,7 @@ class State:
     def __init__(self, entity_id, state, attributes=None, name=None):
         self.entity_id, self.state, self.attributes = entity_id, state, attributes or {}
         self.name = name or entity_id
+        self.domain = entity_id.split(".")[0]
         self.last_changed = NOW[0]
         self.context = Context()
 
@@ -4773,4 +4774,41 @@ def test_putzwerk_garage_von_aussen_im_protokoll(hw):
         hass.set(g, "opening", {"device_class": "shade"}, "Saugroboter Garage")
         await pw._garage_moved(old, hass.st[g])
         assert len(log.entries) == n
+    asyncio.run(run())
+
+
+def test_geraete_gesundheit_batterie_funk(hw):
+    """Geräte-Gesundheit: Batterietyp (Battery Notes), Prognose, Einkaufsliste, Funk je Raum."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        DEVS.clear()
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+
+        def dev(did, name, area, ents):
+            DEVS[did] = types.SimpleNamespace(id=did, name=name, name_by_user=None, area_id=area, disabled_by=None, entry_type=None)
+            for eid, state, attrs in ents:
+                REG[eid] = types.SimpleNamespace(entity_id=eid, device_id=did, domain=eid.split(".")[0], disabled_by=None, platform="zha")
+                hass.set(eid, state, attrs, name)
+
+        bat = {"device_class": "battery", "unit_of_measurement": "%"}
+        dev("k1", "Kontakt Küche", "kueche", [("sensor.k1_batterie", "35", bat), ("sensor.k1_battery_type", "AAA", {"battery_quantity": 2}),
+                                              ("sensor.k1_rssi", "-88", {"device_class": "signal_strength", "unit_of_measurement": "dBm"})])
+        dev("k2", "Kerze", "wohnen", [("sensor.k2_batterie", "8", bat), ("sensor.k2_battery_type", "2× AA", {}),
+                                       ("sensor.k2_rssi", "-60", {"device_class": "signal_strength", "unit_of_measurement": "dBm"})])
+        dev("k3", "Thermostat", "wohnen", [("sensor.k3_batterie", "90", bat), ("sensor.k3_battery_type", "AA", {"battery_quantity": 2})])
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hd._bat_fc = {"sensor.k1_batterie": 21, "sensor.k3_batterie": 400}
+        h = hd.health()
+        assert [d["name"] for d in h["low"]] == ["Kerze"]
+        assert [(d["name"], d["days"]) for d in h["soon"]] == [("Kontakt Küche", 21)]
+        assert h["buy"] == [["AA", 2], ["AAA", 2]]
+        assert h["installed"] == [["AA", 4], ["AAA", 2]]
+        rooms = [r["area"] for r in h["radio"]]
+        assert rooms[0] == "Küche" and h["radio"][0]["weak"] == 1
+        # Prognose ohne Statistik-Daten bricht nicht ab
+        await hd._async_bat_forecast()
+
     asyncio.run(run())

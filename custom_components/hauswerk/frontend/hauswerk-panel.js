@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.26";
+const VERSION = "2026.12.27";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -10836,20 +10836,57 @@ class HauswerkPanel extends HTMLElement {
     const off = h.offline || [], low = h.low || [], weak = h.weak || [], bats = h.batteries || [];
     const ago = (t) => { const m = (Date.now() / 1000 - t) / 60; return m < 120 ? `${Math.round(m)} Min.` : m < 2880 ? `${Math.round(m / 60)} Std.` : `${Math.round(m / 1440)} Tagen`; };
     const row = (icon, c, d, val, sub) => `<button class="mc-ww-li" style="--c:${c}" data-action="pop-open" data-pop="hdev:${esc(d.id)}"><ha-icon icon="${icon}" style="color:${c}"></ha-icon><span><b>${esc(d.name)}</b><small>${esc([d.area, sub].filter(Boolean).join(" · "))}</small></span><em class="mc-tc-v" style="color:${c}">${esc(val)}</em></button>`;
+    const soon = h.soon || [];
+    const bt = (d) => (d.type ? `${d.qty && d.qty > 1 ? `${d.qty}× ` : ""}${d.type}` : "");
     const bad = off.length + low.length + weak.length;
-    const open = this._mhOpen ?? bad > 0;
+    const open = this._mhOpen ?? (bad + soon.length) > 0;
     const list = [
       ...off.map((d) => row("mdi:lan-disconnect", "var(--mc-err)", d, "offline", d.since ? `seit ${ago(d.since)}` : "")),
-      ...low.map((d) => row("mdi:battery-alert-variant-outline", "var(--mc-warn)", d, d.bat != null ? `${Math.round(d.bat)} %` : "schwach", "Batterie")),
+      ...low.map((d) => row("mdi:battery-alert-variant-outline", "var(--mc-warn)", d, d.bat != null ? `${Math.round(d.bat)} %` : "schwach", ["Batterie", bt(d)].filter(Boolean).join(" "))),
       ...weak.map((d) => row("mdi:wifi-strength-1-alert", "var(--mc-warn)", d, `${Math.round(d.rssi)} dBm`, "Funk schwach")),
+      ...soon.map((d) => row("mdi:battery-clock-outline", "#38bdf8", d, this._batDays(d.days), [`${Math.round(d.bat)} %`, bt(d)].filter(Boolean).join(" · "))),
     ];
     const allBats = this._mhAll ? `<div class="mc-sec">Alle Batterien</div>${bats.map((d) => row(d.bat != null && d.bat <= h.bat_low ? "mdi:battery-alert-variant-outline" : "mdi:battery-outline",
-      d.low || (d.bat != null && d.bat <= h.bat_low) ? "var(--mc-warn)" : "var(--mc-on)", d, d.bat != null ? `${Math.round(d.bat)} %` : d.low ? "schwach" : "ok", "")).join("")}` : "";
+      d.low || (d.bat != null && d.bat <= h.bat_low) ? "var(--mc-warn)" : "var(--mc-on)", d, d.bat != null ? `${Math.round(d.bat)} %` : d.low ? "schwach" : "ok", [d.days != null ? `leer ${this._batDays(d.days)}` : "", bt(d)].filter(Boolean).join(" · "))).join("")}` : "";
     return `<section class="card mc-card mc-health"><div class="mc-ch"><span class="mc-heart"><ha-icon icon="${bad ? "mdi:heart-pulse" : "mdi:heart"}" style="color:${off.length ? "var(--mc-err)" : bad ? "var(--mc-warn)" : "#e11d48"}"></ha-icon>Geräte-Gesundheit</span><small>${bad ? `${bad} auffällig` : `${h.devices} Geräte ok`}</small></div>
       <div class="mc-health-k"><div><b style="color:${off.length ? "var(--mc-err)" : "var(--mc-on)"}">${off.length}</b><small>offline</small></div><div><b style="color:${low.length ? "var(--mc-warn)" : "var(--mc-on)"}">${low.length}</b><small>Batterie schwach</small></div><div><b style="color:${weak.length ? "var(--mc-warn)" : "var(--mc-on)"}">${weak.length}</b><small>Funk schwach</small></div><div><b>${bats.length}</b><small>mit Batterie</small></div></div>
       ${open ? list.join("") || `<p class="muted small">Alle Geräte erreichbar, keine Batterie schwach, Funk überall gut.</p>` : ""}
       ${allBats}
-      <div class="mc-chips">${list.length ? `<button class="mc-chip" data-action="mh-open"><span>${open ? "Liste zuklappen" : "Auffällige zeigen"}</span></button>` : ""}<button class="mc-chip" data-action="mh-all"><ha-icon icon="mdi:battery-outline"></ha-icon><span>${this._mhAll ? "Batterien ausblenden" : "Alle Batterien"}</span></button></div></section>`;
+      <div class="mc-chips">${list.length ? `<button class="mc-chip" data-action="mh-open"><span>${open ? "Liste zuklappen" : "Auffällige zeigen"}</span></button>` : ""}${(h.buy || []).length || (h.installed || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hbuy"><ha-icon icon="mdi:cart-outline"></ha-icon><span>${(h.buy || []).length ? `Batterien kaufen · ${h.buy.map(([t, n]) => `${n}× ${t}`).slice(0, 2).join(", ")}` : "Batterien im Haus"}</span></button>` : ""}${(h.radio || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hradio"><ha-icon icon="mdi:wifi"></ha-icon><span>Funk je Raum</span></button>` : ""}<button class="mc-chip" data-action="mh-all"><ha-icon icon="mdi:battery-outline"></ha-icon><span>${this._mhAll ? "Batterien ausblenden" : "Alle Batterien"}</span></button></div></section>`;
+  }
+
+  _batDays(d) {
+    if (d == null) return "";
+    if (d <= 0) return "jetzt";
+    if (d < 14) return `in ${d} ${d === 1 ? "Tag" : "Tagen"}`;
+    if (d < 60) return `in ca. ${Math.round(d / 7)} Wochen`;
+    return `in ca. ${Math.round(d / 30)} Monaten`;
+  }
+
+  /** Geräte-Gesundheit › Batterien kaufen bzw. Funk je Raum. */
+  _healthListPop(id) {
+    const h = this._status?.dienste?.health || {};
+    if (id === "hbuy") {
+      const chip = ([t, n]) => `<div class="hb-chip"><b>${n}×</b><span>${esc(t)}</span></div>`;
+      const need = [...(h.low || []), ...(h.soon || [])];
+      return { icon: "mdi:cart-outline", c: "#e11d48", title: "Batterien", sub: "Geräte-Gesundheit · Typ aus Battery Notes",
+        body: `${(h.buy || []).length ? `<div class="mc-sec">Jetzt bzw. in den nächsten 60 Tagen nötig</div><div class="hb-chips">${h.buy.map(chip).join("")}</div>
+          ${need.map((d) => `<div class="hd-ent"><span><b>${esc(d.name)}</b><small>${esc([d.area, d.type ? `${d.qty > 1 ? `${d.qty}× ` : ""}${d.type}` : "Typ unbekannt"].filter(Boolean).join(" · "))}</small></span><em>${d.days != null && !(d.low || (d.bat != null && d.bat <= h.bat_low)) ? esc(this._batDays(d.days)) : d.bat != null ? `${Math.round(d.bat)} %` : "schwach"}</em></div>`).join("")}`
+          : `<p class="muted">Gerade ist keine Batterie schwach, und in den nächsten 60 Tagen wird voraussichtlich keine leer.</p>`}
+        ${h.untyped ? `<p class="hd-tip"><ha-icon icon="mdi:information-outline"></ha-icon>${h.untyped} ${h.untyped === 1 ? "Gerät hat" : "Geräte haben"} keinen Batterie-Typ. Mit der Integration „Battery Notes“ lässt er sich je Gerät eintragen.</p>` : ""}
+        ${(h.installed || []).length ? `<div class="mc-sec">Im Haus verbaut</div><div class="hb-chips">${h.installed.map(chip).join("")}</div>` : ""}
+        <p class="muted small">Die Prognose rechnet aus dem Verlauf der letzten 120 Tage seit dem letzten Batteriewechsel, wann der Ladestand die Grenze von ${Math.round(h.bat_low || 20)} % erreicht.</p>` };
+    }
+    const rows = (h.radio || []).map((r) => {
+      const c = r.avg <= -85 ? "var(--mc-err)" : r.avg <= -75 ? "var(--mc-warn)" : "var(--mc-on)";
+      const pct = Math.max(4, Math.min(100, (r.avg + 100) / 50 * 100));
+      return `<details class="hr-room"><summary><span class="grow"><b>${esc(r.area)}</b><small>${r.n} ${r.n === 1 ? "Gerät" : "Geräte"} · schwächstes ${r.min} dBm${r.weak ? ` · ${r.weak} schwach` : ""}</small></span>
+        <span class="hr-bar"><i style="width:${pct}%;background:${c}"></i></span><em style="color:${c}">${r.avg} dBm</em></summary>
+        ${r.devs.map((d) => `<button class="hd-ent" data-action="pop-open" data-pop="hdev:${esc(d.id)}"><span><b>${esc(d.name)}</b></span><em style="color:${d.rssi <= -85 ? "var(--mc-err)" : d.rssi <= -75 ? "var(--mc-warn)" : "inherit"}">${Math.round(d.rssi)} dBm</em></button>`).join("")}</details>`;
+    }).join("");
+    return { icon: "mdi:wifi", c: "#e11d48", title: "Funk je Raum", sub: "Geräte-Gesundheit · Empfangsstärke (dBm)",
+      body: `${rows || `<p class="muted">Keine Geräte mit Empfangsstärke gefunden.</p>`}
+        <p class="muted small">Mittelwert je Raum, schwächste Räume zuerst. Ab −75 dBm wird es knapp, ab −85 dBm schwach – dort hilft ein Repeater oder ein Gerät mit Netzteil in der Nähe (Homematic, Zigbee).</p>` };
   }
 
   /** Geräte-Gesundheit › Gerät: Erreichbarkeit, Integration (Zustand, Tipp), Entitäten mit Zustand und „zuletzt gemeldet“. */
@@ -12951,6 +12988,7 @@ class HauswerkPanel extends HTMLElement {
     if (String(id).startsWith("mcroom:")) return this._mcRoomPop(id.slice(7));
     if (id === "mcwarn") return this._mcWarnPop();
     if (id.startsWith("hdev:")) return this._healthDevPop(id.slice(5));
+    if (id === "hbuy" || id === "hradio") return this._healthListPop(id);
     if (id === "cambig") return { icon: "mdi:cctv", c: "#e11d48", title: "Garten-Wache", sub: esc(this._pop.t || ""), wide: true,
       body: `<div class="cam-big"><img src="${esc(this._pop.src || "")}" alt="Standbild"></div>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     if (id === "agenda") return this._agendaPop();
@@ -20460,6 +20498,17 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .mc-ww-sub { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; cursor:pointer; }
 .mc-ww-sub.mc-pl .mc-ch { margin-top:2px; }
 .mc-note.warn { color:var(--mc-warn); }
+.hb-chips { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 10px; }
+.hb-chip { display:flex; align-items:baseline; gap:6px; padding:8px 12px; border-radius:12px; border:1px solid var(--line); background:var(--card); }
+.hb-chip b { font-size:18px; }
+.hr-room { border-bottom:1px solid var(--line); }
+.hr-room summary { display:flex; align-items:center; gap:10px; padding:10px 0; cursor:pointer; list-style:none; }
+.hr-room summary::-webkit-details-marker { display:none; }
+.hr-room summary b { display:block; }
+.hr-room summary small { color:var(--muted); font-size:12px; }
+.hr-room summary em { font-style:normal; font-weight:600; min-width:64px; text-align:right; }
+.hr-bar { width:80px; height:6px; border-radius:3px; background:var(--line); overflow:hidden; }
+.hr-bar i { display:block; height:100%; }
 .mc-lrn { display:flex; align-items:center; gap:10px; width:100%; padding:10px 0; background:none; border:0; border-top:1px solid var(--line); font:inherit; color:inherit; text-align:left; cursor:pointer; }
 .mc-lrn-c .mc-ch + .mc-lrn { border-top:0; }
 .mc-lrn b { font-weight:600; }

@@ -2178,3 +2178,37 @@ def water_week(daily: list[dict[str, Any]], today_iso: str, *, auto: bool, winte
         out.append({"date": day, "status": st, "why": why, "mm": mm, "hi": d.get("hi"), "lo": d.get("lo"), "cond": d.get("cond"),
                     "heat": bool(auto and heat is not None and d.get("hi") is not None and float(d["hi"]) >= heat and st in ("plan", "done", "rain"))})
     return out
+
+
+def battery_forecast(daily: list[tuple[float, float]], low: float = 20.0, today: float | None = None) -> int | None:
+    """Wann eine Batterie die Grenze erreicht – aus Tagesmitteln (Tag als Zahl, Prozent).
+
+    Nur der Abschnitt seit dem letzten Batteriewechsel zählt (Sprung nach oben um mehr als 15 %-Punkte).
+    Gerade durch die Punkte (kleinste Quadrate); braucht mindestens 14 Tage und einen erkennbaren Abfall.
+    Rückgabe: Tage ab heute bis zur Grenze (0 = schon erreicht), None = nicht absehbar (über 2 Jahre oder zu wenig Daten).
+    """
+    pts = sorted((d, v) for d, v in daily if v is not None and 0 <= v <= 100)
+    if len(pts) < 2:
+        return None
+    start = 0
+    for i in range(1, len(pts)):
+        if pts[i][1] - pts[i - 1][1] > 15:
+            start = i
+    pts = pts[start:]
+    if len(pts) < 5 or pts[-1][0] - pts[0][0] < 14:
+        return None
+    n = len(pts)
+    mx = sum(d for d, _ in pts) / n
+    my = sum(v for _, v in pts) / n
+    var = sum((d - mx) ** 2 for d, _ in pts)
+    if var <= 0:
+        return None
+    slope = sum((d - mx) * (v - my) for d, v in pts) / var
+    if slope > -0.01:  # kaum Abfall: hält noch lange
+        return None
+    now_day = pts[-1][0] if today is None else today
+    cur = my + slope * (now_day - mx)
+    if cur <= low:
+        return 0
+    days = (cur - low) / -slope
+    return int(round(days)) if days <= 730 else None

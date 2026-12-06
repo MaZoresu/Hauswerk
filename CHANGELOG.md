@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.27 – 6. Dezember 2026
+
+### Geräte-Gesundheit
+- **Batterie-Prognose:** Aus dem Verlauf der letzten 120 Tage (seit dem letzten Batteriewechsel) rechnet Hauswerk, wann eine Batterie die Grenze erreicht. Geräte, die in den nächsten 60 Tagen leer werden, stehen als „bald fällig“ in der Liste – z. B. „in ca. 3 Wochen“.
+- **Batterien kaufen:** Neues Fenster mit der Einkaufsliste der nötigen Batterietypen (z. B. „2× AA, 1× CR2032“) und allem, was im Haus verbaut ist. Der Typ kommt aus der Integration Battery Notes.
+- **Funk je Raum:** Neues Fenster mit der Empfangsstärke je Raum (Homematic, Zigbee …), schwächste Räume zuerst, aufklappbar bis zum einzelnen Gerät.
+
 ## 2026.12.26 – 2026-12-06
 
 ### Geändert – Startseite › Beetwerk

@@ -849,3 +849,16 @@ def test_vent_tau_why():
     assert L.vent_tau_why(10, 20, 60, 19, 55, 18, 90) == (None, "draußen kaum trockener")
     assert L.vent_tau_why(10, 20, None, 19, 55, 5, 80) == (None, "kein Feuchtesensor")
     assert L.vent_tau_why(10, 20, 60, 19, 55, None, None) == (None, "keine Außenfeuchte")
+
+
+def test_battery_forecast():
+    """Batterie-Prognose: linearer Abfall seit dem letzten Wechsel."""
+    pts = [(d, 100 - 0.5 * d) for d in range(0, 60)]  # 0,5 %/Tag, heute (Tag 59) 70,5 %
+    days = L.battery_forecast(pts, 20, 59)
+    assert 99 <= days <= 103
+    # Wechsel mittendrin: nur der Teil danach zählt
+    pts2 = [(d, 30 - 0.2 * d) for d in range(0, 20)] + [(d, 100 - 1.0 * (d - 20)) for d in range(20, 50)]
+    assert 48 <= L.battery_forecast(pts2, 20, 49) <= 52
+    assert L.battery_forecast([(d, 80) for d in range(30)], 20) is None  # kein Abfall
+    assert L.battery_forecast([(0, 50), (1, 49)], 20) is None  # zu wenig Daten
+    assert L.battery_forecast([(d, 30 - d) for d in range(20)], 20, 19) == 0  # schon unter der Grenze

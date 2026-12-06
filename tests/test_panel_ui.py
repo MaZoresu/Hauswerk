@@ -3537,6 +3537,19 @@ def test_neu_dezember_sicherung_gesundheit_heizkosten_urlaub(panel):
     assert "Nicht erreichbar seit" in body and "CCU3" in body and "homematicip_local" in body and "Servicemeldungen" in body and "HmIP-SWDO-I" in body, body
     assert any(m["type"] == "hauswerk/health/device" for m in p.sent())
     p.js(f"{EL}._closePop()")
+    # Batterie-Prognose, Einkaufsliste, Funk je Raum
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-health').innerText")
+    assert "Fensterkontakt Küche" in txt and "in ca. 3 Wochen" in txt and "Batterien kaufen" in txt, txt
+    p.click('.mc-health [data-pop="hbuy"]')
+    p.wait(300)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "2×" in body and "AAA" in body and "Im Haus verbaut" in body, body
+    p.js(f"{EL}._closePop()")
+    p.click('.mc-health [data-pop="hradio"]')
+    p.wait(300)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert body.index("Garage") < body.index("Wohnzimmer") and "−" in body or "-88 dBm" in body, body
+    p.js(f"{EL}._closePop()")
     # Handy: Gesundheit unter den Aufgaben; neue Aufgabe ohne „zuletzt erledigt“
     order = p.js(f"() => {{ const r = {EL}.shadowRoot; const h = r.querySelector('.mc-health'); const t = [...r.querySelectorAll('.mc-mt-c, .mc-mt-fold')].pop(); return !t || !!(t.compareDocumentPosition(h) & 4); }}")
     assert order

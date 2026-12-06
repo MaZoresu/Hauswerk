@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import logging
 import time
 import uuid
@@ -192,7 +193,43 @@ class Dienste:
         return (self.hass.data.get(DOMAIN) or {}).get(key)
 
     @perf.timed("dienste.minute")
+    async def _async_bat_forecast(self) -> None:
+        """Batterie-Prognose: Tagesmittel der letzten 120 Tage je Batterie-Sensor (Langzeitstatistik), 2× am Tag neu."""
+        now = dt_util.utcnow().timestamp()
+        if now - getattr(self, "_bat_fc_at", 0) < 12 * 3600:
+            return
+        self._bat_fc_at = now
+        ids = {st.entity_id for st in self.hass.states.async_all("sensor")
+               if st.attributes.get("device_class") == "battery" and st.attributes.get("unit_of_measurement") == "%"}
+        if not ids:
+            return
+        try:
+            from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+            from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+            start = dt_util.utcnow() - timedelta(days=120)
+            stats = await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period, self.hass, start, None, ids, "day", None, {"mean"})
+        except Exception:  # noqa: BLE001
+            return
+        from .logic import battery_forecast  # noqa: PLC0415
+        low = float(self.haus.settings.get("battery_low") or 20)
+        out = {}
+        for eid, rows in (stats or {}).items():
+            pts = []
+            for r in rows or []:
+                t = r.get("start")
+                t = t if isinstance(t, (int, float)) else t.timestamp()
+                if r.get("mean") is not None:
+                    pts.append((t / 86400, float(r["mean"])))
+            days = battery_forecast(pts, low, now / 86400)
+            if days is not None:
+                out[eid] = days
+        self._bat_fc = out
+        self._health_memo = None
+        self._changed()
+
     async def _async_tick(self, _now=None) -> None:
+        self.hass.async_create_task(self._async_bat_forecast())
         self._scan_devices()
         self._track_use()
         self._derive()
@@ -486,7 +523,8 @@ class Dienste:
                     continue
                 area = dev.area_id
                 d = devs[ent.device_id] = {"id": ent.device_id, "name": dev.name_by_user or dev.name or st.name, "area": area,
-                                           "bat": None, "low": False, "rssi": None, "n": 0, "bad": 0, "since": None}
+                                           "bat": None, "low": False, "rssi": None, "n": 0, "bad": 0, "since": None,
+                                           "bat_eid": None, "type": None, "qty": None}
             d["n"] += 1
             if st.state in ("unavailable",):
                 d["bad"] += 1
@@ -494,10 +532,19 @@ class Dienste:
                 d["since"] = min(d["since"] or t, t)
                 continue
             dc = st.attributes.get("device_class")
+            if st.domain == "sensor" and st.entity_id.endswith("_battery_type") and st.state not in ("unknown", ""):
+                d["type"] = str(st.state)  # Battery Notes: „AA“, „CR2032“ …
+                q = st.attributes.get("battery_quantity")
+                try:
+                    d["qty"] = int(q) if q is not None else d["qty"]
+                except (TypeError, ValueError):
+                    pass
             if dc == "battery":
                 if st.domain == "sensor":
                     try:
                         d["bat"] = float(st.state)
+                        if st.attributes.get("unit_of_measurement") == "%":
+                            d["bat_eid"] = st.entity_id
                     except ValueError:
                         pass
                 elif st.domain == "binary_sensor" and st.state == "on":
@@ -515,9 +562,41 @@ class Dienste:
         offline = sorted((d for d in items if d["n"] and d["bad"] == d["n"] and now - (d["since"] or now) >= 3600), key=lambda d: d["since"] or now)
         bats = sorted((d for d in items if d["bat"] is not None or d["low"]), key=lambda d: (d["bat"] if d["bat"] is not None else 0))
         weak = sorted((d for d in items if d["rssi"] is not None and d["rssi"] <= -85 and d not in offline), key=lambda d: d["rssi"])
-        pick = lambda d: {k: d[k] for k in ("id", "name", "area", "bat", "low", "rssi", "since")}  # noqa: E731
-        out = {"offline": [pick(d) for d in offline][:40], "low": [pick(d) for d in bats if d["low"] or (d["bat"] is not None and d["bat"] <= bat_low)],
-               "batteries": [pick(d) for d in bats][:80], "weak": [pick(d) for d in weak][:40], "devices": len(items), "bat_low": bat_low}
+        fc = getattr(self, "_bat_fc", {}) or {}
+        for d in items:
+            d["days"] = fc.get(d["bat_eid"]) if d["bat_eid"] else None
+            if d["type"]:  # „2× AAA“ als Typ – Menge steckt manchmal im Text
+                m = re.match(r"^\s*(\d+)\s*[x×]\s*(.+)$", d["type"])
+                if m:
+                    d["qty"], d["type"] = d["qty"] or int(m.group(1)), m.group(2).strip()
+        pick = lambda d: {k: d[k] for k in ("id", "name", "area", "bat", "low", "rssi", "since", "days", "type", "qty")}  # noqa: E731
+        is_low = lambda d: d["low"] or (d["bat"] is not None and d["bat"] <= bat_low)  # noqa: E731
+        soon = sorted((d for d in items if not is_low(d) and d["days"] is not None and d["days"] <= 60 and d not in offline), key=lambda d: d["days"])
+        # Einkaufsliste: was gerade schwach ist oder in 60 Tagen fällig wird – und was insgesamt verbaut ist
+        def tally(ds):
+            c: dict[str, int] = {}
+            for d in ds:
+                if d["type"]:
+                    c[d["type"]] = c.get(d["type"], 0) + (d["qty"] or 1)
+            return sorted(([k, v] for k, v in c.items()), key=lambda x: (-x[1], x[0]))
+        need = [d for d in items if is_low(d) or d in soon]
+        # Funk je Raum: schwächster und mittlerer Wert, wie viele schwach
+        radio: dict[str, dict[str, Any]] = {}
+        for d in items:
+            if d["rssi"] is None:
+                continue
+            r = radio.setdefault(d["area"] or "Ohne Raum", {"area": d["area"] or "Ohne Raum", "n": 0, "sum": 0.0, "min": 0.0, "weak": 0, "devs": []})
+            r["n"] += 1
+            r["sum"] += d["rssi"]
+            r["min"] = min(r["min"], d["rssi"])
+            r["weak"] += d["rssi"] <= -85
+            r["devs"].append({"id": d["id"], "name": d["name"], "rssi": d["rssi"]})
+        radio_l = sorted(({"area": r["area"], "n": r["n"], "avg": round(r["sum"] / r["n"]), "min": round(r["min"]), "weak": r["weak"],
+                           "devs": sorted(r["devs"], key=lambda x: x["rssi"])[:12]} for r in radio.values()), key=lambda r: r["avg"])
+        out = {"offline": [pick(d) for d in offline][:40], "low": [pick(d) for d in bats if is_low(d)],
+               "batteries": [pick(d) for d in bats][:80], "weak": [pick(d) for d in weak][:40], "devices": len(items), "bat_low": bat_low,
+               "soon": [pick(d) for d in soon][:20], "buy": tally(need), "installed": tally(items),
+               "untyped": len([d for d in need if not d["type"]]), "radio": radio_l}
         self._health_memo = (now, out)
         return out
 
