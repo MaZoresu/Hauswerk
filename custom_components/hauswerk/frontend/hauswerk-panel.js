@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.24";
+const VERSION = "2026.12.25";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -675,7 +675,7 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
   ["prevent_opening_after_ventilation_end", "Nach dem Lüften nicht öffnen"], ["prevent_opening_multiple_times", "Nur einmal am Tag öffnen"],
   ["prevent_closing_multiple_times", "Nur einmal am Tag schließen"], ["prevent_shading_multiple_times", "Nur einmal am Tag beschatten"]];
 // Pop-ups, die zu den zentralen Hauswerk-Einstellungen gehören (alle anderen gehören zu Heizwerk)
-const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "modes", "maint", "weekly"];
+const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "weekly"];
 // Akzentfarben der Darstellung: [gespeicherter Wert (null = Standard), Name, Anzeigefarbe]
 const ACCENTS = [
   [null, "Türkis", "#14b8a6"], ["#0ea5e9", "Himmelblau"], ["#3b82f6", "Blau"], ["#8b5cf6", "Violett"],
@@ -3338,7 +3338,7 @@ class HauswerkPanel extends HTMLElement {
     const floors = [...new Set(rooms.map((x) => x.fl.floor))];
     const roomHtml = floors.map((fl) => `${floors.length > 1 ? `<div class="mc-sub">${FL[fl] ?? `Ebene ${fl}`}</div>` : ""}<div class="mc-grid">${rooms.filter((x) => x.fl.floor === fl).map(roomTile).join("")}</div>`).join("");
     const nLoose = loose.reduce((n, x) => n + x.lights.length + x.covers.length, 0);
-    const main = `${this._setupCard()}${this._modesBar()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
+    const main = `${this._setupCard()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
       ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}
       ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
     if (this._tablet) {
@@ -3346,19 +3346,11 @@ class HauswerkPanel extends HTMLElement {
       const side = `<div class="mc-clock big"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
         ${this._mcWeather()}
         ${this._nowBox(warn, true) || `<div class="ws-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles in Ordnung</div>`}`;
-      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main">${this._setupCard()}${this._modesBar()}<div class="mc-grid">${modHtml}</div></div></div>`;
+      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main">${this._setupCard()}<div class="mc-grid">${modHtml}</div></div></div>`;
     }
     return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
   }
 
-  /** Hausmodi als Knopfleiste (Startseite und Tablet). */
-  _modesBar() {
-    const hd = this._status?.dienste;
-    if (!hd?.modes || !this._data?.settings?.hd_modes_show) return "";
-    const last = hd.last_mode && Date.now() - new Date(hd.last_mode.at) < 12 * 3600000 ? hd.last_mode.mode : null;
-    return `<div class="hmodes">${Object.entries(hd.modes).map(([k, m]) => `<button class="hmode ${last === k ? "on" : ""}" data-action="house-mode" data-mode="${k}" title="${esc((m.actions || []).map((a) => hd.actions?.[a] || a).join(" · "))}"><ha-icon icon="${m.icon}"></ha-icon><span>${esc(m.name)}</span></button>`).join("")}
-      ${this._admin ? `<button class="hmode set" data-action="settings-go" data-sub="modes" title="Hausmodi einstellen"><ha-icon icon="mdi:tune-variant"></ha-icon></button>` : ""}</div>`;
-  }
   /** Hinweis „Hauswerk einrichten“, solange Pflichtschritte fehlen (ausblendbar). */
   _setupCard() {
     if (!this._admin) return "";
@@ -6955,7 +6947,7 @@ class HauswerkPanel extends HTMLElement {
             <div class="field"><span><ha-icon icon="mdi:doorbell"></ha-icon> Klingel${p.ww_explicit ? lz("ww_bell") : !p.ww_bell && E.bell ? ` (leer = automatisch: ${esc(this._entityName(E.bell))})` : ""}</span>${this._picker("ww_bell", p.ww_bell ? [p.ww_bell] : [])}</div>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Als Klingel geht ein Ereignis (z. B. Türklingel-Taster), ein Schalter, Binärsensor oder Helfer (klingelt beim Einschalten) oder ein Knopf (klingelt beim Drücken).</p>
             <div class="field"><span><ha-icon icon="mdi:cctv"></ha-icon> Kamera fürs Bild${p.ww_explicit ? lz("ww_camera") : !p.ww_camera && E.camera ? ` (leer = automatisch: ${esc(this._entityName(E.camera))})` : ""}</span>${this._picker("ww_camera", p.ww_camera ? [p.ww_camera] : [])}</div>
-            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Scharf und unscharf schaltet Wachwerk nur Alarmanlagen ohne Code (z. B. Alarmo). Die Hausmodi „Wir gehen“ und „Wir sind da“ können das mit erledigen.</p>` };
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Scharf und unscharf schaltet Wachwerk nur Alarmanlagen ohne Code (z. B. Alarmo).</p>` };
       default:
         return null;
     }
@@ -6984,18 +6976,6 @@ class HauswerkPanel extends HTMLElement {
   _hdPop(id, p, { sw, head, dis }) {
     const hd = this._status?.dienste || {};
     switch (id) {
-      case "modes": {
-        const modes = p.hd_modes || {};
-        const acts = hd.actions || {};
-        const blk = (k, m) => {
-          const on = new Set(modes[k] || m.actions || []);
-          return `${head(m.icon, m.name)}<div class="rq-quick">${Object.entries(acts).map(([a, l]) => `<button class="pill ${on.has(a) ? "on" : ""}" data-action="hd-mode-act" data-mode="${k}" data-a="${a}" ${dis}>${esc(l)}</button>`).join("")}</div>`;
-        };
-        return { icon: "mdi:home-switch-outline", c: "#14b8a6", title: "Hausmodi", sub: "Hauswerk · ein Tipp, alle Module",
-          body: `<div class="wxrows">${this._setRow("hdms", "Knöpfe auf der Startseite", "Gute Nacht, Guten Morgen, Wir gehen, Wir sind da", sw("hd_modes_show"), "Zeigt die vier Hausmodi als Knöpfe auf der Startseite und am Tablet. Aus = keine Knöpfe; was ein Modus tut, bleibt hier gespeichert.")}</div>
-            <p class="muted">Jeder Modus erledigt die gewählten Schritte über die Module (Lichtwerk, Rollwerk, Heizwerk, Beetwerk, Wachwerk) und sagt danach, was noch offen ist.</p>
-            ${Object.entries(hd.modes || {}).map(([k, m]) => blk(k, m)).join("")}` };
-      }
       case "maint": {
         const tasks = hd.tasks || [];
         const own = new Set((p.hd_tasks || []).map((t) => t.name));
@@ -11980,7 +11960,6 @@ class HauswerkPanel extends HTMLElement {
           const due = (hd.tasks || []).filter((t) => t.left != null && t.left <= 0);
           const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
           return hd.modes ? [
-            { g: "Alltag", id: "modes", icon: "mdi:home-switch-outline", c: "#14b8a6", title: "Hausmodi", sum: p.hd_modes_show ? `auf der Startseite · ${Object.values(hd.modes).map((m) => m.name).join(", ")}` : "Knöpfe ausgeblendet", words: "gute nacht guten morgen wir gehen wir sind da modus szene" },
             { g: "Alltag", id: "maint", t: "oft", icon: "mdi:wrench-clock", c: "#14b8a6", title: "Wartung", sum: due.length ? `fällig: ${due.slice(0, 3).map((t) => t.name).join(", ")}${due.length > 3 ? " …" : ""}` : `${(hd.tasks || []).length} Aufgaben · nichts fällig`, val: due.length ? String(due.length) : "", warn: due.length > 0, words: "wartung fällig rauchmelder filter entlüften batterie aufgabe erinnerung" },
             { g: "Alltag", id: "weekly", icon: "mdi:newspaper-variant-outline", c: "#14b8a6", title: "Wochenbericht", sum: p.hd_weekly !== false ? `${DAYS[Number(p.hd_weekly_day ?? 6)]} ${p.hd_weekly_time || "18:00"} Uhr` : "aus", val: p.hd_weekly !== false ? "an" : "aus", words: "wochenbericht bericht woche zusammenfassung" },
           ] : [];
@@ -13111,7 +13090,7 @@ class HauswerkPanel extends HTMLElement {
     const BWA = { bwzones: ["bwwater", "zones"], bwprice: ["bwwater", "plan"], bwtake: ["bwwater", "take"], bwheat: ["bwwatch", "heat"], bwseason: ["bwwatch", "season"], bwplanw: ["bwplan", "weather"], bwplanx: ["bwplan", "dev"] };
     if (BWA[id] && this._pop?.draft) { if (!this._pop.draft.t) this._pop.draft.t = BWA[id][1]; id = BWA[id][0]; }
     const bwTabs = (list) => { const t = this._pop?.draft?.t || list[0][0]; return `<nav class="segs small rwc-tabs">${list.map(([v, l, i]) => `<button class="seg ${t === v ? "on" : ""}" data-action="bw-tab" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</nav>`; };
-    if (["modes", "maint", "weekly"].includes(id)) return this._hdPop(id, p, { sw, head, dis });
+    if (["maint", "weekly"].includes(id)) return this._hdPop(id, p, { sw, head, dis });
     const rooms = this._rooms();
     const st = s.rooms || {};
     const date = (iso, time = false) =>
@@ -15999,19 +15978,6 @@ class HauswerkPanel extends HTMLElement {
         this._instantSave("bw_plan_days");
         break;
       }
-      case "house-mode": {
-        el.disabled = true;
-        try {
-          const res = await this._ws({ type: "hauswerk/haus/mode", mode: el.dataset.mode });
-          await this._hdReload();
-          this._renderMain();
-          const open = (res.open || []).map((o) => o.name);
-          this._toast(`${res.name}: ${(res.done || []).join(", ") || "nichts zu tun"}${open.length ? ` · noch offen: ${open.join(", ")}` : ""}`);
-        } finally {
-          el.disabled = false;
-        }
-        break;
-      }
       case "ww-alarm": {
         await this._ws({ type: "hauswerk/wachwerk/alarm", action: el.dataset.v });
         this._toast(el.dataset.v === "off" ? "Alarmanlage unscharf" : "Alarmanlage wird scharf geschaltet");
@@ -16043,19 +16009,6 @@ class HauswerkPanel extends HTMLElement {
         this._settings.hd_tasks = (this._settings.hd_tasks || []).filter((x) => x.id !== el.dataset.id);
         await this._instantSave("hd_tasks");
         await this._hdReload();
-        break;
-      }
-      case "hd-mode-act": {
-        const hd = this._status?.dienste || {};
-        const modes = JSON.parse(JSON.stringify(this._settings.hd_modes || {}));
-        const k = el.dataset.mode;
-        const cur = new Set(modes[k] || hd.modes?.[k]?.actions || []);
-        if (cur.has(el.dataset.a)) cur.delete(el.dataset.a);
-        else cur.add(el.dataset.a);
-        modes[k] = Object.keys(hd.actions || {}).filter((a) => cur.has(a));
-        this._settings.hd_modes = modes;
-        this._refreshSettings();
-        this._instantSave("hd_modes");
         break;
       }
       case "weekly": {
@@ -18383,14 +18336,6 @@ p ha-icon { --mdc-icon-size:16px; vertical-align:-3px; color:var(--accent); marg
 .link.inline { font-size:13px; }
 .count { font-size:12px; font-weight:700; color:var(--muted); background:var(--card2); border-radius:99px; padding:2px 9px; }
 .hchip.warn { background:rgba(250,204,21,.22); }
-.hmodes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0; }
-.hmode { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:14px; border:1px solid var(--line2); cursor:pointer; }
-.hmode > ha-icon { --mdc-icon-size:22px; color:var(--muted); }
-.hmode > span:first-of-type { flex:1; min-width:0; }
-.hmode b { display:block; font-size:14px; }
-.hmode small { display:block; color:var(--muted); font-size:12px; }
-.hmode.on { border-color:#e879f9; background:color-mix(in srgb, #e879f9 10%, var(--card)); }
-.hmode.on > ha-icon { color:#e879f9; }
 .notes { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 6px; }
 .note { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:99px; font-size:13px; font-weight:600; color:var(--ct); background:color-mix(in srgb, var(--c) 13%, transparent); border:1px solid color-mix(in srgb, var(--c) 30%, transparent); }
 .room-note.pre { background:color-mix(in srgb, #fb923c 13%, transparent); }
@@ -19822,7 +19767,6 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
 @media (max-width:600px) {
   /* unten Platz für die Navigationsleiste lassen, sonst verdeckt sie das Ende der letzten Kachel */
   .app { padding:10px 12px calc(96px + env(safe-area-inset-bottom)); }
-  .hmodes { grid-template-columns:1fr; }
   .top { padding:6px 10px 0; }
   .bar { gap:8px; }
   .brand svg { width:36px; height:36px; }
@@ -20844,17 +20788,6 @@ button.br-l:hover { background:color-mix(in srgb, var(--text) 6%, transparent); 
 .bws-b i { width:100%; border-radius:4px 4px 2px 2px; background:#16a34a; min-height:2px; } .bws-b small { font-size:10px; color:var(--muted); }
 .bw-w { display:flex; align-items:center; gap:12px; } .bw-w-t { display:flex; flex-direction:column; } .bw-w-t small { color:var(--muted); }
 .sv-t { font-size:.8em; color:#cbd5e1; }
-.hmodes { display:grid; grid-template-columns:repeat(4, 1fr) auto; gap:10px; margin:12px 0 4px; }
-@media (max-width:600px) { .hmodes { grid-template-columns:1fr 1fr; } .hmode.set { display:none; } }
-.hmode { all:unset; cursor:pointer; box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; padding:0 14px; border-radius:14px; border:1px solid var(--line); background:var(--card); font-size:14px; font-weight:600; color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.06); }
-.hmode ha-icon { color:#14b8a6; --mdc-icon-size:22px; }
-.hmode.on { border-color:#14b8a6; background:color-mix(in srgb, #14b8a6 12%, var(--card)); }
-.hmode.set { width:48px; padding:0; }
-.hmode.set ha-icon { color:var(--muted); }
-.hmode:disabled { opacity:.5; cursor:wait; }
-.ws-l .hmodes { margin-top:16px; grid-template-columns:1fr 1fr; }
-.ws-l .hmode { min-height:56px; font-size:15px; }
-.ws-l .hmode.set { display:none; }
 .qrow { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
 .qrow .qbtn { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 16px; border-radius:12px; border:1px solid var(--line); background:color-mix(in srgb, var(--text) 6%, transparent); font-size:14px; font-weight:600; }
 .hd-add { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }

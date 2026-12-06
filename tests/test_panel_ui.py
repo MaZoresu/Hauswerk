@@ -2090,7 +2090,7 @@ def test_funk_wer_funkt(panel):
 
 def test_wachwerk_und_hausdienste(panel):
     """Wachwerk: eigenes Modul mit Melder, Warnungen, Türen, Alarmanlage und Klingel; Einstellungen im Reiter Wachwerk.
-    Hausdienste: Hausmodi auf der Startseite, Wartung (Erledigt, Hinzufügen), Wochenbericht mit Vorschau, Glocke."""
+    Hausdienste: keine Hausmodi mehr, Wartung (Erledigt, Hinzufügen), Wochenbericht mit Vorschau, Glocke."""
     p = panel
     p.view("security")
     p.wait(300)
@@ -2111,16 +2111,15 @@ def test_wachwerk_und_hausdienste(panel):
     p.js(f"() => {{ const i = {EL}.shadowRoot.querySelector('#pop input[data-set=\"ww_fire_lights\"]'); i.checked = false; i.dispatchEvent(new Event('change', {{ bubbles: true }})); }}")
     p.wait(300)
     p.js(f"{EL}._closePop()")
-    # Hausmodi auf der Startseite
+    # Hausmodi gibt es nicht mehr: weder auf der Startseite noch in den Einstellungen
     p.view("start")
     p.wait(300)
-    assert not p.has(".hmode")  # Standard: keine Knöpfe auf der Startseite
     p.js(f"() => {{ {EL}._data.settings.hd_modes_show = true; {EL}._renderMain(); }}")
     p.wait(300)
-    assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('.hmode')].map((b) => b.textContent.trim()).slice(0, 4)") == ["Gute Nacht", "Guten Morgen", "Wir gehen", "Wir sind da"]
-    p.click('.hmode[data-mode="night"]')
+    assert not p.has(".hmode")
+    p.view("house")
     p.wait(300)
-    assert [m for m in p.sent() if m["type"] == "hauswerk/haus/mode"][-1]["mode"] == "night"
+    assert "Hausmodi" not in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     # Glocke: fällige Wartung und Warnung
     hints = p.js(f"{EL}._hints().map((h) => h.text)")
     assert "Wartung fällig: Rauchmelder testen" in hints and "Amtliche Warnung vor Sturmböen" in hints, hints

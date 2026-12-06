@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.25 – 2026-12-06
+
+### Entfernt – Hausmodi
+- Die Hausmodi „Gute Nacht“, „Guten Morgen“, „Wir gehen“ und „Wir sind da“ sind aus Hauswerk entfernt: keine Zeile mehr unter Einstellungen › Haus, kein Fenster zum Einstellen und keine Knöpfe auf der Startseite bzw. am Tablet.
+- Anwesenheit, Urlaub, Gäste, Party und Eco bleiben wie gewohnt unter Anwesenheit.
+
 ## 2026.12.24 – 2026-12-05
 
 ### Behoben – Tablet: „Einstellungen“ unten in der Leiste abgeschnitten
