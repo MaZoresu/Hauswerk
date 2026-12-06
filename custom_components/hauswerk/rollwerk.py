@@ -1116,7 +1116,7 @@ class Rollwerk:
                     nm = self._name(entity_id)
                     self.haus.notify(f"rw_cover:{entity_id}", "cover", "Rollladen nicht erreichbar",
                                      f"{nm}{f' im Raum {area}' if area and area.lower() not in nm.lower() else ''} meldet sich seit "
-                                     f"{int((now - rt['bad_since']) // 60)} Min. nicht – Funk oder Strom prüfen", room_name=area)
+                                     f"{int((now - rt['bad_since']) // 60)} Min. nicht – Funk oder Strom prüfen", room_name=area, actions=[{"title": "Gesehen", "do": "ack"}])
                 continue
             if rt.pop("bad_since", None) is not None:
                 self.haus.clear(f"rw_cover:{entity_id}")

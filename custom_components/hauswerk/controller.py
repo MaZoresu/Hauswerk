@@ -2251,9 +2251,9 @@ class Heizen:
             key = f"offline:{entity_id}"
             if state is not None and state.state in BAD_STATES and now - state.last_changed.timestamp() >= limit:
                 self.haus.notify(key, "offline", "Thermostat nicht erreichbar",
-                                 f"{state.name} ({name}) seit {int((now - state.last_changed.timestamp()) // 60)} Min.", room_id, name)
-            else:
-                self.haus.clear(key)
+                                 f"{state.name} ({name}) seit {int((now - state.last_changed.timestamp()) // 60)} Min.", room_id, name, actions=[{"title": "Gesehen", "do": "ack"}])
+            elif state is not None and state.state not in BAD_STATES:
+                self.haus.clear(key)  # erst wenn es sich wieder meldet – nicht schon kurz nach einem Neustart
         # Batterie schwach – nur laut Battery Notes; „Gewechselt“ trägt den Wechsel dort ein
         from . import batnotes  # noqa: PLC0415
         low = {b["device_id"]: b for b in result.get("battery_low") or []}

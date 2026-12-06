@@ -5002,3 +5002,31 @@ def test_geraet_helfer(hw):
     assert G.area_of(hass, "switch.fremd") is None
     assert G.row_time({"start": 0}).year == 1970 and G.row_time({}) is None
     assert asyncio.run(G.async_stats(hass, [], None)) == {}
+
+
+def test_nicht_erreichbar_nicht_nach_jedem_neustart(hw):
+    """„Leuchte nicht erreichbar“ kam nach jedem Neustart erneut: die Wiederholsperre übersteht jetzt den Neustart."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 6, 17, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_channels": ["svc:mobile_app_pixel"], "notify_quiet": False})
+        haus.notify("lw_off:light.fenster", "offline", "Leuchte nicht erreichbar", "Fenster – 15 Min.",
+                    actions=[{"title": "Gesehen", "do": "ack"}])
+        await asyncio.sleep(0)
+        assert sum(1 for c in hass.calls if c[0] == "notify") == 1
+        # Neustart: neue Instanz mit demselben Speicher, die Leuchte ist weiter weg
+        hass2 = Hass()
+        _log2, haus2, _ctl2 = await _setup(hw, hass2)
+        haus2.notify("lw_off:light.fenster", "offline", "Leuchte nicht erreichbar", "Fenster – 15 Min.")
+        await asyncio.sleep(0)
+        assert not [c for c in hass2.calls if c[0] == "notify"]
+        # meldet sie sich wieder, darf es beim nächsten Ausfall erneut kommen
+        haus2.clear("lw_off:light.fenster")
+        haus2.notify("lw_off:light.fenster", "offline", "Leuchte nicht erreichbar", "Fenster – 15 Min.")
+        await asyncio.sleep(0)
+        assert len([c for c in hass2.calls if c[0] == "notify"]) == 1
+
+    asyncio.run(run())

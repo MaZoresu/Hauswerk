@@ -783,9 +783,9 @@ class Lichtwerk:
                 area = self._area(eid)
                 self.haus.notify(f"lw_off:{eid}", "light_offline", "Leuchte nicht erreichbar",
                                  f"{self._name(eid)}{f' im Raum {area}' if area and area.lower() not in self._name(eid).lower() else ''} meldet sich seit "
-                                 f"{int((now - rt['bad_since']) // 60)} Min. nicht – Funk oder Strom prüfen", room_name=area)
-            elif not rt.get("bad_since"):
-                self.haus.clear(f"lw_off:{eid}")
+                                 f"{int((now - rt['bad_since']) // 60)} Min. nicht – Funk oder Strom prüfen", room_name=area, actions=[{"title": "Gesehen", "do": "ack"}])
+            elif not rt.get("bad_since") and (st := self.hass.states.get(eid)) is not None and st.state not in BAD:
+                self.haus.clear(f"lw_off:{eid}")  # erst wenn sie sich wieder meldet
 
     # ------------------------------------------------------------ Panel
     def _next(self, eid: str, prof: dict, now_min: float) -> dict | None:

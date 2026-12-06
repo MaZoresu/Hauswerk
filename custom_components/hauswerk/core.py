@@ -208,6 +208,8 @@ class Haus:
         now = dt_util.utcnow().timestamp()
         self._actions = {k: v for k, v in (stored.get("notify_actions") or {}).items() if v.get("exp", 0) > now}
         self._acked = dict(stored.get("notify_acked") or {})
+        # Wiederholsperre übersteht den Neustart – sonst kommt z. B. „nicht erreichbar“ nach jedem Neustart erneut
+        self._sent = {k: v for k, v in (stored.get("notify_sent") or {}).items() if now - v < NOTIFY_REPEAT}
         self._snooze = {k: v for k, v in (stored.get("notify_snooze") or {}).items() if v > now}
         self._hold = {k: v for k, v in (stored.get("notify_hold") or {}).items() if v > now}
         self._live = {k: v for k, v in (stored.get("live") or {}).items() if now - v.get("t0", 0) < 8 * 3600}
@@ -216,7 +218,7 @@ class Haus:
 
     def _data(self) -> dict:
         return {"settings": self.settings, "notify_health": self.notify_health, "notify_hist": self.notify_hist[-40:],
-                "notify_actions": self._actions, "notify_acked": self._acked, "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
+                "notify_actions": self._actions, "notify_acked": self._acked, "notify_sent": self._sent, "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
                 "live": getattr(self, "_live", {})}
 
     def _save(self) -> None:
@@ -972,6 +974,7 @@ class Haus:
         if key in self._queued or now - self._sent.get(key, 0) < NOTIFY_REPEAT:
             return
         self._sent[key] = now
+        self._save()
         important = mode == "important"
         chosen = list(channels) if channels else self.channels_for(kind)  # z. B. nur an die zuständige Person
         targets = [c for c in chosen if c not in set(self.settings.get("notify_off") or [])]
@@ -1028,9 +1031,9 @@ class Haus:
             self.hass.async_create_task(self._async_call(
                 "persistent_notification", "dismiss", {"notification_id": self._ha_id(key)}))
         self._active.discard(key)
-        self._sent.pop(key, None)
+        was_sent = self._sent.pop(key, None) is not None
         self._queued.pop(key, None)
-        if self._acked.pop(key, None) is not None or self._snooze.pop(key, None) is not None:
+        if (self._acked.pop(key, None) is not None) | (self._snooze.pop(key, None) is not None) | was_sent:
             self._save()
 
     @callback

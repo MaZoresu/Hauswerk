@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.41 – 6. Dezember 2026
+
+### Behoben – „nicht erreichbar“ nach jedem Neustart
+- „Leuchte nicht erreichbar“ (und ebenso Rollladen bzw. Thermostat) kam nach jedem Neustart von Home Assistant erneut, wenn das Gerät weiter offline war. Hauswerk vergaß beim Neustart, dass es schon gemeldet hatte.
+- Jetzt übersteht die Wiederholsperre den Neustart: Dieselbe Meldung kommt erst wieder, wenn sich das Gerät zwischendurch gemeldet hat – oder frühestens nach 12 Stunden. Beim Thermostat zählt kurz nach dem Start nicht mehr als „wieder da“.
+- **Neuer Knopf „Gesehen“** in diesen Nachrichten: Danach ist Ruhe, bis das Gerät wieder erreichbar war – auch über Neustarts hinweg.
+
 ## 2026.12.40 – 6. Dezember 2026
 
 ### Intern – Aufräumen, Schritt 3
