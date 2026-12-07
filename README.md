@@ -15,6 +15,8 @@ Haussteuerung für Home Assistant mit eigenem Seitenmenü-Panel. Die Startseite 
 | <img src="docs/icons/lichtwerk.svg" height="20"> **Lichtwerk** | Licht nach dem Vorbild des Blueprints „Smart Light“: Sonne, Helligkeit, Uhrzeit, Entität, Bewegung, Nachtlicht, dynamisches Licht, von Hand, Anwesenheit und Urlaubs-Simulation |
 | <img src="docs/icons/beetwerk.svg" height="20"> **Beetwerk** | Garten: Mähroboter (Start, Pause, Station, Feierabend, Winterpause) mit Mähpause bei Regen, nassem Boden, Frost und Bewässerung; Bewässerung (Ventil, Bodenfeuchte, Smart Irrigation); Fehler- und Wartungs-Hinweise |
 | **Wachwerk** | Sicherheit: Rauch-, CO- und Wassermelder (bei Rauch Rollläden hoch, Licht an), amtliche Warnungen (NINA, DWD), Türen und Tore, Alarmanlage (z. B. Alarmo), Klingel mit Kamerabild, Check beim Verlassen |
+| **Putzwerk** | Saugroboter mit Garage: Räume von der Karte mit Ampel, Raumreinigung, Garage öffnen und schließen, Verbrauchsmaterial |
+| **Druckwerk** | 3D-Drucker (Bambu Lab): Druck live mit Fortschritt, Schicht, Temperaturen und Titelbild, AMS mit Filament, Restmenge und Feuchte, Druckbuch mit Strom und Kosten je Druck, Steckdose nach dem Abkühlen aus, Wartung nach Druckstunden |
 
 Dazu kommen **Hausdienste** im Kern – ohne eigenes Modul: **Wartung** (eigener Bereich: Aufgaben nach Zeit, Saison oder Nutzung, Fachbetrieb mit Termin, Kosten und Verlauf, dazu automatische Aufgaben – auch als Aufgabenliste und Kalender in Home Assistant) der **Wochenbericht** als Nachricht und der **Jahresrückblick**.
 
@@ -69,6 +71,11 @@ Lichtwerk                   Modul Licht
 Beetwerk                    Modul Garten
   ├─ Garten                 /hauswerk/beetwerk/garten
   └─ Einstellungen          /hauswerk/beetwerk/einstellungen
+Druckwerk                   Modul 3D-Drucker
+  ├─ Drucker                /hauswerk/druckwerk/drucker
+  ├─ Filament               /hauswerk/druckwerk/filament
+  ├─ Verlauf                /hauswerk/druckwerk/verlauf
+  └─ Einstellungen          /hauswerk/druckwerk/einstellungen
 ⚙ Einstellungen            /hauswerk/einstellungen  (zentral, für alle Module)
   └─ Protokoll              /hauswerk/protokoll  (was wann warum entschieden wurde)
 🔔 Hinweise                 Pop-up mit allem, was zu beheben oder gut zu wissen ist
@@ -258,6 +265,16 @@ Wachwerk findet die Sicherheitsgeräte selbst (Einstellungen › Wachwerk, dort 
 - **Türen & Tore:** Hinweis, wenn länger offen als eingestellt; beim Verlassen des Hauses ein **Check**, was noch offen (Türen, Fenster aus Heizwerk) oder an ist (Lichter aus Lichtwerk).
 - **Alarmanlage** (ohne Code, z. B. Alarmo): scharf abwesend / zu Hause / Nacht oder unscharf – auf der Seite und als Wand-Kachel.
 - **Klingel:** Nachricht mit Kamerabild, Zähler der Woche.
+
+# Modul Druckwerk
+
+Für 3D-Drucker von Bambu Lab mit der Integration „Bambu Lab“ (HACS). Unter Einstellungen › Druckwerk den Sensor „Druckstatus“ des Druckers und seine Steckdose wählen; alles Übrige findet Druckwerk am Gerät (auch das AMS).
+
+- **Drucker:** Fortschrittsring, Schicht, fertig um, Restzeit, Gewicht, Strom bisher; Düse, Bett und Druckraum mit Ziel; Kamera bzw. Titelbild; Druckraumlicht und Steckdose. Pause und Abbrechen nur, wenn die Integration dafür Knöpfe hat (nicht bei Bambu-Cloud mit Autorisierung).
+- **Filament:** AMS-Slots mit Farbe, Typ, Restmenge und „in Benutzung“, Feuchte-Ampel mit Grenze, Trocknung mit Restzeit.
+- **Verlauf:** 30 Tage (Drucke, Erfolgsquote, Stunden, Filament, Strom, Kosten, Bereitschaft), jeder Druck mit Dauer, Gewicht, kWh und € (Strompreis aus dem Energie-Dashboard, Filament je kg einstellbar), Wartung nach Druckstunden mit „Erledigt“.
+- **Nachrichten:** fertig mit Titelbild, Fehler (HMS, Druckfehler), abgebrochen, vom Drucker angehalten (z. B. Filament leer), AMS zu feucht, Filament fast leer, Wartung fällig; Live-Kachel auf dem iPhone während des Drucks.
+- **Steckdose aus nach dem Druck** (auf Wunsch): sobald Düse und Bett unter der Grenze sind (Standard 40 °C) und die Wartezeit um ist – nie während Druck, Pause oder Trocknung.
 
 # Hausdienste
 

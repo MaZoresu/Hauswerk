@@ -13,7 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from .const import MODULE_CLEAN, MODULE_SECURITY, MODULE_SERVICES
+from .const import MODULE_CLEAN, MODULE_PRINT, MODULE_SECURITY, MODULE_SERVICES
 from .const import DOMAIN, MODULE_GARDEN, MODULE_HEATING, MODULE_HOUSE, MODULE_LIGHT, MODULE_LOG, MODULE_POWER, MODULE_SHUTTER
 
 TO_REDACT = {"notify_targets", "latitude", "longitude", "gps_accuracy", "user_id", "entity_picture"}
@@ -87,6 +87,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     clean = data.get(MODULE_CLEAN)
     if clean is not None:
         out["putzwerk"] = {"settings": clean.settings, "status": clean.status()}
+    prn = data.get(MODULE_PRINT)
+    if prn is not None:
+        out["druckwerk"] = {"settings": prn.settings, "status": prn.status()}
     services = data.get(MODULE_SERVICES)
     if services is not None:
         out["dienste"] = {"settings": services.settings, "status": services.status()}

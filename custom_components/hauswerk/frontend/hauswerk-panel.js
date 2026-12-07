@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.50";
+const VERSION = "2026.12.51";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -149,6 +149,8 @@ const NK_KINDS = [
   { k: "frostout", g: "Wachwerk", icon: "mdi:snowflake-alert", c: "#38bdf8", title: "Frost heute Nacht", def: "normal", ex: ["Frost heute Nacht (−3 °C)", "tiefster Wert gegen 05:00 Uhr – Außenwasserhahn zu, Gartenschlauch und Gartenleitung leer, Kübelpflanzen rein?"], text: "Abends (Oktober–April), wenn in der Nacht Frost kommt." },
   { k: "uv", g: "Wachwerk", icon: "mdi:weather-sunny-alert", c: "#f59e0b", title: "UV & Hitze", def: "normal", ex: ["Heute UV-Index bis 7 · bis 31 °C", "Sonnenschutz, mittags Schatten – viel trinken, Rollläden auf der Sonnenseite runter"], text: "Morgens, wenn UV-Index bzw. Temperatur die Grenze erreichen." },
   { k: "vacuum", g: "Putzwerk", icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter fertig", def: "normal", ex: ["Robiboter fertig", "11 m² · 21 Min."], text: "Wenn der Saugroboter nach einer Reinigung wieder in der Station steht." },
+  { k: "print", g: "Druckwerk", icon: "mdi:printer-3d", c: "#7c3aed", title: "3D-Drucker", def: "normal", ex: ["3D-Drucker fertig", "Gridfinity Base – 1:14 Std., 38 g, 0,12 kWh · 0,80 €"], text: "Druck fertig (mit Titelbild), AMS zu feucht, Filament fast leer, Wartung fällig." },
+  { k: "print_alarm", g: "Druckwerk", icon: "mdi:printer-3d-off", c: "#ef4444", title: "3D-Drucker braucht Hilfe", def: "important", ex: ["3D-Drucker hat angehalten", "Filament leer – Gridfinity Base wartet"], text: "Fehler am Drucker (HMS, Druckfehler), Druck abgebrochen oder vom Drucker angehalten." },
   { k: "vacuum_alarm", g: "Putzwerk", icon: "mdi:robot-vacuum-alert", c: "#ef4444", title: "Saugroboter braucht Hilfe", def: "important", ex: ["Robiboter braucht Hilfe", "steckt fest"], text: "Fehler am Roboter oder an der Station, Wassertank leer." },
   { k: "pollen", g: "Wachwerk", icon: "mdi:flower-pollen", c: "#84cc16", title: "Pollenflug", def: "normal", ex: ["Pollenflug: Birke mittel bis hoch", "Heute Birke mittel bis hoch · morgen Birke hoch – Fenster tagsüber zu, lüften am besten spät abends oder nach Regen"], text: "Einmal am Tag, wenn eine gewählte Pollenart die Stufe erreicht (Wachwerk › Pollenflug)." },
   { k: "detector", g: "Wachwerk", icon: "mdi:smoke-detector-variant-off", c: "#f59e0b", title: "Melder stumm", def: "normal", ex: ["Melder meldet sich nicht", "Rauchmelder Flur seit 26 Std. – Batterie bzw. Funk prüfen"], text: "Ein Rauch-, CO- oder Wassermelder hat sich lange nicht gemeldet (Wachwerk › Melder)." },
@@ -164,9 +166,9 @@ const NK_KINDS = [
 const NK_BTNS = {
   light_away: ["Alle aus", "Gesehen"], leave: ["Lichter aus", "Gesehen"], window: ["In 30 Min.", "Gesehen"], vent_done: ["10 Min. später", "Gesehen"],
   storm: ["In 30 Min.", "Gesehen"], door: ["Schließen (Tor)", "In 30 Min.", "Gesehen"], mower_guard: ["Garten frei", "2 Std. belegt"], mower: ["Gesehen"],
-  maint: ["Erledigt", "In 1 Woche"], curve: ["Gesehen"], weekly: ["Hauswerk öffnen"], updates: ["Ansehen", "Gesehen"], power: ["Gesehen"], bell: ["Wachwerk öffnen"], waste: ["Erledigt"], battery: ["Gesehen"],
+  maint: ["Erledigt", "In 1 Woche"], print: ["Ansehen"], print_alarm: ["Ansehen", "Gesehen"], curve: ["Gesehen"], weekly: ["Hauswerk öffnen"], updates: ["Ansehen", "Gesehen"], power: ["Gesehen"], bell: ["Wachwerk öffnen"], waste: ["Erledigt"], battery: ["Gesehen"],
 };
-const NK_GROUPS = { Putzwerk: ["#0891b2", "logo:putzwerk"], Heizwerk: ["#f97316", "logo:heizen"], "Lüften": ["#22d3ee", "mdi:weather-windy"], Rollwerk: ["#0ea5e9", "logo:rollwerk"], Kraftwerk: ["#eab308", "logo:kraftwerk"], Lichtwerk: ["#6366f1", "logo:lichtwerk"], Beetwerk: ["#16a34a", "logo:beetwerk"], Wachwerk: ["#dc2626", "logo:wachwerk"], Hauswerk: ["#14b8a6", "mdi:home-outline"] };
+const NK_GROUPS = { Putzwerk: ["#0891b2", "logo:putzwerk"], Druckwerk: ["#7c3aed", "logo:druckwerk"], Heizwerk: ["#f97316", "logo:heizen"], "Lüften": ["#22d3ee", "mdi:weather-windy"], Rollwerk: ["#0ea5e9", "logo:rollwerk"], Kraftwerk: ["#eab308", "logo:kraftwerk"], Lichtwerk: ["#6366f1", "logo:lichtwerk"], Beetwerk: ["#16a34a", "logo:beetwerk"], Wachwerk: ["#dc2626", "logo:wachwerk"], Hauswerk: ["#14b8a6", "mdi:home-outline"] };
 const NK_GICON = { App: "mdi:cellphone", Pushover: "mdi:message-badge-outline", Telegram: "mdi:send-circle-outline", "E-Mail": "mdi:email-outline", Sprachausgabe: "mdi:account-voice", Bildschirm: "mdi:tablet", Weitere: "mdi:bell-outline", "Home Assistant": "mdi:home-assistant" };
 /** Kanäle eines Kraftwerk-Geräts (alte Einträge: nur Dienstname, notify_ha). */
 const appChannels = (a) => [...new Set([...(a.notify || []).map((x) => (x.includes(":") || x === "ha" ? x : `svc:${x}`)), ...(a.notify_ha ? ["ha"] : [])])];
@@ -238,6 +240,9 @@ const PICKERS = {
   ww_guard_sensors: { scope: "settings", multi: true, domains: ["binary_sensor"] },
   ww_gates: { scope: "settings", multi: true, domains: ["binary_sensor", "cover"], noCards: true },
   pw_vacuum: { scope: "settings", multi: false, domains: ["vacuum"] },
+  dw_printer: { scope: "settings", multi: false, domains: ["sensor"], match: /_(druckstatus|print_status)$/ },
+  dw_plug: { scope: "settings", multi: false, domains: ["switch", "input_boolean"] },
+  dw_power: { scope: "settings", multi: false, domains: ["sensor"], deviceClass: "power" },
   pw_garage: { scope: "settings", multi: false, domains: ["cover", "switch", "input_boolean"] },
   ww_pollen_entities: { scope: "settings", multi: true, domains: ["sensor"] },
   ww_guard_lights: { scope: "settings", multi: true, domains: ["light", "switch"] },
@@ -326,6 +331,8 @@ const PICKERS = {
 };
 // Entitätssuche: Wörter im Namen, die zum Feld passen, und passende Geräteklassen
 const PICK_HINTS = {
+  dw_plug: ["3d", "drucker", "printer", "bambu"],
+  dw_power: ["3d", "drucker", "printer"],
   kw_solar: ["pv", "solar", "photovoltaik", "wechselrichter", "inverter"],
   kw_grid: ["netz", "grid", "bezug", "einspeis", "zähler", "meter"],
   kw_grid_export: ["einspeis", "export", "feed"],
@@ -534,9 +541,17 @@ const PW_VIEWS = [
   { id: "vacset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const PW_POPS = ["pwvac", "pwgarage", "pwrooms", "pwauto"];
+const DW_VIEWS = [
+  { id: "print", slug: "drucker", name: "Drucker", icon: "mdi:printer-3d" },
+  { id: "printams", slug: "filament", name: "Filament", icon: "mdi:printer-3d-nozzle" },
+  { id: "printhist", slug: "verlauf", name: "Verlauf", icon: "mdi:chart-timeline-variant" },
+  { id: "printset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
+];
+const DW_POPS = ["dwprinter", "dwplug", "dwcost", "dwams", "dwmt"];
+const DW_LIVE = ["print", "printams", "printhist"];
 const PW_LIVE = ["vacuum", "vacrobot", "vachist"];
 // Seiten, die Werte aus der Meldung von Heizwerk (Räume, Wachwerk, Beetwerk, Wartung, Termine …) zeigen – sie folgen jeder Meldung sofort
-const LIVE_STATUS_VIEWS = ["start", "overview", "vent", "boiler", "room", "security", "garden", "maint", "agenda", ...PW_LIVE];
+const LIVE_STATUS_VIEWS = ["start", "overview", "vent", "boiler", "room", "security", "garden", "maint", "agenda", ...PW_LIVE, ...DW_LIVE];
 // Fenster, die nur anzeigen (keine Eingaben) und Werte aus dieser Meldung zeigen – ändert sich ihr Inhalt, werden sie nachgezogen
 const LIVE_POPS = /^(presq$|kwrun:|vent:|upd:|hdev:|bwz:)/;
 const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleaning: "saugt", returning_home: "fährt heim", idle: "bereit", paused: "pausiert", error: "Fehler",
@@ -606,7 +621,7 @@ const KW_VIEWS = [
   { id: "kwset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 // Einstellungsseiten der Module: nur noch über Einstellungen (Zahnrad) erreichbar, nicht in der Unterleiste der Module
-const SET_VIEWS = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "plans"];
+const SET_VIEWS = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "plans"];
 const MODULES = [
   { id: "heizen", no: 1, name: "Heizwerk", icon: "mdi:radiator", logo: "heizen", views: HEAT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "rollwerk", no: 2, name: "Rollwerk", icon: "mdi:window-shutter", logo: "rollwerk", views: SHUT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
@@ -615,8 +630,9 @@ const MODULES = [
   { id: "beetwerk", no: 5, name: "Beetwerk", icon: "mdi:flower-outline", logo: "beetwerk", views: BW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "wachwerk", no: 6, name: "Wachwerk", icon: "mdi:shield-home-outline", logo: "wachwerk", views: WW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "putzwerk", no: 7, name: "Putzwerk", icon: "mdi:robot-vacuum", logo: "putzwerk", views: PW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
+  { id: "druckwerk", no: 8, name: "Druckwerk", icon: "mdi:printer-3d", logo: "druckwerk", views: DW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
 ];
-const SUB_VIEWS = [...HEAT_VIEWS, ...SHUT_VIEWS, ...KW_VIEWS, ...LW_VIEWS, ...BW_VIEWS, ...WW_VIEWS, ...PW_VIEWS];
+const SUB_VIEWS = [...HEAT_VIEWS, ...SHUT_VIEWS, ...KW_VIEWS, ...LW_VIEWS, ...BW_VIEWS, ...WW_VIEWS, ...PW_VIEWS, ...DW_VIEWS];
 // Symbol eines Verbrauchers nach seinem Namen (erster Treffer zählt)
 const KW_ICONS = [
   [/w(ä|ae)rmepumpe|heat ?pump|\bwp\b/, "mdi:heat-pump-outline"], [/wallbox|e-?auto|\bev\b|lades(ä|ae)ule|laden|charger|auto/, "mdi:ev-station"],
@@ -642,7 +658,8 @@ const COMING = [];
 const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint: "wartung", agenda: "termine", ...Object.fromEntries(HEAT_VIEWS.map((v) => [v.id, `heizen/${v.slug}`])),
   ...Object.fromEntries(SHUT_VIEWS.map((v) => [v.id, `rollwerk/${v.slug}`])), ...Object.fromEntries(KW_VIEWS.map((v) => [v.id, `kraftwerk/${v.slug}`])),
   ...Object.fromEntries(LW_VIEWS.map((v) => [v.id, `lichtwerk/${v.slug}`])), ...Object.fromEntries(BW_VIEWS.map((v) => [v.id, `beetwerk/${v.slug}`])),
-  ...Object.fromEntries(WW_VIEWS.map((v) => [v.id, `wachwerk/${v.slug}`])), ...Object.fromEntries(PW_VIEWS.map((v) => [v.id, `putzwerk/${v.slug}`])) };
+  ...Object.fromEntries(WW_VIEWS.map((v) => [v.id, `wachwerk/${v.slug}`])), ...Object.fromEntries(PW_VIEWS.map((v) => [v.id, `putzwerk/${v.slug}`])),
+  ...Object.fromEntries(DW_VIEWS.map((v) => [v.id, `druckwerk/${v.slug}`])) };
 // Pop-ups von Rollwerk (Einstellungen unter Rollwerk › Einstellungen)
 const WIZ_USES = [
   { id: "wohnen", label: "Wohnzimmer", icon: "mdi:sofa-outline", comfort: 21, eco: 18, plan: "berufstaetig", match: /wohn|living|stube/ },
@@ -786,6 +803,10 @@ class HauswerkPanel extends HTMLElement {
         this._renderMain();
       };
       this._pwT = setTimeout(go, 300);
+    }
+    else if (DW_LIVE.includes(this._tab) && this._data && !this._busy && !this._pop && this._dwChanged(hass)) {
+      clearTimeout(this._dwT);
+      this._dwT = setTimeout(() => { if (DW_LIVE.includes(this._tab) && !this._pop) this._renderMain(); }, 400);
     }
     else if (this._tab === "shutters" && this._data && !this._busy && !this._pop && this._rwChanged(hass)) {
       clearTimeout(this._rwT);
@@ -1502,7 +1523,14 @@ class HauswerkPanel extends HTMLElement {
   _renderChrome() {
     if (this._renderPaused()) return;
     const head = this.shadowRoot.getElementById("head");
-    this._setHtml(head, this._headHtml());
+    if (this._setHtml(head, this._headHtml())) {
+      // viele Module: Leiste scrollt – das aktive Modul sichtbar halten
+      const bar = head?.querySelector?.(".mtabs"), on = bar?.querySelector(".mtab.active");
+      if (bar && on && bar.scrollWidth > bar.clientWidth) {
+        const a = on.getBoundingClientRect(), r = bar.getBoundingClientRect();
+        if (a.right > r.right || a.left < r.left) bar.scrollLeft += a.left - r.left - 40;
+      }
+    }
     const bnav = this.shadowRoot.getElementById("bnav");
     if (bnav && this._setHtml(bnav, this._data && !this._error ? this._bnavHtml() : "")) bnav.classList.toggle("many", bnav.children.length > 7);
     const rail = this.shadowRoot.getElementById("rail");
@@ -1511,7 +1539,7 @@ class HauswerkPanel extends HTMLElement {
     if (chips)
       this._setHtml(chips,
         this._data && !this._error
-          ? (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "")
+          ? (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "")
           : "");
   }
 
@@ -1812,7 +1840,8 @@ class HauswerkPanel extends HTMLElement {
       shutters: this._viewShutters, shutset: () => this._settingsPage("rw"),
       kwflow: this._viewKwFlow, kwdev: this._viewKwDev, kwrep: this._viewKwRep, kwset: () => this._settingsPage("kw"),
       lights: this._viewLights, lwrep: this._viewLwRep, lightset: () => this._settingsPage("lw"),
-      garden: this._viewGarden, gardenset: () => this._settingsPage("bw"), security: this._viewSecurity, secset: () => this._settingsPage("ww"), vacuum: () => this._viewVacuum("rooms"), vacrobot: () => this._viewVacuum("robot"), vachist: () => this._viewVacuum("hist"), vacset: () => this._settingsPage("pw") }[this._tab] || this._viewStart;
+      garden: this._viewGarden, gardenset: () => this._settingsPage("bw"), security: this._viewSecurity, secset: () => this._settingsPage("ww"), vacuum: () => this._viewVacuum("rooms"), vacrobot: () => this._viewVacuum("robot"), vachist: () => this._viewVacuum("hist"), vacset: () => this._settingsPage("pw"),
+      print: () => this._viewPrint("live"), printams: () => this._viewPrint("ams"), printhist: () => this._viewPrint("hist"), printset: () => this._settingsPage("dw") }[this._tab] || this._viewStart;
     let html;
     try {
       html = view.call(this);
@@ -2101,7 +2130,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "vacuum", "vacrobot", "vachist", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || ["report", "kwrep", "lwrep"].includes(tab);
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "vacuum", "vacrobot", "vachist", "print", "printams", "printhist", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || ["report", "kwrep", "lwrep"].includes(tab);
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       // Größe (Kompakt/Groß) als Zoom – die Breite so, dass gezoomt genau die Seite füllt (sonst ragt „Groß“ rechts hinaus)
@@ -2115,7 +2144,7 @@ class HauswerkPanel extends HTMLElement {
       if (dots) dots.innerHTML = "";
       return;
     }
-    const onePage = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "house"].includes(tab);
+    const onePage = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "house"].includes(tab);
     const ZOOMS = [1.4, 1.3, 1.2, 1.1, 1, 0.92, 0.85, 0.78, 0.72, 0.66, ...(onePage ? [0.6, 0.55] : [])].map((z) => Math.round(z * f * 100) / 100);
     const maxZ = Math.max(f, Math.min(1.4 * f, (W / 820) * f));
     const zs = ZOOMS.filter((z) => z <= maxZ + 0.001);
@@ -3232,6 +3261,18 @@ class HauswerkPanel extends HTMLElement {
       const vb = vst?.attributes?.battery_level ?? pws.battery;
       mods.push({ tab: "vacuum", logo: "putzwerk", c: vs === "error" ? "var(--mc-err)" : "var(--mc-clean)", name: "Putzwerk", val: { cleaning: "saugt", docked: "Station", returning: "fährt heim", paused: "Pause", error: "Hilfe!", idle: "bereit" }[vs] || "–",
         sub: vs === "cleaning" && pws.room_now ? pws.room_now : pws.due?.length ? `${pws.due.length} ${pws.due.length === 1 ? "Raum" : "Räume"} fällig` : vb != null ? `Akku ${fmt(vb, 0)} %` : "", on: vs === "cleaning" || vs === "returning" });
+    }
+    const dws = st.druckwerk;
+    if (dws?.configured) {
+      const dst = this._hass.states[dws.parts?.status]?.state || dws.status;
+      const dpr = Number(this._hass.states[dws.parts?.progress]?.state ?? dws.progress);
+      const dend = this._hass.states[dws.parts?.end]?.state || dws.end;
+      const act = ["running", "prepare", "pause", "slicing", "init"].includes(dst);
+      const bad = dws.hms || dws.error || (dst === "pause" && dws.fault_pause);
+      const de = dend ? new Date(dend) : null;
+      mods.push({ tab: "print", logo: "druckwerk", c: bad ? "var(--mc-err)" : "var(--mc-print)", name: "Druckwerk",
+        val: bad ? "Hilfe!" : act ? (dst === "pause" ? "Pause" : isFinite(dpr) ? `${fmt(dpr, 0)} %` : "druckt") : { finish: "fertig", failed: "abgebr.", idle: "bereit" }[dst] || (dws.plug && dws.plug.on === false ? "aus" : "–"),
+        sub: act && de && !isNaN(de) ? `fertig ${de.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : (dws.ams || []).some((u) => u.level === "wet") ? "AMS feucht" : (dws.maint || []).some((m) => m.due) ? "Wartung fällig" : "", on: act });
     }
     const mt = this._status?.dienste?.tasks;
     if (mt) {
@@ -9149,13 +9190,13 @@ class HauswerkPanel extends HTMLElement {
   // Live-Kacheln je Empfänger {Kanal: [Arten]} – wie im Backend: ohne eigene Einstellung aus live_channels/live_kinds
   _liveMap(p) {
     if (p.live_map && typeof p.live_map === "object") return p.live_map;
-    const kinds = p.live_kinds || ["vacuum", "mower", "appliance", "water", "vent"];
+    const kinds = p.live_kinds || ["vacuum", "mower", "appliance", "water", "vent", "print"];
     const chosen = (p.live_channels || []).length ? p.live_channels : (p.notify_channels || []).filter((c) => this._isApp(c));
     return Object.fromEntries(chosen.map((c) => [c, [...kinds]]));
   }
 
   _liveChips(p, id, dis) {
-    const K = [["vacuum", "Saugroboter"], ["mower", "Mähroboter"], ["appliance", "Waschmaschine & Co."], ["water", "Bewässerung"], ["vent", "Lüften"]];
+    const K = [["vacuum", "Saugroboter"], ["mower", "Mähroboter"], ["appliance", "Waschmaschine & Co."], ["water", "Bewässerung"], ["vent", "Lüften"], ["print", "3D-Drucker"]];
     const on = new Set(this._liveMap(p)[id] || []);
     return `<div class="pchips nk-kinds">${K.map(([k, l]) => `<button class="pchip ${on.has(k) ? "on" : ""}" data-action="live-k" data-ch="${esc(id)}" data-k="${k}" aria-pressed="${on.has(k)}" ${dis}><i></i>${esc(l)}</button>`).join("")}</div>`;
   }
@@ -9169,6 +9210,230 @@ class HauswerkPanel extends HTMLElement {
         ${apps.map((c) => `<div class="nk-live" data-live-ch="${esc(c)}"><div class="nk-livh"><ha-icon icon="mdi:cellphone"></ha-icon><b class="grow">${esc(nm(c))}</b><small class="muted">${(m[c] || []).length ? `${m[c].length} von 5` : "aus"}</small>
           ${this._admin && (m[c] || []).length ? `<button class="link small" data-action="live-test" data-ch="${esc(c)}"><ha-icon icon="mdi:cellphone-text"></ha-icon>Probe</button>` : ""}</div>${this._liveChips(p, c, dis)}</div>`).join("")}`
         : `<small class="muted">Keine Home-Assistant-App unter den Empfängern – erst unter Übersicht › Empfänger hinzufügen eine App (Gruppe „App“) wählen.</small>`) : ""}`;
+  }
+
+  // ------------------------------------------------------------ Druckwerk (3D-Drucker)
+  _dwChanged(hass) {
+    const ds = this._status?.druckwerk;
+    if (!ds?.configured) return false;
+    const P = ds.parts || {};
+    const ids = [P.status, P.progress, P.stage, P.layer, P.nozzle, P.bed, P.chamber, P.remaining, P.light, P.cover, P.hms, P.error, ds.plug?.entity].filter(Boolean);
+    const sig = ids.map((e) => `${hass.states[e]?.state}|${e === P.cover ? hass.states[e]?.attributes?.entity_picture : ""}`).join(",");
+    if (sig === this._dwSig) return false;
+    this._dwSig = sig;
+    return true;
+  }
+
+  /** Aktuelle Werte: zuerst aus Home Assistant (sofort), sonst aus der Meldung von Druckwerk. */
+  _dwLive(ds) {
+    const P = ds.parts || {};
+    const sv = (k) => { const s = P[k] ? this._hass.states[P[k]]?.state : null; return s == null || ["unknown", "unavailable", ""].includes(s) ? null : s; };
+    const nv = (k, alt) => { const v = Number(sv(k)); return sv(k) != null && isFinite(v) ? v : alt ?? null; };
+    const status = sv("status") || ds.status;
+    return { P, sv, nv, status, active: ["running", "prepare", "pause", "slicing", "init"].includes(status), progress: nv("progress", ds.progress), layer: nv("layer", ds.layer),
+      layers: nv("layers", ds.layers), stage: sv("stage") || ds.stage, task: sv("task") || ds.task, end: sv("end") || ds.end, rem: nv("remaining", ds.remaining_h),
+      t: { nozzle: nv("nozzle", ds.temps?.nozzle), nozzle_t: nv("nozzle_t", ds.temps?.nozzle_t), bed: nv("bed", ds.temps?.bed), bed_t: nv("bed_t", ds.temps?.bed_t), chamber: nv("chamber", ds.temps?.chamber) },
+      hms: P.hms ? sv("hms") === "on" : ds.hms, err: P.error ? sv("error") === "on" : ds.error,
+      light: P.light ? this._hass.states[P.light]?.state === "on" : null, plugOn: ds.plug ? this._hass.states[ds.plug.entity]?.state === "on" : null,
+      cover: P.cover ? this._hass.states[P.cover]?.attributes?.entity_picture : null, cam: P.camera && this._hass.states[P.camera]?.state !== "unavailable" ? this._hass.states[P.camera]?.attributes?.entity_picture : null };
+  }
+
+  _dwStage(stage) {
+    const T = { printing: "druckt", idle: "bereit", auto_bed_leveling: "Bett vermessen", heatbed_preheating: "Bett heizt", changing_filament: "Filament wechseln", paused_filament_runout: "Filament leer",
+      heating_hotend: "Düse heizt", calibrating_extrusion: "Extrusion kalibrieren", scanning_bed_surface: "Bett scannen", inspecting_first_layer: "erste Schicht prüfen",
+      homing_toolhead: "Referenzfahrt", cleaning_nozzle_tip: "Düse reinigen", paused_user: "von Hand pausiert", filament_unloading: "Filament entladen", filament_loading: "Filament laden",
+      cooling_chamber: "Druckraum kühlt", paused_nozzle_clog: "Düse verstopft", paused_first_layer_error: "erste Schicht fehlerhaft", paused_ams_lost: "AMS getrennt", offline: "offline" };
+    return !stage ? "" : T[stage] || String(stage).replace(/_/g, " ");
+  }
+
+  _dwRing(pct, color) {
+    const r = 42, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, Number(pct) || 0));
+    return `<svg class="mc-dw-ring" viewBox="0 0 100 100" aria-label="${fmt(v, 0)} %"><circle cx="50" cy="50" r="${r}" class="bg"></circle>
+      <circle cx="50" cy="50" r="${r}" style="stroke:${color}" stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"></circle>
+      <text x="50" y="56">${fmt(v, 0)} %</text></svg>`;
+  }
+
+  _viewPrint(part = "live") {
+    const ds = this._status?.druckwerk;
+    if (!ds?.configured) {
+      return `<div class="mc-page"><section class="card mc-card mc-mt-ok"><ha-icon icon="mdi:printer-3d"></ha-icon><span><b>Druckwerk</b><small>3D-Drucker wählen (Sensor „Druckstatus“ der Bambu-Lab-Integration) – Druckwerk zeigt Druck, AMS, Strom und Kosten je Druck und schaltet die Steckdose nach dem Abkühlen aus.</small></span>
+        ${this._admin ? `<button class="mc-chip on" data-action="pop-open-set" data-tab="printset" data-pop="dwprinter"><ha-icon icon="mdi:plus"></ha-icon><span>3D-Drucker wählen</span></button>` : ""}</section></div>`;
+    }
+    const T = this._tablet;
+    const v = this._dwLive(ds);
+    const pause = v.status === "pause";
+    const fault = v.hms || v.err || (pause && String(v.stage || "").startsWith("paused_") && !["paused_user", "paused_user_gcode"].includes(v.stage));
+    const C = fault ? "var(--mc-err)" : pause ? "var(--mc-warn)" : v.active ? "var(--mc-print)" : v.status === "finish" ? "var(--mc-on)" : "var(--muted)";
+    const S = { running: "Druckt", prepare: "Bereitet vor", pause: "Pausiert", slicing: "Slicen", init: "Startet", finish: "Fertig", failed: "Abgebrochen", idle: "Bereit", offline: "Offline" }[v.status]
+      || (ds.plug && v.plugOn === false ? "Aus" : v.status ? v.status : "Nicht erreichbar");
+    const hm = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); };
+    const endTxt = v.active && v.end ? `fertig ${hm(v.end)}` : "";
+    const restTxt = v.active && v.rem != null ? (v.rem * 60 >= 60 ? `noch ${Math.floor(v.rem)}:${String(Math.round((v.rem % 1) * 60)).padStart(2, "0")} Std.` : `noch ${fmt(v.rem * 60, 0)} Min.`) : "";
+    const line = [v.active ? v.task : "", v.active && v.layers ? `Schicht ${fmt(v.layer, 0)}/${fmt(v.layers, 0)}` : "", endTxt, restTxt,
+      !v.active && ds.plug ? `Steckdose ${v.plugOn ? "an" : "aus"}` : "", ds.power != null && v.plugOn !== false ? `${fmt(ds.power, 0)} W` : ""].filter(Boolean).join(" · ");
+    const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
+    const errTxt = [v.hms ? `HMS-Meldung${ds.hms_n > 1 ? `en (${ds.hms_n})` : ""}` : "", v.err ? "Druckfehler" : "", fault && pause ? this._dwStage(v.stage) : ""].filter(Boolean).join(" · ");
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${C}">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.druckwerk}</span>
+      <b class="mc-v" style="color:${C}">${esc(fault ? "Braucht Hilfe" : v.active && v.progress != null && !pause ? `${S} · ${fmt(v.progress, 0)} %` : S)}</b><small>${esc(fault ? errTxt : line || ds.name)}</small>
+      <div class="mc-chips">
+        ${ds.control && v.status === "running" ? chip("mdi:pause", "Pause", "warn", `data-action="dw-cmd" data-v="pause"`) : ""}
+        ${ds.control && pause ? chip("mdi:play", "Weiter", "on", `data-action="dw-cmd" data-v="resume"`) : ""}
+        ${ds.control && v.active ? chip("mdi:stop", "Abbrechen", "", `data-action="dw-cmd" data-v="stop" data-confirm="Druck wirklich abbrechen?"`) : ""}
+        ${v.light != null ? chip(v.light ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-outline", v.light ? "Licht aus" : "Licht an", v.light ? "on" : "", `data-action="dw-cmd" data-v="light"`) : ""}
+        ${ds.plug && !v.active ? chip("mdi:power", v.plugOn ? "Ausschalten" : "Einschalten", v.plugOn ? "" : "on", `data-action="dw-cmd" data-v="${v.plugOn ? "plug_off" : "plug_on"}"`) : ""}
+        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="tab" data-tab="printset"`) : ""}
+      </div></section>`;
+    const kv = (k, val) => (val ? `<div class="mc-dw-kv"><span>${esc(k)}</span><b>${val}</b></div>` : "");
+    const R = ds.run;
+    const cost = R ? (R.cost || 0) : 0;
+    const pic = v.cover ? `<div class="mc-dw-pic" role="button" data-action="more-info" data-entity="${esc(v.P.cover)}"><img src="${esc(v.cover)}" alt="Titelbild" loading="lazy"></div>` : "";
+    const job = `<section class="card mc-card mc-dw-job"><div class="mc-ch"><span>${esc(v.active ? v.task || "Druck" : "Letzter Druck")}</span><small>${esc(v.active ? this._dwStage(v.stage) : (ds.runs || []).length ? "" : "noch keiner erkannt")}</small></div>
+      <div class="mc-dw-jr">${v.active ? this._dwRing(v.progress, C) : pic}<div class="grow">
+        ${v.active ? `${kv("Schicht", v.layers ? `${fmt(v.layer, 0)} / ${fmt(v.layers, 0)}` : "")}${kv("Fertig um", v.end ? hm(v.end) : "")}${kv("Restzeit", restTxt.replace("noch ", ""))}
+          ${kv("Gewicht", ds.weight ? `${fmt(ds.weight, 1)} g` : "")}${kv("Länge", ds.length ? `${fmt(ds.length, 2)} m` : "")}
+          ${kv("Strom bisher", R ? `${fmt(R.kwh, 2)} kWh${cost ? ` · ${fmt(cost, 2)} €` : ""}` : "")}`
+        : (() => { const L = (ds.runs || [])[ds.runs.length - 1]; return L ? `${kv("Aufgabe", esc(L.task || "–"))}${kv("Ergebnis", L.ok ? "fertig" : `abgebrochen${L.prog != null ? ` bei ${L.prog} %` : ""}`)}${kv("Dauer", this._dwDur(L.min))}
+          ${kv("Filament", L.g ? `${fmt(L.g, 0)} g` : "")}${kv("Strom", L.wh ? `${fmt(L.wh / 1000, 2)} kWh` : "")}${kv("Kosten", (L.cost || L.fil) ? `${fmt((L.cost || 0) + (L.fil || 0), 2)} €` : "")}` : ""; })()}
+      </div></div>${v.active ? pic : ""}</section>`;
+    const tRow = (icon, label, cur, tgt) => (cur == null ? "" : `<div class="mc-dw-t"><ha-icon icon="${icon}"></ha-icon><span>${label}</span><b>${fmt(cur, 0)} °C</b><small>${tgt ? `Ziel ${fmt(tgt, 0)} °C` : ""}</small>
+      <i><i style="width:${Math.min(100, tgt ? (cur / tgt) * 100 : 0)}%"></i></i></div>`);
+    const temps = `<section class="card mc-card"><div class="mc-ch"><span>Temperaturen</span><small>${ds.door != null ? `Tür ${ds.door ? "offen" : "zu"}` : ""}</small></div>
+      ${tRow("mdi:printer-3d-nozzle-heat-outline", "Düse", v.t.nozzle, v.t.nozzle_t)}${tRow("mdi:radiator", "Bett", v.t.bed, v.t.bed_t)}${tRow("mdi:thermometer", "Druckraum", v.t.chamber, null)}
+      ${v.t.nozzle == null && v.t.bed == null ? `<p class="muted small">Drucker meldet gerade keine Temperaturen${ds.plug && v.plugOn === false ? " (Steckdose aus)" : ""}.</p>` : ""}</section>`;
+    const cam = v.cam ? `<section class="card mc-card mc-dw-cam"><div class="mc-ch"><span>Kamera</span></div><div class="mc-dw-pic" role="button" data-action="more-info" data-entity="${esc(v.P.camera)}"><img src="${esc(v.cam)}" alt="Kamera" loading="lazy"></div></section>` : "";
+    const plug = ds.plug ? `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Steckdose</span><small>${ds.plug.auto ? `aus nach dem Druck, wenn abgekühlt` : "nur von Hand"}</small></div>
+      <div class="mc-ww-li ${v.plugOn ? "" : "ok"}"><ha-icon icon="${v.plugOn ? "mdi:power-plug" : "mdi:power-plug-off-outline"}"></ha-icon><span><b>${esc(ds.plug.name)} ${v.plugOn ? "an" : "aus"}</b>
+        <small>${esc([ds.power != null && v.plugOn ? `${fmt(ds.power, 0)} W` : "", ds.plug.pending && v.plugOn ? `geht aus, sobald Düse und Bett unter ${this._settings?.dw_off_temp ?? 40} °C sind` : "",
+          ds.stats?.standby_kwh7 ? `Bereitschaft 7 Tage ${fmt(ds.stats.standby_kwh7, 2)} kWh` : ""].filter(Boolean).join(" · "))}</small></span>
+        ${!v.active ? chip("mdi:power", v.plugOn ? "Aus" : "An", "", `data-action="dw-cmd" data-v="${v.plugOn ? "plug_off" : "plug_on"}"`) : ""}</div></section>` : "";
+    const info = `<section class="card mc-card"><div class="mc-ch"><span>${esc(ds.name)}</span><small>${esc(ds.online === false ? "offline" : "online")}</small></div>
+      ${kv("Druckstunden gesamt", ds.usage_h != null ? `${fmt(ds.usage_h, 0)} Std.` : "")}${kv("Düse", [this._hass.states[v.P.nozzle_d]?.state ? `${this._hass.states[v.P.nozzle_d].state} mm` : "", ({ hardened_steel: "Stahl gehärtet", stainless_steel: "Edelstahl", brass: "Messing" })[this._hass.states[v.P.nozzle_type]?.state] || ""].filter(Boolean).join(" · "))}
+      ${kv("Druckplatte", esc(this._hass.states[v.P.plate]?.state && this._hass.states[v.P.plate].state !== "unknown" ? this._hass.states[v.P.plate].state : ""))}
+      ${!ds.control ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Pause und Abbrechen gehen hier nicht: Die Bambu-Lab-Integration bietet keine Knöpfe dafür (Bambu-Cloud mit Autorisierung). Bitte in der Bambu-Handy-App.</p>` : ""}</section>`;
+    const ams = this._dwAms(ds);
+    const hist = this._dwHist(ds);
+    const maint = this._dwMaint(ds);
+    const hm2 = (t) => new Date(t * 1000).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    const evs = [...(ds.events || [])].reverse().slice(0, 8);
+    const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div><ol class="mc-ww-tl">${evs.map((e) => `<li style="--c:var(--mc-print)"><time>${hm2(e.t)}</time><i></i><ha-icon icon="mdi:printer-3d"></ha-icon><span>${esc(e.x)}</span></li>`).join("")}</ol></section>` : "";
+    const parts = { live: [[job, cam], [temps, plug, info]], ams: [[ams], []], hist: [[hist], [maint, evC]] }[part] || [[job], [temps]];
+    const wide = T || (this.clientWidth || window.innerWidth) >= 900;
+    if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2">${parts.filter((c) => c.some(Boolean)).map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
+    return `<div class="mc-page">${head}${parts.flat().filter(Boolean).join("")}</div>`;
+  }
+
+  _dwDur(min) {
+    if (min == null) return "";
+    const m = Math.round(min);
+    return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Std.` : `${m} Min.`;
+  }
+
+  _dwAms(ds) {
+    const units = ds.ams || [];
+    const lim = Number(this._settings?.dw_ams_hum ?? 40);
+    const L = { ok: ["trocken", "var(--mc-on)"], soon: ["knapp", "var(--mc-warn)"], wet: ["zu feucht", "var(--mc-err)"], "?": ["", "var(--muted)"] };
+    const slot = (s) => `<div class="mc-dw-slot ${s.active ? "on" : ""} ${s.empty ? "empty" : ""}"><i class="sp" style="--fc:${esc(s.color || "#888")}"></i>
+      <span class="grow"><b>${esc(s.empty ? "leer" : s.name || s.type || "–")}</b><small>Slot ${s.no}${s.type && s.name !== s.type ? ` · ${esc(s.type)}` : ""}${s.active ? " · in Benutzung" : ""}</small></span>
+      ${s.remain != null ? `<span class="mc-dw-rem"><i><i style="width:${s.remain}%;background:${s.remain < 15 ? "var(--mc-err)" : s.remain < 30 ? "var(--mc-warn)" : "var(--mc-on)"}"></i></i><b>${fmt(s.remain, 0)} %</b></span>` : `<small class="muted">${s.empty ? "" : "Rest ?"}</small>`}</div>`;
+    const card = (u) => { const lv = L[u.level] || L["?"];
+      return `<section class="card mc-card mc-dw-ams"><div class="mc-ch"><span>AMS ${esc(u.no)}</span><small>${[u.temp != null ? `${fmt(u.temp, 0)} °C` : "", u.drying ? `trocknet${u.dry_left ? ` · noch ${fmt(u.dry_left, 1)} Std.` : ""}` : ""].filter(Boolean).join(" · ")}</small></div>
+        ${u.humidity != null ? `<div class="mc-dw-hum" style="--c:${lv[1]}"><ha-icon icon="mdi:water-percent"></ha-icon><b>${fmt(u.humidity, 0)} %</b><span>${lv[0]}</span><i><i style="width:${Math.min(100, u.humidity)}%"></i><em style="left:${Math.min(100, lim)}%"></em></i></div>` : ""}
+        ${u.slots.map(slot).join("")}
+        ${u.level === "wet" ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Über ${lim} % zieht Filament Wasser – Trockenmittel wechseln oder in der Bambu-App „Trocknen“ starten.</p>` : ""}</section>`; };
+    const ext = ds.ext && ds.ext !== "Empty" ? `<section class="card mc-card"><div class="mc-ch"><span>Externe Spule</span></div><div class="mc-dw-slot"><i class="sp" style="--fc:#888"></i><span class="grow"><b>${esc(ds.ext)}</b></span></div></section>` : "";
+    return units.length ? units.map(card).join("") + ext : `<section class="card mc-card"><p class="muted small">Kein AMS gefunden.</p></section>${ext}`;
+  }
+
+  _dwHist(ds) {
+    const S = ds.stats || {}, M = S.d30 || {};
+    const kp = (val, l) => `<div><b>${val}</b><small>${l}</small></div>`;
+    const when = (t) => { const d = new Date(t * 1000); const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+      return `${days === 0 ? "heute" : days === 1 ? "gestern" : d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`; };
+    const runs = [...(ds.runs || [])].reverse().slice(0, 12);
+    const row = (r) => { const c = (r.cost || 0) + (r.fil || 0);
+      return `<div class="mc-wwd"><ha-icon icon="${r.ok ? "mdi:check-circle-outline" : "mdi:close-circle-outline"}" style="color:${r.ok ? "var(--mc-on)" : "var(--mc-err)"}"></ha-icon>
+      <span class="grow"><b>${esc(r.task || "Druck")}</b><small>${esc([when(r.t), this._dwDur(r.min), r.ok ? "" : `abgebrochen${r.prog != null ? ` bei ${r.prog} %` : ""}`].filter(Boolean).join(" · "))}</small></span>
+      <b>${[r.g ? `${fmt(r.g, 0)} g` : "", r.wh ? `${fmt(r.wh / 1000, 2)} kWh` : "", c ? `${fmt(c, 2)} €` : ""].filter(Boolean).join(" · ")}</b></div>`; };
+    return `<section class="card mc-card"><div class="mc-ch"><span>30 Tage</span><small>${S.all?.n ? `insgesamt ${S.all.n} Drucke` : ""}</small></div>
+      <div class="mc-pw-kp">${kp(fmt(M.n || 0, 0), "Drucke")}${kp(M.rate != null ? `${M.rate} %` : "–", "gelungen")}${kp(fmt((M.min || 0) / 60, 1), "Stunden")}${kp(M.g ? `${fmt(M.g / 1000, 2)} kg` : "–", "Filament")}</div>
+      <div class="mc-pw-kp">${kp(M.kwh ? `${fmt(M.kwh, 2)} kWh` : "–", "Strom")}${kp(M.cost ? `${fmt(M.cost, 2)} €` : "–", "Strom + Filament")}${kp(S.standby_kwh7 != null ? `${fmt(S.standby_kwh7, 2)} kWh` : "–", "Bereitschaft 7 T.")}${kp(ds.price != null ? `${fmt(ds.price * 100, 1)} ct` : "–", "je kWh")}</div>
+      <p class="muted small">Strom aus der Leistung der Steckdose, Preis aus dem Energie-Dashboard; Filament ${fmt(ds.filament_price || 0, 2)} € je kg.</p></section>
+      <section class="card mc-card mc-pw-h"><div class="mc-ch"><span>Drucke</span><small>jeder Druck zählt, auch aus der Bambu-App</small></div>
+      ${runs.length ? runs.map(row).join("") : `<p class="muted small">Noch kein Druck erkannt.</p>`}</section>`;
+  }
+
+  _dwMaint(ds) {
+    const M = ds.maint || [];
+    if (!M.length) return "";
+    return `<section class="card mc-card"><div class="mc-ch"><span>Wartung</span><small>nach Druckstunden${ds.usage_h != null ? ` · jetzt ${fmt(ds.usage_h, 0)} Std.` : ""}</small></div>
+      ${M.map((m) => `<div class="mc-dw-mt"><span class="grow"><b>${esc(m.label)}</b><small style="color:${m.due ? "var(--mc-err)" : "var(--muted)"}">${m.due ? "fällig" : `noch ${fmt(m.left, 0)} Std.`} · alle ${m.every} Std.</small>
+        <i><i style="width:${m.pct}%;background:${m.due ? "var(--mc-err)" : m.pct < 15 ? "var(--mc-warn)" : "var(--mc-on)"}"></i></i></span>
+        <button class="mc-chip ${m.due ? "on" : ""}" data-action="dw-mt" data-id="${esc(m.id)}"><ha-icon icon="mdi:check"></ha-icon><span>Erledigt</span></button></div>`).join("")}</section>`;
+  }
+
+  _dwNavHtml() {
+    const ds = this._status?.druckwerk || {};
+    const st = this._hass?.states?.[ds.parts?.status]?.state || ds.status;
+    const prog = this._hass?.states?.[ds.parts?.progress]?.state;
+    const wet = (ds.ams || []).some((u) => u.level === "wet");
+    const due = (ds.maint || []).some((m) => m.due);
+    const badge = (id) => (id === "print" && ["running", "prepare", "pause"].includes(st) ? `<em class="${st === "pause" ? "warn" : "ok"}">${st === "pause" ? "Pause" : prog ? `${prog} %` : "druckt"}</em>`
+      : id === "printams" && wet ? `<em class="warn">feucht</em>` : id === "printhist" && due ? `<em class="warn">Wartung</em>` : "");
+    return `<nav class="heatnav">${DW_VIEWS.filter((x) => !x.hidden).map((x) => `<button class="hnav ${this._tab === x.id ? "on" : ""}" data-action="tab" data-tab="${x.id}"><ha-icon icon="${x.icon}"></ha-icon><span>${x.name}</span>${badge(x.id)}</button>`).join("")}</nav>`;
+  }
+
+  _dwRows(p) {
+    const ds = this._status?.druckwerk || {};
+    const mt = p.dw_mt !== false;
+    return [
+      { g: "Gerät", id: "dwprinter", icon: "mdi:printer-3d", c: "#7c3aed", title: "3D-Drucker", sum: p.dw_printer ? (p.dw_name || ds.name || this._entityName(p.dw_printer)) : "nicht gewählt – Druckwerk ist aus", warn: !p.dw_printer, words: "drucker 3d bambu p1s p2s x1 a1 druckstatus" },
+      { g: "Gerät", id: "dwplug", icon: "mdi:power-plug-outline", c: "#7c3aed", title: "Steckdose", sum: !p.dw_plug ? "keine – kein Strom je Druck" : `${this._entityName(p.dw_plug)} · ${p.dw_off ? `aus nach dem Druck unter ${p.dw_off_temp ?? 40} °C` : "nur von Hand"}`, words: "steckdose strom leistung ausschalten abkühlen tuya" },
+      { g: "Drucken", id: "dwcost", icon: "mdi:cash", c: "#7c3aed", title: "Kosten", sum: `Filament ${fmt(p.dw_filament_price ?? 20, 2)} €/kg · Strom ${ds.price != null ? `${fmt(ds.price * 100, 1)} ct/kWh` : "aus dem Energie-Dashboard"}`, words: "kosten preis filament strom euro kg" },
+      { g: "Drucken", id: "dwams", icon: "mdi:water-percent", c: "#7c3aed", title: "AMS & Filament", sum: `${p.dw_ams_hum ? `feucht ab ${p.dw_ams_hum} %` : "Feuchte-Warnung aus"} · ${p.dw_low ? `fast leer unter ${p.dw_low} %` : "Rest-Warnung aus"}`, words: "ams feuchte trocknen filament leer rest spule" },
+      { g: "Drucken", id: "dwmt", icon: "mdi:wrench-outline", c: "#7c3aed", title: "Wartung", sum: mt ? "nach Druckstunden" : "aus", words: "wartung düse riemen stangen schmieren ölen platte lüfter" },
+      { g: "Allgemein", id: "notify", icon: "mdi:bell-outline", c: "#64748b", title: "Benachrichtigungen", sum: "Fertig · Fehler · AMS feucht", words: "benachrichtigung nachricht fertig fehler" },
+      { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Drucke, Steckdose, Fehler", words: "protokoll" },
+    ];
+  }
+
+  _dwPop(id, p, { sw, minutes }) {
+    const one = (k, icon, label, hint = "") => `<div class="field"><span><ha-icon icon="${icon}"></ha-icon> ${label}${hint}</span>${this._picker(k, p[k] ? [p[k]] : [])}</div>`;
+    const dis = this._admin ? "" : "disabled";
+    if (id === "dwprinter") {
+      return { icon: "mdi:printer-3d", c: "#7c3aed", title: "3D-Drucker", sub: "Druckwerk · Bambu Lab",
+        body: `${one("dw_printer", "mdi:printer-3d", "Sensor „Druckstatus“ des Druckers", !p.dw_printer ? ` <em class="ww-off">leer = aus</em>` : "")}
+          ${p.dw_printer ? `<label class="field"><span>Bezeichnung</span><input type="text" data-set="dw_name" value="${esc(p.dw_name || "")}" placeholder="${esc((this._status?.druckwerk || {}).name || "3D-Drucker")}" maxlength="60" ${dis}></label>` : ""}
+          <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Fortschritt, Temperaturen, AMS, Titelbild und Kamera kommen von den übrigen Entitäten am Gerät des Druckers (Integration „Bambu Lab“ aus HACS).</p>` };
+    }
+    if (id === "dwplug") {
+      return { icon: "mdi:power-plug-outline", c: "#7c3aed", title: "Steckdose", sub: "Druckwerk · Strom je Druck, ausschalten",
+        body: `${one("dw_plug", "mdi:power-plug-outline", "Steckdose des Druckers")}
+          ${one("dw_power", "mdi:flash-outline", "Leistung", ` <em class="ww-off">leer = Sensor an der Steckdose</em>`)}
+          <div class="wxrows">${this._setRow("dwoff", "Nach dem Druck ausschalten", "wenn Düse und Bett abgekühlt sind", sw("dw_off"), "Ist ein Druck fertig oder abgebrochen, schaltet Druckwerk die Steckdose aus, sobald Düse und Bett unter der Grenze sind und die Wartezeit um ist. Nie während eines Drucks, einer Pause oder einer Trocknung im AMS. Meldet der Drucker keine Temperaturen mehr, wartet es eine halbe Stunde länger.")}</div>
+          ${p.dw_off ? `<div class="field-row"><label class="field narrow"><span>Düse und Bett unter</span>${minutes("dw_off_temp", 40, 25, 80, 1, "°C")}</label>
+          <label class="field narrow"><span>frühestens nach</span>${minutes("dw_off_wait", 10, 0, 240, 5, "Min.")}</label></div>` : ""}` };
+    }
+    if (id === "dwcost") {
+      const ds = this._status?.druckwerk || {};
+      return { icon: "mdi:cash", c: "#7c3aed", title: "Kosten", sub: "Druckwerk · je Druck",
+        body: `<label class="field narrow"><span><ha-icon icon="mdi:printer-3d-nozzle"></ha-icon> Filament je kg</span>${minutes("dw_filament_price", 20, 0, 500, 0.5, "€")}</label>
+          <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Filament: Gewicht des Drucks laut Slicer × Preis. Strom: Leistung der Steckdose während des Drucks, mit dem Preis aus dem Energie-Dashboard (Netzbezug)${ds.price != null ? ` – gerade ${fmt(ds.price * 100, 1)} ct je kWh` : " – dort ist noch kein Preis eingetragen"}.</p>` };
+    }
+    if (id === "dwams") {
+      return { icon: "mdi:water-percent", c: "#7c3aed", title: "AMS & Filament", sub: "Druckwerk",
+        body: `<div class="field-row"><label class="field narrow"><span><ha-icon icon="mdi:water-percent"></ha-icon> AMS zu feucht ab</span>${minutes("dw_ams_hum", 40, 0, 90, 5, "%")}</label>
+          <label class="field narrow"><span><ha-icon icon="mdi:printer-3d-nozzle-alert-outline"></ha-icon> Filament fast leer unter</span>${minutes("dw_low", 10, 0, 50, 5, "%")}</label></div>
+          <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Feucht: Meldung, wenn das AMS eine Stunde lang darüber liegt und nicht trocknet (0 = aus). Fast leer: nur während eines Drucks und nur bei Spulen mit bekannter Restmenge (Bambu-Spulen mit RFID).</p>` };
+    }
+    // Wartung
+    const ds = this._status?.druckwerk || {};
+    const own = p.dw_mt_hours || {};
+    const DEF = { plate: ["Druckplatte reinigen", 50], rods: ["Führungsstangen reinigen und ölen", 200], nozzle: ["Düse und Hotend prüfen", 300], fans: ["Lüfter und Filter reinigen", 400], belts: ["Riemenspannung prüfen", 500] };
+    return { icon: "mdi:wrench-outline", c: "#7c3aed", title: "Wartung", sub: "Druckwerk · nach Druckstunden",
+      body: `<div class="wxrows">${this._setRow("dwmt", "Wartung nach Druckstunden", ds.usage_h != null ? `jetzt ${fmt(ds.usage_h, 0)} Druckstunden` : "", sw("dw_mt"), "Druckwerk zählt die Druckstunden (Sensor „Gesamtnutzung“) und meldet, wenn eine Aufgabe fällig ist. „Erledigt“ in der Nachricht oder unter Druckwerk › Verlauf setzt sie zurück.")}</div>
+        ${p.dw_mt !== false ? Object.entries(DEF).map(([k, [label, def]]) => `<label class="field narrow"><span>${label}</span><div class="unit"><input type="number" min="0" max="5000" step="10" data-dw-mt="${k}" value="${own[k] ?? def}" ${dis}><i>Std.</i></div></label>`).join("")
+          + `<p class="muted small">0 = diese Aufgabe aus.</p>` : ""}` };
   }
 
   _pwNavHtml() {
@@ -11261,6 +11526,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     if (scope === "bw") return this._bwRows(p);
     if (scope === "ww") return this._wwRows(p);
     if (scope === "pw") return this._pwRows(p);
+    if (scope === "dw") return this._dwRows(p);
     if (scope === "house" || scope === "sys") {
       const vac = {
         off: "Nur von Hand",
@@ -11473,7 +11739,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
           <div class="grow"><h2>Protokoll</h2><small>Was wann warum entschieden wurde · ${L.days || 14} Tage</small></div>
           <span class="lg-live ${L.live ? "on" : ""}" id="lg-live">${this._logLiveHtml()}</span>
         </div>
-        <div class="lg-chips">${[["", "Alles", "mdi:home-outline", "#94a3b8"], ["heizwerk", "Heizwerk & Haus", "logo:heizen", "#fb923c"], ["rollwerk", "Rollwerk", "logo:rollwerk", "#0ea5e9"], ["kraftwerk", "Kraftwerk", "logo:kraftwerk", "#f59e0b"], ["beetwerk", "Beetwerk", "logo:beetwerk", "#16a34a"], ["lichtwerk", "Lichtwerk", "logo:lichtwerk", "#6366f1"], ["wachwerk", "Wachwerk", "logo:wachwerk", "#dc2626"], ["putzwerk", "Putzwerk", "logo:putzwerk", "#0891b2"]]
+        <div class="lg-chips">${[["", "Alles", "mdi:home-outline", "#94a3b8"], ["heizwerk", "Heizwerk & Haus", "logo:heizen", "#fb923c"], ["rollwerk", "Rollwerk", "logo:rollwerk", "#0ea5e9"], ["kraftwerk", "Kraftwerk", "logo:kraftwerk", "#f59e0b"], ["beetwerk", "Beetwerk", "logo:beetwerk", "#16a34a"], ["lichtwerk", "Lichtwerk", "logo:lichtwerk", "#6366f1"], ["wachwerk", "Wachwerk", "logo:wachwerk", "#dc2626"], ["putzwerk", "Putzwerk", "logo:putzwerk", "#0891b2"], ["druckwerk", "Druckwerk", "logo:druckwerk", "#7c3aed"]]
           .map(([id, name, icon, c]) => `<button class="lg-cat lg-mod ${(this._logMod || "") === id ? "on" : ""}" style="--c:${c}" data-action="log-mod" data-id="${id}">${String(icon).startsWith("logo:") ? `<span class="lg-logo">${modIcon(icon)}</span>` : `<ha-icon icon="${icon}"></ha-icon>`}${name}</button>`)
           .join("")}</div>
         <div class="lg-chips">${[["", "Alle Räume", "#94a3b8"], ...rooms.map((r) => [r.id, r.name, this._roomColor(r.id)])]
@@ -11518,8 +11784,8 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       const e = L.entries[i];
       if (!cats.has(e.cat) && LOG_CATS[e.cat]) continue;
       if (room && e.room !== room) continue;
-      if (["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk"].includes(this._logMod) && e.mod !== this._logMod) continue;
-      if (this._logMod === "heizwerk" && ["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk"].includes(e.mod)) continue;
+      if (["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk", "druckwerk"].includes(this._logMod) && e.mod !== this._logMod) continue;
+      if (this._logMod === "heizwerk" && ["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk", "druckwerk"].includes(e.mod)) continue;
       if (q && !`${e.title} ${e.why || ""} ${roomName(e)} ${LOG_CATS[e.cat]?.name || ""}`.toLowerCase().includes(q)) continue;
       hits.push(e);
     }
@@ -11575,7 +11841,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
   /** Minimal Control: Kopf je Einstellungsbereich – Logo, „2 prüfen“ bzw. „Alles eingerichtet“, Experte und Sprung zur Seite des Moduls. */
   _mcSetHead(scope) {
     const M = { house: ["Hauswerk", "hauswerk", "start"], sys: ["System", "hauswerk", "log"], heat: ["Heizwerk", "heizen", "overview"], rw: ["Rollwerk", "rollwerk", "shutters"],
-      kw: ["Kraftwerk", "kraftwerk", "kwflow"], lw: ["Lichtwerk", "lichtwerk", "lights"], bw: ["Beetwerk", "beetwerk", "garden"], pw: ["Putzwerk", "putzwerk", "vacuum"], ww: ["Wachwerk", "wachwerk", "security"] }[scope] || ["Hauswerk", "hauswerk", "start"];
+      kw: ["Kraftwerk", "kraftwerk", "kwflow"], lw: ["Lichtwerk", "lichtwerk", "lights"], bw: ["Beetwerk", "beetwerk", "garden"], pw: ["Putzwerk", "putzwerk", "vacuum"], dw: ["Druckwerk", "druckwerk", "print"], ww: ["Wachwerk", "wachwerk", "security"] }[scope] || ["Hauswerk", "hauswerk", "start"];
     const mod = EXPERT_MOD[scope];
     const xon = mod && this._expertOn(mod);
     let rows = [], todo = [];
@@ -11606,12 +11872,12 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
   /** Ein Einstieg für alle Einstellungen: Reiter Haus · Heizwerk · Rollwerk · Kraftwerk · Lichtwerk · System. */
   _setNav(scope) {
     const items = [["house", "Haus", "logo:hauswerk", "house"], ["heat", "Heizwerk", "logo:heizen", "settings"], ["rw", "Rollwerk", "logo:rollwerk", "shutset"],
-      ["kw", "Kraftwerk", "logo:kraftwerk", "kwset"], ["lw", "Lichtwerk", "logo:lichtwerk", "lightset"], ["bw", "Beetwerk", "logo:beetwerk", "gardenset"], ["ww", "Wachwerk", "logo:wachwerk", "secset"], ["pw", "Putzwerk", "logo:putzwerk", "vacset"], ["sys", "System", "mdi:cog-outline", "house"]];
+      ["kw", "Kraftwerk", "logo:kraftwerk", "kwset"], ["lw", "Lichtwerk", "logo:lichtwerk", "lightset"], ["bw", "Beetwerk", "logo:beetwerk", "gardenset"], ["ww", "Wachwerk", "logo:wachwerk", "secset"], ["pw", "Putzwerk", "logo:putzwerk", "vacset"], ["dw", "Druckwerk", "logo:druckwerk", "printset"], ["sys", "System", "mdi:cog-outline", "house"]];
     return `<div class="setnav" role="tablist" aria-label="Einstellungen">${items.map(([k, l, i, tab]) => `<button class="sn ${scope === k ? "on" : ""}" role="tab" aria-selected="${scope === k}" data-action="set-nav" data-tab="${tab}" data-sys="${k === "sys" ? 1 : 0}"><span class="sn-ic">${modIcon(i)}</span><span>${l}</span></button>`).join("")}</div>`;
   }
 
 
-  _settingsList(scope = this._tab === "house" ? (this._setSys ? "sys" : "house") : this._tab === "shutset" ? "rw" : this._tab === "kwset" ? "kw" : this._tab === "lightset" ? "lw" : this._tab === "gardenset" ? "bw" : this._tab === "secset" ? "ww" : this._tab === "vacset" ? "pw" : "heat") {
+  _settingsList(scope = this._tab === "house" ? (this._setSys ? "sys" : "house") : this._tab === "shutset" ? "rw" : this._tab === "kwset" ? "kw" : this._tab === "lightset" ? "lw" : this._tab === "gardenset" ? "bw" : this._tab === "secset" ? "ww" : this._tab === "vacset" ? "pw" : this._tab === "printset" ? "dw" : "heat") {
     const q = (this._setQuery || "").toLowerCase().trim();
     const ex = this._expertOn(EXPERT_MOD[scope] || "haus");
     const all = this._settingRows(scope).filter((r) => !r.x || ex);
@@ -12124,7 +12390,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
 
   // ------------------------------------------------------------ Pop-ups
   _openPop(id, draft = {}) {
-    if (this._setQuery && ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset"].includes(this._tab)) this._setHit = this._setQuery.trim();
+    if (this._setQuery && ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset"].includes(this._tab)) this._setHit = this._setQuery.trim();
     this._settings = clone(this._data.settings);
     this._pop = { id, draft };
     this._renderPop();
@@ -12219,7 +12485,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
   _popEnhance(host, body) {
     const sheet = host.querySelector(".sheet");
     if (!sheet || !body) return;
-    const setTab = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset"].includes(this._tab);
+    const setTab = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset"].includes(this._tab);
     const dock = setTab && window.innerWidth >= 1100 && !/^(search|setup|errtext|cwiz|rwiz)$/.test(this._pop.id);
     this.toggleAttribute("setdock", !!dock);
     host.querySelector(".backdrop")?.classList.toggle("dock", !!dock);
@@ -12435,6 +12701,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     const { minutes, segs, sw, head, dis } = this._setHelpers(p);
     if (WW_POPS.includes(id)) return this._wwPop(id, p, { sw, minutes, head });
     if (PW_POPS.includes(id)) return this._pwPop(id, p, { sw, minutes });
+    if (DW_POPS.includes(id)) return this._dwPop(id, p, { sw, minutes });
     const BWA = { bwzones: ["bwwater", "zones"], bwprice: ["bwwater", "plan"], bwtake: ["bwwater", "take"], bwheat: ["bwwatch", "heat"], bwseason: ["bwwatch", "season"], bwplanw: ["bwplan", "weather"], bwplanx: ["bwplan", "dev"] };
     if (BWA[id] && this._pop?.draft) { if (!this._pop.draft.t) this._pop.draft.t = BWA[id][1]; id = BWA[id][0]; }
     const bwTabs = (list) => { const t = this._pop?.draft?.t || list[0][0]; return `<nav class="segs small rwc-tabs">${list.map(([v, l, i]) => `<button class="seg ${t === v ? "on" : ""}" data-action="bw-tab" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</nav>`; };
@@ -14073,6 +14340,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
           || (cfg.deviceClass === "power" && ["W", "kW", "MW"].includes(unit));
         if (!ok) continue;
       }
+      if (cfg.match && !cfg.match.test(id)) continue;
       const name = a.friendly_name || id;
       const area = this._areaOf(id);
       const hay = `${name} ${id} ${area || ""}`.toLowerCase();
@@ -14529,6 +14797,13 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         else delete all[key];
         this._settings.pw_rooms = all;
       }
+      const bar = this.shadowRoot.getElementById("set-save");
+      if (bar) bar.hidden = !this._settingsDirty();
+      return;
+    }
+    if (t.dataset.dwMt !== undefined && this._settings) {
+      if (t.value === "") return;
+      this._settings.dw_mt_hours = { ...(this._settings.dw_mt_hours || {}), [t.dataset.dwMt]: Math.max(0, Math.min(5000, Math.round(Number(t.value) || 0))) };
       const bar = this.shadowRoot.getElementById("set-save");
       if (bar) bar.hidden = !this._settingsDirty();
       return;
@@ -15112,7 +15387,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       case "live-ch": {
         const k = el.dataset.action === "live-kind" ? "live_kinds" : "live_channels";
         const v = el.dataset.action === "live-kind" ? el.dataset.k : el.dataset.ch;
-        const cur = new Set(this._settings[k] || (k === "live_kinds" ? ["vacuum", "mower", "appliance", "water", "vent"] : []));
+        const cur = new Set(this._settings[k] || (k === "live_kinds" ? ["vacuum", "mower", "appliance", "water", "vent", "print"] : []));
         if (cur.has(v)) cur.delete(v);
         else cur.add(v);
         this._settings[k] = [...cur];
@@ -15125,7 +15400,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         const cur = new Set(m[el.dataset.ch] || []);
         if (cur.has(el.dataset.k)) cur.delete(el.dataset.k);
         else cur.add(el.dataset.k);
-        m[el.dataset.ch] = ["vacuum", "mower", "appliance", "water", "vent"].filter((k) => cur.has(k));
+        m[el.dataset.ch] = ["vacuum", "mower", "appliance", "water", "vent", "print"].filter((k) => cur.has(k));
         this._settings.live_map = m;
         this._instantSave("live_map");
         this._renderPop();
@@ -15174,6 +15449,30 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         this._renderMain();
         break;
       }
+      case "dw-cmd": {
+        const v = el.dataset.v;
+        if (el.dataset.confirm && !confirm(el.dataset.confirm)) break;
+        try {
+          const res = await this._ws({ type: "hauswerk/druckwerk/cmd", action: v });
+          if (res?.status) this._status = { ...this._status, druckwerk: res.status };
+          this._toast({ pause: "Pause", resume: "Weiter", stop: "Druck abgebrochen", light: "Druckraumlicht umgeschaltet", plug_on: "Steckdose an", plug_off: "Steckdose aus" }[v] || "OK");
+        } catch (e) {
+          this._toast(e?.message || "Ging nicht");
+        }
+        this._renderMain();
+        break;
+      }
+      case "dw-mt": {
+        try {
+          const res = await this._ws({ type: "hauswerk/druckwerk/cmd", action: "mt_done", task: el.dataset.id });
+          if (res?.status) this._status = { ...this._status, druckwerk: res.status };
+          this._toast("Erledigt – zählt neu");
+        } catch (e) {
+          this._toast(e?.message || "Ging nicht");
+        }
+        this._renderMain();
+        break;
+      }
       case "pw-cmd": {
         const v = el.dataset.v;
         const res = await this._ws({ type: "hauswerk/putzwerk/cmd", action: v, ...(v === "fan" ? { fan: el.dataset.fan } : {}) });
@@ -15186,7 +15485,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         break;
       }
       case "pop-open-set":
-        this._setView("vacset");
+        this._setView(el.dataset.tab || "vacset");
         setTimeout(() => this._openPop(el.dataset.pop), 50);
         break;
       case "more-info":
@@ -15809,7 +16108,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       }
       case "settings-go":
         // zentrale Pop-ups unter Hauswerk-Einstellungen, alle anderen unter Heizwerk › Einstellungen
-        this._setView(PW_POPS.includes(el.dataset.sub) ? "vacset" : HOUSE_POPS.includes(el.dataset.sub) ? "house" : LW_POPS.includes(el.dataset.sub) ? "lightset" : BW_POPS.includes(el.dataset.sub) ? "gardenset" : WW_POPS.includes(el.dataset.sub) ? "secset" : RW_POPS.includes(el.dataset.sub) || el.dataset.sub?.startsWith("rwc:") || el.dataset.sub?.startsWith("rwp:") ? "shutset" : "settings");
+        this._setView(PW_POPS.includes(el.dataset.sub) ? "vacset" : DW_POPS.includes(el.dataset.sub) ? "printset" : HOUSE_POPS.includes(el.dataset.sub) ? "house" : LW_POPS.includes(el.dataset.sub) ? "lightset" : BW_POPS.includes(el.dataset.sub) ? "gardenset" : WW_POPS.includes(el.dataset.sub) ? "secset" : RW_POPS.includes(el.dataset.sub) || el.dataset.sub?.startsWith("rwc:") || el.dataset.sub?.startsWith("rwp:") ? "shutset" : "settings");
         if (el.dataset.sub) this._openPop(el.dataset.sub);
         break;
       case "person-new":
@@ -16884,6 +17183,17 @@ MODULE_LOGOS.putzwerk = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <circle cx="24" cy="29" r="2.2" fill="#0e7490"/>
   <path d="M19.6 25.2h8.8" stroke="#0e7490" stroke-width="1.6" stroke-linecap="round"/>
 </svg>`;
+MODULE_LOGOS.druckwerk = `<svg viewBox="0 0 48 48" aria-hidden="true">
+  <defs><linearGradient id="dwlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset="1" stop-color="#6d28d9"/></linearGradient></defs>
+  <rect width="48" height="48" rx="13" fill="url(#dwlg)"/>
+  <path d="M10.5 23.5 24 11.5l13.5 12" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M14.8 21.8V34.2a2.8 2.8 0 0 0 2.8 2.8h12.8a2.8 2.8 0 0 0 2.8-2.8V21.8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19 23.4h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+  <path d="M22.2 23.4h3.6l-1.8 3z" fill="#fff"/>
+  <path d="M24 27.6l4 2.2-4 2.2-4-2.2z" fill="#fff"/>
+  <path d="M20 29.8l4 2.2v4l-4-2.2z" fill="#fff" fill-opacity=".78"/>
+  <path d="M28 29.8l-4 2.2v4l4-2.2z" fill="#fff" fill-opacity=".55"/>
+</svg>`;
 /** ha-icon oder – bei „logo:<modul>“ – das eigene Symbol des Moduls. */
 // Jede Kopie bekommt eigene IDs für den Farbverlauf: sonst bleibt sie leer, wenn die erste Kopie verborgen ist.
 let logoNo = 0;
@@ -16984,6 +17294,7 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .rw-pbar { display:block; margin:4px 0; }
 /* ---------- Minimal Control (Test): Design-Tokens ---------- */
 :host([mc]) { --mc-clean:#0E7C93; } :host([mc][dark]) { --mc-clean:#5BC8DE; }
+:host([mc]) { --mc-print:#7c3aed; } :host([mc][dark]) { --mc-print:#a78bfa; }
 :host([mc]) { --mc-heat:#C76C26; --mc-power:#148876; --mc-shutter:#287ABD; --mc-on:#21865B; --mc-warn:#B86D17; --mc-err:#CB4545; --mc-light:#5B5BD6; --mc-garden:#3B7D3A; --mc-lamp:#C9A100; --mc-hand:#7C5CD6; }
 :host([mc][dark]) { --mc-heat:#F0A15B; --mc-power:#58D6B2; --mc-shutter:#75BAF4; --mc-on:#65D6A0; --mc-warn:#F3BE65; --mc-err:#F07878; --mc-light:#A5A8F7; --mc-garden:#8BD48A; --mc-lamp:#FACC15; --mc-hand:#B39DF5; }
 /* Startseite: Wetter und Anwesenheit stehen im eigenen Kopf – oben schlanker */
@@ -17320,6 +17631,26 @@ span.mc-chip { cursor:default; }
 .mc-pw-day { display:grid; grid-template-columns:42px 1fr; align-items:center; gap:8px; margin:3px 0; font-size:12px; color:var(--muted); }
 .mc-pw-day > i { position:relative; display:block; height:12px; border-radius:6px; background:var(--line); }
 .mc-pw-day > i > i { position:absolute; top:0; bottom:0; border-radius:6px; background:var(--mc-clean); } .mc-pw-day > i > i.err { background:var(--mc-err); } .mc-pw-day > i > i.open { opacity:.6; }
+.mc-dw-jr { display:flex; gap:14px; align-items:center; } .mc-dw-jr .grow { flex:1; min-width:0; }
+.mc-dw-ring { width:110px; height:110px; flex:none; } .mc-dw-ring circle { fill:none; stroke-width:9; stroke-linecap:round; } .mc-dw-ring circle.bg { stroke:var(--line); }
+.mc-dw-ring text { text-anchor:middle; font-size:19px; font-weight:700; fill:var(--primary-text-color); }
+.mc-dw-kv { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:13.5px; } .mc-dw-kv span { color:var(--muted); } .mc-dw-kv b { text-align:right; }
+.mc-dw-pic { margin-top:10px; border-radius:12px; overflow:hidden; background:var(--line); cursor:pointer; } .mc-dw-jr .mc-dw-pic { margin:0; width:110px; height:110px; flex:none; }
+.mc-dw-pic img { display:block; width:100%; height:100%; object-fit:contain; max-height:260px; }
+.mc-dw-t { display:grid; grid-template-columns:22px 1fr auto; grid-template-rows:auto auto; column-gap:8px; align-items:center; padding:5px 0; }
+.mc-dw-t ha-icon { --mdc-icon-size:20px; color:var(--mc-print); grid-row:span 2; } .mc-dw-t small { grid-column:2; color:var(--muted); font-size:11.5px; }
+.mc-dw-t > i { grid-column:2 / 4; height:5px; border-radius:3px; background:var(--line); overflow:hidden; } .mc-dw-t > i > i { display:block; height:100%; background:var(--mc-print); }
+.mc-dw-slot { display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid var(--line); } .mc-dw-slot .grow { flex:1; min-width:0; display:flex; flex-direction:column; }
+.mc-dw-slot small { color:var(--muted); font-size:11.5px; } .mc-dw-slot.on b { color:var(--mc-print); } .mc-dw-slot.empty { opacity:.55; }
+.mc-dw-slot .sp { width:26px; height:26px; border-radius:50%; background:var(--fc); border:2px solid color-mix(in srgb, var(--primary-text-color) 35%, transparent); flex:none; }
+.mc-dw-slot.on .sp { box-shadow:0 0 0 3px color-mix(in srgb, var(--mc-print) 45%, transparent); }
+.mc-dw-rem { display:flex; align-items:center; gap:6px; } .mc-dw-rem > i { width:60px; height:6px; border-radius:3px; background:var(--line); overflow:hidden; } .mc-dw-rem > i > i { display:block; height:100%; }
+.mc-dw-hum { display:grid; grid-template-columns:auto auto 1fr; gap:4px 8px; align-items:center; margin-bottom:6px; } .mc-dw-hum ha-icon { color:var(--c); } .mc-dw-hum span { color:var(--c); font-size:12.5px; }
+.mc-dw-hum > i { grid-column:1 / 4; position:relative; height:6px; border-radius:3px; background:var(--line); } .mc-dw-hum > i > i { display:block; height:100%; border-radius:3px; background:var(--c); }
+.mc-dw-hum em { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--muted); }
+.mc-dw-mt { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); } .mc-dw-mt:first-of-type { border-top:0; }
+.mc-dw-mt .grow { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; } .mc-dw-mt small { font-size:11.5px; }
+.mc-dw-mt .grow > i { height:5px; border-radius:3px; background:var(--line); overflow:hidden; } .mc-dw-mt .grow > i > i { display:block; height:100%; }
 .mc-pw-day.ax > i { background:none; height:14px; } .mc-pw-day.ax em { position:absolute; transform:translateX(-50%); font-style:normal; font-size:10.5px; }
 .mc-pw-h .mc-wwd .grow { display:flex; flex-direction:column; } .mc-pw-h .mc-wwd .grow small { color:var(--muted); font-size:12px; }
 .mc-pw-mh { margin:14px 0 6px; font-size:13px; color:var(--muted); font-weight:600; }

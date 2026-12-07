@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from . import perf
 from . import geraet
-from .const import (DOMAIN, MODULE_CLEAN, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY,
+from .const import (DOMAIN, MODULE_CLEAN, MODULE_PRINT, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY,
                     SERVICES_STORAGE_KEY)
 from . import devmaint
 from . import updates
@@ -1372,6 +1372,26 @@ class Dienste:
                     bits.append("bald fällig: " + ", ".join(soon))
                 if bits:
                     lines.append("🧹 Putzwerk: " + " · ".join(bits))
+            except Exception:  # noqa: BLE001
+                pass
+        dw = self._mod(MODULE_PRINT)
+        if dw is not None and dw.settings.get("dw_printer"):
+            try:
+                now = dt_util.utcnow().timestamp()
+                wk = [r for r in (dw._persist.get("runs") or []) if r.get("t", 0) >= now - 7 * 86400]
+                bits = []
+                if wk:
+                    ok = sum(1 for r in wk if r.get("ok"))
+                    kwh = sum(r.get("wh") or 0 for r in wk) / 1000
+                    cost = sum((r.get("cost") or 0) + (r.get("fil") or 0) for r in wk)
+                    bits.append(f"{len(wk)} {'Druck' if len(wk) == 1 else 'Drucke'}" + (f" ({len(wk) - ok} abgebrochen)" if ok < len(wk) else "")
+                                + f", {sum(r.get('min') or 0 for r in wk) / 60:.1f} Std.".replace(".", ",")
+                                + (f", {kwh:.1f} kWh".replace(".", ",") if kwh else "") + (f", {cost:.2f} €".replace(".", ",") if cost else ""))
+                due = [m["label"] for m in dw._maint() if m["due"]]
+                if due:
+                    bits.append("Wartung fällig: " + ", ".join(due))
+                if bits:
+                    lines.append("🖨️ Druckwerk: " + " · ".join(bits))
             except Exception:  # noqa: BLE001
                 pass
         ups = ((self.updates() or {}).get("items") or [])

@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er
 
 import logging
 
-from .const import MODULE_CLEAN, MODULE_SECURITY, MODULE_SERVICES
+from .const import MODULE_CLEAN, MODULE_PRINT, MODULE_SECURITY, MODULE_SERVICES
 from .const import DOMAIN, HOUSE_KEYS, LOG_DAYS, MODULE_GARDEN, MODULE_HEATING, MODULE_HOUSE, MODULE_LIGHT, MODULE_LOG, MODULE_POWER, MODULE_SHUTTER
 from .logic import MODES, TYPE_DEFAULTS, TYPE_FLOOR, TYPE_RADIATOR, block_conflicts, parse_hm
 
@@ -300,6 +300,21 @@ SETTINGS_SCHEMA = vol.Schema(
             vol.Optional("name"): vol.All(str, vol.Length(max=40)),
             vol.Optional("days"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0.5, max=30))),
             vol.Optional("off"): bool}}, vol.Length(max=80)),
+        # Druckwerk
+        vol.Optional("notify_print"): NOTIFY_MODE,
+        vol.Optional("notify_print_alarm"): NOTIFY_MODE,
+        vol.Optional("dw_printer"): _opt(vol.All(str, vol.Match(r"^sensor\.[a-z0-9_]+$"))),
+        vol.Optional("dw_plug"): _opt(vol.All(str, vol.Match(r"^(switch|input_boolean)\.[a-z0-9_]+$"))),
+        vol.Optional("dw_power"): _opt(vol.All(str, vol.Match(r"^sensor\.[a-z0-9_]+$"))),
+        vol.Optional("dw_name"): _opt(vol.All(str, vol.Length(max=60))),
+        vol.Optional("dw_off"): bool,
+        vol.Optional("dw_off_temp"): vol.All(vol.Coerce(int), vol.Range(min=25, max=80)),
+        vol.Optional("dw_off_wait"): vol.All(vol.Coerce(int), vol.Range(min=0, max=240)),
+        vol.Optional("dw_filament_price"): vol.All(vol.Coerce(float), vol.Range(min=0, max=500)),
+        vol.Optional("dw_ams_hum"): vol.All(vol.Coerce(int), vol.Range(min=0, max=90)),
+        vol.Optional("dw_low"): vol.All(vol.Coerce(int), vol.Range(min=0, max=50)),
+        vol.Optional("dw_mt"): bool,
+        vol.Optional("dw_mt_hours"): vol.All({vol.In(["plate", "rods", "nozzle", "fans", "belts"]): vol.All(vol.Coerce(int), vol.Range(min=0, max=5000))}),
         vol.Optional("notify_leave"): NOTIFY_MODE,
         vol.Optional("notify_bell"): NOTIFY_MODE,
         vol.Optional("notify_maint"): NOTIFY_MODE,
@@ -676,6 +691,30 @@ async def ws_pw_cmd(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {"status": pw.status()})
 
 
+def _dw(hass: HomeAssistant):
+    return (hass.data.get(DOMAIN) or {}).get(MODULE_PRINT)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/druckwerk/cmd",
+                                  vol.Required("action"): vol.In(["pause", "resume", "stop", "light", "plug_on", "plug_off", "mt_done"]),
+                                  vol.Optional("task"): vol.All(str, vol.Length(max=20))})
+@websocket_api.async_response
+async def ws_dw_cmd(hass: HomeAssistant, connection, msg) -> None:
+    """Druckwerk: Druck anhalten/fortsetzen/abbrechen (falls die Integration es erlaubt), Licht, Steckdose, Wartung erledigt."""
+    dw = _dw(hass)
+    if dw is None:
+        return _not_ready(connection, msg)
+    if msg["action"] == "mt_done":
+        await dw.async_maint_done(msg.get("task") or "", by=_who(connection))
+        err = None
+    else:
+        err = await dw.async_cmd(msg["action"], by=_who(connection))
+    if err:
+        connection.send_error(msg["id"], "not_possible", err)
+        return
+    connection.send_result(msg["id"], {"status": dw.status()})
+
+
 def _hd(hass: HomeAssistant):
     return (hass.data.get(DOMAIN) or {}).get(MODULE_SERVICES)
 
@@ -722,7 +761,7 @@ def _settings(hass: HomeAssistant) -> dict:
     haus, ctl, rw, kw, lw = _haus(hass), _ctl(hass), _rw(hass), _kw(hass), _lw(hass)
     return {**(haus.settings if haus else {}), **(ctl.settings if ctl else {}), **(rw.settings if rw else {}),
             **(kw.settings if kw else {}), **(lw.settings if lw else {}), **(_bw(hass).settings if _bw(hass) else {}),
-            **(_ww(hass).settings if _ww(hass) else {}), **(_pw(hass).settings if _pw(hass) else {}), **(_hd(hass).settings if _hd(hass) else {})}
+            **(_ww(hass).settings if _ww(hass) else {}), **(_pw(hass).settings if _pw(hass) else {}), **(_dw(hass).settings if _dw(hass) else {}), **(_hd(hass).settings if _hd(hass) else {})}
 
 
 def _log(hass: HomeAssistant):
@@ -1013,12 +1052,15 @@ async def ws_settings_save(hass: HomeAssistant, connection, msg) -> None:
     garden = {k: v for k, v in settings.items() if k.startswith("bw_")}
     security = {k: v for k, v in settings.items() if k.startswith("ww_")}
     clean = {k: v for k, v in settings.items() if k.startswith("pw_")}
+    printer = {k: v for k, v in settings.items() if k.startswith("dw_")}
     services = {k: v for k, v in settings.items() if k.startswith("hd_")}
-    heat = {k: v for k, v in settings.items() if k not in HOUSE_KEYS and not k.startswith(("rw_", "kw_", "lw_", "bw_", "ww_", "pw_", "hd_"))}
+    heat = {k: v for k, v in settings.items() if k not in HOUSE_KEYS and not k.startswith(("rw_", "kw_", "lw_", "bw_", "ww_", "pw_", "dw_", "hd_"))}
     if security and _ww(hass):
         await _ww(hass).async_save_settings(security, by=_who(connection))
     if clean and _pw(hass):
         await _pw(hass).async_save_settings(clean, by=_who(connection))
+    if printer and _dw(hass):
+        await _dw(hass).async_save_settings(printer, by=_who(connection))
     if services and _hd(hass):
         await _hd(hass).async_save_settings(services, by=_who(connection))
     if garden and _bw(hass):
@@ -1218,7 +1260,7 @@ async def ws_appliance_action(hass: HomeAssistant, connection, msg) -> None:
 
 
 BACKUP_KEYS = ["hauswerk.haus", "hauswerk.heizen", "hauswerk.rollwerk", "hauswerk.kraftwerk", "hauswerk.geraete", "hauswerk.lichtwerk",
-               "hauswerk.beetwerk", "hauswerk.wachwerk", "hauswerk.putzwerk", "hauswerk.dienste"]
+               "hauswerk.beetwerk", "hauswerk.wachwerk", "hauswerk.putzwerk", "hauswerk.druckwerk", "hauswerk.dienste"]
 
 
 HEALTH_TIPS = {
@@ -1756,6 +1798,7 @@ async def ws_curve(hass: HomeAssistant, connection, msg) -> None:
 COMMANDS = (
     ws_get,
     ws_pw_cmd,
+    ws_dw_cmd,
     ws_subscribe,
     ws_room_save,
     ws_room_delete,

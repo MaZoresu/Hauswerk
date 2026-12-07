@@ -2,6 +2,19 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.51 – 7. Dezember 2026
+
+### Neu – Druckwerk: Seite für den 3D-Drucker
+Neues Modul für Drucker von Bambu Lab (Integration „Bambu Lab“ aus HACS) mit Steckdose. Beim ersten Start ist der Drucker schon gewählt; Steckdose und Ausschalten unter Einstellungen › Druckwerk.
+- **Drucker:** Fortschrittsring, Aufgabe, Schicht 12/15, fertig um, Restzeit, Gewicht, Strom und Kosten bisher; Düse, Bett und Druckraum mit Ziel; Titelbild bzw. Kamera; Druckraumlicht und Steckdose an/aus. Pause und Abbrechen erscheinen nur, wenn die Integration Knöpfe dafür hat – bei Bambu-Cloud mit Autorisierung nicht.
+- **Filament:** AMS mit Farbe, Typ und Restmenge je Slot, „in Benutzung“, Feuchte-Ampel mit Grenze, Trocknung mit Restzeit, externe Spule.
+- **Verlauf:** jeder Druck (auch aus der Bambu-App) mit Dauer, Gewicht, kWh und Kosten – Strom aus der Leistung der Steckdose aufsummiert, Preis aus dem Energie-Dashboard, Filament je kg einstellbar (Standard 20 €). 30-Tage-Übersicht mit Erfolgsquote und Bereitschaftsverbrauch.
+- **Wartung nach Druckstunden:** Druckplatte (50 Std.), Führungsstangen (200), Düse/Hotend (300), Lüfter/Filter (400), Riemen (500) – Intervalle änderbar, „Erledigt“ in der Nachricht oder auf der Seite.
+- **Steckdose nach dem Druck aus** (auf Wunsch): sobald Düse und Bett unter 40 °C sind und 10 Min. vergangen sind – nie während Druck, Pause oder AMS-Trocknung.
+- **Nachrichten:** „fertig“ mit Titelbild, Dauer, Gewicht, kWh und €; Fehler (HMS, Druckfehler), abgebrochen oder vom Drucker angehalten (z. B. Filament leer) als wichtig; AMS eine Stunde zu feucht, Filament fast leer, Wartung fällig. Live-Kachel auf dem iPhone während des Drucks.
+- Startseite: Kachel „Druckwerk · 64 % · fertig 23:40“; Wochenbericht mit Drucken, Stunden, kWh und Kosten.
+- Viele Module: Die Modul-Leiste oben scrollt jetzt zum aktiven Modul.
+
 ## 2026.12.50 – 7. Dezember 2026
 
 ### Geändert – Bildschirmschoner: Warnung nur mit Überschrift

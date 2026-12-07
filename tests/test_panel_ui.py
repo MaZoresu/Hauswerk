@@ -860,7 +860,7 @@ def test_benachrichtigungskanaele(panel):
         p.click(f'#pop [data-action="live-k"][data-ch="ent:notify.jules_iphone"][data-k="{k}"]')
     p.click('#pop [data-action="live-k"][data-ch="svc:mobile_app_pixel_8"][data-k="vent"]')
     p.wait(200)
-    assert p.js(f"{EL}._settings.live_map") == {"svc:mobile_app_pixel_8": ["vacuum", "mower", "appliance", "water"], "ent:notify.jules_iphone": ["appliance"]}
+    assert p.js(f"{EL}._settings.live_map") == {"svc:mobile_app_pixel_8": ["vacuum", "mower", "appliance", "water", "print"], "ent:notify.jules_iphone": ["appliance", "print"]}
     p.click('#pop [data-action="live-test"][data-ch="ent:notify.jules_iphone"]')
     p.wait(200)
     assert [m for m in p.sent() if m["type"] == "hauswerk/notify/live_test"][-1].get("channel") == "ent:notify.jules_iphone"
@@ -1439,7 +1439,7 @@ def test_einstellungen_neu_geordnet(panel):
     p.view("house")
     p.wait()
     tabs = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.setnav .sn')].map((b) => b.textContent.trim())")
-    assert tabs == ["Haus", "Heizwerk", "Rollwerk", "Kraftwerk", "Lichtwerk", "Beetwerk", "Wachwerk", "Putzwerk", "System"], tabs
+    assert tabs == ["Haus", "Heizwerk", "Rollwerk", "Kraftwerk", "Lichtwerk", "Beetwerk", "Wachwerk", "Putzwerk", "Druckwerk", "System"], tabs
     txt = p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText")
     assert "OFT GEBRAUCHT" in txt.upper() and "Dieses Tablet" not in txt and "Als Tablet verwenden" in txt and "Funk-Auslastung" not in txt
     assert p.has(".srow .sr-v")
@@ -3282,3 +3282,48 @@ def test_schoner_warnung_nur_ueberschrift(tablet):
     t = p.js(f"{EL}.shadowRoot.querySelector('.sv-urgent').innerText")
     assert "MARKANTER GLÄTTE" in t and "gefrierenden Regen" not in t and "0,70 kWh" in t, t
     p.js(f"() => {{ delete {EL}._urgent; {EL}._saverHide && {EL}._saverHide(); }}")
+
+
+def test_druckwerk_seiten_und_einstellungen(panel):
+    """Druckwerk: Kopf mit Fortschritt, Druck, Temperaturen, Steckdose; Filament mit AMS-Slots und Feuchte; Verlauf mit Kosten und Wartung;
+    Startkachel; Einstellungen mit Drucker, Steckdose, Kosten, AMS, Wartung."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("print")
+    p.wait()
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("Druckt · 64 %", "Gridfinity Base", "Schicht 12/15", "Temperaturen", "Düse", "Ziel 220 °C", "Steckdose", "aus nach dem Druck", "Strom bisher", "Pause und Abbrechen gehen hier nicht"):
+        assert w in page, (w, page)
+    assert p.has(".mc-dw-ring")
+    assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('.hnav')].map((b) => b.innerText.trim()).join('|')").startswith("Drucker")
+    p.click('.mc-hh [data-action="dw-cmd"][data-v="light"]')
+    p.wait(200)
+    assert any(m["type"] == "hauswerk/druckwerk/cmd" and m["action"] == "light" for m in p.sent())
+    p.view("printams")
+    p.wait()
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("AMS 1", "35 %", "knapp", "Generic ABS", "in Benutzung", "47 %", "Rest ?"):
+        assert w in page, (w, page)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-dw-slot').length") == 4
+    p.view("printhist")
+    p.wait()
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("30 Tage", "83 %", "Kabelhalter", "1:30 Std.", "abgebrochen bei 35 %", "Wartung", "Druckplatte reinigen", "fällig"):
+        assert w in page, (w, page)
+    p.click('[data-action="dw-mt"][data-id="plate"]')
+    p.wait(200)
+    assert any(m["type"] == "hauswerk/druckwerk/cmd" and m["action"] == "mt_done" and m["task"] == "plate" for m in p.sent())
+    # Startseite: Kachel „Druckwerk 64 % · fertig …“
+    p.view("start")
+    p.wait()
+    tile = p.js(f"[...{EL}.shadowRoot.querySelectorAll('[data-tab=\"print\"]')].map((e) => e.innerText).join(' | ')")
+    assert "64 %" in tile and "fertig" in tile, tile
+    # Einstellungen
+    p.view("printset")
+    p.wait()
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page, #main').innerText")
+    for w in ("3D-Drucker", "Steckdose", "Kosten", "AMS & Filament", "Wartung"):
+        assert w in page, (w, page)
+    p.click('[data-action="pop-open"][data-pop="dwplug"]')
+    p.wait()
+    assert "Nach dem Druck ausschalten" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")

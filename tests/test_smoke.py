@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -113,6 +113,7 @@ def hw(tmp_path_factory):
         Beetwerk=importlib.import_module("hw.beetwerk").Beetwerk,
         Wachwerk=importlib.import_module("hw.wachwerk").Wachwerk,
         Putzwerk=importlib.import_module("hw.putzwerk").Putzwerk,
+        druckwerk=importlib.import_module("hw.druckwerk"),
         Dienste=_no_memo(importlib.import_module("hw.dienste")).Dienste,
         kw_watch=importlib.import_module("hw.kw_watch"),
         kw_control=importlib.import_module("hw.kw_control"),
@@ -5283,3 +5284,112 @@ def test_gleiche_app_nur_einmal(hw):
         assert len([c for c in hass.calls if c[0] == "notify" and c[1] == "mobile_app_mazors_iphone"]) == 1
 
     asyncio.run(run())
+
+
+def test_druckwerk_druck_strom_steckdose_und_meldungen(hw):
+    """Druckwerk: Drucker einmal vorbelegt, Druck mit Strom und Kosten im Druckbuch, „fertig“ mit Titelbild, Steckdose erst nach
+    dem Abkühlen aus, Pause durch den Drucker (Filament leer), AMS zu feucht, Wartung nach Druckstunden."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 7, 20, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        P = "sensor.keller_p2s_x_"
+        hass.set(P + "druckstatus", "idle", {}, "P2S Druckstatus")
+        for k, v in (("druckfortschritt", "0"), ("aktueller_arbeitsschritt", "idle"), ("temperatur_der_duse", "25"), ("druckbetttemperatur", "24"),
+                     ("name_der_aufgabe", "Gridfinity"), ("gewicht_des_drucks", "38.2"), ("gesamtnutzung", "100")):
+            hass.set(P + k, v, {}, k)
+        hass.set("image.keller_p2s_x_titelbild", "2026-12-07", {"entity_picture": "/api/image_proxy/image.keller_p2s_x_titelbild?token=abc"}, "Titelbild")
+        hass.set("sensor.p2s_x_ams_1_luftfeuchtigkeit", "35", {}, "AMS Feuchte")
+        hass.set("binary_sensor.p2s_x_ams_1_trocknen", "off", {}, "AMS trocknen")
+        hass.set("sensor.p2s_x_ams_1_slot_3", "PLA", {"active": True, "remain": 47, "color": "#000000FF", "type": "PLA", "name": "PLA"}, "Slot 3")
+        hass.set("switch.antela_3d_drucker_steckdose_1", "on", {}, "3D Drucker")
+        hass.set("sensor.antela_3d_drucker_leistung", "150", {"unit_of_measurement": "W", "device_class": "power"}, "3D Drucker Leistung")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        dw = hw.druckwerk.Druckwerk(hass, log, haus)
+        await dw.async_load()
+        await dw.async_start()
+        assert dw.settings["dw_printer"] == P + "druckstatus"   # der einzige Drucker
+        await dw.async_save_settings({"dw_plug": "switch.antela_3d_drucker_steckdose_1", "dw_power": "sensor.antela_3d_drucker_leistung", "dw_off": True}, by="Test")
+        p = dw.parts()
+        assert p["task"] == P + "name_der_aufgabe" and p["cover"] == "image.keller_p2s_x_titelbild" and p["ams"]["1"]["slots"][3] == "sensor.p2s_x_ams_1_slot_3"
+        dw._price, dw._price_ts = 0.30, NOW[0].timestamp() + 99999
+        # Druck läuft eine Stunde mit 150 W → 0,15 kWh, 4,5 ct
+        hass.set(P + "druckstatus", "running", {}, "P2S Druckstatus")
+        await dw.async_evaluate()
+        await asyncio.sleep(0)
+        assert dw.status()["run"] is not None and dw.status()["active"]
+        for _ in range(6):
+            NOW[0] += timedelta(minutes=10)
+            await dw.async_evaluate()
+        await asyncio.sleep(0)
+        assert abs(dw.status()["run"]["kwh"] - 0.15) < 0.002
+        # Pause durch den Drucker: wichtig melden
+        hass.set(P + "druckstatus", "pause", {}, "P2S Druckstatus")
+        hass.set(P + "aktueller_arbeitsschritt", "paused_filament_runout", {}, "Schritt")
+        await dw.async_evaluate()
+        await asyncio.sleep(0)
+        assert any("hat angehalten" in t for t in hass.sent()), hass.sent()
+        assert "Filament leer" in str(hass.calls[-1][2])
+        hass.set(P + "druckstatus", "running", {}, "P2S Druckstatus")
+        hass.set(P + "aktueller_arbeitsschritt", "printing", {}, "Schritt")
+        await dw.async_evaluate()
+        # fertig: Nachricht mit Titelbild, Dauer, Gewicht, Strom und Kosten; Steckdose bleibt an, solange heiß
+        hass.set(P + "temperatur_der_duse", "200", {}, "Düse")
+        hass.set(P + "druckstatus", "finish", {}, "P2S Druckstatus")
+        await dw.async_evaluate()
+        await asyncio.sleep(0)
+        done = [d for dom, _s, d in hass.calls if dom == "notify" and "fertig" in (d.get("title") or "")]
+        assert done and "Gridfinity" in done[-1]["message"] and "1:00 Std." in done[-1]["message"] and "38 g" in done[-1]["message"], done
+        assert done[-1]["data"]["image"].startswith("/api/image_proxy/") and "Steckdose" in done[-1]["message"]
+        r = dw.status()["runs"][-1]
+        assert r["ok"] and r["min"] == 60 and abs(r["wh"] - 150) < 2 and abs(r["fil"] - 0.764) < 0.01
+        NOW[0] += timedelta(minutes=15)
+        hass.calls.clear()
+        await dw.async_evaluate()
+        await asyncio.sleep(0)
+        assert not any(c[1] == "turn_off" for c in hass.calls)   # Düse noch 200 °C
+        hass.set(P + "temperatur_der_duse", "35", {}, "Düse")
+        await dw.async_evaluate()
+        await asyncio.sleep(0)
+        assert ("homeassistant", "turn_off", {"entity_id": "switch.antela_3d_drucker_steckdose_1"}) in hass.calls
+        # nie während eines Drucks von Hand ausschalten
+        hass.set(P + "druckstatus", "running", {}, "P2S Druckstatus")
+        assert "Druck" in (await dw.async_cmd("plug_off") or "")
+        assert "Integration" in (await dw.async_cmd("pause") or "")   # keine Knöpfe (Bambu-Cloud)
+        hass.set(P + "druckstatus", "idle", {}, "P2S Druckstatus")
+        await dw.async_evaluate()
+        # AMS zu feucht: erst nach einer Stunde
+        hass.set("sensor.p2s_x_ams_1_luftfeuchtigkeit", "48", {}, "AMS Feuchte")
+        await dw.async_evaluate()
+        await asyncio.sleep(0)
+        assert not any("zu feucht" in t for t in hass.sent())
+        NOW[0] += timedelta(minutes=61)
+        await dw.async_evaluate()
+        await asyncio.sleep(0)
+        assert any("AMS 1 zu feucht" in t for t in hass.sent()), hass.sent()
+        assert dw.status()["ams"][0]["level"] == "wet" and dw.status()["ams"][0]["slots"][0]["active"]
+        # Wartung: Druckplatte nach 50 Druckstunden
+        assert not any(m["due"] for m in dw.status()["maint"])
+        hass.set(P + "gesamtnutzung", "151", {}, "Nutzung")
+        await dw.async_evaluate()
+        await asyncio.sleep(0)
+        assert any("Druckplatte reinigen" in t for t in hass.sent())
+        await dw.async_maint_done("plate", by="Test")
+        assert not next(m for m in dw.status()["maint"] if m["id"] == "plate")["due"]
+        # Neustart: Druckbuch und Wartung bleiben
+        await dw.async_stop()
+        dw2 = hw.druckwerk.Druckwerk(hass, log, haus)
+        await dw2.async_load()
+        assert len(dw2.status()["runs"]) == 1 and dw2.stats()["all"]["rate"] == 100
+
+    asyncio.run(run())
+
+
+def test_druckwerk_hilfen(hw):
+    d = hw.druckwerk
+    assert d.fault_pause("paused_filament_runout") and not d.fault_pause("paused_user") and not d.fault_pause("printing")
+    assert d.stage_text("paused_filament_runout") == "Filament leer" and d.stage_text("neuer_schritt") == "neuer schritt"
+    assert d.hum_level(45, 40) == "wet" and d.hum_level(31, 40) == "soon" and d.hum_level(20, 40) == "ok" and d.hum_level(None, 40) == "?"
+    assert d.fmt_hm(74) == "1:14 Std." and d.fmt_hm(20) == "20 Min."
