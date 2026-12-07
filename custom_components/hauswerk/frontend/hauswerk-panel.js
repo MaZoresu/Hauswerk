@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.45";
+const VERSION = "2026.12.46";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -535,6 +535,10 @@ const PW_VIEWS = [
 ];
 const PW_POPS = ["pwvac", "pwgarage", "pwrooms", "pwauto"];
 const PW_LIVE = ["vacuum", "vacrobot", "vachist"];
+// Seiten, die Werte aus der Meldung von Heizwerk (Räume, Wachwerk, Beetwerk, Wartung, Termine …) zeigen – sie folgen jeder Meldung sofort
+const LIVE_STATUS_VIEWS = ["start", "overview", "vent", "boiler", "room", "security", "garden", "maint", "agenda", ...PW_LIVE];
+// Fenster, die nur anzeigen (keine Eingaben) und Werte aus dieser Meldung zeigen – ändert sich ihr Inhalt, werden sie nachgezogen
+const LIVE_POPS = /^(presq$|kwrun:|vent:|upd:|hdev:|bwz:)/;
 const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleaning: "saugt", returning_home: "fährt heim", idle: "bereit", paused: "pausiert", error: "Fehler",
   sleeping: "schläft", zoned_cleaning: "saugt Zone", segment_cleaning: "saugt Räume", spot_cleaning: "Punktreinigung", emptying_the_bin: "entleert den Behälter",
   washing_the_mop: "wäscht den Mopp", going_to_wash_the_mop: "fährt zum Mopp-Waschen", charger_disconnected: "nicht in der Station", locked: "gesperrt",
@@ -1169,10 +1173,12 @@ class HauswerkPanel extends HTMLElement {
       (status) => {
         this._perfMsg("meldung.heizwerk", status);
         this._status = status;
-        if (["start", "overview", "vent", "boiler", "security", ...PW_LIVE].includes(this._tab) && !this._busy) this._renderMain();
+        // Alle Seiten, die Werte aus dieser Meldung zeigen, sofort nachziehen (unverändertes bleibt unangetastet).
+        // Nicht: Einstellungen (Formulare), Berichte (eigene Abfragen), Seiten mit eigener Meldung (Licht, Rollläden, Protokoll).
+        if (LIVE_STATUS_VIEWS.includes(this._tab) && !this._busy) this._renderMain();
         else if (this._tab === "kwdev" && !this._busy && !this._pop) this._renderMain();
         else this._renderChrome();
-        if (this._pop?.id === "presq" || this._pop?.id?.startsWith?.("kwrun:")) this._renderPop();
+        this._refreshLivePop();
       },
       { type: "hauswerk/heizen/subscribe" }
     );
@@ -12154,6 +12160,17 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     else this._renderMain();
   }
 
+  /** Offenes Anzeige-Fenster nachziehen, wenn sich sein Inhalt durch eine neue Meldung geändert hat. */
+  _refreshLivePop() {
+    const id = this._pop?.id;
+    if (!id || !LIVE_POPS.test(id) || this._busy) return;
+    let def;
+    try { def = this._popDef(id); } catch (e) { return; }
+    const sig = htmlSig(`${def.title}|${def.sub}|${def.body}|${def.foot}`);
+    if (sig === this._popSig) return;
+    this._renderPop();
+  }
+
   _renderPop() {
     const host = this.shadowRoot.getElementById("pop");
     if (!host) return;
@@ -12172,6 +12189,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       def = { icon: "mdi:alert-circle-outline", c: "#ef4444", title: "Fehler", sub: "Dieses Fenster kann nicht angezeigt werden",
         body: this._failCard(`Das Fenster „${this._pop.id}“`, err), foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     }
+    this._popSig = htmlSig(`${def.title}|${def.sub}|${def.body}|${def.foot}`);
     const foot =
       def.foot ??
       `<button class="secondary" data-action="pop-close">${this._admin ? "Abbrechen" : "Schließen"}</button>

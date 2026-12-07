@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.46 – 7. Dezember 2026
+
+### Behoben – weitere Seiten zeigten neue Werte verspätet
+Nach dem Fehler bei Lüften (2026.12.45) ist der ganze Weg „Gerät ändert sich → Panel zeigt es“ geprüft:
+- **Seiten:** Sofort nachgezogen werden jetzt auch die Raumseite (Heizwerk › Raum), Beetwerk › Garten, Wartung und Termine – bisher erst beim nächsten Neuaufbau aus anderem Grund.
+- **Fenster, die nur anzeigen:** Raum › Lüften, Update, Gerät der Geräte-Gesundheit und Bewässerungszone folgen neuen Werten, während sie offen sind (nur wenn sich ihr Inhalt wirklich ändert; Fenster mit Eingaben bleiben unberührt).
+- **Sofort statt im Minutentakt:** Wachwerk (Tür auf/zu, Melder, Klingel), Wartung (Aufgabe erledigt, auch über den Knopf in der Nachricht), Beetwerk (Mäher fährt los/heim, Ventil auf/zu) und Putzwerk schicken ihren neuen Stand jetzt nach einer Sekunde ans Panel. Bisher kam er erst mit der nächsten Minute. Mehrere Änderungen in derselben Sekunde ergeben eine Meldung.
+
 ## 2026.12.45 – 7. Dezember 2026
 
 ### Behoben – Heizwerk › Lüften aktualisierte sich nicht sofort

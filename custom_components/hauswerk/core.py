@@ -244,6 +244,10 @@ class Haus:
 
     async def async_stop(self) -> None:
         self._stopped_lag = True
+        if getattr(self, "_push_handle", None):
+            self._push_handle()
+            self._push_handle = None
+        self._push_cb = None
         if getattr(self, "_lag_handle", None):
             self._lag_handle.cancel()
         for unsub in self._unsubs:
@@ -299,6 +303,28 @@ class Haus:
         self.update()
         if (self.away, self.approaching, self.vacation) != before:
             self._notify(update=False)
+
+    # ------------------------------------------------------------ Panel sofort aktualisieren
+    def set_push(self, cb: Callable[[], None]) -> None:
+        """Heizwerk schickt den gemeinsamen Status ans Panel (Räume, Wachwerk, Beetwerk, Wartung, Putzwerk …)."""
+        self._push_cb = cb
+
+    @callback
+    def push_status(self) -> None:
+        """Ein Modul hat sich geändert (Tür auf, Mäher fährt, Aufgabe erledigt): Status nach 1 s ans Panel –
+        mehrere Änderungen in dieser Sekunde ergeben eine Meldung. Ohne das kam der neue Stand erst mit dem Minutentakt."""
+        if getattr(self, "_push_cb", None) is None or getattr(self, "_push_handle", None) is not None:
+            return
+
+        @callback
+        def fire(_now=None) -> None:
+            self._push_handle = None
+            try:
+                self._push_cb()
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug("Status ans Panel fehlgeschlagen", exc_info=True)
+
+        self._push_handle = async_call_later(self.hass, 1, fire)
 
     # ------------------------------------------------------------ Module benachrichtigen
     @callback

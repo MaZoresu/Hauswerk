@@ -125,6 +125,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     power = Kraftwerk(hass, log, haus)
     await power.async_load()
     power.appliances.subscribe(heating.push)
+    haus.set_push(heating.push)
     lights = Lichtwerk(hass, log, haus)
     await lights.async_load()
     garden = Beetwerk(hass, log, haus)

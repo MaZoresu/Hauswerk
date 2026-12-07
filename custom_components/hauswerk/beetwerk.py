@@ -15,7 +15,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -160,6 +160,7 @@ class Beetwerk:
         self.haus.action_handlers["bw_free"] = self._act_free
         self.haus.action_handlers["bw_busy"] = lambda _d, by: self.async_busy(hours=2, by=by)
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=1)))
+        self._track_live()
         # nach einem Neustart: laufende Bewässerung zu Ende führen bzw. Ventil schließen
         await self._async_water_step()
 
@@ -170,6 +171,9 @@ class Beetwerk:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        if getattr(self, "_live_unsub", None):
+            self._live_unsub()
+            self._live_unsub, self._live_ids = None, None
         await self._store.async_save(self._data())
 
     def _save(self) -> None:
@@ -211,6 +215,19 @@ class Beetwerk:
     def _name(self, entity_id: str | None) -> str:
         st = self.hass.states.get(entity_id) if entity_id else None
         return (st.name if st is not None and getattr(st, "name", None) else None) or (entity_id or "–")
+
+    def _track_live(self) -> None:
+        """Mäher und Ventile beobachten: ändern sie sich, zieht das Panel sofort nach (nicht erst im Minutentakt)."""
+        try:
+            ids = sorted({self.mower(), *(v for z in self.zones() for v in z.get("valves") or [])} - {None})
+        except Exception:  # noqa: BLE001
+            ids = []
+        if ids == getattr(self, "_live_ids", None):
+            return
+        if getattr(self, "_live_unsub", None):
+            self._live_unsub()
+        self._live_ids = ids
+        self._live_unsub = async_track_state_change_event(self.hass, ids, lambda _e: self.haus.push_status()) if ids else None
 
     def mower(self) -> str | None:
         return self.settings.get("bw_mower") or next(iter(self._ids("lawn_mower")), None)
@@ -447,6 +464,7 @@ class Beetwerk:
 
     @perf.timed("beetwerk.minute")
     async def _async_tick(self, _now=None) -> None:
+        self._track_live()  # neue Zonen bzw. anderer Mäher
         try:
             await self.async_evaluate()
         except Exception:  # noqa: BLE001 - Beetwerk darf den Takt nicht stoppen

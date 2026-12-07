@@ -5143,3 +5143,43 @@ def test_homematic_access_point_offline(hw):
         assert ww._hm_aps() == []
 
     asyncio.run(run())
+
+
+def test_panel_status_sofort(hw):
+    """Ändert sich etwas in Wachwerk, Wartung oder Beetwerk, geht der Status nach 1 s ans Panel – mehrere Änderungen ergeben eine Meldung."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        core = sys.modules[type(haus).__module__]
+        old = core.async_call_later
+        timers = []
+        core.async_call_later = lambda h, delay, fn: timers.append(fn) or (lambda: None)
+        try:
+            got = []
+            haus.push_status()  # ohne Ziel: nichts
+            assert timers == []
+            haus.set_push(lambda: got.append(1))
+            haus.push_status()
+            haus.push_status()
+            assert len(timers) == 1 and got == []
+            timers.pop()()
+            assert got == [1]
+            haus.push_status()
+            assert len(timers) == 1
+            # Wartung: Aufgabe erledigt → Panel
+            timers.pop()()
+            assert got == [1, 1]
+            hd = hw.Dienste(hass, log, haus)
+            await hd.async_load()
+            hd._changed()
+            assert len(timers) == 1
+            timers.pop()()
+            assert got == [1, 1, 1]
+            await haus.async_stop()
+            assert haus._push_cb is None
+        finally:
+            core.async_call_later = old
+
+    asyncio.run(run())

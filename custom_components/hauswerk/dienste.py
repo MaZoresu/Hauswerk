@@ -307,6 +307,7 @@ class Dienste:
         return lambda: self._listeners.discard(cb)
 
     def _changed(self) -> None:
+        self.haus.push_status()  # Wartung im Panel sofort nachziehen
         for cb in list(self._listeners):
             try:
                 cb()

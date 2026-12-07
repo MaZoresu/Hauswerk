@@ -3240,3 +3240,33 @@ def test_lueften_aktualisiert_sofort(panel):
     p.wait(300)
     assert "Genug gelüftet" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_weitere_seiten_folgen_der_meldung(panel):
+    """Wartung, Raum-Fenster Lüften: eine neue Meldung von Heizwerk erscheint sofort – Seite und offenes Anzeige-Fenster."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("maint")
+    p.wait()
+    assert "2 warten" in p.js(f"{EL}.shadowRoot.querySelector('.mc-upd').innerText")
+    p.js(f"""() => {{ const s = JSON.parse(JSON.stringify({EL}._status)); s.dienste.updates.items = [];
+        window.hwSubs['hauswerk/heizen/subscribe'](s); }}""")
+    p.wait(300)
+    assert "alles aktuell" in p.js(f"{EL}.shadowRoot.querySelector('.mc-upd').innerText")
+    # offenes Lüften-Fenster eines Raums zieht nach
+    p.view("vent")
+    p.wait()
+    rid = p.js(f"Object.keys({EL}._status.rooms)[0]")
+    p.js(f"""() => {{ const s = JSON.parse(JSON.stringify({EL}._status)); const r = s.rooms['{rid}'];
+        r.air = {{ ...(r.air || {{}}), open: {{ since: Date.now() / 1000 - 600, minutes: 10, left: 0, done: 'Feuchte gesunken' }} }};
+        window.hwSubs['hauswerk/heizen/subscribe'](s); }}""")
+    p.js(f"{EL}._openPop('vent:{rid}')")
+    p.wait(300)
+    before = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"""() => {{ const s = JSON.parse(JSON.stringify({EL}._status)); delete s.rooms['{rid}'].air.open;
+        window.hwSubs['hauswerk/heizen/subscribe'](s); }}""")
+    p.wait(300)
+    after = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert before != after, after
+    p.js(f"{EL}._closePop()")
+    p.js("localStorage.removeItem('hauswerk.mc')")

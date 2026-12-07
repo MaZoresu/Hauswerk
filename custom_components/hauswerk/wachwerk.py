@@ -297,6 +297,7 @@ class Wachwerk:
     def _on_state(self, event) -> None:
         new = event.data.get("new_state")
         old = event.data.get("old_state")
+        self.haus.push_status()  # Panel (Melder, Türen, Klingel …) sofort nachziehen
         e = self.entities()
         if new is not None and new.entity_id == e.get("bell") and self._is_ring(old, new):
             self._ring(new)
