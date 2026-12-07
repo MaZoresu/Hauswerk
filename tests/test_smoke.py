@@ -6,6 +6,7 @@ Urlaub) und die Übernahme alter Einstellungen in den Hauswerk-Kern.
 """
 from __future__ import annotations
 
+import pathlib
 import asyncio
 from datetime import date, datetime, timedelta, timezone
 import importlib
@@ -2628,6 +2629,20 @@ def test_modul_logo_in_benachrichtigung(hw):
         calls = {c[1]: c[2] for c in hass.calls if c[0] in ("notify", "persistent_notification")}
         assert calls["mobile_app_iphone_jens"]["data"]["attachment"]["url"] == "/hauswerk_static/logos/wachwerk.png?v=1"
         assert calls["mobile_app_pixel"]["data"]["icon_url"].endswith("/logos/wachwerk.png?v=1") and calls["mobile_app_pixel"]["data"]["notification_icon"] == "mdi:shield-home"
+        # mit Adresse von außen (z. B. Nabu Casa): vollständige Adresse – den relativen Pfad lud die iPhone-App nicht
+        net = types.ModuleType("homeassistant.helpers.network")
+        net.get_url = lambda h, **kw: "https://abc.ui.nabu.casa"
+        sys.modules["homeassistant.helpers.network"] = net
+        try:
+            haus.clear("ww_leave")
+            n = len(hass.calls)
+            haus.notify("ww_leave", "leave", "Niemand zu Hause – noch offen", "Licht an, Tür offen")
+            await asyncio.sleep(0)
+            c2 = {c[1]: c[2] for c in hass.calls[n:] if c[0] == "notify"}
+            assert c2["mobile_app_iphone_jens"]["data"]["attachment"]["url"] == "https://abc.ui.nabu.casa/hauswerk_static/logos/wachwerk.png?v=1"
+            assert c2["mobile_app_pixel"]["data"]["icon_url"] == "https://abc.ui.nabu.casa/hauswerk_static/logos/wachwerk.png?v=1"
+        finally:
+            del sys.modules["homeassistant.helpers.network"]
         await haus._async_channel("ha", "Titel", "Licht an", module="wachwerk")
         assert hass.calls[-1][2]["message"].startswith('<img src="/hauswerk_static/logos/wachwerk.png?v=1"'), hass.calls[-1]
         await haus.async_save_settings({"notify_icons": False})
@@ -5183,3 +5198,18 @@ def test_panel_status_sofort(hw):
             core.async_call_later = old
 
     asyncio.run(run())
+
+
+def test_jedes_modul_hat_ein_logo():
+    """Für jedes Modul, das Nachrichten schickt, liegt ein Logo bereit – sonst lädt die App eine Fehlerseite statt des Bildes."""
+    import ast
+    ROOT = pathlib.Path(__file__).resolve().parent.parent
+    src = (ROOT / "custom_components/hauswerk/core.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    mods = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "MODULE_MDI" for t in n.targets):
+            mods = {k.value for k in n.value.keys}
+    assert mods, "MODULE_MDI nicht gefunden"
+    for m in mods:
+        assert (ROOT / f"custom_components/hauswerk/frontend/logos/{m}.png").exists(), m

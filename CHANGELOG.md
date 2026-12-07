@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.47 – 7. Dezember 2026
+
+### Behoben – Modul-Logo in der Nachricht auf dem iPhone
+- Statt des Logos zeigte die Mitteilung ein kleines Bild mit „Fehler beim Laden …“: Die Home-Assistant-App konnte das Logo über den relativen Pfad nicht laden.
+- Jetzt bekommt die App die vollständige Adresse über den Zugang von außen (z. B. Nabu Casa) – das klappt zu Hause und unterwegs. Ohne Zugang von außen bleibt es beim relativen Pfad. Gilt ebenso fürs Logo auf Android.
+- Das Logo von **Putzwerk** fehlte ganz (Nachrichten von Putzwerk hätten denselben Fehler gezeigt) und ist ergänzt; ein Test prüft jetzt, dass jedes Modul sein Logo hat.
+
 ## 2026.12.46 – 7. Dezember 2026
 
 ### Behoben – weitere Seiten zeigten neue Werte verspätet

@@ -905,6 +905,16 @@ class Haus:
                 pass
         return None
 
+    def _public_url(self, path: str) -> str:
+        """Logo-Adresse fürs Handy: vollständig über die Adresse von außen (z. B. Nabu Casa). Den relativen Pfad lädt die
+        iPhone-App für Anhänge nicht zuverlässig – statt des Logos erschien „Fehler beim Laden …“. Ohne Adresse von außen: relativ."""
+        try:
+            from homeassistant.helpers.network import get_url  # noqa: PLC0415
+            base = get_url(self.hass, allow_internal=False, allow_ip=False, prefer_cloud=True)
+        except Exception:  # noqa: BLE001 - keine Adresse von außen eingerichtet
+            return path
+        return f"{base.rstrip('/')}{path}"
+
     def _health(self, ch: str, ok: bool, error: str | None = None) -> None:
         self.notify_health[ch] = {"ok": ok, "at": dt_util.utcnow().isoformat(), **({"error": error} if error else {})}
         self._save()
@@ -937,11 +947,11 @@ class Haus:
                 if self._app_os(rest) == "ios":
                     # iPhone: das Logo als kleines Bild rechts in der Mitteilung (nur ohne Kamerabild)
                     if not image:
-                        d["attachment"] = {"url": logo, "content-type": "png", "hide-thumbnail": False}
+                        d["attachment"] = {"url": self._public_url(logo), "content-type": "png", "hide-thumbnail": False}
                 else:
                     # Android: Modul-Symbol in der Statusleiste und das Logo groß in der Mitteilung
                     d["notification_icon"] = MODULE_MDI.get(module, "mdi:home-automation")
-                    d["icon_url"] = logo
+                    d["icon_url"] = self._public_url(logo)
             if actions and rest.startswith("mobile_app_"):
                 # Knöpfe in der Mitteilung der Home-Assistant-App (höchstens 3)
                 data.setdefault("data", {})["actions"] = [
