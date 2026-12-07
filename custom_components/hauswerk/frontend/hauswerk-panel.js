@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.44";
+const VERSION = "2026.12.45";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1169,7 +1169,7 @@ class HauswerkPanel extends HTMLElement {
       (status) => {
         this._perfMsg("meldung.heizwerk", status);
         this._status = status;
-        if (["start", "overview", "security", ...PW_LIVE].includes(this._tab) && !this._busy) this._renderMain();
+        if (["start", "overview", "vent", "boiler", "security", ...PW_LIVE].includes(this._tab) && !this._busy) this._renderMain();
         else if (this._tab === "kwdev" && !this._busy && !this._pop) this._renderMain();
         else this._renderChrome();
         if (this._pop?.id === "presq" || this._pop?.id?.startsWith?.("kwrun:")) this._renderPop();

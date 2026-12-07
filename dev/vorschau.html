@@ -543,6 +543,7 @@ const hass = {
   callService: async (domain, service, data, target) => { (window.hwSent = window.hwSent || []).push({ type: "call_service", domain, service, service_data: data, target }); },
   connection: { subscribeMessage: (cb, msg) => {
     wsLog.push(msg.type);
+    (window.hwSubs = window.hwSubs || {})[msg.type] = cb;  // für die Klicktests: Meldungen vom Server nachspielen
     if (msg.type === "weather/subscribe_forecast") {
       const conds = ["cloudy", "partlycloudy", "rainy", "sunny", "clear-night", "snowy", "partlycloudy"];
       const now = new Date(); now.setMinutes(0, 0, 0);

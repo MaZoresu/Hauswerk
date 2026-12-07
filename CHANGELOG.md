@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.45 – 7. Dezember 2026
+
+### Behoben – Heizwerk › Lüften aktualisierte sich nicht sofort
+- Nach dem Schließen eines Fensters blieb z. B. „Genug gelüftet – Fenster schließen“ stehen, bis die Seite aus einem anderen Grund neu aufgebaut wurde. Heizwerk meldete den neuen Stand zwar nach einer Sekunde, die Seite Lüften (ebenso Therme) übernahm ihn aber nicht.
+- Jetzt zeigen Lüften und Therme jede Meldung von Heizwerk sofort – Fenster zu, Lüft-Timer, Feuchte, Anlagenwerte.
+
 ## 2026.12.44 – 6. Dezember 2026
 
 ### Neu – Wachwerk meldet, wenn ein Homematic-Access-Point ausfällt

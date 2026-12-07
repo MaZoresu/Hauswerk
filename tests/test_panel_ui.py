@@ -678,8 +678,9 @@ def test_kalender_zentral(panel):
     wd = p.js("(new Date().getDay() + 6) % 7")
     if wd < 5:
         assert p.js(f"{EL}._planDay(0)") == 6
-        p.view("overview")
-        assert "heute frei, wie Sonntag" in p.js(f"{EL}.shadowRoot.textContent")
+        # Quelle des Tagesplans (Raumseite, Schnellmenü) nennt den freien Tag – Räume mit eigenem Plan
+        srcs = p.js(f"() => Object.values({EL}._data.rooms).filter((r) => !r.schedule_entity && r.enabled !== false).map((r) => {EL}._schedInfo(r, {EL}._status.rooms[r.id] || {{}}).src)")
+        assert any("heute frei, wie Sonntag" in x for x in srcs), srcs
 
 
 def test_muellabholung_und_standardkalender(panel):
@@ -3219,4 +3220,23 @@ def test_update_uebersicht(panel):
     p.wait(300)
     assert [m for m in p.sent() if m["type"] == "hauswerk/dienste/update"][-1]["action"] == "clear"
     p.js(f"{EL}._closePop()")
+    p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_lueften_aktualisiert_sofort(panel):
+    """Lüften: Schließt man ein Fenster, zeigt die Seite den neuen Stand sofort mit der nächsten Meldung von Heizwerk – nicht erst beim nächsten Neuaufbau."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("vent")
+    p.wait()
+    rid = p.js(f"Object.keys({EL}._status.rooms)[0]")
+    p.js(f"""() => {{ const s = JSON.parse(JSON.stringify({EL}._status)); const r = s.rooms['{rid}'];
+        r.air = {{ ...(r.air || {{}}), open: {{ since: Date.now() / 1000 - 600, minutes: 10, left: 0, done: 'Feuchte gesunken' }} }};
+        window.hwSubs['hauswerk/heizen/subscribe'](s); }}""")
+    p.wait(300)
+    assert "Genug gelüftet" in p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    p.js(f"""() => {{ const s = JSON.parse(JSON.stringify({EL}._status)); delete s.rooms['{rid}'].air.open;
+        window.hwSubs['hauswerk/heizen/subscribe'](s); }}""")
+    p.wait(300)
+    assert "Genug gelüftet" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     p.js("localStorage.removeItem('hauswerk.mc')")
