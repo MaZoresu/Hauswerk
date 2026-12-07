@@ -448,6 +448,7 @@ class Wachwerk:
         for x in e["warn"]:
             key = f"ww_warn:{x}"
             if self._on(x):
+                await self._async_warn_details(x)
                 title, text = self._warn_text(x)
                 self.haus.notify(key, "warn", title, text)
                 if key not in self._active:
@@ -508,7 +509,7 @@ class Wachwerk:
             if name:
                 out.append((f"{name} {a.get(f'warning_{i}_description') or ''}", _f(a.get(f"warning_{i}_level"))))
         if not out:
-            sev = {"minor": 1, "moderate": 2, "severe": 3, "extreme": 4}.get(str(a.get("severity") or "").lower())
+            sev = {"minor": 1, "moderate": 2, "severe": 3, "extreme": 4}.get(str(a.get("severity") or self._nina_sensors(eid).get("severity") or "").lower())
             title, text = self._warn_text(eid)
             out.append((f"{title} {a.get('event') or ''} {text}", sev))
         return out
@@ -601,12 +602,79 @@ class Wachwerk:
         else:
             self.haus.clear("ww_wxwin")
 
+    async def _async_warn_details(self, eid: str) -> None:
+        """NINA ab Home Assistant 2026.11: Überschrift, Text und Empfehlungen stehen nicht mehr als Attribute am
+        Warnungs-Sensor, sondern kommen über die Aktion nina.get_details – je Warnung (Kennung) einmal abfragen."""
+        st = self.hass.states.get(eid)
+        if st is None or not eid.startswith("binary_sensor.") or st.state != "on" or st.attributes.get("headline"):
+            return
+        wid = st.attributes.get("id")
+        cache = self.__dict__.setdefault("_warn_cache", {})
+        if not wid or (cache.get(eid) or (None,))[0] == wid:
+            return
+        details = None
+        try:
+            if self.hass.services.has_service("nina", "get_details"):
+                resp = await self.hass.services.async_call("nina", "get_details", {"entity_id": eid}, blocking=True, return_response=True)
+                details = resp.get(eid, resp) if isinstance(resp, dict) else None
+        except Exception:  # noqa: BLE001 - dann Überschrift aus den Sensoren
+            _LOGGER.debug("NINA: Einzelheiten nicht abrufbar", exc_info=True)
+        cache[eid] = (wid, details if isinstance(details, dict) and details.get("headline") else None)
+
+    def _nina_sensors(self, eid: str) -> dict[str, str]:
+        """NINA ab 2026.11: Überschrift, Absender, Schweregrad … als Sensoren desselben Geräts mit derselben Nummer."""
+        import re  # noqa: PLC0415
+        m = re.search(r"_(\d+)$", eid)
+        if not m:
+            return {}
+        out: dict[str, str] = {}
+        keys = {"headline": ("headline", "uberschrift", "ueberschrift"), "sender": ("sender", "absender"),
+                "severity": ("severity", "schweregrad"), "url": ("url",)}
+        for x in geraet.siblings(self.hass, eid):
+            if not x.startswith("sensor.") or not x.endswith(f"_{m.group(1)}"):
+                continue
+            st = self.hass.states.get(x)
+            if st is None or st.state in BAD:
+                continue
+            for k, words in keys.items():
+                if k not in out and any(w in x for w in words):
+                    out[k] = st.state
+        return out
+
     def _warn_text(self, eid: str) -> tuple[str, str]:
+        """Überschrift und Text einer Warnung – NINA (Attribute bzw. ab 2026.11 Aktion und Sensoren) oder DWD (warning_N_…)."""
         st = self.hass.states.get(eid)
         a = st.attributes if st is not None else {}
-        title = a.get("headline") or a.get("title") or a.get("event") or "Amtliche Warnung"
-        text = a.get("description") or a.get("sender") or self._name(eid)
-        return str(title), str(text)[:300]
+        sev = {"minor": "gering", "moderate": "mittel", "severe": "schwer", "extreme": "extrem"}
+        if a.get("headline") or a.get("description"):  # NINA bis 2026.10
+            title = a.get("headline") or a.get("title") or a.get("event") or "Amtliche Warnung"
+            return str(title), str(a.get("description") or a.get("sender") or self._name(eid))[:600]
+        cache = getattr(self, "_warn_cache", {}).get(eid)
+        d = cache[1] if cache and cache[0] == a.get("id") else None
+        if d:
+            text = str(d.get("description") or "").strip()
+            rec = str(d.get("recommended_actions") or "").strip()
+            if rec:
+                text = f"{text}\nEmpfehlung: {rec}" if text else f"Empfehlung: {rec}"
+            return str(d.get("headline")), (text or str(d.get("sender") or self._name(eid)))[:600]
+        if a.get("warning_count") is not None or a.get("warning_1_headline") or a.get("warning_1_name"):  # DWD
+            heads, texts = [], []
+            for i in range(1, int(_f(a.get("warning_count")) or 10) + 1):
+                h = a.get(f"warning_{i}_headline") or a.get(f"warning_{i}_name")
+                if not h:
+                    continue
+                heads.append(str(h))
+                desc = " ".join(str(a.get(f"warning_{i}_{k}") or "").strip() for k in ("description", "instruction")).strip()
+                if desc:
+                    texts.append(desc)
+            if heads:
+                title = heads[0] if len(heads) == 1 else f"{heads[0]} (+{len(heads) - 1})"
+                return title, ("\n".join(texts) or self._name(eid))[:600]
+        n = self._nina_sensors(eid)
+        if n.get("headline"):
+            parts = [n.get("sender"), f"Stufe {sev.get(str(n.get('severity')).lower(), n.get('severity'))}" if n.get("severity") else None]
+            return n["headline"], " · ".join(p for p in parts if p) or self._name(eid)
+        return str(a.get("title") or a.get("event") or "Amtliche Warnung"), self._name(eid)
 
     def _image(self) -> str | None:
         cam = self.settings.get("ww_camera")

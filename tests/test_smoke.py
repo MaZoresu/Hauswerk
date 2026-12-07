@@ -158,6 +158,8 @@ class Hass:
         ctx = kw.get("context") or Context()
         for cb in self.listeners:
             cb(types.SimpleNamespace(data={"domain": domain, "service": service, "service_data": data}, context=ctx))
+        if (domain, service) == ("nina", "get_details"):
+            return {data["entity_id"]: getattr(self, "nina", {}).get(data["entity_id"])}
         if (domain, service) == ("calendar", "get_events"):
             return {data["entity_id"]: {"events": getattr(self, "events", {}).get(data["entity_id"], [])}}
         if (domain, service) == ("homematicip_local", "get_link_paramset"):
@@ -5213,3 +5215,51 @@ def test_jedes_modul_hat_ein_logo():
     assert mods, "MODULE_MDI nicht gefunden"
     for m in mods:
         assert (ROOT / f"custom_components/hauswerk/frontend/logos/{m}.png").exists(), m
+
+
+def test_amtliche_warnung_inhalt(hw):
+    """NINA ab HA 2026.11 (nur noch id am Sensor): Text über nina.get_details, sonst Überschrift aus den Sensoren; DWD: Überschrift und Text."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        DEVS.clear()
+        NOW[0] = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        b = "binary_sensor.wurzen_warnung_1"
+        hass.set(b, "on", {"device_class": "safety", "id": "dwd.1"}, "Wurzen Warnung 1")
+        for eid, val in (("sensor.wurzen_uberschrift_1", "Amtliche WARNUNG vor MARKANTER GLÄTTE"), ("sensor.wurzen_absender_1", "Deutscher Wetterdienst"),
+                         ("sensor.wurzen_schweregrad_1", "moderate"), ("sensor.wurzen_uberschrift_2", "unavailable")):
+            hass.set(eid, val, {}, eid)
+        for eid in (b, "sensor.wurzen_uberschrift_1", "sensor.wurzen_absender_1", "sensor.wurzen_schweregrad_1", "sensor.wurzen_uberschrift_2"):
+            REG[eid] = types.SimpleNamespace(entity_id=eid, device_id="nina", domain=eid.split(".")[0], disabled_by=None, platform="nina", area_id=None)
+        hass.set("sensor.dwd_warnstufe", "1", {"warning_count": 1, "warning_1_name": "FROST", "warning_1_headline": "Amtliche WARNUNG vor FROST",
+                                               "warning_1_description": "Es tritt leichter Frost bis -1 °C auf.", "warning_1_instruction": "ggf. Frostschutzmaßnahmen ergreifen", "warning_1_level": 1}, "DWD Warnstufe")
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        # ohne get_details-Antwort: Überschrift und Absender aus den Sensoren
+        hass.nina = {}
+        await ww._async_warn_details(b)
+        assert ww._warn_text(b) == ("Amtliche WARNUNG vor MARKANTER GLÄTTE", "Deutscher Wetterdienst · Stufe mittel")
+        assert ww._warn_parts(b)[0][1] == 2
+        # mit get_details: Text und Empfehlung (neue Kennung → neu abfragen)
+        hass.nina = {b: {"headline": "Amtliche WARNUNG vor MARKANTER GLÄTTE", "description": "Gebietsweise tritt Glätte durch überfrierende Nässe auf.",
+                         "recommended_actions": "Vorsicht auf Straßen und Wegen.", "sender": "Deutscher Wetterdienst", "id": "dwd.2"}}
+        hass.set(b, "on", {"device_class": "safety", "id": "dwd.2"}, "Wurzen Warnung 1")
+        await ww._async_warn_details(b)
+        t, d = ww._warn_text(b)
+        assert t == "Amtliche WARNUNG vor MARKANTER GLÄTTE" and "überfrierende Nässe" in d and "Empfehlung: Vorsicht" in d
+        n = len([c for c in hass.calls if c[:2] == ("nina", "get_details")])
+        await ww._async_warn_details(b)  # dieselbe Warnung: nicht noch einmal fragen
+        assert len([c for c in hass.calls if c[:2] == ("nina", "get_details")]) == n
+        # DWD-Sensor
+        t, d = ww._warn_text("sensor.dwd_warnstufe")
+        assert t == "Amtliche WARNUNG vor FROST" and "leichter Frost" in d and "Frostschutz" in d
+        # Nachricht und Wachwerk-Status mit Inhalt
+        await ww.async_save_settings({"ww_warn": [b]}, by="Test")
+        await haus.async_save_settings({"notify_channels": ["svc:mobile_app_pixel"], "notify_quiet": False})
+        await ww.async_evaluate()
+        await asyncio.sleep(0)
+        assert ww.status()["warnings"][0]["title"] == "Amtliche WARNUNG vor MARKANTER GLÄTTE" and "Nässe" in ww.status()["warnings"][0]["text"]
+
+    asyncio.run(run())

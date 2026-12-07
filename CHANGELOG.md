@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.48 – 7. Dezember 2026
+
+### Behoben – amtliche Warnung ohne Inhalt
+- Seit Home Assistant 2026.11 liefert die NINA-Integration Überschrift, Text und Empfehlungen nicht mehr als Attribute am Warnungs-Sensor. Wachwerk zeigte deshalb nur „Amtliche Warnung“ mit dem Namen des Sensors – in der Nachricht, unter Wetter & Warnungen und unter der Glocke.
+- Jetzt holt Wachwerk je Warnung einmal die Einzelheiten über die neue NINA-Aktion „Details abrufen“: Überschrift, Text und „Empfehlung: …“. Klappt das nicht, stehen Überschrift, Absender und Stufe aus den neuen NINA-Sensoren da.
+- Auch der DWD-Sensor („Aktuelle Warnstufe“) zeigt jetzt Überschrift, Text und Handlungsempfehlung statt „Amtliche Warnung“; mehrere Warnungen als „… (+1)“.
+
 ## 2026.12.47 – 7. Dezember 2026
 
 ### Behoben – Modul-Logo in der Nachricht auf dem iPhone
