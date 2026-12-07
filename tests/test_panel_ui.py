@@ -3270,3 +3270,15 @@ def test_weitere_seiten_folgen_der_meldung(panel):
     assert before != after, after
     p.js(f"{EL}._closePop()")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_schoner_warnung_nur_ueberschrift(tablet):
+    """Bildschirmschoner: lange Warnungstexte nur als Überschrift, kurze Zusätze (z. B. „1:31 Std. · 0,70 kWh“) bleiben."""
+    p = tablet
+    p.js(f"""() => {{ {EL}._urgent = () => [
+        {{ icon: "mdi:alert-outline", text: "Amtliche WARNUNG vor MARKANTER GLÄTTE", sub: "Es besteht erhöhte Glättegefahr durch gefrierenden Regen. Empfehlung: nicht notwendige Fahrten vermeiden." }},
+        {{ icon: "mdi:tumble-dryer", text: "Trockner fertig", sub: "1:31 Std. · 0,70 kWh – ausräumen" }}]; {EL}._saverShow(); }}""")
+    p.wait(300)
+    t = p.js(f"{EL}.shadowRoot.querySelector('.sv-urgent').innerText")
+    assert "MARKANTER GLÄTTE" in t and "gefrierenden Regen" not in t and "0,70 kWh" in t, t
+    p.js(f"() => {{ delete {EL}._urgent; {EL}._saverHide && {EL}._saverHide(); }}")

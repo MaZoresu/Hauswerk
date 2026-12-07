@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.49";
+const VERSION = "2026.12.50";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3018,7 +3018,7 @@ class HauswerkPanel extends HTMLElement {
     // nachts nur Akutes (Sturm, Regen bei offenem Fenster) und Neues
     const shownUrgent = dark ? urgent.filter((h) => h.live || fresh(h)) : urgent;
     const more = (n, one, many) => `<button class="sv-more" data-sv="hints">und ${n} ${n === 1 ? one : many} <ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
-    const urgentHtml = shownUrgent.length ? `<div class="sv-urgent">${shownUrgent.slice(0, 2).map((h) => `<div class="sv-u ${fresh(h) ? "new" : ""}" data-ack="${esc(this._ackKey(h))}"><ha-icon icon="${h.icon}"></ha-icon><span><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</span></div>`).join("")}${shownUrgent.length > 2 ? more(shownUrgent.length - 2, "weitere Warnung", "weitere Warnungen") : ""}</div>` : "";
+    const urgentHtml = shownUrgent.length ? `<div class="sv-urgent">${shownUrgent.slice(0, 2).map((h) => `<div class="sv-u ${fresh(h) ? "new" : ""}" data-ack="${esc(this._ackKey(h))}"><ha-icon icon="${h.icon}"></ha-icon><span><b>${esc(h.text)}</b>${h.sub && h.sub.length <= 80 ? `<small>${esc(h.sub)}</small>` : ""}</span></div>`).join("")}${shownUrgent.length > 2 ? more(shownUrgent.length - 2, "weitere Warnung", "weitere Warnungen") : ""}</div>` : "";
     // Nacht „schwarz“ bzw. „Display aus“: nur kleine Uhr und Warnungen
     if (dark) {
       el.innerHTML = `<div class="sv-in" style="transform:translate(${dx}vw, ${dy}vh)"><div class="sv-time small">${time}</div>${urgentHtml}</div>`;

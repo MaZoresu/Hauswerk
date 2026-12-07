@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.50 – 7. Dezember 2026
+
+### Geändert – Bildschirmschoner: Warnung nur mit Überschrift
+- Seit die amtlichen Warnungen wieder ihren Text haben (2026.12.48), stand im Bildschirmschoner die ganze Beschreibung samt Empfehlung. Jetzt zeigt er nur die Überschrift, z. B. „Amtliche WARNUNG vor MARKANTER GLÄTTE“. Den vollen Text gibt es nach dem Aufwecken unter Wachwerk › Wetter & Warnungen.
+- Kurze Zusätze bleiben, z. B. „Trockner fertig · 1:31 Std. · 0,70 kWh – ausräumen“.
+
 ## 2026.12.49 – 7. Dezember 2026
 
 ### Behoben – Nachricht kam doppelt aufs iPhone
