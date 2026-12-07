@@ -791,9 +791,15 @@ class Haus:
         bundle = set(self.settings.get("notify_bundle") or [])
         paused = set(self.settings.get("notify_off") or [])
         sent = []
+        targets: set[str] = set()
         for ch in dict.fromkeys(channels):
             if ch in paused:
                 continue  # Empfänger pausiert (Benachrichtigungen › Empfänger)
+            # dieselbe App über zwei Einträge (Dienst mobile_app_x und Entität notify.x): nur einmal schicken
+            target = f"svc:{svc}" if (svc := self.app_service(ch)) else ch
+            if target in targets:
+                continue
+            targets.add(target)
             if (ch, title, message) in self._recent:
                 continue
             if not self.channel_ok(ch):

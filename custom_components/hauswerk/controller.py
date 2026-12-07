@@ -2171,7 +2171,7 @@ class Heizen:
                     state = f"{n} von 3 Messungen" if n < 3 else f"{n} Messungen – gelernte Dauer gilt"
                     self.log.add("window", "Lüften gelernt", f"Luftwechsel τ = {tau:.0f} Min. · {state}", room_id, name)
                 elif why not in ("nachts offen", "kürzer als 2 Min."):
-                    self.log.add("window", "Lüften nicht gelernt", f"{why} · {open_min:.0f} Min. offen".replace(".", ","), room_id, name)
+                    self.log.add("window", "Lüften nicht gelernt", f"{why} · {open_min:.0f} Min. offen", room_id, name)
                 cutoff = now - 14 * 86400
                 self.vent_log[room_id] = [v for v in log if v["at"] >= cutoff][-200:]
                 self._save(30)

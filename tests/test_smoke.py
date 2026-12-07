@@ -7,6 +7,7 @@ Urlaub) und die Übernahme alter Einstellungen in den Hauswerk-Kern.
 from __future__ import annotations
 
 import pathlib
+import re
 import asyncio
 from datetime import date, datetime, timedelta, timezone
 import importlib
@@ -1597,6 +1598,8 @@ def test_geraet_fertig_einmal_gemeldet(hw):
         assert st["state"] == "done" and st["label"] == "Fertig"
         assert hass.sent().count("Waschmaschine fertig") == 1
         assert any(c[0] == "persistent_notification" for c in hass.calls)
+        msg = next(c[2]["message"] for c in hass.calls if c[0] == "notify" and "fertig" in c[2].get("title", ""))
+        assert re.search(r"ist fertig – \d+:\d\d Std\., \d+,\d\d kWh", msg) and ",," not in msg, msg
         # Neustart: aus dem Speicher laden – keine zweite Meldung
         kw2 = hw.Kraftwerk(hass, log, haus)
         await kw2.async_load()
@@ -5261,5 +5264,22 @@ def test_amtliche_warnung_inhalt(hw):
         await ww.async_evaluate()
         await asyncio.sleep(0)
         assert ww.status()["warnings"][0]["title"] == "Amtliche WARNUNG vor MARKANTER GLÄTTE" and "Nässe" in ww.status()["warnings"][0]["text"]
+
+    asyncio.run(run())
+
+
+def test_gleiche_app_nur_einmal(hw):
+    """Dieselbe Home-Assistant-App als Dienst (mobile_app_x) und als Entität (notify.x) gewählt: Nachricht nur einmal."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_quiet": False})
+        sent = haus.send(["svc:mobile_app_mazors_iphone", "ent:notify.mazors_iphone", "svc:mobile_app_pixel"], "Waschmaschine fertig",
+                         "Waschmaschine ist fertig – 1:26 Std., 0,27 kWh", kind="appliance")
+        await asyncio.sleep(0)
+        assert sent == ["svc:mobile_app_mazors_iphone", "svc:mobile_app_pixel"]
+        assert len([c for c in hass.calls if c[0] == "notify" and c[1] == "mobile_app_mazors_iphone"]) == 1
 
     asyncio.run(run())

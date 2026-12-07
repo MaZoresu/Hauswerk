@@ -186,7 +186,8 @@ class Appliances:
         """Fertigmeldung: je Durchlauf und Kanal höchstens einmal – auch über Neustarts hinweg."""
         name = c.get("name") or TYPES[self.det[dev_id].kind]["label"]
         dur = rec["dur"]
-        text = f"{name} ist fertig – {dur // 3600}:{(dur % 3600) // 60:02d} Std., {rec['wh'] / 1000:.2f} kWh".replace(".", ",")
+        kwh = f"{rec['wh'] / 1000:.2f}".replace(".", ",")
+        text = f"{name} ist fertig – {dur // 3600}:{(dur % 3600) // 60:02d} Std., {kwh} kWh"
         if rec.get("why") and rec["why"] not in ("Ruhe",):
             text += f" ({rec['why']})"
         run_key = f"{dev_id}:{rec['id']}"

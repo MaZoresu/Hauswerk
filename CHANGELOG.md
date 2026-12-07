@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.49 – 7. Dezember 2026
+
+### Behoben – Nachricht kam doppelt aufs iPhone
+- Ist dieselbe Home-Assistant-App zweimal als Empfänger eingetragen – einmal als Dienst (`mobile_app_…`) und einmal als Entität (`notify.…`, seit Home Assistant 2025) –, kam jede Nachricht zweimal, z. B. „Waschmaschine fertig“. Seit 2026.12.11 schickt Hauswerk beide über denselben App-Dienst, also zweimal an dasselbe Handy.
+- Jetzt geht jede Nachricht je App nur einmal raus, egal über welchen Eintrag sie gewählt ist.
+
+### Behoben – „1:26 Std,, 0,27 kWh“
+- In der Fertigmeldung wurde auch der Punkt von „Std.“ zum Komma. Jetzt: „1:26 Std., 0,27 kWh“. Dasselbe Muster in „Lüften nicht gelernt“ (Protokoll) und im Jahresrückblick (Mähen) ist ebenfalls behoben.
+
 ## 2026.12.48 – 7. Dezember 2026
 
 ### Behoben – amtliche Warnung ohne Inhalt

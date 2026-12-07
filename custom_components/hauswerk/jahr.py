@@ -254,7 +254,7 @@ async def async_year_review(hd, year: int | None = None) -> dict[str, Any]:
         except Exception:  # noqa: BLE001
             m = None
         if m:
-            secs.append({"key": "mow", "icon": "mdi:robot-mower-outline", "c": "#16a34a", "title": "Mähen", "big": f"{m['hours']:.0f} Std.".replace(".", ","), "small": "gemäht", "sub": []})
+            secs.append({"key": "mow", "icon": "mdi:robot-mower-outline", "c": "#16a34a", "title": "Mähen", "big": f"{m['hours']:.0f} Std.", "small": "gemäht", "sub": []})
             lines.append(f"🤖 Mähen: {m['hours']:.0f} Std.")
     pw = hd._mod(MODULE_CLEAN)
     if pw is not None:
