@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.52 – 7. Dezember 2026
+
+### Behoben – Live-Kacheln ließen sich nicht speichern
+- Seit Druckwerk (2026.12.51) gibt es die Live-Kachel „3D-Drucker“. Wer sie unter Benachrichtigungen › Live-Kacheln einschaltete, bekam „Ungültiger Wert bei live_map …“, weil die neue Art beim Speichern noch nicht erlaubt war. Jetzt lässt sie sich je Empfänger speichern.
+- Die Zählung je Empfänger stimmt wieder („6 von 6“ statt „6 von 5“).
+
 ## 2026.12.51 – 7. Dezember 2026
 
 ### Neu – Druckwerk: Seite für den 3D-Drucker

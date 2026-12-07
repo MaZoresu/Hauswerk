@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.51";
+const VERSION = "2026.12.52";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -549,6 +549,8 @@ const DW_VIEWS = [
 ];
 const DW_POPS = ["dwprinter", "dwplug", "dwcost", "dwams", "dwmt"];
 const DW_LIVE = ["print", "printams", "printhist"];
+// Arten von Live-Kacheln (wie core.Haus.LIVE_KINDS)
+const LIVE_KINDS = [["vacuum", "Saugroboter"], ["mower", "Mähroboter"], ["appliance", "Waschmaschine & Co."], ["water", "Bewässerung"], ["vent", "Lüften"], ["print", "3D-Drucker"]];
 const PW_LIVE = ["vacuum", "vacrobot", "vachist"];
 // Seiten, die Werte aus der Meldung von Heizwerk (Räume, Wachwerk, Beetwerk, Wartung, Termine …) zeigen – sie folgen jeder Meldung sofort
 const LIVE_STATUS_VIEWS = ["start", "overview", "vent", "boiler", "room", "security", "garden", "maint", "agenda", ...PW_LIVE, ...DW_LIVE];
@@ -9196,7 +9198,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _liveChips(p, id, dis) {
-    const K = [["vacuum", "Saugroboter"], ["mower", "Mähroboter"], ["appliance", "Waschmaschine & Co."], ["water", "Bewässerung"], ["vent", "Lüften"], ["print", "3D-Drucker"]];
+    const K = LIVE_KINDS;
     const on = new Set(this._liveMap(p)[id] || []);
     return `<div class="pchips nk-kinds">${K.map(([k, l]) => `<button class="pchip ${on.has(k) ? "on" : ""}" data-action="live-k" data-ch="${esc(id)}" data-k="${k}" aria-pressed="${on.has(k)}" ${dis}><i></i>${esc(l)}</button>`).join("")}</div>`;
   }
@@ -9207,7 +9209,7 @@ class HauswerkPanel extends HTMLElement {
     const nm = (c) => this._chInfo ? this._chInfo(c).label : c;
     return `<div class="wxrows">${this._setRow("nlive", "Live-Kacheln", "auf dem Sperrbildschirm, solange etwas läuft", sw("live_on"), "Auf dem iPhone als Live-Aktivität auf dem Sperrbildschirm (iPhone 14 Pro und neuer auch in der Dynamic Island), auf Android als Live Update. Die Kachel zeigt, was gerade läuft, zählt selbst herunter und verschwindet, wenn es vorbei ist. Braucht die Home-Assistant-App (iOS 17.2 oder neuer) und in den iPhone-Einstellungen › Apps › Home Assistant „Live-Aktivitäten“ an. Eine Kachel hält höchstens 8 Stunden.")}</div>
       ${p.live_on !== false ? (apps.length ? `<p class="muted small">Je Empfänger wählen, wofür eine Kachel kommt – nichts gewählt = keine Live-Kacheln für diese App.</p>
-        ${apps.map((c) => `<div class="nk-live" data-live-ch="${esc(c)}"><div class="nk-livh"><ha-icon icon="mdi:cellphone"></ha-icon><b class="grow">${esc(nm(c))}</b><small class="muted">${(m[c] || []).length ? `${m[c].length} von 5` : "aus"}</small>
+        ${apps.map((c) => `<div class="nk-live" data-live-ch="${esc(c)}"><div class="nk-livh"><ha-icon icon="mdi:cellphone"></ha-icon><b class="grow">${esc(nm(c))}</b><small class="muted">${(m[c] || []).length ? `${m[c].length} von ${LIVE_KINDS.length}` : "aus"}</small>
           ${this._admin && (m[c] || []).length ? `<button class="link small" data-action="live-test" data-ch="${esc(c)}"><ha-icon icon="mdi:cellphone-text"></ha-icon>Probe</button>` : ""}</div>${this._liveChips(p, c, dis)}</div>`).join("")}`
         : `<small class="muted">Keine Home-Assistant-App unter den Empfängern – erst unter Übersicht › Empfänger hinzufügen eine App (Gruppe „App“) wählen.</small>`) : ""}`;
   }

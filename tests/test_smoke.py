@@ -5393,3 +5393,13 @@ def test_druckwerk_hilfen(hw):
     assert d.stage_text("paused_filament_runout") == "Filament leer" and d.stage_text("neuer_schritt") == "neuer schritt"
     assert d.hum_level(45, 40) == "wet" and d.hum_level(31, 40) == "soon" and d.hum_level(20, 40) == "ok" and d.hum_level(None, 40) == "?"
     assert d.fmt_hm(74) == "1:14 Std." and d.fmt_hm(20) == "20 Min."
+
+
+def test_live_arten_im_schema(hw):
+    """Jede Art von Live-Kachel (core.LIVE_KINDS) muss sich auch speichern lassen (Schema in api.py) – sonst „Ungültiger Wert bei live_map“."""
+    api = (SRC / "api.py").read_text()
+    kinds = hw.core_mod.Haus.LIVE_KINDS if hasattr(hw, "core_mod") else importlib.import_module("hw.core").Haus.LIVE_KINDS
+    for key in ("live_kinds", "live_map"):
+        line = next(x for x in api.splitlines() if f'"{key}"' in x)
+        allowed = re.findall(r'vol\.In\(\[([^\]]*)\]\)', line)[-1]
+        assert set(kinds) == set(re.findall(r'"(\w+)"', allowed)), (key, allowed)
