@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.54 – 8. Dezember 2026
+
+### Behoben – Termine: laufender Termin als senkrechter Strich über der Seite
+- Ein gerade laufender Termin (z. B. „Jule Außendienst“) wurde unter Termine als schmaler Strich am linken Rand mit senkrechtem Text über alle Karten gezeichnet, die Karte „Heute“ blieb leer. Grund: Die Jetzt-Markierung der Tagesbalken (Heizwerk) galt für alles mit der Klasse „now“ – auch für die Terminzeile. Sie gilt jetzt nur noch in den Balken.
+- Termine über mehrere Tage zeigen statt der Uhrzeit von gestern „seit Mo · bis Mi“ bzw. „seit Mo · bis 18:00“.
+
 ## 2026.12.53 – 8. Dezember 2026
 
 ### Behoben – „Notifications Rate Limited“: zu viele Pushes durch Live-Kacheln

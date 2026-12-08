@@ -3327,3 +3327,16 @@ def test_druckwerk_seiten_und_einstellungen(panel):
     p.click('[data-action="pop-open"][data-pop="dwplug"]')
     p.wait()
     assert "Nach dem Druck ausschalten" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+
+
+def test_laufender_termin_nicht_als_strich(panel):
+    """Termine: die Zeile eines laufenden Termins (Klasse „now“) darf nicht von der Jetzt-Markierung der Tagesbalken
+    erfasst werden – sonst wird sie ein 4 px breiter, absolut gesetzter Strich mit senkrechtem Text über der Seite."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("agenda")
+    p.wait()
+    st = p.js(f"""(() => {{ const pg = {EL}.shadowRoot.querySelector('.mc-page'); const c = document.createElement('section'); c.className = 'card mc-card mc-ag-d';
+      c.innerHTML = '<div class="mc-ag-e now"><span class="mc-ag-t">10:00</span><span class="mc-mt-ic"></span><span class="mc-mt-tx"><b>Außendienst</b></span></div>'; pg.appendChild(c);
+      const r = c.querySelector('.mc-ag-e'), cs = getComputedStyle(r); return [cs.position, r.getBoundingClientRect().width]; }})()""")
+    assert st[0] != "absolute" and st[1] > 200, st

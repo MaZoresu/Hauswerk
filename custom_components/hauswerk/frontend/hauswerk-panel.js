@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.53";
+const VERSION = "2026.12.54";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3728,7 +3728,7 @@ class HauswerkPanel extends HTMLElement {
       : [...groups.entries()].map(([k, es]) => `<section class="card mc-card mc-ag-d"><div class="mc-ch"><span>${dayHead(k)}</span><small>${es.length}</small></div>${es.map((e) => {
           const [icon, c] = this._calIcon(e.title);
           const now = !e.allDay && new Date(e.start) <= nowD && new Date(e.end || e.start) > nowD;
-          return `<div class="mc-ag-e ${now ? "now" : ""}" style="--c:${c}"><span class="mc-ag-t">${e.allDay ? `<small>ganztags</small>` : `${hm(e.start)}${e.end ? `<small>${hm(e.end)}</small>` : ""}`}</span>
+          return `<div class="mc-ag-e ${now ? "now" : ""}" style="--c:${c}"><span class="mc-ag-t">${e.allDay ? `<small>ganztags</small>` : dayKey(e.start) < k ? `<small>seit ${new Date(e.start).toLocaleDateString("de-DE", { weekday: "short" })}</small>${e.end ? `<small>bis ${dayKey(e.end) > k ? new Date(e.end).toLocaleDateString("de-DE", { weekday: "short" }) : hm(e.end)}</small>` : ""}` : `${hm(e.start)}${e.end ? `<small>${hm(e.end)}</small>` : ""}`}</span>
             <span class="mc-mt-ic"><ha-icon icon="${icon}"></ha-icon></span>
             <span class="mc-mt-tx"><b>${esc(e.title)}</b><small>${now ? "läuft gerade · " : ""}${esc(this._entityName(e.cal))}${e.where ? ` · ${esc(e.where)}` : ""}</small></span></div>`;
         }).join("")}</section>`).join("");
@@ -17933,7 +17933,7 @@ span.mc-chip { cursor:default; }
 .dseg { position:absolute; top:0; bottom:0; }
 .dseg.eco { background:color-mix(in srgb, #60a5fa 38%, var(--card2)) !important; }
 .dseg + .dseg { box-shadow:inset 2px 0 0 var(--card); }
-.now { position:absolute; top:-3px; bottom:-3px; width:4px; margin-left:-2px; border-radius:2px; background:#fff; box-shadow:0 0 0 2px rgba(0,0,0,.45); }
+.dbar .now { position:absolute; top:-3px; bottom:-3px; width:4px; margin-left:-2px; border-radius:2px; background:#fff; box-shadow:0 0 0 2px rgba(0,0,0,.45); }
 .legend-line { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; }
 .legend-line span { display:inline-flex; align-items:center; gap:6px; }
 .legend-line i { width:14px; height:8px; border-radius:4px; }
