@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.56 – 8. Dezember 2026
+
+### Geändert – Klingel-Einstellungen an einer Stelle
+- Einstellungen › Wachwerk: statt „Alarmanlage, Klingel & Kamera“, „Klingel: Gong & Licht“ und „Klingel-Ruhezeit“ gibt es einen Punkt **Klingel** mit den Abschnitten Taster & Kamera, Gong, Licht und Leise (Gong aus bei Fokus bzw. Ruhezeit). „Alarmanlage“ ist ein eigener, kurzer Punkt.
+
 ## 2026.12.55 – 8. Dezember 2026
 
 ### Neu – Wachwerk: Klingel mit Gong und Licht (ersetzt eigene Klingel-Automation)

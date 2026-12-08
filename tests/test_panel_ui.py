@@ -3347,9 +3347,11 @@ def test_wachwerk_klingel_gong_und_licht_einstellung(panel):
     p.js("localStorage.setItem('hauswerk.mc','1')")
     p.view("secset")
     p.wait()
-    assert "Klingel: Gong & Licht" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    p.click('[data-action="pop-open"][data-pop="wwsig"]')
+    rows = p.js(f"[...{EL}.shadowRoot.querySelectorAll('[data-action=\"pop-open\"]')].map((b) => b.dataset.pop)")
+    assert "wwbell" in rows and "wwsig" not in rows and "wwbellq" not in rows, rows   # ein Punkt für die Klingel
+    p.click('[data-action="pop-open"][data-pop="wwbell"]')
     p.wait()
     body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    for w in ("Gong (z. B. HmIP-MP3P)", "Licht beim Klingeln", "Gong aus, wenn an"):
+    for w in ("Taster & Kamera", "Kamera fürs Bild", "Gong (z. B. HmIP-MP3P)", "Lampe beim Klingeln", "Gong aus, wenn an", "Ruhezeit"):
         assert w in body, (w, body)
+    assert "Klingel" not in p.js(f"{EL}._wwPop('wwalarm', {EL}._settings, {EL}._setHelpers({EL}._settings)).title")

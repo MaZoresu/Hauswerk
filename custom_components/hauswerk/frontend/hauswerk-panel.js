@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.55";
+const VERSION = "2026.12.56";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -563,7 +563,7 @@ const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleani
   sleeping: "schläft", zoned_cleaning: "saugt Zone", segment_cleaning: "saugt Räume", spot_cleaning: "Punktreinigung", emptying_the_bin: "entleert den Behälter",
   washing_the_mop: "wäscht den Mopp", going_to_wash_the_mop: "fährt zum Mopp-Waschen", charger_disconnected: "nicht in der Station", locked: "gesperrt",
   manual_mode: "von Hand", remote_control_active: "Fernsteuerung", shutting_down: "schaltet ab", updating: "Update", docking: "dockt an", air_drying_stopping: "trocknet" };
-const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbellq", "wwsig", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
+const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbell", "wwbellq", "wwsig", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
 const POLLEN = { hasel: "Hasel", erle: "Erle", esche: "Esche", birke: "Birke", graeser: "Gräser", roggen: "Roggen", beifuss: "Beifuß", ambrosia: "Ambrosia" };
 const POLLEN_LVL = { 0.5: "keine–gering", 1: "gering", 1.5: "gering–mittel", 2: "mittel", 2.5: "mittel–hoch", 3: "hoch" };
 const BW_POPS = ["bwmower", "bwplan", "bwwater", "bwpause", "bwcare", "bwguard", "bwwatch", "bwzones", "bwprice", "bwtake", "bwheat", "bwseason", "bwplanw", "bwplanx"];
@@ -5670,7 +5670,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="mc-ww-big" style="--c:${ws.bell.last ? "#0ea5e9" : "var(--muted)"}"><ha-icon icon="mdi:doorbell"></ha-icon><span><b>${ws.bell.last ? `Zuletzt ${this._wwAgo(ws.bell.last)}` : "Noch nicht geklingelt"}</b>
         <small>${ws.bell.week || 0}× in den letzten 7 Tagen${S.ww_camera || ws.entities?.camera ? " · mit Kamerabild" : ""}</small></span></div>
         ${S.ww_bell_quiet ? `<div class="mc-ww-li ${ws.bell_quiet ? "" : "ok"}"><ha-icon icon="mdi:bell-sleep-outline"></ha-icon><span><b>${ws.bell_quiet ? "Ruhezeit – Gong leise" : "Ruhezeit"}</b><small>${esc(S.ww_bell_from || "21:00")}–${esc(S.ww_bell_to || "07:00")} Uhr nur Nachricht${S.ww_chime ? "" : " (kein Gong gewählt)"}</small></span></div>` : ""}
-        ${S.ww_bell_sound || S.ww_bell_light ? `<div class="mc-ww-li ${ws.bell_mute ? "" : "ok"}" role="button" data-action="pop-open" data-pop="wwsig"><ha-icon icon="${ws.bell_mute ? "mdi:bell-off-outline" : "mdi:bell-ring-outline"}"></ha-icon><span><b>${ws.bell_mute ? `Gong aus – ${esc(ws.bell_mute)}` : "Gong & Licht"}</b><small>${esc([S.ww_bell_sound ? `${this._entityName(S.ww_bell_sound)} ${S.ww_bell_vol ?? 40} %` : "", S.ww_bell_light ? `${this._entityName(S.ww_bell_light)} ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[S.ww_bell_color || "yellow"]}` : ""].filter(Boolean).join(" · "))}</small></span></div>` : ""}
+        ${S.ww_bell_sound || S.ww_bell_light ? `<div class="mc-ww-li ${ws.bell_mute ? "" : "ok"}" role="button" data-action="pop-open" data-pop="wwbell"><ha-icon icon="${ws.bell_mute ? "mdi:bell-off-outline" : "mdi:bell-ring-outline"}"></ha-icon><span><b>${ws.bell_mute ? `Gong aus – ${esc(ws.bell_mute)}` : "Gong & Licht"}</b><small>${esc([S.ww_bell_sound ? `${this._entityName(S.ww_bell_sound)} ${S.ww_bell_vol ?? 40} %` : "", S.ww_bell_light ? `${this._entityName(S.ww_bell_light)} ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[S.ww_bell_color || "yellow"]}` : ""].filter(Boolean).join(" · "))}</small></span></div>` : ""}
         <div class="mc-ww-week">${this._wwBellDots(ws.bell)}</div></section>` : "";
     const leave = (ws.leave || []).length ? `<section class="card mc-card"><div class="mc-ch"><span>Beim Gehen noch offen</span></div>
         ${ws.leave.map((o) => `<div class="mc-ww-li warn"><ha-icon icon="${o.what === "an" ? "mdi:lightbulb-on-outline" : "mdi:window-open-variant"}"></ha-icon><span><b>${esc(o.name)}</b><small>${esc(o.what)}</small></span></div>`).join("")}</section>` : "";
@@ -6178,17 +6178,17 @@ class HauswerkPanel extends HTMLElement {
       { g: "Melder", id: "wwwater", icon: "mdi:pipe-valve", c: "#0ea5e9", title: "Bei Wasser", sum: [p.ww_water_valve ? `${this._entityName(p.ww_water_valve)} zu` : "", n(p.ww_water_off) ? `${n(p.ww_water_off)} Steckdose${n(p.ww_water_off) > 1 ? "n" : ""} aus` : ""].filter(Boolean).join(" · ") || "nur Nachricht mit Raum", words: "wasser leck ventil hauptwasser absperren waschmaschine steckdose raum" },
       { g: "Haus", id: "wwgate", icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentore", sum: !(ws.gates || []).length ? "kein Garagentor gefunden" : `${ws.gates.map((g) => g.name).join(", ")} · ` + (p.ww_gate_remind === false ? "Erinnerung aus" : `Erinnerung ab Dunkelheit, spätestens ${p.ww_gate_time || "22:00"} Uhr${p.ww_gate_auto ? " · schließt nach 15 Min. selbst" : ""}`), words: "garage garagentor tor abends nacht schließen erinnerung" },
       { g: "Haus", id: "wwdoors", t: "oft", icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sum: `${list("ww_doors", E.doors)} · Hinweis nach ${p.ww_door_min ?? 30} Min.${p.ww_leave_check !== false ? " · Check beim Gehen" : ""}`, words: "haustür garage tor terrasse offen verlassen" },
-      { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage, Klingel & Kamera", sum: [E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", E.bell ? `Klingel ${this._entityName(E.bell)}` : "keine Klingel", E.camera ? `Kamera ${this._entityName(E.camera)}` : ""].filter(Boolean).join(" · "), words: "alarmo alarmanlage klingel türklingel kamera bild" },
+      { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage", sum: E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", words: "alarmo alarmanlage scharf unscharf" },
+      { g: "Haus", id: "wwbell", icon: "mdi:doorbell", c: "#0ea5e9", title: "Klingel", sum: [E.bell ? this._entityName(E.bell) : "keine Klingel", p.ww_bell_sound ? `Gong ${p.ww_bell_vol ?? 40} %` : "",
+          p.ww_bell_light ? `Licht ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[p.ww_bell_color || "yellow"]}` : "",
+          p.ww_bell_mute ? `leise bei ${this._entityName(p.ww_bell_mute)}` : "", p.ww_bell_quiet ? `Ruhezeit ${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"}` : ""].filter(Boolean).join(" · "),
+        words: "klingel türklingel taster kamera bild gong mp3 mp3p sirene klingelton licht lampe farbe fokus leise ruhezeit nacht kinder schlafen" },
       { g: "Haus", id: "wwguard", icon: "mdi:cctv", c: "#ef4444", title: "Garten-Wache", sum: p.ww_guard === false ? "aus" : !mo.guard ? "keine Kamera mit Personen-Erkennung gefunden" : `${{ away_night: "niemand zu Hause oder nachts", away: "niemand zu Hause", night: "nachts", always: "immer" }[p.ww_guard_when || "away_night"]}${(p.ww_guard_lights || []).length ? " · Licht an" : ""}${p.ww_guard_siren ? (p.ww_guard_siren_auto ? " · Sirene" : " · Sirene per Knopf") : ""}`, words: "kamera garten person fahrzeug einbruch wache sirene reolink" },
       { g: "Haus", id: "wwnet", icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sum: [p.ww_net === false ? "" : mo.net?.internet ? "Internet" : "", p.ww_net === false ? "" : mo.net?.devices?.length ? `${mo.net.devices.length} Repeater` : "", p.ww_hm_ap === false ? "" : mo.net?.aps?.length ? `${mo.net.aps.length} Access Point${mo.net.aps.length > 1 ? "s" : ""}` : "", p.ww_power === false ? "" : "Stromausfall"].filter(Boolean).join(" · ") || "aus", words: "internet wlan repeater fritz router strom stromausfall homematic access point hap drap funk" },
       { g: "Haus", id: "wwprob", icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Geräte-Probleme", sum: p.ww_problems === false ? "aus" : `${mo.problems_n || 0} Problem-Sensoren überwacht${(p.ww_problem_ignore || []).length ? ` · ${(p.ww_problem_ignore || []).length} ausgeblendet` : ""}`, words: "problem fehler störung heizung drucker mäher zigbee backup" },
       { g: "Haus", id: "wwfridge", icon: "mdi:fridge-outline", c: "#0ea5e9", title: "Kühlschrank", sum: !mo.fridge ? "keine Messsteckdose gefunden" : `aus ab ${p.ww_fridge_off_h ?? 3} Std. · durchgehend ab ${p.ww_fridge_run_h ?? 2} Std.`, words: "kühlschrank gefrierschrank gefriertruhe tür offen strom" },
       { g: "Melder", id: "wwout", icon: "mdi:thermometer-alert", c: "#38bdf8", title: "Frost, UV & Hitze", sum: [p.ww_frost === false ? "" : `Frost ${p.ww_frost_time || "18:00"} Uhr`, p.ww_uv === false ? "" : `UV ab ${p.ww_uv_level ?? 6} · ab ${p.ww_heat_temp ?? 30} °C`].filter(Boolean).join(" · ") || "aus", words: "frost außenwasserhahn uv sonne hitze sonnenbrand" },
       { g: "Melder", id: "wwpollen", icon: "mdi:flower-pollen", c: "#84cc16", title: "Pollenflug", sum: !(this._status?.wachwerk?.pollen || []).length && p.ww_pollen !== false ? "keine Pollenflug-Sensoren gefunden" : p.ww_pollen === false ? "aus" : (p.ww_pollen_types || []).length ? `${(p.ww_pollen_types || []).map((t) => POLLEN[t] || t).join(", ")} ab ${POLLEN_LVL[Number(p.ww_pollen_level ?? 2)]}` : "nur anzeigen – keine Warnung", words: "pollen pollenflug allergie heuschnupfen birke gräser hasel erle dwd" },
-      { g: "Haus", id: "wwsig", icon: "mdi:bell-ring-outline", c: "#0ea5e9", title: "Klingel: Gong & Licht", sum: [p.ww_bell_sound ? `Gong ${this._entityName(p.ww_bell_sound)} ${p.ww_bell_vol ?? 40} %` : "",
-          p.ww_bell_light ? `Licht ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[p.ww_bell_color || "yellow"]}` : "", p.ww_bell_mute ? `leise bei ${this._entityName(p.ww_bell_mute)}` : ""].filter(Boolean).join(" · ") || "aus – nur Nachricht",
-        words: "klingel gong mp3 mp3p sirene klingelton licht lampe farbe gelb fokus leise" },
-      { g: "Haus", id: "wwbellq", icon: "mdi:bell-sleep-outline", c: "#0ea5e9", title: "Klingel-Ruhezeit", sum: p.ww_bell_quiet ? `${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"} Uhr Gong leise, nur Nachricht` : "aus", words: "klingel gong ruhezeit nacht leise mp3 kinder schlafen" },
       { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Alarme, Klingel, Warnungen", words: "protokoll" },
     ];
   }
@@ -6318,39 +6318,43 @@ class HauswerkPanel extends HTMLElement {
             <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Nachricht um</span><input type="time" data-set="ww_pollen_time" value="${esc(p.ww_pollen_time || "07:00")}"></label>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Einmal am Tag, nur wenn eine gewählte Pollenart die Stufe erreicht – mit dem Tipp, tagsüber die Fenster zu lassen. Ohne Auswahl wird nur angezeigt. Der DWD aktualisiert täglich gegen 11 Uhr.</p>` };
       }
-      case "wwsig": {
+      case "wwbell":
+      case "wwsig":
+      case "wwbellq": {
         const COL = [["yellow", "gelb", "#facc15"], ["red", "rot", "#ef4444"], ["green", "grün", "#22c55e"], ["blue", "blau", "#3b82f6"], ["purple", "lila", "#a855f7"], ["white", "weiß", "#f8fafc"]];
         const cur = p.ww_bell_color || "yellow";
-        return { icon: "mdi:bell-ring-outline", c: "#0ea5e9", title: "Klingel: Gong & Licht", sub: "Wachwerk · Klingel",
-          body: `<div class="field"><span><ha-icon icon="mdi:speaker"></ha-icon> Gong (z. B. HmIP-MP3P)</span>${this._picker("ww_bell_sound", p.ww_bell_sound ? [p.ww_bell_sound] : [])}</div>
-            ${p.ww_bell_sound ? `<div class="row2"><label class="field narrow"><span>Klingelton</span><input type="text" data-set="ww_bell_tone" value="${esc(p.ww_bell_tone || "")}" placeholder="SOUNDFILE_001" maxlength="40" ${this._admin ? "" : "disabled"}></label>
+        const dis = this._admin ? "" : "disabled";
+        return { icon: "mdi:doorbell", c: "#0ea5e9", title: "Klingel", sub: "Wachwerk · Taster, Gong, Licht, Ruhezeit",
+          body: `${head("mdi:doorbell", "Taster & Kamera")}
+            <div class="field"><span><ha-icon icon="mdi:doorbell"></ha-icon> Klingel${p.ww_explicit ? lz("ww_bell") : !p.ww_bell && E.bell ? ` (leer = automatisch: ${esc(this._entityName(E.bell))})` : ""}</span>${this._picker("ww_bell", p.ww_bell ? [p.ww_bell] : [])}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Am besten das Ereignis des Tasters (z. B. „Klingeltaster ch1“). Auch möglich: Schalter, Binärsensor oder Helfer (klingelt beim Einschalten) oder ein Knopf.</p>
+            <div class="field"><span><ha-icon icon="mdi:cctv"></ha-icon> Kamera fürs Bild${p.ww_explicit ? lz("ww_camera") : !p.ww_camera && E.camera ? ` (leer = automatisch: ${esc(this._entityName(E.camera))})` : ""}</span>${this._picker("ww_camera", p.ww_camera ? [p.ww_camera] : [])}</div>
+            ${head("mdi:speaker", "Gong")}
+            <div class="field"><span><ha-icon icon="mdi:speaker"></ha-icon> Gong (z. B. HmIP-MP3P)</span>${this._picker("ww_bell_sound", p.ww_bell_sound ? [p.ww_bell_sound] : [])}</div>
+            ${p.ww_bell_sound ? `<div class="row2"><label class="field narrow"><span>Klingelton</span><input type="text" data-set="ww_bell_tone" value="${esc(p.ww_bell_tone || "")}" placeholder="SOUNDFILE_001" maxlength="40" ${dis}></label>
               <label class="field narrow"><span>Lautstärke</span>${minutes("ww_bell_vol", 40, 0, 100, 5, "%")}</label>
               <label class="field narrow"><span>Dauer</span>${minutes("ww_bell_secs", 5, 1, 60, 1, "s")}</label></div>` : ""}
-            <div class="field"><span><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon> Licht beim Klingeln</span>${this._picker("ww_bell_light", p.ww_bell_light ? [p.ww_bell_light] : [])}</div>
-            ${p.ww_bell_light ? `<div class="field"><span>Farbe</span><div class="pchips">${COL.map(([k, n, c]) => `<button class="pchip ${cur === k ? "on" : ""}" data-action="set-seg" data-key="ww_bell_color" data-v="${k}" ${this._admin ? "" : "disabled"}><i style="background:${c}"></i>${n}</button>`).join("")}</div></div>
+            ${head("mdi:lightbulb-on-outline", "Licht")}
+            <div class="field"><span><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon> Lampe beim Klingeln</span>${this._picker("ww_bell_light", p.ww_bell_light ? [p.ww_bell_light] : [])}</div>
+            ${p.ww_bell_light ? `<div class="field"><span>Farbe</span><div class="pchips">${COL.map(([k, n, c]) => `<button class="pchip ${cur === k ? "on" : ""}" data-action="set-seg" data-key="ww_bell_color" data-v="${k}" ${dis}><i style="background:${c}"></i>${n}</button>`).join("")}</div></div>
               <label class="field narrow"><span>so lange</span>${minutes("ww_bell_light_secs", 5, 1, 300, 1, "s")}</label>` : ""}
-            <div class="field"><span><ha-icon icon="mdi:bell-off-outline"></ha-icon> Gong aus, wenn an</span>${this._picker("ww_bell_mute", p.ww_bell_mute ? [p.ww_bell_mute] : [])}</div>
-            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Beim Klingeln spielt Wachwerk den Gong und lässt die Lampe kurz leuchten – danach ist sie wieder wie vorher (z. B. Nachtlicht). Gong bleibt aus in der Klingel-Ruhezeit und solange der gewählte Schalter an ist (z. B. Fokus des iPhones); Licht und Nachricht kommen trotzdem. Im Protokoll steht bei jedem Klingeln die Funklage (Duty Cycle). Eine eigene Automation dafür ist dann nicht mehr nötig.</p>` };
+            ${head("mdi:bell-sleep-outline", "Leise")}
+            <div class="field"><span><ha-icon icon="mdi:bell-off-outline"></ha-icon> Gong aus, wenn an (z. B. Fokus)</span>${this._picker("ww_bell_mute", p.ww_bell_mute ? [p.ww_bell_mute] : [])}</div>
+            <div class="wxrows">${this._setRow("wwbq", "Ruhezeit", "Gong aus, Licht und Nachricht kommen trotzdem", sw("ww_bell_quiet"), "Damit die Kinder nicht aufwachen: In der Ruhezeit spielt Wachwerk keinen Gong. Ein Gong, der selbst klingelt (Schalter, Lautstärke, Medienplayer), wird leise geschaltet und danach wieder wie vorher.")}</div>
+            <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:weather-night"></ha-icon> Von</span><input type="time" data-set="ww_bell_from" value="${esc(p.ww_bell_from || "21:00")}" ${dis}></label>
+              <label class="field narrow"><span><ha-icon icon="mdi:weather-sunny"></ha-icon> Bis</span><input type="time" data-set="ww_bell_to" value="${esc(p.ww_bell_to || "07:00")}" ${dis}></label></div>
+            ${p.ww_bell_quiet ? `<div class="field"><span><ha-icon icon="mdi:volume-off"></ha-icon> Gong, der selbst klingelt (leise schalten)</span>${this._picker("ww_chime", p.ww_chime ? [p.ww_chime] : [])}</div>` : ""}
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Beim Klingeln: Nachricht (mit Kamerabild), Gong und Licht – danach ist die Lampe wieder wie vorher (z. B. Nachtlicht). Im Protokoll steht jedes Mal die Funklage (Duty Cycle). Eine eigene Klingel-Automation ist nicht nötig.</p>` };
       }
-      case "wwbellq":
-        return { icon: "mdi:bell-sleep-outline", c: "#0ea5e9", title: "Klingel-Ruhezeit", sub: "Wachwerk · Klingel",
-          body: `<div class="wxrows">${this._setRow("wwbq", "Ruhezeit", "Gong leise bzw. aus, Nachricht kommt trotzdem", sw("ww_bell_quiet"), "Damit die Kinder nicht aufwachen: In der Ruhezeit schaltet Wachwerk den Gong leise und danach wieder wie vorher.")}</div>
-            <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:weather-night"></ha-icon> Von</span><input type="time" data-set="ww_bell_from" value="${esc(p.ww_bell_from || "21:00")}"></label>
-            <label class="field narrow"><span><ha-icon icon="mdi:weather-sunny"></ha-icon> Bis</span><input type="time" data-set="ww_bell_to" value="${esc(p.ww_bell_to || "07:00")}"></label></div>
-            <div class="field"><span><ha-icon icon="mdi:speaker"></ha-icon> Gong</span>${this._picker("ww_chime", p.ww_chime ? [p.ww_chime] : [])}</div>
-            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Gong als Schalter (wird ausgeschaltet), als Lautstärke-Zahl (auf Minimum) oder als Medienplayer (stumm, z. B. MP3-Gong).</p>` };
       case "wwdoors":
         return { icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sub: "Wachwerk",
           body: `${pk("ww_doors", "Türen und Tore", "mdi:door", E.doors)}
             <label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Hinweis, wenn offen länger als</span>${minutes("ww_door_min", 30, 5, 240, 5)}</label>
             <div class="wxrows">${this._setRow("wwlc", "Check beim Gehen", "wenn niemand mehr zu Hause ist", sw("ww_leave_check"), "Verlässt der Letzte das Haus, prüft Wachwerk Türen, Fenster (Heizwerk) und Lichter (Lichtwerk) und meldet, was noch offen bzw. an ist.")}</div>` };
       case "wwalarm":
-        return { icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage, Klingel & Kamera", sub: "Wachwerk",
+        return { icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage", sub: "Wachwerk",
           body: `<div class="field"><span><ha-icon icon="mdi:shield-home-outline"></ha-icon> Alarmanlage${p.ww_explicit ? lz("ww_alarm") : !p.ww_alarm && E.alarm ? ` (leer = automatisch: ${esc(this._entityName(E.alarm))})` : ""}</span>${this._picker("ww_alarm", p.ww_alarm ? [p.ww_alarm] : [])}</div>
-            <div class="field"><span><ha-icon icon="mdi:doorbell"></ha-icon> Klingel${p.ww_explicit ? lz("ww_bell") : !p.ww_bell && E.bell ? ` (leer = automatisch: ${esc(this._entityName(E.bell))})` : ""}</span>${this._picker("ww_bell", p.ww_bell ? [p.ww_bell] : [])}</div>
-            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Als Klingel geht ein Ereignis (z. B. Türklingel-Taster), ein Schalter, Binärsensor oder Helfer (klingelt beim Einschalten) oder ein Knopf (klingelt beim Drücken).</p>
-            <div class="field"><span><ha-icon icon="mdi:cctv"></ha-icon> Kamera fürs Bild${p.ww_explicit ? lz("ww_camera") : !p.ww_camera && E.camera ? ` (leer = automatisch: ${esc(this._entityName(E.camera))})` : ""}</span>${this._picker("ww_camera", p.ww_camera ? [p.ww_camera] : [])}</div>
-            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Scharf und unscharf schaltet Wachwerk nur Alarmanlagen ohne Code (z. B. Alarmo).</p>` };
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Scharf und unscharf schaltet Wachwerk nur Alarmanlagen ohne Code (z. B. Alarmo). Die Kamera fürs Bild steht unter Klingel.</p>` };
       default:
         return null;
     }
