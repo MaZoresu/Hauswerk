@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.56";
+const VERSION = "2026.12.57";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -5671,6 +5671,11 @@ class HauswerkPanel extends HTMLElement {
         <small>${ws.bell.week || 0}× in den letzten 7 Tagen${S.ww_camera || ws.entities?.camera ? " · mit Kamerabild" : ""}</small></span></div>
         ${S.ww_bell_quiet ? `<div class="mc-ww-li ${ws.bell_quiet ? "" : "ok"}"><ha-icon icon="mdi:bell-sleep-outline"></ha-icon><span><b>${ws.bell_quiet ? "Ruhezeit – Gong leise" : "Ruhezeit"}</b><small>${esc(S.ww_bell_from || "21:00")}–${esc(S.ww_bell_to || "07:00")} Uhr nur Nachricht${S.ww_chime ? "" : " (kein Gong gewählt)"}</small></span></div>` : ""}
         ${S.ww_bell_sound || S.ww_bell_light ? `<div class="mc-ww-li ${ws.bell_mute ? "" : "ok"}" role="button" data-action="pop-open" data-pop="wwbell"><ha-icon icon="${ws.bell_mute ? "mdi:bell-off-outline" : "mdi:bell-ring-outline"}"></ha-icon><span><b>${ws.bell_mute ? `Gong aus – ${esc(ws.bell_mute)}` : "Gong & Licht"}</b><small>${esc([S.ww_bell_sound ? `${this._entityName(S.ww_bell_sound)} ${S.ww_bell_vol ?? 40} %` : "", S.ww_bell_light ? `${this._entityName(S.ww_bell_light)} ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[S.ww_bell_color || "yellow"]}` : ""].filter(Boolean).join(" · "))}</small></span></div>` : ""}
+        ${(() => { const L = ws.bell.lat; if (!L) return "";
+          const sec = (v) => v == null ? "–" : v < 1000 ? `${v} ms` : `${fmt(v / 1000, 1)} s`;
+          const last = L.last || {}; const bad = last.light_miss || (last.light || 0) > 3000;
+          return `<div class="mc-ww-li ${bad ? "warn" : "ok"}"><ha-icon icon="mdi:timer-outline"></ha-icon><span><b>Reaktion: ${last.light != null ? `Licht nach ${sec(last.light)}` : last.light_miss ? "Licht ohne Bestätigung" : `Befehl nach ${sec(last.react)}`}${last.sound != null ? ` · Gong ${sec(last.sound)}` : ""}</b>
+            <small>${esc([`Median aus ${L.n}×: Befehl ${sec(L.react)}`, L.light != null ? `Licht ${sec(L.light)}` : "", L.sound != null ? `Gong ${sec(L.sound)}` : "", L.light_miss ? `${L.light_miss}× ohne Bestätigung` : "", L.slow ? `${L.slow}× über 3 s` : ""].filter(Boolean).join(" · "))}</small></span></div>`; })()}
         <div class="mc-ww-week">${this._wwBellDots(ws.bell)}</div></section>` : "";
     const leave = (ws.leave || []).length ? `<section class="card mc-card"><div class="mc-ch"><span>Beim Gehen noch offen</span></div>
         ${ws.leave.map((o) => `<div class="mc-ww-li warn"><ha-icon icon="${o.what === "an" ? "mdi:lightbulb-on-outline" : "mdi:window-open-variant"}"></ha-icon><span><b>${esc(o.name)}</b><small>${esc(o.what)}</small></span></div>`).join("")}</section>` : "";

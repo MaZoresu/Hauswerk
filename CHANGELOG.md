@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.57 – 8. Dezember 2026
+
+### Neu – Klingel: Reaktionszeit messen
+- Bei jedem Klingeln misst Wachwerk, wann das Klingeln in Home Assistant ankam, wann Hauswerk den Befehl gab und wann die Zentrale Licht bzw. Gong bestätigt hat. Im Protokoll unter „Klingel-Signal“, z. B. „erkannt 18:02:11 · Befehl +12 ms · Licht bestätigt +850 ms · Gong: keine Rückmeldung · Funk: CCU 26 %“.
+- Klingel-Karte: letzte Reaktion und Median der letzten 20 Mal, wie oft das Licht ohne Bestätigung blieb bzw. länger als 3 s brauchte.
+- Die Strecke Taster → Zentrale lässt sich nicht messen (der Taster sendet keinen Zeitstempel); ist sie langsam, zeigt das der Duty Cycle in derselben Zeile.
+
 ## 2026.12.56 – 8. Dezember 2026
 
 ### Geändert – Klingel-Einstellungen an einer Stelle

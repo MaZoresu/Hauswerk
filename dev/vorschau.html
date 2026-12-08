@@ -232,7 +232,7 @@ const status = {
     co: [{ entity: "binary_sensor.co_melder", name: "CO-Melder", state: "off", on: false }], water: [{ entity: "binary_sensor.wassermelder_hwr", name: "Wassermelder HWR", state: "off", on: false }],
     doors: [{ entity: "binary_sensor.kuche_tur", name: "Küche Tür", state: "on", on: true, since: new Date(Date.now() - 12 * 60000).toISOString() }, { entity: "cover.garagentor", name: "Garagentor", state: "open", on: true, since: new Date(Date.now() - 95 * 60000).toISOString() }],
     warnings: [{ entity: "binary_sensor.leipzig_warnung_1", title: "Amtliche Warnung vor Sturmböen", text: "Es treten Sturmböen bis 70 km/h auf." }],
-    alarm: { entity: "alarm_control_panel.alarmo", state: "disarmed", code: false }, bell: { entity: "event.klingel", last: new Date(Date.now() - 3 * 3600e3).toISOString(), week: 4 },
+    alarm: { entity: "alarm_control_panel.alarmo", state: "disarmed", code: false }, bell: { entity: "event.klingel", last: new Date(Date.now() - 3 * 3600e3).toISOString(), week: 4, lat: { n: 12, react: 9, light: 840, sound: null, light_miss: 1, slow: 2, last: { react: 11, light: 3400, sound: null, sound_miss: true } } },
     gate: { entity: "cover.garagentor", close: "cover.garagentor", open: true }, bell_quiet: false,
     gates: [{ entity: "cover.garagentor", close: "cover.garagentor", name: "Garagentor", ha_name: "Garagentor", open: true, state: "open" },
       { entity: "binary_sensor.garage_hinten", close: "button.garage_hinten_impuls", name: "Garage hinten", ha_name: "Kontakt Garage 2", open: false, state: "off" }],

@@ -3355,3 +3355,13 @@ def test_wachwerk_klingel_gong_und_licht_einstellung(panel):
     for w in ("Taster & Kamera", "Kamera fürs Bild", "Gong (z. B. HmIP-MP3P)", "Lampe beim Klingeln", "Gong aus, wenn an", "Ruhezeit"):
         assert w in body, (w, body)
     assert "Klingel" not in p.js(f"{EL}._wwPop('wwalarm', {EL}._settings, {EL}._setHelpers({EL}._settings)).title")
+
+
+def test_klingel_reaktionszeit(panel):
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("security")
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("Reaktion: Licht nach 3,4 s", "Median aus 12×: Befehl 9 ms", "Licht 840 ms", "1× ohne Bestätigung", "2× über 3 s"):
+        assert w in txt, (w, txt)

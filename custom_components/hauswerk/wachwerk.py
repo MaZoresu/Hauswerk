@@ -211,6 +211,10 @@ class Wachwerk:
         if getattr(self, "_bell_light_unsub", None):
             self._bell_light_unsub()
             self._bell_light_restore()  # Klingel-Licht nicht gelb stehen lassen
+        for attr in ("_bell_meas_unsub", "_bell_meas_timer"):
+            if getattr(self, attr, None):
+                getattr(self, attr)()
+                setattr(self, attr, None)
         if self._state_unsub:
             self._state_unsub()
             self._state_unsub = None
@@ -379,6 +383,14 @@ class Wachwerk:
         last = self._persist.get("bell_last")
         if last and now.timestamp() - dt_util.parse_datetime(last).timestamp() < 5:
             return  # Prellen (z. B. Schalter schaltet kurz zweimal) zählt einmal
+        # Zeitmessung: wann kam das Klingeln in Home Assistant an (Ereignis-Zeitstempel bzw. Zustandswechsel), wann hat Hauswerk es gesehen
+        t0 = None
+        if st.entity_id.split(".")[0] in ("event", "button", "input_button"):
+            d = dt_util.parse_datetime(str(st.state)) if st.state not in BAD else None
+            t0 = d.timestamp() if d is not None else None
+        if t0 is None and getattr(st, "last_changed", None) is not None:
+            t0 = st.last_changed.timestamp()
+        self._bell_meas = {"t0": t0 if t0 is not None and abs(now.timestamp() - t0) < 60 else now.timestamp(), "seen": now.timestamp()}
         self._persist["bell_last"] = now.isoformat()
         rings = [r for r in self._persist.get("bell_log") or [] if now.timestamp() - dt_util.parse_datetime(r).timestamp() < 7 * 86400]
         self._persist["bell_log"] = rings[-199:] + [now.isoformat()]
@@ -425,6 +437,18 @@ class Wachwerk:
     async def _async_bell_signal(self, mute: str) -> None:
         s = self.settings
         done: list[str] = []
+        meas = getattr(self, "_bell_meas", None) or {"t0": dt_util.utcnow().timestamp(), "seen": dt_util.utcnow().timestamp()}
+        meas["cmd"] = dt_util.utcnow().timestamp()
+        watch = [e for e in (s.get("ww_bell_light"), s.get("ww_bell_sound") if not mute else None) if e and self.hass.states.get(e) is not None]
+        meas["want"] = watch
+        self._bell_meas = meas
+        if getattr(self, "_bell_meas_unsub", None):
+            self._bell_meas_unsub()
+        self._bell_meas_unsub = async_track_state_change_event(self.hass, watch, self._on_bell_confirm) if watch else None
+        from homeassistant.helpers.event import async_call_later  # noqa: PLC0415
+        if getattr(self, "_bell_meas_timer", None):
+            self._bell_meas_timer()
+        self._bell_meas_timer = async_call_later(self.hass, 6, self._bell_meas_done)
         snd = s.get("ww_bell_sound")
         if snd and not mute:
             vol = max(0, min(100, float(s.get("ww_bell_vol") or 40))) / 100
@@ -459,9 +483,75 @@ class Wachwerk:
             from homeassistant.helpers.event import async_call_later  # noqa: PLC0415
             self._bell_light_unsub = async_call_later(self.hass, secs, self._bell_light_restore)
             done.append(f"Licht {name} {secs:.0f} s")
-        diag = self._radio_diag()
-        self.log.add("security", "Klingel-Signal", " · ".join(done + ([f"Funk: {diag}"] if diag else [])), module="wachwerk")
+        meas["done"] = done
+        meas["diag"] = self._radio_diag()
+        if not watch:
+            self._bell_meas_done()
+
+    @callback
+    def _on_bell_confirm(self, event) -> None:
+        """Erste Zustandsänderung von Lampe bzw. Gong nach dem Befehl = von der Zentrale bestätigt."""
+        meas = getattr(self, "_bell_meas", None)
+        new = event.data.get("new_state")
+        if not meas or new is None or new.state in BAD:
+            return
+        eid = new.entity_id
+        key = "light" if eid == self.settings.get("ww_bell_light") else "sound"
+        if key == "light":
+            hs = new.attributes.get("hs_color")
+            want = self.BELL_COLORS.get(self.settings.get("ww_bell_color") or "yellow", self.BELL_COLORS["yellow"])[1]
+            if new.state != "on" or not (hs and abs(float(hs[0]) - want[0]) <= 8 and abs(float(hs[1]) - want[1]) <= 15
+                                         or (new.attributes.get("brightness") or 0) >= 250):
+                return  # z. B. das Zurückstellen danach – zählt nicht als Bestätigung
+        if key not in meas:
+            meas[key] = dt_util.utcnow().timestamp()
+        if all(("light" if e == self.settings.get("ww_bell_light") else "sound") in meas for e in meas.get("want") or []):
+            self._bell_meas_done()
+
+    @callback
+    def _bell_meas_done(self, _now=None) -> None:
+        """Messung abschließen: Protokoll und die letzten 20 Werte für die Klingel-Karte."""
+        meas, self._bell_meas = getattr(self, "_bell_meas", None), None
+        for attr in ("_bell_meas_unsub", "_bell_meas_timer"):
+            fn = getattr(self, attr, None)
+            setattr(self, attr, None)
+            if fn:
+                fn()
+        if not meas or "cmd" not in meas:
+            return
+        ms = lambda a, b: round((b - a) * 1000) if a is not None and b is not None else None  # noqa: E731
+        rec = {"t": round(meas["t0"]), "react": ms(meas["t0"], meas["cmd"]), "light": ms(meas["cmd"], meas.get("light")),
+               "sound": ms(meas["cmd"], meas.get("sound"))}
+        want = meas.get("want") or []
+        if self.settings.get("ww_bell_light") in want and rec["light"] is None:
+            rec["light_miss"] = True
+        if self.settings.get("ww_bell_sound") in want and rec["sound"] is None:
+            rec["sound_miss"] = True
+        lat = (self._persist.get("bell_lat") or [])[-19:]
+        lat.append(rec)
+        self._persist["bell_lat"] = lat
+        def sec(v):
+            return f"{v} ms" if v < 1000 else f"{v / 1000:.1f} s".replace(".", ",")
+        bits = [f"erkannt {dt_util.as_local(dt_util.utc_from_timestamp(meas['t0'])).strftime('%H:%M:%S')}", f"Befehl +{sec(rec['react'] or 0)}"]
+        if self.settings.get("ww_bell_light") in want:
+            bits.append(f"Licht bestätigt +{sec(rec['light'])}" if rec["light"] is not None else "Licht: keine Bestätigung")
+        if self.settings.get("ww_bell_sound") in want:
+            bits.append(f"Gong bestätigt +{sec(rec['sound'])}" if rec["sound"] is not None else "Gong: keine Rückmeldung")
+        self.log.add("security", "Klingel-Signal", " · ".join((meas.get("done") or []) + bits + ([f"Funk: {meas['diag']}"] if meas.get("diag") else [])),
+                     module="wachwerk")
         self._save()
+        self.haus.push_status()
+
+    def bell_latency(self) -> dict[str, Any] | None:
+        """Median und letzter Wert der Zeitmessung (Klingel-Karte)."""
+        lat = self._persist.get("bell_lat") or []
+        if not lat:
+            return None
+        def med(k: str) -> int | None:
+            v = sorted(x[k] for x in lat if x.get(k) is not None)
+            return v[len(v) // 2] if v else None
+        return {"n": len(lat), "last": lat[-1], "react": med("react"), "light": med("light"), "sound": med("sound"),
+                "light_miss": sum(1 for x in lat if x.get("light_miss")), "slow": sum(1 for x in lat if (x.get("light") or 0) > 3000)}
 
     def _light_snapshot(self, lamp: str) -> dict[str, Any]:
         st = self.hass.states.get(lamp)
@@ -1503,7 +1593,7 @@ class Wachwerk:
             "doors": [item(x) for x in e["doors"]], "warnings": warns,
             "alarm": {"entity": e["alarm"], "state": alarm.state if alarm is not None else None,
                       "code": bool(alarm.attributes.get("code_arm_required")) if alarm is not None else False} if e.get("alarm") else None,
-            "bell": {"entity": e["bell"], "last": self._persist.get("bell_last"), "week": len(rings)} if e.get("bell") else None,
+            "bell": {"entity": e["bell"], "last": self._persist.get("bell_last"), "week": len(rings), "lat": self.bell_latency()} if e.get("bell") else None,
             "fire": "fire" in self._active, "water_alarm": "water" in self._active,
             "leave": self.leave_check() if getattr(self.haus, "away", False) else [],  # nur, wenn wirklich niemand zu Hause ist
             "wx": {"active": self._wx, "awnings": self.awnings(), "threat": self._forecast_threat(now) if self.settings.get("ww_wx", True) else None},

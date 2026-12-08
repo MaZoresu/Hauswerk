@@ -5494,8 +5494,18 @@ def test_wachwerk_klingel_gong_und_licht(hw):
         assert snd and snd[0][2]["volume"] == 0.4 and snd[0][2]["on_time"] == 5 and snd[0][2]["soundfile"] == "SOUNDFILE_001", hass.calls
         assert ("light", "turn_on", {"entity_id": "light.a_klingelmp3", "brightness_pct": 100, "hs_color": [60, 100]}) in hass.calls
         assert later and later[-1][0] == 5
+        # Zeitmessung: Lampe meldet nach 0,8 s „an, gelb“, Gong meldet nichts → nach 6 s abschließen
+        NOW[0] += timedelta(milliseconds=800)
+        hass.set("light.a_klingelmp3", "on", {"brightness": 255, "color_mode": "hs", "hs_color": [60, 100]}, "Klingel MP3 Licht")
+        ww._on_bell_confirm(types.SimpleNamespace(data={"new_state": hass.st["light.a_klingelmp3"]}))
+        assert not any(x["title"] == "Klingel-Signal" for x in log.entries)   # Gong noch offen
+        next(cb for secs, cb in later if secs == 6)(NOW[0])
         e = next(x for x in log.entries if x["title"] == "Klingel-Signal")
         assert "Licht gelb" in e["why"] and "26.0 %" in e["why"] and "Gong-Sperre aus" in e["why"], e
+        assert "Licht bestätigt +800 ms" in e["why"] and "Gong: keine Rückmeldung" in e["why"] and "erkannt 23:30:00" in e["why"], e
+        lat = ww.status()["bell"]["lat"]
+        assert lat["n"] == 1 and lat["light"] == 800 and lat["last"]["sound_miss"]
+        hass.set("light.a_klingelmp3", "on", {"brightness": 26, "color_mode": "hs", "hs_color": [0, 0]}, "Klingel MP3 Licht")
         hass.calls.clear()
         later[-1][1](None)
         await asyncio.sleep(0)
