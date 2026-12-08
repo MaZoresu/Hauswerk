@@ -174,13 +174,13 @@ class Appliances:
         if det.state == "ending":
             # Programm vorbei, Hauswerk wartet nur noch die Ruhe ab: kein Countdown mehr, Balken voll
             live(key, "appliance", name, "gleich fertig", progress=1, progress_max=1, icon=icon, color="#38bdf8",
-                 url="/hauswerk/kraftwerk/geraete", gap=300)
+                 url="/hauswerk/kraftwerk/geraete", gap=300, phase="ending")
             return
         else:
             msg = f"fertig ≈ {dt_util.as_local(dt_util.utc_from_timestamp(eta)).strftime('%H:%M')}" if eta and eta > now else "läuft"
             when = eta if eta and eta > now else None
         live(key, "appliance", name, msg, progress=round(run.get("elapsed", 0) / 60) if dur else None, progress_max=round(dur / 60) if dur else None,
-             when=when, critical=msg if when else None, icon=icon, color="#38bdf8", url="/hauswerk/kraftwerk/geraete", gap=300)
+             when=when, critical=msg if when else None, icon=icon, color="#38bdf8", url="/hauswerk/kraftwerk/geraete", gap=600, phase="running")
 
     def _announce(self, dev_id: str, c: dict, rec: dict) -> None:
         """Fertigmeldung: je Durchlauf und Kanal höchstens einmal – auch über Neustarts hinweg."""

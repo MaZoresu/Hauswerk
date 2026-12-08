@@ -4448,6 +4448,10 @@ def test_live_kacheln(hw):
         hass.set("sensor.s7_aktueller_raum", "Esszimmer", {}, "Aktueller Raum")
         await pw.async_evaluate()
         await asyncio.sleep(0)
+        assert len(live()) == 1  # neuer Raum: erst nach der Wartezeit (jedes Update ist ein Push, die App erlaubt 500 am Tag)
+        NOW[0] += timedelta(minutes=5)
+        await pw.async_evaluate()
+        await asyncio.sleep(0)
         assert len(live()) == 2 and live()[-1][2]["message"] == "saugt · Esszimmer" and live()[-1][2]["data"]["silent"] is True
         NOW[0] += timedelta(minutes=10)
         hass.set("vacuum.s7", "docked", {"battery_level": 80}, "Robiboter")
@@ -5403,3 +5407,48 @@ def test_live_arten_im_schema(hw):
         line = next(x for x in api.splitlines() if f'"{key}"' in x)
         allowed = re.findall(r'vol\.In\(\[([^\]]*)\]\)', line)[-1]
         assert set(kinds) == set(re.findall(r'"(\w+)"', allowed)), (key, allowed)
+    const = (SRC / "const.py").read_text()
+    line = next(x for x in const.splitlines() if x.strip().startswith('"live_kinds": ['))
+    assert set(kinds) == set(re.findall(r'"(\w+)"', line.split(":", 1)[1].split("#")[0])), line
+
+
+def test_live_kachel_bremse_und_tagesbudget(hw):
+    """Live-Kachel: Inhalt ändert sich laufend (Schicht, Prozent, „fertig ≈“) → höchstens ein Push je Wartezeit; eine neue Phase
+    (z. B. Pause durch Fehler) geht sofort; ist das Tagesbudget der App erreicht, keine Updates mehr (Nachrichten schon)."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 8, 13, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_channels": ["svc:mobile_app_iphone"], "notify_quiet": False})
+        pushes = lambda: [c for c in hass.calls if c[0] == "notify" and c[1] == "mobile_app_iphone"]  # noqa: E731
+        assert haus.live_channels("print") == ["svc:mobile_app_iphone"], (haus.live_map(), haus.live_channels("print"))
+        for i in range(60):   # eine Stunde, jede Minute eine neue Schicht und ein neues Prozent
+            haus.live("dw", "print", "Organizer", f"druckt · Schicht {i}/141", progress=i, progress_max=100, critical=f"{i} %",
+                      when=NOW[0].timestamp() + 3600 + i * 60, gap=300, phase="running")
+            await asyncio.sleep(0)
+            NOW[0] += timedelta(minutes=1)
+        assert 10 <= len(pushes()) <= 13, len(pushes())   # statt 60
+        n = len(pushes())
+        haus.live("dw", "print", "Organizer", "pausiert – Filament leer", critical="60 %", phase="fault")
+        await asyncio.sleep(0)
+        assert len(pushes()) == n + 1   # neue Phase: sofort
+        # Tagesbudget: bei 350 Pushes keine Live-Updates mehr
+        haus._push_count("mobile_app_iphone", 400)
+        NOW[0] += timedelta(minutes=10)
+        hass.calls.clear()
+        haus.live("dw", "print", "Organizer", "druckt · Schicht 70/141", critical="61 %", phase="running")
+        await asyncio.sleep(0)
+        assert not pushes() and any("Live-Kacheln für heute angehalten" in e["title"] for e in log.entries)
+        haus.notify("x", "print", "3D-Drucker fertig", "Organizer")
+        await asyncio.sleep(0)
+        assert pushes()   # echte Nachrichten kommen weiter
+        # neuer UTC-Tag: wieder frei
+        NOW[0] = datetime(2026, 12, 9, 6, 0, tzinfo=timezone.utc)
+        hass.calls.clear()
+        haus.live("dw", "print", "Organizer", "druckt · Schicht 90/141", critical="70 %", phase="running")
+        await asyncio.sleep(0)
+        assert pushes()
+
+    asyncio.run(run())

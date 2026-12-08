@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.53 – 8. Dezember 2026
+
+### Behoben – „Notifications Rate Limited“: zu viele Pushes durch Live-Kacheln
+Die Home-Assistant-App erlaubt 500 Pushes je Tag (bis Mitternacht UTC, bei uns 1 Uhr); danach kommt bis dahin nichts mehr an. Jedes Update einer Live-Kachel ist ein Push – und die Kachel des 3D-Druckers wurde bei jeder neuen Schicht und jedem Prozent neu gesendet, die von Waschmaschine & Co. bei jeder Minute, um die sich „fertig ≈“ verschob.
+- Live-Kacheln werden jetzt höchstens alle paar Minuten aktualisiert: 3D-Drucker und Saugroboter alle 5, Waschmaschine & Co. alle 10, Mähroboter alle 10, Lüften und Bewässerung alle 2 Minuten. Sofort geht nur ein echter Wechsel (z. B. Druck vom Drucker angehalten, Fehler, Lüften „Fenster schließen“, neue Zone). Das Herunterzählen bis „fertig“ macht das iPhone selbst.
+- Tagesbudget: Hat eine App an einem Tag schon 350 Pushes bekommen, aktualisiert Hauswerk ihre Live-Kacheln nicht mehr (Eintrag im Protokoll). Nachrichten wie „fertig“ oder Warnungen kommen weiter.
+- Live-Kachel „3D-Drucker“ ist jetzt auch ohne eigene Auswahl je Empfänger dabei.
+
 ## 2026.12.52 – 7. Dezember 2026
 
 ### Behoben – Live-Kacheln ließen sich nicht speichern

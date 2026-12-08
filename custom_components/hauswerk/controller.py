@@ -1986,7 +1986,7 @@ class Heizen:
             end = session["start"] + float(session.get("target") or 10) * 60
             msg, when = ("Querlüften zum Abkühlen" if session.get("cool") else f"{round(float(session.get('target') or 10))} Min. stoßlüften"), end
         self.haus.live(key, "vent", f"Lüften · {name}", msg, when=when, critical=msg, icon="mdi:window-open-variant", color="#14b8a6",
-                       url="/hauswerk/heizen/lueften")
+                       url="/hauswerk/heizen/lueften", phase="done" if session.get("done") else "open")
 
     def _night_allowed(self, room: dict) -> bool:
         """Darf das Fenster nachts offen bleiben (bei offenem Fenster schlafen)? Automatisch im Schlafzimmer."""

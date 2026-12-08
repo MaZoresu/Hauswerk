@@ -843,7 +843,7 @@ class Putzwerk:
         done = len([k for k in run.get("visited") or [] if k in rooms])
         live("pw", "vacuum", self._name(vac), msg, progress=done if rooms else None, progress_max=len(rooms) if rooms else None,
              critical=f"{bat:.0f} %" if bat is not None else None, icon="mdi:robot-vacuum", color="#0891b2",
-             url="/hauswerk/putzwerk/saugroboter")
+             url="/hauswerk/putzwerk/saugroboter", gap=300, phase="error" if errs else st.state)
 
     # ------------------------------------------------------------ Verlauf
     def _event(self, text: str) -> None:

@@ -616,7 +616,8 @@ class Beetwerk:
         bat = _num(self.hass.states.get(ent["battery"])) if ent.get("battery") else _num_attr(st, "battery_level")
         self.haus.live("bw_mower", "mower", self._name(mower), msg, progress=round(bat) if bat is not None else None,
                        progress_max=100 if bat is not None else None, critical=f"{bat:.0f} %" if bat is not None else None,
-                       icon="mdi:robot-mower", color="#16a34a", url="/hauswerk/beetwerk/garten", gap=600)
+                       icon="mdi:robot-mower", color="#16a34a", url="/hauswerk/beetwerk/garten", gap=600,
+                       phase="error" if (err or st.state == "error") else st.state)
 
     async def _async_pause(self, ent: dict, mower: str | None, state: str | None, reasons: list[str],
                            paused: dict | None, winter: bool, now: float, today: str) -> None:
@@ -1314,7 +1315,7 @@ class Beetwerk:
         if zones:
             msg += f" · danach {len(zones)} {'Zone' if len(zones) == 1 else 'Zonen'}"
         self.haus.live("bw_water", "water", "Bewässerung", msg, when=end, critical=msg, icon="mdi:sprinkler-variant", color="#22c55e",
-                       url="/hauswerk/beetwerk/garten")
+                       url="/hauswerk/beetwerk/garten", phase=f"{cur.get('zone')}|{bool(cur.get('pause'))}")
 
     # ------------------------------------------------------------ Gießplan
     def _today(self) -> str:

@@ -40,6 +40,8 @@ from .logic import distance_km, in_quiet_hours, is_vacation, keyword_match, keyw
 
 
 _LOGGER = logging.getLogger(__name__)
+LIVE_MIN_GAP = 60       # Live-Kachel: Updates frühestens nach so vielen Sekunden (außer neue Phase/Titel)
+LIVE_DAY_BUDGET = 350   # Live-Kacheln je App und UTC-Tag höchstens bis zu so vielen Pushes – die App erlaubt 500
 
 RADIO_PLATFORMS = {"homematicip_local", "homematic", "homematicip_cloud"}
 RADIO_CALLS_MAX = 5000
@@ -214,12 +216,13 @@ class Haus:
         self._hold = {k: v for k, v in (stored.get("notify_hold") or {}).items() if v > now}
         self._live = {k: v for k, v in (stored.get("live") or {}).items() if now - v.get("t0", 0) < 8 * 3600}
         self._frost_day = stored.get("frost_day")
+        self._pushes = stored.get("pushes") or {}
         await self._store.async_save(self._data())
 
     def _data(self) -> dict:
         return {"settings": self.settings, "notify_health": self.notify_health, "notify_hist": self.notify_hist[-40:],
                 "notify_actions": self._actions, "notify_acked": self._acked, "notify_sent": self._sent, "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
-                "live": getattr(self, "_live", {})}
+                "live": getattr(self, "_live", {}), "pushes": getattr(self, "_pushes", {})}
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 2)
@@ -966,6 +969,8 @@ class Haus:
                 if key:
                     data["data"]["tag"] = self._ha_id(key)  # gleiche Meldung ersetzt die alte
             domain, service = "notify", rest
+            if rest.startswith("mobile_app_"):
+                self._push_count(rest)
         elif kind == "ent":
             domain, service, data = "notify", "send_message", {"entity_id": rest, "title": title, "message": message}
         elif kind == "tts":
@@ -1186,9 +1191,11 @@ class Haus:
     @callback
     def live(self, key: str, kind: str, title: str, message: str, *, progress: float | None = None, progress_max: float | None = None,
              when: float | None = None, critical: str | None = None, icon: str | None = None, color: str | None = None,
-             url: str = "/hauswerk", gap: float = 60) -> None:
-        """Live-Kachel starten bzw. aktualisieren. Gleicher Inhalt wird nicht erneut gesendet; reine Fortschritts-Änderungen
-        höchstens alle `gap` Sekunden (iOS bremst zu häufige Updates). when = Ende (Zeitstempel) → iPhone zählt selbst herunter."""
+             url: str = "/hauswerk", gap: float = 120, phase: str | None = None) -> None:
+        """Live-Kachel starten bzw. aktualisieren. Gleicher Inhalt wird nicht erneut gesendet; jede andere Änderung einer
+        laufenden Kachel höchstens alle `gap` Sekunden – nur ein neuer Titel oder eine neue Phase (z. B. pausiert, Fehler,
+        fertig) geht sofort. Jedes Update ist ein Push, und die Home-Assistant-App erlaubt nur 500 am Tag.
+        when = Ende (Zeitstempel) → iPhone zählt selbst herunter."""
         if kind != "test" and not self.settings.get("live_on", True):
             self.live_end(key)
             return
@@ -1204,12 +1211,14 @@ class Haus:
         st = self._live.get(key)
         pmax = int(progress_max) if progress_max else None
         prog = int(max(0, min(progress or 0, pmax))) if pmax else None
-        base = [title, message, critical, round(when / 60) if when else None]
-        sig = base + [prog]
+        sig = [title, message, critical, round(when / 60) if when else None, prog, phase]
         if st and st.get("sig") == sig:
             return
-        if st and st.get("sig", [])[:4] == base and now - st.get("t", 0) < gap:
-            return  # nur der Fortschritt – später
+        old = st.get("sig", []) if st else []
+        if st and old[:1] == sig[:1] and (old[5:6] or [None]) == [phase] and now - st.get("t", 0) < max(gap, LIVE_MIN_GAP):
+            return  # nur Inhalt/Fortschritt – beim nächsten Aufruf nach Ablauf der Wartezeit
+        if self._live_budget(chans) is False and st:
+            return  # Tagesbudget der App fast aufgebraucht: laufende Kachel nicht mehr aktualisieren
         tag = "hw_" + re.sub(r"[^A-Za-z0-9_-]", "_", key)[:60]
         data: dict[str, Any] = {"tag": tag, "live_update": True, "url": url}
         if icon:
@@ -1251,6 +1260,28 @@ class Haus:
         async_call_later(self.hass, 125, lambda _now: self.live_end("test"))
 
     @callback
+    def _push_count(self, target: str, n: int = 1) -> int:
+        """Pushes je App und UTC-Tag mitzählen (die App sperrt ab 500 am Tag bis Mitternacht UTC)."""
+        day = dt_util.utcnow().date().isoformat()
+        pc = getattr(self, "_pushes", None)
+        if not pc or pc.get("day") != day:
+            pc = self._pushes = {"day": day, "n": {}, "warned": False}
+        pc["n"][target] = pc["n"].get(target, 0) + n
+        return pc["n"][target]
+
+    def _live_budget(self, chans: list[str]) -> bool:
+        """False, wenn eine App heute schon LIVE_DAY_BUDGET Pushes bekommen hat – dann nur noch echte Nachrichten."""
+        day = dt_util.utcnow().date().isoformat()
+        pc = getattr(self, "_pushes", None) or {}
+        if pc.get("day") != day:
+            return True
+        over = [c for c in chans if pc["n"].get(c.split(":", 1)[1], 0) >= LIVE_DAY_BUDGET]
+        if over and not pc.get("warned"):
+            pc["warned"] = True
+            self.log.add("notify", "Live-Kacheln für heute angehalten",
+                         f"{', '.join(self.channel_name(c) for c in over)}: schon {LIVE_DAY_BUDGET} Pushes heute – die App erlaubt 500 am Tag. Nachrichten kommen weiter.")
+        return not over
+
     def live_end(self, key: str) -> None:
         """Live-Kachel beenden (verschwindet vom Sperrbildschirm)."""
         st = getattr(self, "_live", {}).pop(key, None)
@@ -1287,6 +1318,8 @@ class Haus:
         self.send(self.channels_for(kind), title, message, important, key, kind=kind)
 
     async def _async_send(self, target: str, payload: dict[str, Any]) -> None:
+        if target.startswith("mobile_app_"):
+            self._push_count(target)
         try:
             await self.hass.services.async_call("notify", target, payload, blocking=True)
         except Exception as err:  # noqa: BLE001 - App weg oder umbenannt: nur protokollieren

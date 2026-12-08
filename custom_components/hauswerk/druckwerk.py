@@ -572,7 +572,8 @@ class Druckwerk:
                                       f"Schicht {lay:.0f}/{lays:.0f}" if lay is not None and lays else "") if x)
         live("dw", "print", self._val("task") or self._name(), msg, progress=pr, progress_max=100 if pr is not None else None,
              when=end.timestamp() if end is not None and status == "running" else None, critical=f"{pr:.0f} %" if pr is not None else None,
-             icon="mdi:printer-3d", color="#7c3aed", url="/hauswerk/druckwerk/drucker")
+             icon="mdi:printer-3d", color="#7c3aed", url="/hauswerk/druckwerk/drucker", gap=300,
+             phase="fault" if status == "pause" and fault_pause(stage) else status)
 
     def _push(self) -> None:
         push = getattr(self.haus, "push_status", None)
