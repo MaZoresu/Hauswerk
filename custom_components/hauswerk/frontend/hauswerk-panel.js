@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.54";
+const VERSION = "2026.12.55";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -256,6 +256,9 @@ const PICKERS = {
   ww_gate: { scope: "settings", multi: false, domains: ["binary_sensor", "cover"] },
   ww_gate_close: { scope: "settings", multi: false, domains: ["cover", "button", "input_button", "switch", "input_boolean"] },
   ww_chime: { scope: "settings", multi: false, domains: ["switch", "input_boolean", "light", "number", "input_number", "media_player"] },
+  ww_bell_sound: { scope: "settings", multi: false, domains: ["siren", "media_player"] },
+  ww_bell_light: { scope: "settings", multi: false, domains: ["light"] },
+  ww_bell_mute: { scope: "settings", multi: false, domains: ["binary_sensor", "input_boolean", "switch"] },
   ww_awnings: { scope: "settings", multi: true, domains: ["cover"] },
   hd_ai_entity: { scope: "settings", multi: false, domains: ["ai_task"] },
   bw_mower: { scope: "settings", multi: false, domains: ["lawn_mower"] },
@@ -560,7 +563,7 @@ const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleani
   sleeping: "schläft", zoned_cleaning: "saugt Zone", segment_cleaning: "saugt Räume", spot_cleaning: "Punktreinigung", emptying_the_bin: "entleert den Behälter",
   washing_the_mop: "wäscht den Mopp", going_to_wash_the_mop: "fährt zum Mopp-Waschen", charger_disconnected: "nicht in der Station", locked: "gesperrt",
   manual_mode: "von Hand", remote_control_active: "Fernsteuerung", shutting_down: "schaltet ab", updating: "Update", docking: "dockt an", air_drying_stopping: "trocknet" };
-const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbellq", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
+const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbellq", "wwsig", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
 const POLLEN = { hasel: "Hasel", erle: "Erle", esche: "Esche", birke: "Birke", graeser: "Gräser", roggen: "Roggen", beifuss: "Beifuß", ambrosia: "Ambrosia" };
 const POLLEN_LVL = { 0.5: "keine–gering", 1: "gering", 1.5: "gering–mittel", 2: "mittel", 2.5: "mittel–hoch", 3: "hoch" };
 const BW_POPS = ["bwmower", "bwplan", "bwwater", "bwpause", "bwcare", "bwguard", "bwwatch", "bwzones", "bwprice", "bwtake", "bwheat", "bwseason", "bwplanw", "bwplanx"];
@@ -5667,6 +5670,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="mc-ww-big" style="--c:${ws.bell.last ? "#0ea5e9" : "var(--muted)"}"><ha-icon icon="mdi:doorbell"></ha-icon><span><b>${ws.bell.last ? `Zuletzt ${this._wwAgo(ws.bell.last)}` : "Noch nicht geklingelt"}</b>
         <small>${ws.bell.week || 0}× in den letzten 7 Tagen${S.ww_camera || ws.entities?.camera ? " · mit Kamerabild" : ""}</small></span></div>
         ${S.ww_bell_quiet ? `<div class="mc-ww-li ${ws.bell_quiet ? "" : "ok"}"><ha-icon icon="mdi:bell-sleep-outline"></ha-icon><span><b>${ws.bell_quiet ? "Ruhezeit – Gong leise" : "Ruhezeit"}</b><small>${esc(S.ww_bell_from || "21:00")}–${esc(S.ww_bell_to || "07:00")} Uhr nur Nachricht${S.ww_chime ? "" : " (kein Gong gewählt)"}</small></span></div>` : ""}
+        ${S.ww_bell_sound || S.ww_bell_light ? `<div class="mc-ww-li ${ws.bell_mute ? "" : "ok"}" role="button" data-action="pop-open" data-pop="wwsig"><ha-icon icon="${ws.bell_mute ? "mdi:bell-off-outline" : "mdi:bell-ring-outline"}"></ha-icon><span><b>${ws.bell_mute ? `Gong aus – ${esc(ws.bell_mute)}` : "Gong & Licht"}</b><small>${esc([S.ww_bell_sound ? `${this._entityName(S.ww_bell_sound)} ${S.ww_bell_vol ?? 40} %` : "", S.ww_bell_light ? `${this._entityName(S.ww_bell_light)} ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[S.ww_bell_color || "yellow"]}` : ""].filter(Boolean).join(" · "))}</small></span></div>` : ""}
         <div class="mc-ww-week">${this._wwBellDots(ws.bell)}</div></section>` : "";
     const leave = (ws.leave || []).length ? `<section class="card mc-card"><div class="mc-ch"><span>Beim Gehen noch offen</span></div>
         ${ws.leave.map((o) => `<div class="mc-ww-li warn"><ha-icon icon="${o.what === "an" ? "mdi:lightbulb-on-outline" : "mdi:window-open-variant"}"></ha-icon><span><b>${esc(o.name)}</b><small>${esc(o.what)}</small></span></div>`).join("")}</section>` : "";
@@ -6181,6 +6185,9 @@ class HauswerkPanel extends HTMLElement {
       { g: "Haus", id: "wwfridge", icon: "mdi:fridge-outline", c: "#0ea5e9", title: "Kühlschrank", sum: !mo.fridge ? "keine Messsteckdose gefunden" : `aus ab ${p.ww_fridge_off_h ?? 3} Std. · durchgehend ab ${p.ww_fridge_run_h ?? 2} Std.`, words: "kühlschrank gefrierschrank gefriertruhe tür offen strom" },
       { g: "Melder", id: "wwout", icon: "mdi:thermometer-alert", c: "#38bdf8", title: "Frost, UV & Hitze", sum: [p.ww_frost === false ? "" : `Frost ${p.ww_frost_time || "18:00"} Uhr`, p.ww_uv === false ? "" : `UV ab ${p.ww_uv_level ?? 6} · ab ${p.ww_heat_temp ?? 30} °C`].filter(Boolean).join(" · ") || "aus", words: "frost außenwasserhahn uv sonne hitze sonnenbrand" },
       { g: "Melder", id: "wwpollen", icon: "mdi:flower-pollen", c: "#84cc16", title: "Pollenflug", sum: !(this._status?.wachwerk?.pollen || []).length && p.ww_pollen !== false ? "keine Pollenflug-Sensoren gefunden" : p.ww_pollen === false ? "aus" : (p.ww_pollen_types || []).length ? `${(p.ww_pollen_types || []).map((t) => POLLEN[t] || t).join(", ")} ab ${POLLEN_LVL[Number(p.ww_pollen_level ?? 2)]}` : "nur anzeigen – keine Warnung", words: "pollen pollenflug allergie heuschnupfen birke gräser hasel erle dwd" },
+      { g: "Haus", id: "wwsig", icon: "mdi:bell-ring-outline", c: "#0ea5e9", title: "Klingel: Gong & Licht", sum: [p.ww_bell_sound ? `Gong ${this._entityName(p.ww_bell_sound)} ${p.ww_bell_vol ?? 40} %` : "",
+          p.ww_bell_light ? `Licht ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[p.ww_bell_color || "yellow"]}` : "", p.ww_bell_mute ? `leise bei ${this._entityName(p.ww_bell_mute)}` : ""].filter(Boolean).join(" · ") || "aus – nur Nachricht",
+        words: "klingel gong mp3 mp3p sirene klingelton licht lampe farbe gelb fokus leise" },
       { g: "Haus", id: "wwbellq", icon: "mdi:bell-sleep-outline", c: "#0ea5e9", title: "Klingel-Ruhezeit", sum: p.ww_bell_quiet ? `${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"} Uhr Gong leise, nur Nachricht` : "aus", words: "klingel gong ruhezeit nacht leise mp3 kinder schlafen" },
       { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "Alarme, Klingel, Warnungen", words: "protokoll" },
     ];
@@ -6310,6 +6317,20 @@ class HauswerkPanel extends HTMLElement {
             <div class="wxrows">${this._setRow("wwplt", "Auch Vorschau für morgen", "wenn es erst morgen so weit ist", sw("ww_pollen_tomorrow"), "Die Nachricht kommt dann schon am Vortag, z. B. „morgen Birke hoch“.")}</div>
             <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Nachricht um</span><input type="time" data-set="ww_pollen_time" value="${esc(p.ww_pollen_time || "07:00")}"></label>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Einmal am Tag, nur wenn eine gewählte Pollenart die Stufe erreicht – mit dem Tipp, tagsüber die Fenster zu lassen. Ohne Auswahl wird nur angezeigt. Der DWD aktualisiert täglich gegen 11 Uhr.</p>` };
+      }
+      case "wwsig": {
+        const COL = [["yellow", "gelb", "#facc15"], ["red", "rot", "#ef4444"], ["green", "grün", "#22c55e"], ["blue", "blau", "#3b82f6"], ["purple", "lila", "#a855f7"], ["white", "weiß", "#f8fafc"]];
+        const cur = p.ww_bell_color || "yellow";
+        return { icon: "mdi:bell-ring-outline", c: "#0ea5e9", title: "Klingel: Gong & Licht", sub: "Wachwerk · Klingel",
+          body: `<div class="field"><span><ha-icon icon="mdi:speaker"></ha-icon> Gong (z. B. HmIP-MP3P)</span>${this._picker("ww_bell_sound", p.ww_bell_sound ? [p.ww_bell_sound] : [])}</div>
+            ${p.ww_bell_sound ? `<div class="row2"><label class="field narrow"><span>Klingelton</span><input type="text" data-set="ww_bell_tone" value="${esc(p.ww_bell_tone || "")}" placeholder="SOUNDFILE_001" maxlength="40" ${this._admin ? "" : "disabled"}></label>
+              <label class="field narrow"><span>Lautstärke</span>${minutes("ww_bell_vol", 40, 0, 100, 5, "%")}</label>
+              <label class="field narrow"><span>Dauer</span>${minutes("ww_bell_secs", 5, 1, 60, 1, "s")}</label></div>` : ""}
+            <div class="field"><span><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon> Licht beim Klingeln</span>${this._picker("ww_bell_light", p.ww_bell_light ? [p.ww_bell_light] : [])}</div>
+            ${p.ww_bell_light ? `<div class="field"><span>Farbe</span><div class="pchips">${COL.map(([k, n, c]) => `<button class="pchip ${cur === k ? "on" : ""}" data-action="set-seg" data-key="ww_bell_color" data-v="${k}" ${this._admin ? "" : "disabled"}><i style="background:${c}"></i>${n}</button>`).join("")}</div></div>
+              <label class="field narrow"><span>so lange</span>${minutes("ww_bell_light_secs", 5, 1, 300, 1, "s")}</label>` : ""}
+            <div class="field"><span><ha-icon icon="mdi:bell-off-outline"></ha-icon> Gong aus, wenn an</span>${this._picker("ww_bell_mute", p.ww_bell_mute ? [p.ww_bell_mute] : [])}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Beim Klingeln spielt Wachwerk den Gong und lässt die Lampe kurz leuchten – danach ist sie wieder wie vorher (z. B. Nachtlicht). Gong bleibt aus in der Klingel-Ruhezeit und solange der gewählte Schalter an ist (z. B. Fokus des iPhones); Licht und Nachricht kommen trotzdem. Im Protokoll steht bei jedem Klingeln die Funklage (Duty Cycle). Eine eigene Automation dafür ist dann nicht mehr nötig.</p>` };
       }
       case "wwbellq":
         return { icon: "mdi:bell-sleep-outline", c: "#0ea5e9", title: "Klingel-Ruhezeit", sub: "Wachwerk · Klingel",

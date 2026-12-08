@@ -89,6 +89,15 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_bell_from": "21:00",
     "ww_bell_to": "07:00",
     "ww_chime": None,        # Gong: Schalter (aus), Lautstärke-Zahl (Minimum) oder Medienplayer (stumm)
+    # Klingel-Signal: Hauswerk spielt den Gong selbst und lässt eine Lampe kurz leuchten
+    "ww_bell_sound": None,   # Sirene bzw. Klingelton-Gerät (z. B. HmIP-MP3P: siren.*)
+    "ww_bell_tone": "",      # Klingelton (MP3P: SOUNDFILE_001 …; leer = Standard des Geräts)
+    "ww_bell_vol": 40,       # Lautstärke in %
+    "ww_bell_secs": 5,       # Dauer in Sekunden
+    "ww_bell_light": None,   # Lampe, die beim Klingeln kurz leuchtet (danach wie vorher)
+    "ww_bell_color": "yellow",  # Farbe: yellow · red · green · blue · purple · white
+    "ww_bell_light_secs": 5,  # so lange
+    "ww_bell_mute": None,    # an = kein Gong, nur Licht und Nachricht (z. B. Fokus des iPhones, Helfer „Baby schläft“)
     "ww_guard": True,        # Garten-Wache: Person/Fahrzeug an der Kamera melden
     "ww_guard_when": "away_night",  # wann: niemand zu Hause oder nachts (22–6) · away · night · always
     "ww_guard_sensors": [],  # leer = automatisch (Bewegungs-Sensoren „Person“ bzw. „Fahrzeug“ der Kamera)
@@ -187,6 +196,8 @@ class Wachwerk:
         self.haus.action_handlers["ww_gate_keep"] = self._act_gate_keep
         self.haus.action_handlers["ww_siren"] = self._act_siren
         self._boot_check()
+        if self._persist.get("bell_light_prev"):
+            self._bell_light_restore()  # Neustart mitten im Klingel-Licht
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=1)))
         self._unsubs.append(self.haus.subscribe(self._on_house))
         self._was_away = bool(getattr(self.haus, "away", False))
@@ -197,6 +208,9 @@ class Wachwerk:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        if getattr(self, "_bell_light_unsub", None):
+            self._bell_light_unsub()
+            self._bell_light_restore()  # Klingel-Licht nicht gelb stehen lassen
         if self._state_unsub:
             self._state_unsub()
             self._state_unsub = None
@@ -349,8 +363,12 @@ class Wachwerk:
     # ------------------------------------------------------------ Klingel
     @staticmethod
     def _is_ring(old, new) -> bool:
-        """Klingeln erkennen: Ereignis bzw. Knopf = jeder neue Zeitstempel; Schalter, Binärsensor, Helfer = Wechsel auf „an“."""
-        if old is None or new is None or old.state in BAD or new.state in BAD or new.state == old.state:
+        """Klingeln erkennen: Ereignis bzw. Knopf = jeder neue Zeitstempel (auch das erste Mal nach „unbekannt“);
+        Schalter, Binärsensor, Helfer = Wechsel auf „an“."""
+        if old is None or new is None or new.state in BAD or new.state == old.state:
+            return False
+        stamp = new.entity_id.split(".")[0] in ("event", "button", "input_button")
+        if old.state in BAD and not (stamp and old.state == "unknown"):
             return False
         if new.entity_id.split(".")[0] in ("binary_sensor", "switch", "input_boolean", "light"):
             return new.state == "on"
@@ -370,8 +388,112 @@ class Wachwerk:
                          image=f"/api/camera_proxy/{cam}" if cam else None,
                          actions=[{"title": "Wachwerk öffnen", "uri": "/hauswerk/wachwerk/sicherheit"}])
         self.log.add("security", "Es hat geklingelt", self._name(st.entity_id), module="wachwerk")
-        self._event("bell", "Es hat geklingelt" + (" (Ruhezeit – Gong leise)" if self._quiet_now() else ""))
+        mute = self._bell_mute_why()
+        self._event("bell", "Es hat geklingelt" + (f" ({mute} – Gong leise)" if mute else ""))
         self._save()
+        if self.settings.get("ww_bell_sound") or self.settings.get("ww_bell_light"):
+            self.hass.async_create_task(self._async_bell_signal(mute))
+
+    # ------------------------------------------------------------ Klingel-Signal (Gong und Licht)
+    BELL_COLORS = {"yellow": ("gelb", [60, 100]), "red": ("rot", [0, 100]), "green": ("grün", [120, 100]), "blue": ("blau", [225, 100]),
+                   "purple": ("lila", [280, 100]), "white": ("weiß", [0, 0])}
+
+    def _bell_mute_why(self) -> str:
+        """Warum kein Gong: Klingel-Ruhezeit bzw. der gewählte Schalter (z. B. Fokus) ist an. Leer = Gong spielen."""
+        if self._quiet_now():
+            return "Ruhezeit"
+        m = self.settings.get("ww_bell_mute")
+        st = self.hass.states.get(m) if m else None
+        return self._name(m) if st is not None and st.state == "on" else ""
+
+    def _radio_diag(self) -> str:
+        """Funklage zum Klingeln (fürs Protokoll): Duty Cycle der Homematic-Zentralen/Access-Points und die Sperre des Gongs."""
+        bits = []
+        for st in self.hass.states.async_all():
+            eid = st.entity_id
+            if eid.startswith("sensor.") and eid.endswith("_duty_cycle_level") and st.state not in BAD:
+                bits.append(f"{self._name(eid).replace(' Duty Cycle Level', '').replace(' Duty cycle level', '')} {st.state} %")
+        snd = self.settings.get("ww_bell_sound")
+        if snd:
+            lock = geraet.sibling(self.hass, snd, lambda e, s: e.startswith("binary_sensor.") and e.endswith("_duty_cycle")) \
+                or ("binary_sensor." + snd.split(".", 1)[1] + "_duty_cycle")
+            lst = self.hass.states.get(lock)
+            if lst is not None and lst.state not in BAD:
+                bits.append(f"Gong-Sperre {'AN' if lst.state == 'on' else 'aus'}")
+        return " · ".join(bits[:5])
+
+    async def _async_bell_signal(self, mute: str) -> None:
+        s = self.settings
+        done: list[str] = []
+        snd = s.get("ww_bell_sound")
+        if snd and not mute:
+            vol = max(0, min(100, float(s.get("ww_bell_vol") or 40))) / 100
+            secs = max(1, min(60, float(s.get("ww_bell_secs") or 5)))
+            tone = str(s.get("ww_bell_tone") or "").strip()
+            try:
+                plat = None
+                from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+                ent = er.async_get(self.hass).async_get(snd)
+                plat = ent.platform if ent is not None else None
+            except Exception:  # noqa: BLE001
+                plat = None
+            if plat == "homematicip_local" or (plat is None and self.hass.services.has_service("homematicip_local", "play_sound")
+                                                and re.search(r"mp3|klingel|gong", snd)):
+                data = {"entity_id": snd, "volume": round(vol, 2), "on_time": secs, **({"soundfile": tone} if tone else {})}
+                await self._call("homematicip_local", "play_sound", data)
+            else:
+                data = {"entity_id": snd, "volume_level": round(vol, 2), "duration": int(secs), **({"tone": tone} if tone else {})}
+                await self._call("siren", "turn_on", data)
+            done.append(f"Gong {tone or 'Standard'} {round(vol * 100)} %")
+        elif snd:
+            done.append(f"Gong leise ({mute})")
+        lamp = s.get("ww_bell_light")
+        if lamp and self.hass.states.get(lamp) is not None:
+            name, hs = self.BELL_COLORS.get(s.get("ww_bell_color") or "yellow", self.BELL_COLORS["yellow"])
+            secs = max(1, min(300, float(s.get("ww_bell_light_secs") or 5)))
+            if not self._persist.get("bell_light_prev") or self._persist["bell_light_prev"].get("e") != lamp:
+                self._persist["bell_light_prev"] = self._light_snapshot(lamp)
+            await self._call("light", "turn_on", {"entity_id": lamp, "brightness_pct": 100, "hs_color": hs})
+            if getattr(self, "_bell_light_unsub", None):
+                self._bell_light_unsub()
+            from homeassistant.helpers.event import async_call_later  # noqa: PLC0415
+            self._bell_light_unsub = async_call_later(self.hass, secs, self._bell_light_restore)
+            done.append(f"Licht {name} {secs:.0f} s")
+        diag = self._radio_diag()
+        self.log.add("security", "Klingel-Signal", " · ".join(done + ([f"Funk: {diag}"] if diag else [])), module="wachwerk")
+        self._save()
+
+    def _light_snapshot(self, lamp: str) -> dict[str, Any]:
+        st = self.hass.states.get(lamp)
+        a = st.attributes if st is not None else {}
+        return {"e": lamp, "on": st is not None and st.state == "on", "brightness": a.get("brightness"), "mode": a.get("color_mode"),
+                "hs": list(a["hs_color"]) if a.get("hs_color") else None, "ct": a.get("color_temp_kelvin")}
+
+    @callback
+    def _bell_light_restore(self, _now=None) -> None:
+        self._bell_light_unsub = None
+        prev = self._persist.pop("bell_light_prev", None)
+        if not prev:
+            return
+        lamp = prev["e"]
+        if not prev.get("on"):
+            data, svc = {"entity_id": lamp}, "turn_off"
+        else:
+            data, svc = {"entity_id": lamp}, "turn_on"
+            if prev.get("brightness"):
+                data["brightness"] = prev["brightness"]
+            if prev.get("mode") == "color_temp" and prev.get("ct"):
+                data["color_temp_kelvin"] = prev["ct"]
+            elif prev.get("hs"):
+                data["hs_color"] = prev["hs"]
+        self.hass.async_create_task(self._call("light", svc, data))
+        self._save()
+
+    async def _call(self, domain: str, service: str, data: dict[str, Any]) -> None:
+        try:
+            await self.hass.services.async_call(domain, service, data, blocking=False, context=self._ctx)
+        except Exception as err:  # noqa: BLE001
+            self.log.add("security", "Klingel-Signal ging nicht", f"{domain}.{service}: {err}", module="wachwerk")
 
     # ------------------------------------------------------------ Auswertung
     def _on(self, eid: str) -> bool:
@@ -1393,6 +1515,7 @@ class Wachwerk:
                        "state": (st.state if (st := self.hass.states.get(g)) is not None else None)} for g, c in self._gates()],
             "gate_close_options": self._gate_close_options(),
             "bell_quiet": self._quiet_now(),
+            "bell_mute": self._bell_mute_why(),
         }
 
     def _battery(self, eid: str) -> float | None:

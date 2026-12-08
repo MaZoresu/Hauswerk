@@ -2,6 +2,17 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.55 – 8. Dezember 2026
+
+### Neu – Wachwerk: Klingel mit Gong und Licht (ersetzt eigene Klingel-Automation)
+Unter Einstellungen › Wachwerk › „Klingel: Gong & Licht“:
+- **Gong:** Sirene bzw. Klingelton-Gerät, z. B. HmIP-MP3P (`homematicip_local.play_sound` mit Klingelton, Lautstärke, Dauer; andere Sirenen über `siren.turn_on`).
+- **Licht beim Klingeln:** eine Lampe kurz in Gelb, Rot, Grün, Blau, Lila oder Weiß – danach wieder genau wie vorher (z. B. Nachtlicht 10 % weiß bzw. aus). Klingelt es erneut, verlängert sich die Zeit; nach einem Neustart wird nichts gelb stehen gelassen.
+- **Gong aus, wenn an:** z. B. Fokus des iPhones oder ein Helfer „Baby schläft“ – dann nur Licht und Nachricht; ebenso in der Klingel-Ruhezeit.
+- **Funklage im Protokoll** bei jedem Klingeln: Duty Cycle der Homematic-Zentrale und Access-Points, Sperre des Gongs.
+- Klingel-Karte zeigt „Gong & Licht“ bzw. „Gong aus – Fokus“.
+- Klingel als Ereignis-Entität (`event.*`): auch der erste Druck nach einem Neustart zählt.
+
 ## 2026.12.54 – 8. Dezember 2026
 
 ### Behoben – Termine: laufender Termin als senkrechter Strich über der Seite

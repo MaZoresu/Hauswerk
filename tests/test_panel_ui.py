@@ -3340,3 +3340,16 @@ def test_laufender_termin_nicht_als_strich(panel):
       c.innerHTML = '<div class="mc-ag-e now"><span class="mc-ag-t">10:00</span><span class="mc-mt-ic"></span><span class="mc-mt-tx"><b>Außendienst</b></span></div>'; pg.appendChild(c);
       const r = c.querySelector('.mc-ag-e'), cs = getComputedStyle(r); return [cs.position, r.getBoundingClientRect().width]; }})()""")
     assert st[0] != "absolute" and st[1] > 200, st
+
+
+def test_wachwerk_klingel_gong_und_licht_einstellung(panel):
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("secset")
+    p.wait()
+    assert "Klingel: Gong & Licht" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    p.click('[data-action="pop-open"][data-pop="wwsig"]')
+    p.wait()
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    for w in ("Gong (z. B. HmIP-MP3P)", "Licht beim Klingeln", "Gong aus, wenn an"):
+        assert w in body, (w, body)

@@ -5452,3 +5452,78 @@ def test_live_kachel_bremse_und_tagesbudget(hw):
         assert pushes()
 
     asyncio.run(run())
+
+
+def test_wachwerk_klingel_gong_und_licht(hw):
+    """Klingel-Signal: MP3P spielt (Ton, Lautstärke, Dauer), Lampe kurz gelb und danach wie vorher (Nachtlicht 10 % weiß);
+    bei Fokus nur Licht; Funklage im Protokoll; erster Druck nach „unbekannt“ zählt."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 8, 22, 30, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("event.s_klingeltaster_ch1", "unknown", {}, "Klingeltaster")
+        hass.set("siren.a_klingelmp3", "off", {}, "Klingel MP3")
+        hass.set("binary_sensor.a_klingelmp3_duty_cycle", "off", {}, "Klingel MP3 Duty Cycle")
+        hass.set("light.a_klingelmp3", "on", {"brightness": 26, "color_mode": "hs", "hs_color": [0, 0]}, "Klingel MP3 Licht")
+        hass.set("binary_sensor.mazors_iphone_focus", "off", {}, "Fokus")
+        hass.set("sensor.hmip_ccu3_x_duty_cycle_level", "26.0", {}, "HmIP CCU3 Duty Cycle Level")
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        await ww.async_save_settings({"ww_bell": "event.s_klingeltaster_ch1", "ww_bell_sound": "siren.a_klingelmp3", "ww_bell_tone": "SOUNDFILE_001",
+                                      "ww_bell_light": "light.a_klingelmp3", "ww_bell_mute": "binary_sensor.mazors_iphone_focus"}, by="Test")
+        later = []
+        import homeassistant.helpers.event as hev
+        orig = getattr(hev, "async_call_later", None)
+        hev.async_call_later = lambda h, secs, cb: (later.append((secs, cb)), lambda: None)[1]
+        try:
+            await _klingel(hass, ww, log, later)
+        finally:
+            hev.async_call_later = orig
+
+    async def _klingel(hass, ww, log, later):
+        hass.calls.clear()
+        old = hass.st["event.s_klingeltaster_ch1"]
+        hass.set("event.s_klingeltaster_ch1", "2026-12-08T22:30:00", {"event_type": "press_short"}, "Klingeltaster")
+        ww._on_state(types.SimpleNamespace(data={"old_state": old, "new_state": hass.st["event.s_klingeltaster_ch1"]}))
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert ww.status()["bell"]["week"] == 1   # erster Druck nach „unbekannt“
+        snd = [c for c in hass.calls if c[1] in ("play_sound", "turn_on") and c[0] in ("homematicip_local", "siren")]
+        assert snd and snd[0][2]["volume"] == 0.4 and snd[0][2]["on_time"] == 5 and snd[0][2]["soundfile"] == "SOUNDFILE_001", hass.calls
+        assert ("light", "turn_on", {"entity_id": "light.a_klingelmp3", "brightness_pct": 100, "hs_color": [60, 100]}) in hass.calls
+        assert later and later[-1][0] == 5
+        e = next(x for x in log.entries if x["title"] == "Klingel-Signal")
+        assert "Licht gelb" in e["why"] and "26.0 %" in e["why"] and "Gong-Sperre aus" in e["why"], e
+        hass.calls.clear()
+        later[-1][1](None)
+        await asyncio.sleep(0)
+        assert ("light", "turn_on", {"entity_id": "light.a_klingelmp3", "brightness": 26, "hs_color": [0, 0]}) in hass.calls   # wieder Nachtlicht
+        # Fokus an: kein Gong, aber Licht
+        hass.set("binary_sensor.mazors_iphone_focus", "on", {}, "Fokus")
+        NOW[0] += timedelta(minutes=1)
+        hass.calls.clear()
+        old = hass.st["event.s_klingeltaster_ch1"]
+        hass.set("event.s_klingeltaster_ch1", "2026-12-08T22:31:00", {"event_type": "press_short"}, "Klingeltaster")
+        ww._on_state(types.SimpleNamespace(data={"old_state": old, "new_state": hass.st["event.s_klingeltaster_ch1"]}))
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert not [c for c in hass.calls if c[1] == "play_sound" or c[0] == "siren"]
+        assert any(c[0] == "light" and c[1] == "turn_on" for c in hass.calls)
+        assert ww.status()["bell_mute"] == "Fokus"
+        # Lampe war aus: danach wieder aus
+        later[-1][1](None)
+        hass.set("light.a_klingelmp3", "off", {}, "Klingel MP3 Licht")
+        NOW[0] += timedelta(minutes=1)
+        hass.calls.clear()
+        old = hass.st["event.s_klingeltaster_ch1"]
+        hass.set("event.s_klingeltaster_ch1", "2026-12-08T22:32:00", {"event_type": "press_short"}, "Klingeltaster")
+        ww._on_state(types.SimpleNamespace(data={"old_state": old, "new_state": hass.st["event.s_klingeltaster_ch1"]}))
+        for _ in range(3):
+            await asyncio.sleep(0)
+        later[-1][1](None)
+        await asyncio.sleep(0)
+        assert ("light", "turn_off", {"entity_id": "light.a_klingelmp3"}) in hass.calls
+
+    asyncio.run(run())
