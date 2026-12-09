@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.57";
+const VERSION = "2026.12.58";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3271,10 +3271,10 @@ class HauswerkPanel extends HTMLElement {
     if (dws?.configured) {
       const dst = this._hass.states[dws.parts?.status]?.state || dws.status;
       const dpr = Number(this._hass.states[dws.parts?.progress]?.state ?? dws.progress);
-      const dend = this._hass.states[dws.parts?.end]?.state || dws.end;
+      const dEta = this._dwEta(dws);
       const act = ["running", "prepare", "pause", "slicing", "init"].includes(dst);
       const bad = dws.hms || dws.error || (dst === "pause" && dws.fault_pause);
-      const de = dend ? new Date(dend) : null;
+      const de = dEta ? new Date(dEta) : null;
       mods.push({ tab: "print", logo: "druckwerk", c: bad ? "var(--mc-err)" : "var(--mc-print)", name: "Druckwerk",
         val: bad ? "Hilfe!" : act ? (dst === "pause" ? "Pause" : isFinite(dpr) ? `${fmt(dpr, 0)} %` : "druckt") : { finish: "fertig", failed: "abgebr.", idle: "bereit" }[dst] || (dws.plug && dws.plug.on === false ? "aus" : "–"),
         sub: act && de && !isNaN(de) ? `fertig ${de.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : (dws.ams || []).some((u) => u.level === "wet") ? "AMS feucht" : (dws.maint || []).some((m) => m.due) ? "Wartung fällig" : "", on: act });
@@ -9270,6 +9270,29 @@ class HauswerkPanel extends HTMLElement {
       cover: P.cover ? this._hass.states[P.cover]?.attributes?.entity_picture : null, cam: P.camera && this._hass.states[P.camera]?.state !== "unavailable" ? this._hass.states[P.camera]?.attributes?.entity_picture : null };
   }
 
+  /** Ende des Drucks wie im Backend (druckwerk.eta): Restzeit des Druckers ab ihrer letzten Meldung, sonst Endzeit; mit dem
+   *  Fortschritt geprüft. Rückgabe: Zeitstempel in ms oder null. */
+  _dwEta(ds) {
+    const P = ds?.parts || {}, S = this._hass?.states || {}, now = Date.now();
+    const num = (e) => { const s = e ? S[e]?.state : null; const v = Number(s); return s != null && s !== "" && !["unknown", "unavailable"].includes(s) && isFinite(v) ? v : null; };
+    let etaRem = null;
+    const rs = P.remaining ? S[P.remaining] : null, rem = num(P.remaining);
+    if (rem != null) {
+      const u = rs.attributes?.unit_of_measurement || "h", secs = rem * (u === "min" || u === "m" ? 60 : u === "s" ? 1 : 3600);
+      const ch = Date.parse(rs.last_changed || ""), base = isFinite(ch) && now - ch < 900e3 ? ch : now;
+      etaRem = base + secs * 1000;
+    }
+    const endS = P.end ? S[P.end]?.state : ds?.end, etaEnd = endS && isFinite(Date.parse(endS)) ? Date.parse(endS) : null;
+    const prog = num(P.progress) ?? ds?.progress;
+    const stS = P.start ? S[P.start]?.state : ds?.start, t0 = stS && isFinite(Date.parse(stS)) ? Date.parse(stS) : (ds?.run?.t0 ? ds.run.t0 * 1000 : null);
+    const etaProg = t0 && prog != null && prog >= 3 && prog < 100 && now - t0 > 120e3 ? t0 + (now - t0) / (prog / 100) : null;
+    let best = etaRem ?? etaEnd;
+    if (best != null && best < now - 60e3 && prog != null && prog < 99) best = null;
+    if (best == null) return etaProg ?? (ds?.eta ? ds.eta * 1000 : null);
+    if (etaProg != null && prog >= 20 && Math.abs(etaProg - best) > Math.max(900e3, Math.max(best - now, 60e3) / 3)) return (best + etaProg) / 2;
+    return best;
+  }
+
   _dwStage(stage) {
     const T = { printing: "druckt", idle: "bereit", auto_bed_leveling: "Bett vermessen", heatbed_preheating: "Bett heizt", changing_filament: "Filament wechseln", paused_filament_runout: "Filament leer",
       heating_hotend: "Düse heizt", calibrating_extrusion: "Extrusion kalibrieren", scanning_bed_surface: "Bett scannen", inspecting_first_layer: "erste Schicht prüfen",
@@ -9299,8 +9322,10 @@ class HauswerkPanel extends HTMLElement {
     const S = { running: "Druckt", prepare: "Bereitet vor", pause: "Pausiert", slicing: "Slicen", init: "Startet", finish: "Fertig", failed: "Abgebrochen", idle: "Bereit", offline: "Offline" }[v.status]
       || (ds.plug && v.plugOn === false ? "Aus" : v.status ? v.status : "Nicht erreichbar");
     const hm = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); };
-    const endTxt = v.active && v.end ? `fertig ${hm(v.end)}` : "";
-    const restTxt = v.active && v.rem != null ? (v.rem * 60 >= 60 ? `noch ${Math.floor(v.rem)}:${String(Math.round((v.rem % 1) * 60)).padStart(2, "0")} Std.` : `noch ${fmt(v.rem * 60, 0)} Min.`) : "";
+    const eta = v.active ? this._dwEta(ds) : null;
+    const endTxt = eta ? `fertig ${hm(eta)}` : "";
+    const restMin = eta ? Math.max(0, Math.round((eta - Date.now()) / 60000)) : null;
+    const restTxt = restMin == null ? "" : restMin >= 60 ? `noch ${Math.floor(restMin / 60)}:${String(restMin % 60).padStart(2, "0")} Std.` : `noch ${restMin} Min.`;
     const line = [v.active ? v.task : "", v.active && v.layers ? `Schicht ${fmt(v.layer, 0)}/${fmt(v.layers, 0)}` : "", endTxt, restTxt,
       !v.active && ds.plug ? `Steckdose ${v.plugOn ? "an" : "aus"}` : "", ds.power != null && v.plugOn !== false ? `${fmt(ds.power, 0)} W` : ""].filter(Boolean).join(" · ");
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
@@ -9322,7 +9347,7 @@ class HauswerkPanel extends HTMLElement {
     const pic = v.cover ? `<div class="mc-dw-pic" role="button" data-action="more-info" data-entity="${esc(v.P.cover)}"><img src="${esc(v.cover)}" alt="Titelbild" loading="lazy"></div>` : "";
     const job = `<section class="card mc-card mc-dw-job"><div class="mc-ch"><span>${esc(v.active ? v.task || "Druck" : "Letzter Druck")}</span><small>${esc(v.active ? this._dwStage(v.stage) : (ds.runs || []).length ? "" : "noch keiner erkannt")}</small></div>
       <div class="mc-dw-jr">${v.active ? this._dwRing(v.progress, C) : pic}<div class="grow">
-        ${v.active ? `${kv("Schicht", v.layers ? `${fmt(v.layer, 0)} / ${fmt(v.layers, 0)}` : "")}${kv("Fertig um", v.end ? hm(v.end) : "")}${kv("Restzeit", restTxt.replace("noch ", ""))}
+        ${v.active ? `${kv("Schicht", v.layers ? `${fmt(v.layer, 0)} / ${fmt(v.layers, 0)}` : "")}${kv("Fertig um", eta ? hm(eta) : "")}${kv("Restzeit", restTxt.replace("noch ", ""))}
           ${kv("Gewicht", ds.weight ? `${fmt(ds.weight, 1)} g` : "")}${kv("Länge", ds.length ? `${fmt(ds.length, 2)} m` : "")}
           ${kv("Strom bisher", R ? `${fmt(R.kwh, 2)} kWh${cost ? ` · ${fmt(cost, 2)} €` : ""}` : "")}`
         : (() => { const L = (ds.runs || [])[ds.runs.length - 1]; return L ? `${kv("Aufgabe", esc(L.task || "–"))}${kv("Ergebnis", L.ok ? "fertig" : `abgebrochen${L.prog != null ? ` bei ${L.prog} %` : ""}`)}${kv("Dauer", this._dwDur(L.min))}

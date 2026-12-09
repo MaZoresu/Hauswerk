@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.58 – 9. Dezember 2026
+
+### Behoben – Druckwerk: „fertig um“ und Restzeit stimmten nicht
+- Druckwerk rechnet das Ende jetzt aus der **Restzeit des Druckers**, gezählt ab ihrer letzten Meldung (statt aus dem nur minutengenauen, oft nachhinkenden Endzeit-Sensor). Ohne Restzeit gilt die Endzeit.
+- **Probe mit dem Fortschritt:** Aus Startzeit, bisheriger Dauer und Prozent wird hochgerechnet. Meldet der Drucker „fertig“, obwohl der Fortschritt noch nicht bei 99 % ist, gilt die Hochrechnung; weicht die Restzeit stark davon ab (mehr als ein Drittel bzw. 15 Min.), wird gemittelt.
+- Dieselbe Rechnung überall: Drucker-Seite (fertig um, Restzeit), Kopfzeile, Startkachel und Live-Kachel auf dem iPhone. Die Restzeit zählt in der Seite minutengenau herunter.
+
 ## 2026.12.57 – 8. Dezember 2026
 
 ### Neu – Klingel: Reaktionszeit messen

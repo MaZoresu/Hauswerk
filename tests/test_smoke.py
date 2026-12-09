@@ -5537,3 +5537,40 @@ def test_wachwerk_klingel_gong_und_licht(hw):
         assert ("light", "turn_off", {"entity_id": "light.a_klingelmp3"}) in hass.calls
 
     asyncio.run(run())
+
+
+def test_druckwerk_ende_aus_restzeit_und_fortschritt(hw):
+    """Ende des Drucks: Restzeit des Druckers ab ihrer letzten Meldung; ohne Restzeit Endzeit; passt nichts zum Fortschritt,
+    Hochrechnung aus Fortschritt und bisheriger Dauer."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 9, 21, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        P = "sensor.keller_p2s_x_"
+        hass.set(P + "druckstatus", "running", {}, "P2S Druckstatus")
+        hass.set(P + "startzeit", "2026-12-09T20:00:00+00:00", {}, "Start")
+        hass.set(P + "druckfortschritt", "50", {}, "Fortschritt")
+        hass.set(P + "verbleibende_zeit", "1.0", {"unit_of_measurement": "h"}, "Restzeit")
+        hass.set(P + "endzeit", "2026-12-09T22:10:00+00:00", {}, "Ende")
+        log, haus, ctl = await _setup(hw, hass)
+        dw = hw.druckwerk.Druckwerk(hass, log, haus)
+        await dw.async_load()
+        await dw.async_save_settings({"dw_printer": P + "druckstatus"})
+        t, src = dw.eta()
+        assert src == "Restzeit" and abs(t - datetime(2026, 12, 9, 22, 0, tzinfo=timezone.utc).timestamp()) < 2   # Restzeit vor Endzeit
+        # Restzeit weg → Endzeit
+        hass.set(P + "verbleibende_zeit", "unknown", {}, "Restzeit")
+        t, src = dw.eta()
+        assert src == "Endzeit" and abs(t - datetime(2026, 12, 9, 22, 10, tzinfo=timezone.utc).timestamp()) < 2
+        # Endzeit schon vorbei, aber erst 50 % → Hochrechnung: 1 Std. für 50 % → Ende 22:00
+        hass.set(P + "endzeit", "2026-12-09T20:30:00+00:00", {}, "Ende")
+        t, src = dw.eta()
+        assert src == "Fortschritt" and abs(t - datetime(2026, 12, 9, 22, 0, tzinfo=timezone.utc).timestamp()) < 2
+        # Restzeit passt gar nicht zum Fortschritt (10 Min. bei 50 % nach 1 Std.) → gemittelt
+        hass.set(P + "verbleibende_zeit", "0.1667", {"unit_of_measurement": "h"}, "Restzeit")
+        t, src = dw.eta()
+        assert src == "Restzeit + Fortschritt" and 21 * 3600 < t % 86400 < 22 * 3600, (t, src)
+        assert dw.status()["eta"] == round(t)
+
+    asyncio.run(run())

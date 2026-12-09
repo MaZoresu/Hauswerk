@@ -566,14 +566,50 @@ class Druckwerk:
             return
         pr = self._num("progress")
         lay, lays = self._num("layer"), self._num("layers")
-        end = dt_util.parse_datetime(self._val("end") or "") if self._val("end") else None
+        eta, _src = self.eta()
         stage = self._val("stage")
         msg = " · ".join(x for x in ("pausiert – " + stage_text(stage) if status == "pause" else stage_text(stage) if stage != "printing" else "druckt",
                                       f"Schicht {lay:.0f}/{lays:.0f}" if lay is not None and lays else "") if x)
         live("dw", "print", self._val("task") or self._name(), msg, progress=pr, progress_max=100 if pr is not None else None,
-             when=end.timestamp() if end is not None and status == "running" else None, critical=f"{pr:.0f} %" if pr is not None else None,
+             when=eta if eta is not None and status == "running" else None, critical=f"{pr:.0f} %" if pr is not None else None,
              icon="mdi:printer-3d", color="#7c3aed", url="/hauswerk/druckwerk/drucker", gap=300,
              phase="fault" if status == "pause" and fault_pause(stage) else status)
+
+    def eta(self, now: float | None = None) -> tuple[float | None, str]:
+        """Ende des Drucks: Restzeit des Druckers (ab ihrer letzten Meldung gerechnet), sonst Endzeit-Sensor; geprüft mit
+        Fortschritt (%) und bisheriger Druckdauer. Passt die Restzeit nicht zum Fortschritt (z. B. 0 Min. bei 80 %), gilt die
+        Hochrechnung aus dem Fortschritt. Rückgabe: (Zeitstempel, Quelle)."""
+        now = now or dt_util.utcnow().timestamp()
+        p = self.parts()
+        rem_st = self._st(p.get("remaining"))
+        rem = _f(rem_st.state) if rem_st is not None and rem_st.state not in BAD else None
+        unit = str(rem_st.attributes.get("unit_of_measurement") or "h") if rem_st is not None else "h"
+        eta_rem = None
+        if rem is not None:
+            secs = rem * (60 if unit in ("min", "m") else 1 if unit == "s" else 3600)
+            changed = getattr(rem_st, "last_changed", None)
+            base = changed.timestamp() if changed is not None and now - changed.timestamp() < 900 else now
+            eta_rem = base + secs
+        end = dt_util.parse_datetime(self._val("end") or "") if self._val("end") else None
+        eta_end = end.timestamp() if end is not None else None
+        prog = self._num("progress")
+        start = dt_util.parse_datetime(self._val("start") or "") if self._val("start") else None
+        run = self._persist.get("run") or {}
+        t0 = start.timestamp() if start is not None else run.get("t0")
+        eta_prog = None
+        if t0 and prog is not None and 3 <= prog < 100 and now - t0 > 120:
+            eta_prog = t0 + (now - t0) / (prog / 100)
+        best, src = (eta_rem, "Restzeit") if eta_rem is not None else (eta_end, "Endzeit") if eta_end is not None else (None, "")
+        if best is not None and best < now - 60 and prog is not None and prog < 99:
+            best = None  # Drucker meldet „fertig“, Fortschritt sagt etwas anderes
+        if best is None and eta_prog is not None:
+            return eta_prog, "Fortschritt"
+        if best is not None and eta_prog is not None and prog is not None and prog >= 20:
+            # Fortschritt als Probe: weicht die Hochrechnung stark ab (mehr als ein Drittel der Restzeit und > 15 Min.), mitteln
+            left = max(best - now, 60)
+            if abs(eta_prog - best) > max(900, left / 3):
+                return (best + eta_prog) / 2, f"{src} + Fortschritt"
+        return best, src
 
     def _push(self) -> None:
         push = getattr(self.haus, "push_status", None)
@@ -709,6 +745,7 @@ class Druckwerk:
             "parts": {k: v for k, v in p.items() if isinstance(v, str)},
             "task": self._val("task"), "progress": self._num("progress"), "layer": self._num("layer"), "layers": self._num("layers"),
             "remaining_h": self._num("remaining"), "end": self._val("end"), "start": self._val("start"),
+            **(lambda e: {"eta": round(e[0]) if e[0] else None, "eta_src": e[1]})(self.eta() if status in ACTIVE else (None, "")),
             "temps": {k: self._num(k) for k in ("nozzle", "nozzle_t", "bed", "bed_t", "chamber")},
             "weight": self._num("weight"), "length": self._num("length"), "usage_h": self._num("usage"),
             "hms": self._val("hms") == "on", "hms_n": (hms.attributes.get("Count") if hms is not None else None), "error": self._val("error") == "on",
