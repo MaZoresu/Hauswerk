@@ -5623,3 +5623,27 @@ def test_wachwerk_sicherheits_check(hw):
         assert not next(c for c in res["checks"] if c["id"] == "ports")["done"]
 
     asyncio.run(run())
+
+
+def test_wachwerk_sicherheits_check_alle_5_minuten(hw):
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 11, 11, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.config = types.SimpleNamespace(external_url=None)
+        hass.config_entries = types.SimpleNamespace(async_entries=lambda d=None: [])
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        await ww._async_tick()
+        t1 = ww._persist["sec"]["t"]
+        NOW[0] += timedelta(minutes=3)
+        await ww._async_tick()
+        assert ww._persist["sec"]["t"] == t1
+        NOW[0] += timedelta(minutes=3)
+        hass.set("sensor.backup_last_successful_automatic_backup", NOW[0].isoformat(), {}, "Letztes Backup")
+        await ww._async_tick()
+        assert ww._persist["sec"]["t"] > t1 and next(i for i in ww._persist["sec"]["items"] if i["id"] == "backup")["lvl"] == "ok"
+
+    asyncio.run(run())

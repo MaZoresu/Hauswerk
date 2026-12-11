@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.60";
+const VERSION = "2026.12.61";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -5693,7 +5693,8 @@ class HauswerkPanel extends HTMLElement {
     const cards = [
       [warn, nW || ws.wx?.active || ws.fire || ws.water_alarm],
       [techC && techOk ? calm("tech", "mdi:server-network", "Haus-Technik", "alles läuft", techC) : techC, !techOk],
-      [secC && ws.security?.lvl === "ok" ? calm("sec", "mdi:shield-lock-outline", "Sicherheits-Check", ws.security.open_checks ? `${ws.security.open_checks} Punkte zum Abhaken` : "alles gut", secC) : secC, ws.security?.lvl === "bad"],
+      [secC && this._wwSecShut(ws.security) ? `<section class="card mc-card mc-calm" role="button" data-action="ww-sec-x" data-v="open"><ha-icon icon="mdi:shield-lock-outline" style="color:${({ ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)" })[ws.security.lvl]}"></ha-icon><b>Sicherheits-Check</b><small>${esc(ws.security.warn ? `${ws.security.warn} Hinweis${ws.security.warn > 1 ? "e" : ""}` : ws.security.open_checks ? `${ws.security.open_checks} Punkte zum Abhaken` : "alles gut")}</small><ha-icon class="nk-chev" icon="mdi:chevron-down"></ha-icon></section>` : secC,
+        ws.security?.lvl === "bad" && !this._wwSecShut(ws.security)],
       [detOk ? calm("det", "mdi:smoke-detector-variant", "Melder", detSum, secDet) : secDet, !detOk || ws.fire || ws.water_alarm],
       [!open.length && !lv2.length ? calm("door", "mdi:door-closed", "Türen & Tore", "alle zu", secDoor) : secDoor, open.length || lv2.length],
       [guardC, mo.guard?.armed && (mo.guard?.today || []).length],
@@ -6068,6 +6069,20 @@ class HauswerkPanel extends HTMLElement {
       ${S[e.img] && S[e.img] !== "x" ? `<img src="${esc(S[e.img])}" alt="" loading="lazy">` : `<span class="mc-cam-ph"></span>`}<figcaption>${hm(e.t)} · ${esc(e.x.split(" – ")[0])}</figcaption></figure>`).join("")}</div>`;
   }
 
+  /** Sicherheits-Check eingeklappt? Selbst gewählt (bleibt, bis ein neuer Hinweis kommt); sonst eingeklappt, wenn alles gut ist. */
+  _wwSecShut(sec) {
+    if (!sec?.items) return false;
+    const sig = sec.items.filter((i) => i.lvl !== "ok").map((i) => i.id).sort().join(",");
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem("hauswerk.secx") || "null"); } catch (e) { st = null; }
+    if (st && st.shut === false) return false;
+    if (st && st.shut) {
+      const known = new Set((st.sig || "").split(",").filter(Boolean));
+      return sig.split(",").filter(Boolean).every((x) => known.has(x));   // neuer Hinweis klappt wieder auf
+    }
+    return sec.lvl === "ok";
+  }
+
   /** Sicherheits-Check: Ampel je Punkt, antippen öffnet Details und Checkliste. */
   _wwSec(sec) {
     if (!sec?.items) return "";
@@ -6078,7 +6093,7 @@ class HauswerkPanel extends HTMLElement {
     const n = sec.items.filter((i) => i.lvl !== "ok").length;
     const done = (sec.checks || []).filter((c) => c.done).length;
     rows.push(`<div class="mc-ww-li ${sec.open_checks ? "" : "ok"}"><ha-icon icon="mdi:clipboard-check-outline"></ha-icon><span><b>Checkliste ${done} von ${(sec.checks || []).length}</b><small>${sec.open_checks ? "FritzBox, Gastnetz, CCU, Tablet, Cloud-Konten – antippen zum Abhaken" : "alles abgehakt"}</small></span></div>`);
-    return `<section class="card mc-card mc-ww-c" role="button" data-action="pop-open" data-pop="wwsec"><div class="mc-ch"><span>Sicherheits-Check</span><small style="${n ? `color:${C[sec.lvl]};font-weight:600` : ""}">${n ? `${n} Hinweis${n > 1 ? "e" : ""}` : "alles gut"}</small></div>${rows.join("")}</section>`;
+    return `<section class="card mc-card mc-ww-c" role="button" data-action="pop-open" data-pop="wwsec"><div class="mc-ch"><span>Sicherheits-Check</span><small style="${n ? `color:${C[sec.lvl]};font-weight:600` : ""}">${n ? `${n} Hinweis${n > 1 ? "e" : ""}` : "alles gut"}${sec.t ? ` · ${this._wwAgo(new Date(sec.t * 1000).toISOString())}` : ""}</small><button class="icon-btn mc-sec-x" data-action="ww-sec-x" data-v="shut" title="Einklappen" aria-label="Einklappen"><ha-icon icon="mdi:chevron-up"></ha-icon></button></div>${rows.join("")}</section>`;
   }
 
   /** Haus-Technik: Internet, Repeater, Strom, Kühlschrank, Geräte mit Problem. */
@@ -6382,7 +6397,7 @@ class HauswerkPanel extends HTMLElement {
             ${head("mdi:clipboard-check-outline", "Checkliste – kann Home Assistant nicht selbst sehen")}
             ${(sec?.checks || []).map((c) => `<div class="mc-ww-li ${c.done ? "ok" : ""}"><ha-icon icon="${c.done ? "mdi:checkbox-marked-outline" : "mdi:checkbox-blank-outline"}" style="color:${c.done ? "var(--mc-on)" : "var(--muted)"}"></ha-icon><span><b>${esc(c.title)}</b><small>${esc(c.text)}${c.done && c.at ? ` · abgehakt ${new Date(c.at * 1000).toLocaleDateString("de-DE")}` : ""}</small></span>
               ${this._admin ? `<button class="mc-chip ${c.done ? "" : "on"}" data-action="ww-sec-check" data-id="${esc(c.id)}" data-done="${c.done ? "0" : "1"}"><span>${c.done ? "offen" : "erledigt"}</span></button>` : ""}</div>`).join("")}
-            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Wachwerk prüft stündlich und ändert nichts selbst. Ein Haken gilt ein Jahr, dann erinnert der Check wieder. Neue Hinweise stehen im Protokoll und im Wochenbericht.</p>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Wachwerk prüft alle 5 Minuten und beim Öffnen dieses Fensters; es ändert nichts selbst. Ein Haken gilt ein Jahr, dann erinnert der Check wieder. Neue Hinweise stehen im Protokoll und im Wochenbericht.</p>
             ${this._admin ? `<button class="mc-chip" data-action="ww-sec-check" data-id=""><ha-icon icon="mdi:refresh"></ha-icon><span>Jetzt prüfen</span></button>` : ""}` };
       }
       case "wwalarm":
@@ -12476,6 +12491,14 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
 
   // ------------------------------------------------------------ Pop-ups
   _openPop(id, draft = {}) {
+    if (id === "wwsec" && this._hass) {
+      // Sicherheits-Check beim Öffnen frisch rechnen (Änderungen an Benutzern, Token, Backups sofort sehen)
+      this._ws({ type: "hauswerk/wachwerk/security" }).then((res) => {
+        if (res?.security && this._status?.wachwerk) this._status = { ...this._status, wachwerk: { ...this._status.wachwerk, security: res.security } };
+        if (this._pop?.id === "wwsec") this._renderPop();
+        this._renderMain();
+      }).catch(() => {});
+    }
     if (this._setQuery && ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset"].includes(this._tab)) this._setHit = this._setQuery.trim();
     this._settings = clone(this._data.settings);
     this._pop = { id, draft };
@@ -15548,6 +15571,13 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         this._renderMain();
         break;
       }
+      case "ww-sec-x": {
+        const sec = this._status?.wachwerk?.security;
+        const sig = (sec?.items || []).filter((i) => i.lvl !== "ok").map((i) => i.id).sort().join(",");
+        try { localStorage.setItem("hauswerk.secx", JSON.stringify({ shut: el.dataset.v === "shut", sig })); } catch (e) { /* privat */ }
+        this._renderMain();
+        break;
+      }
       case "ww-sec-check": {
         try {
           const id = el.dataset.id;
@@ -17747,6 +17777,7 @@ span.mc-chip { cursor:default; }
 .mc-dw-hum { display:grid; grid-template-columns:auto auto 1fr; gap:4px 8px; align-items:center; margin-bottom:6px; } .mc-dw-hum ha-icon { color:var(--c); } .mc-dw-hum span { color:var(--c); font-size:12.5px; }
 .mc-dw-hum > i { grid-column:1 / 4; position:relative; height:6px; border-radius:3px; background:var(--line); } .mc-dw-hum > i > i { display:block; height:100%; border-radius:3px; background:var(--c); }
 .mc-dw-hum em { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--muted); }
+.mc-sec-x { margin-left:auto; width:30px; height:30px; } .mc-sec-x ha-icon { --mdc-icon-size:20px; }
 .mc-dw-mt { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); } .mc-dw-mt:first-of-type { border-top:0; }
 .mc-dw-mt .grow { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; } .mc-dw-mt small { font-size:11.5px; }
 .mc-dw-mt .grow > i { height:5px; border-radius:3px; background:var(--line); overflow:hidden; } .mc-dw-mt .grow > i > i { display:block; height:100%; }

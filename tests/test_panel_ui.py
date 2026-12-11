@@ -3377,9 +3377,37 @@ def test_wachwerk_sicherheits_check(panel):
         assert w in txt, (w, txt)
     p.click('[data-pop="wwsec"]')
     p.wait()
+    assert any(m["type"] == "hauswerk/wachwerk/security" and "check" not in m for m in p.sent())   # beim Öffnen frisch prüfen
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     for w in ("Anmeldung", "Multi-Faktor", "Lokal geht: Tuya", "FritzBox: UPnP aus", "Jetzt prüfen"):
         assert w in pop, (w, pop)
     p.click('[data-action="ww-sec-check"][data-id="upnp"]')
     p.wait(300)
     assert any(m["type"] == "hauswerk/wachwerk/security" and m.get("check") == "upnp" and m.get("done") is True for m in p.sent())
+
+
+def test_sicherheits_check_einklappbar(panel):
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1'); localStorage.removeItem('hauswerk.secx')")
+    p.view("security")
+    p.wait()
+    assert p.has('.mc-sec-x')   # mit Hinweisen aufgeklappt, mit Knopf zum Einklappen
+    p.click('.mc-sec-x')
+    p.wait()
+    assert not p.has('.mc-sec-x') and p.has('[data-action="ww-sec-x"][data-v="open"]')
+    txt = p.js(EL + ".shadowRoot.querySelector('[data-v=open][data-action=ww-sec-x]').innerText")
+    assert "Sicherheits-Check" in txt and "2 Hinweise" in txt, txt
+    p.view("start")
+    p.wait()
+    p.view("security")
+    p.wait()
+    assert not p.has('.mc-sec-x')   # bleibt eingeklappt
+    # neuer Hinweis klappt wieder auf
+    p.js(f"""(() => {{ const s = {EL}._status.wachwerk.security; s.items.push({{ id: "tokens", grp: "Anmeldung", lvl: "warn", title: "2 alte Zugangstoken", text: "", fix: "" }}); s.warn = 3; {EL}._renderMain(); }})()""")
+    p.wait()
+    assert p.has('.mc-sec-x')
+    p.click('[data-action="ww-sec-x"][data-v="shut"]')
+    p.wait()
+    p.click('[data-action="ww-sec-x"][data-v="open"]')
+    p.wait()
+    assert p.has('.mc-sec-x')

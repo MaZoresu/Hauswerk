@@ -365,7 +365,7 @@ class Wachwerk:
     async def _async_tick(self, _now=None) -> None:
         await self.async_evaluate()
         sec = self._persist.get("sec") or {}
-        if self.settings.get("ww_sec", True) and dt_util.utcnow().timestamp() - (sec.get("t") or 0) > 3600:
+        if self.settings.get("ww_sec", True) and dt_util.utcnow().timestamp() - (sec.get("t") or 0) > 300:
             await self.async_security()
 
     # ------------------------------------------------------------ Sicherheits-Check

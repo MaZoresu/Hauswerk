@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.61 – 11. Dezember 2026
+
+### Behoben – Sicherheits-Check aktualisierte sich nicht nach Änderungen
+- Der Check lief nur einmal je Stunde. Jetzt alle 5 Minuten und sofort beim Öffnen des Fensters „Sicherheits-Check“ – Zwei-Faktor eingerichtet, Token gelöscht oder Backup gemacht sind damit gleich sichtbar.
+- Kopf der Karte zeigt, wann zuletzt geprüft wurde.
+- Karte einklappbar: Pfeil oben rechts klappt sie auf eine Zeile zusammen (mit Ampel und Zahl der Hinweise), antippen klappt wieder auf. Bleibt eingeklappt, bis ein neuer Hinweis dazukommt. Ist alles gut, ist sie von selbst eingeklappt.
+
 ## 2026.12.60 – 11. Dezember 2026
 
 ### Behoben
