@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.63";
+const VERSION = "2026.12.64";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -111,7 +111,7 @@ const LEGEND = [
 const NK_EMOJI_WORDS = [[["regen"], "🌧️"], [["sturm"], "💨"], [["winterpause", "frost"], "❄️"], [["saison starten"], "🌱"], [["bleibt kalt"], "🌡️"], [["batterie", "akku"], "🪫"],
   [["nicht erreichbar"], "📡"], [["fenster"], "🪟"], [["lüften"], "🌬️"], [["braucht hilfe"], "🆘"], [["fährt heim"], "🧒"], [["nachts"], "🌙"], [["messer", "wartung"], "🔧"],
   [["mähroboter", "mäher"], "🤖"], [["licht", "leuchte"], "💡"], [["müll"], "🗑️"], [["waschmaschine"], "🧺"], [["trockner"], "👕"], [["spül", "geschirr"], "🍽️"], [["meldungen"], "📬"], [[" fertig"], "✅"], [["testnachricht", "hauswerk"], "👋"]];
-const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", outage: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", vacuum: "🧹", vacuum_alarm: "🆘", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰", updates: "🔄" };
+const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", nas: "🗄️", outage: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", vacuum: "🧹", vacuum_alarm: "🆘", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰", updates: "🔄" };
 const nkEmoji = (title, kind) => {
   const low = ` ${String(title).toLowerCase()}`;
   const hit = NK_EMOJI_WORDS.find(([w]) => w.some((x) => low.includes(x)));
@@ -143,6 +143,7 @@ const NK_KINDS = [
   { k: "warn", g: "Wachwerk", icon: "mdi:alert-outline", c: "#f59e0b", title: "Amtliche Warnung", def: "normal", ex: ["Amtliche Warnung vor Sturmböen", "Böen bis 70 km/h"], text: "Neue Warnung von NINA bzw. DWD, mit Überschrift und Text – einmal je Warnung." },
   { k: "intruder", g: "Wachwerk", icon: "mdi:cctv", c: "#ef4444", title: "Person im Garten", def: "important", ex: ["Person – Garten", "niemand zu Hause · Licht an"], text: "Die Kamera erkennt eine Person oder ein Fahrzeug, während die Garten-Wache aktiv ist – mit Bild und Knopf „Sirene“." },
   { k: "net", g: "Wachwerk", icon: "mdi:web-off", c: "#64748b", title: "Internet & WLAN", def: "normal", ex: ["Internet war 12 Min. weg", "von 03:10 bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an"], text: "Nach einem Internet-Ausfall bzw. wenn ein Repeater 10 Min. offline ist." },
+  { k: "nas", g: "Wachwerk", icon: "mdi:nas", c: "#6366f1", title: "NAS & Backups", def: "normal", ex: ["MazorNAS: Filme 91 % voll", "Aufräumen oder erweitern"], text: "Platte defekt oder zu heiß, Speicher ab 90 % voll, NAS 10 Min. nicht erreichbar, Backup fehlgeschlagen." },
   { k: "outage", g: "Wachwerk", icon: "mdi:power-plug-off-outline", c: "#f59e0b", title: "Stromausfall", def: "important", ex: ["Home Assistant war 23 Min. aus", "seit 02:14 Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen."], text: "Home Assistant war länger aus bzw. Smart Meter, Solarbank und CCU gehen zugleich offline." },
   { k: "problem", g: "Wachwerk", icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Gerät meldet ein Problem", def: "normal", ex: ["Heizung Temperatur Überhitzung", "meldet ein Problem"], text: "Ein Problem-Sensor (Heizung, Drucker, Mäher, Zigbee, Backup …) meldet seit 2 Min. ein Problem." },
   { k: "fridge", g: "Wachwerk", icon: "mdi:fridge-alert-outline", c: "#0ea5e9", title: "Kühlschrank", def: "important", ex: ["Kühlschrank läuft durch", "seit 2,0 Std. ohne Pause – Tür offen oder Dichtung undicht?"], text: "Kühlschrank stundenlang ohne Strom bzw. ohne Pause." },
@@ -564,7 +565,7 @@ const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleani
   sleeping: "schläft", zoned_cleaning: "saugt Zone", segment_cleaning: "saugt Räume", spot_cleaning: "Punktreinigung", emptying_the_bin: "entleert den Behälter",
   washing_the_mop: "wäscht den Mopp", going_to_wash_the_mop: "fährt zum Mopp-Waschen", charger_disconnected: "nicht in der Station", locked: "gesperrt",
   manual_mode: "von Hand", remote_control_active: "Fernsteuerung", shutting_down: "schaltet ab", updating: "Update", docking: "dockt an", air_drying_stopping: "trocknet" };
-const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbell", "wwbellq", "wwsig", "wwsec", "wwnet", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
+const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbell", "wwbellq", "wwsig", "wwsec", "wwlan", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
 const POLLEN = { hasel: "Hasel", erle: "Erle", esche: "Esche", birke: "Birke", graeser: "Gräser", roggen: "Roggen", beifuss: "Beifuß", ambrosia: "Ambrosia" };
 const POLLEN_LVL = { 0.5: "keine–gering", 1: "gering", 1.5: "gering–mittel", 2: "mittel", 2.5: "mittel–hoch", 3: "hoch" };
 const BW_POPS = ["bwmower", "bwplan", "bwwater", "bwpause", "bwcare", "bwguard", "bwwatch", "bwzones", "bwprice", "bwtake", "bwheat", "bwseason", "bwplanw", "bwplanx"];
@@ -5683,7 +5684,7 @@ class HauswerkPanel extends HTMLElement {
     void leave;
     const todayC = this._wwToday(ws.today || []);
     const guardC = this._wwGuard(mo.guard);
-    const techC = this._wwTech(mo);
+    const techC = this._wwTech(mo, ws.nas);
     const secC = this._wwSec(ws.security);
     // Ruhiges auf eine Zeile einklappen (antippen klappt auf); Auffälliges nach oben
     const xo = this._wwOpen || (this._wwOpen = new Set());
@@ -6098,9 +6099,10 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Haus-Technik: Internet, Repeater, Strom, Kühlschrank, Geräte mit Problem. */
-  _wwTech(mo) {
+  _wwTech(mo, ns) {
     const n = mo.net, pw = mo.power, fr = mo.fridge, pr = mo.problems || [];
-    if (!n && !pw?.witness?.length && !fr && !pr.length) return "";
+    const nasL = ns?.list || [];
+    if (!n && !pw?.witness?.length && !fr && !pr.length && !nasL.length) return "";
     const ago = (t) => this._wwAgo(new Date(t * 1000).toISOString()).replace(/^vor /, "");
     const when = (t) => { const d = new Date(t * 1000); const days = Math.round((Date.now() - d) / 86400000); return days < 1 ? `heute ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : days < 2 ? "gestern" : `vor ${days} Tagen`; };
     const li = (icon, c, title, sub, val, cls = "") => `<div class="mc-ww-li ${cls}" style="--c:${c}"><ha-icon icon="${icon}" style="color:${c}"></ha-icon><span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${val ? `<em class="mc-tc-v" style="color:${c}">${esc(val)}</em>` : ""}</div>`;
@@ -6123,7 +6125,16 @@ class HauswerkPanel extends HTMLElement {
       : li("mdi:power-plug-outline", "var(--mc-on)", "Strom", pw.last ? `letzter Ausfall ${when(pw.last.at)} · etwa ${pw.last.min} Min.` : "kein Ausfall bekannt", "da"));
     if (fr) rows.push(fr.state === "ok" ? li("mdi:fridge-outline", "var(--mc-on)", fr.name, fr.w >= 3 ? "kühlt gerade" : "Pause", `${Math.round(fr.w)} W`)
       : li("mdi:fridge-alert-outline", "var(--mc-err)", fr.name, fr.state === "off" ? `seit ${ago(fr.since)} kein Strom` : `seit ${ago(fr.since)} ohne Pause – Tür offen?`, fr.state === "off" ? "aus?" : "läuft durch"));
-    const bad = pr.length + (n?.devices || []).filter((d) => !d.on).length + (n?.aps || []).filter((d) => !d.on).length + (n?.online === false ? 1 : 0) + (pw?.down ? 1 : 0) + (fr && fr.state !== "ok" ? 1 : 0);
+    for (const x of nasL) {
+      const c = { ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)" }[x.lvl] || "var(--mc-on)";
+      const fullV = [...(x.volumes || [])].filter((v) => v.pct != null).sort((a, b) => b.pct - a.pct)[0];
+      rows.push(li("mdi:nas", c, x.name, x.issues?.length ? x.issues.map((i) => i.text).join(" · ")
+        : [x.drives?.length ? `${x.drives.length} Platten ok` : "", fullV ? `${fullV.name} ${Math.round(fullV.pct)} %` : "", x.temp != null ? `${Math.round(x.temp)} °C` : ""].filter(Boolean).join(" · "),
+        !x.on ? "offline" : x.lvl === "ok" ? "ok" : "prüfen"));
+    }
+    const bk = ns?.backup;
+    if (bk?.failed) rows.push(li("mdi:backup-restore", "var(--mc-err)", "Backup", `fehlgeschlagen ${when(bk.failed.at)}`, "Fehler"));
+    const bad = nasL.filter((x) => x.lvl !== "ok").length + (bk?.failed ? 1 : 0) + pr.length + (n?.devices || []).filter((d) => !d.on).length + (n?.aps || []).filter((d) => !d.on).length + (n?.online === false ? 1 : 0) + (pw?.down ? 1 : 0) + (fr && fr.state !== "ok" ? 1 : 0);
     return `<section class="card mc-card mc-ww-c mc-tc" role="button" data-action="pop-open" data-pop="wwprob"><div class="mc-ch"><span>Haus-Technik</span><small style="${bad ? "color:var(--mc-warn);font-weight:600" : ""}">${bad ? `${bad} auffällig` : "alles läuft"}</small></div>${rows.join("")}</section>`;
   }
 
@@ -6215,7 +6226,7 @@ class HauswerkPanel extends HTMLElement {
       { g: "Haus", id: "wwgate", icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentore", sum: !(ws.gates || []).length ? "kein Garagentor gefunden" : `${ws.gates.map((g) => g.name).join(", ")} · ` + (p.ww_gate_remind === false ? "Erinnerung aus" : `Erinnerung ab Dunkelheit, spätestens ${p.ww_gate_time || "22:00"} Uhr${p.ww_gate_auto ? " · schließt nach 15 Min. selbst" : ""}`), words: "garage garagentor tor abends nacht schließen erinnerung" },
       { g: "Haus", id: "wwdoors", t: "oft", icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sum: `${list("ww_doors", E.doors)} · Hinweis nach ${p.ww_door_min ?? 30} Min.${p.ww_leave_check !== false ? " · Check beim Gehen" : ""}`, words: "haustür garage tor terrasse offen verlassen" },
       { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage", sum: E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", words: "alarmo alarmanlage scharf unscharf" },
-      { g: "Haus", id: "wwnet", icon: "mdi:lan", c: "#6366f1", title: "Netzwerk", sum: p.ww_network === false ? "aus" : `Geräte aus FRITZ!Box Netzwerk${p.ww_net_new === false ? "" : " · neue Geräte melden"}`, words: "netzwerk fritzbox geräte wlan lan gast neue geräte internet" },
+      { g: "Haus", id: "wwlan", icon: "mdi:lan", c: "#6366f1", title: "Netzwerk & NAS", sum: [p.ww_network === false ? "" : `Geräte aus FRITZ!Box Netzwerk${p.ww_net_new === false ? "" : " · neue Geräte melden"}`, p.ww_nas === false ? "" : "NAS & Backups"].filter(Boolean).join(" · ") || "aus", words: "netzwerk fritzbox geräte wlan lan gast neue geräte internet nas qnap server festplatte speicher backup sicherung" },
       { g: "Haus", id: "wwbell", icon: "mdi:doorbell", c: "#0ea5e9", title: "Klingel", sum: [E.bell ? this._entityName(E.bell) : "keine Klingel", p.ww_bell_sound ? `Gong ${p.ww_bell_vol ?? 40} %` : "",
           p.ww_bell_light ? `Licht ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[p.ww_bell_color || "yellow"]}` : "",
           p.ww_bell_mute ? `leise bei ${this._entityName(p.ww_bell_mute)}` : "", p.ww_bell_quiet ? `Ruhezeit ${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"}` : ""].filter(Boolean).join(" · "),
@@ -6388,10 +6399,11 @@ class HauswerkPanel extends HTMLElement {
           body: `${pk("ww_doors", "Türen und Tore", "mdi:door", E.doors)}
             <label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Hinweis, wenn offen länger als</span>${minutes("ww_door_min", 30, 5, 240, 5)}</label>
             <div class="wxrows">${this._setRow("wwlc", "Check beim Gehen", "wenn niemand mehr zu Hause ist", sw("ww_leave_check"), "Verlässt der Letzte das Haus, prüft Wachwerk Türen, Fenster (Heizwerk) und Lichter (Lichtwerk) und meldet, was noch offen bzw. an ist.")}</div>` };
-      case "wwnet":
-        return { icon: "mdi:lan", c: "#6366f1", title: "Netzwerk", sub: "Wachwerk",
+      case "wwlan":
+        return { icon: "mdi:lan", c: "#6366f1", title: "Netzwerk & NAS", sub: "Wachwerk",
           body: `<div class="wxrows">${this._setRow("wwnetpage", "Netzwerk-Seite", "Geräte aus FRITZ!Box Netzwerk bzw. FRITZ!Box Tools", sw("ww_network"), "Wachwerk liest die Gerätetracker der FRITZ!Box-Integration: wer ist online, in welchem Netz, über WLAN oder LAN, welches Home-Assistant-Gerät gehört dazu. Es ändert nichts an der FritzBox.")}
-            ${this._setRow("wwnetnew", "Neue Geräte melden", "einmal je unbekanntem Gerät, mit „Kenne ich“", sw("ww_net_new"), "Beim ersten Einlesen merkt sich Wachwerk alle Geräte als bekannt. Danach kommt für jedes neue Gerät eine Nachricht.")}</div>
+            ${this._setRow("wwnetnew", "Neue Geräte melden", "einmal je unbekanntem Gerät, mit „Kenne ich“", sw("ww_net_new"), "Beim ersten Einlesen merkt sich Wachwerk alle Geräte als bekannt. Danach kommt für jedes neue Gerät eine Nachricht.")}
+            ${this._setRow("wwnas", "NAS & Backups", "QNAP-Server und Backups von Home Assistant", sw("ww_nas"), "Wachwerk liest die QNAP-Integration: Zustand, Festplatten, Speicher je Volume mit Prognose, Temperaturen. Meldet defekte bzw. heiße Platten, vollen Speicher (ab 90 %), einen nicht erreichbaren NAS und fehlgeschlagene Backups. Zeigt, ob die Backups nur auf Home Assistant oder auch auf dem NAS liegen.")}</div>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Soll-Netz und „wichtig“ stellst du je Gerät unter Wachwerk › Netzwerk ein (Gerät antippen).</p>` };
       case "wwsec": {
         const sec = this._status?.wachwerk?.security;
@@ -9611,9 +9623,45 @@ class HauswerkPanel extends HTMLElement {
       : groups.map(([n, l]) => `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>${NETS[n]}</span><small>${l.filter((d) => d.on).length} von ${l.length} online</small></div>${l.map(row).join("")}</section>`).join("")
         || `<section class="card mc-card"><p class="muted small">Kein Gerät für diesen Filter.</p></section>`;
     const wide = T || (this.clientWidth || window.innerWidth) >= 900;
-    const side = [newC, inetC, watchC].filter(Boolean).join("");
+    const nasC = this._wwNasCard(ws.nas);
+    const side = [newC, inetC, nasC, watchC].filter(Boolean).join("");
     if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2"><div class="mc-col">${listC}</div><div class="mc-col">${side}</div></div></div>`;
-    return `<div class="mc-page">${head}${newC}${inetC}${watchC}${listC}</div>`;
+    return `<div class="mc-page">${head}${newC}${inetC}${nasC}${watchC}${listC}</div>`;
+  }
+
+  /** NAS (QNAP) mit Platten, Speicher je Volume und Backups von Home Assistant – auf Wachwerk › Netzwerk. */
+  _wwNasCard(ns) {
+    if (!ns || (!(ns.list || []).length && !ns.backup)) return "";
+    const C = { ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)", na: "var(--muted)" };
+    const day = (t) => new Date(t * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+    const gb = (v, u) => v == null ? "" : (u || "GiB") === "GiB" && v >= 1024 ? `${fmt(v / 1024, 1)} TB` : `${fmt(v, 0)} ${u === "GiB" ? "GB" : u || "GB"}`;
+    const out = (ns.list || []).map((x) => {
+      const head = `<div class="mc-ch"><span><ha-icon icon="mdi:nas"></ha-icon> ${esc(x.name)}</span><small style="color:${C[x.lvl]};font-weight:600">${!x.on ? "nicht erreichbar" : x.issues?.length ? `${x.issues.length} Hinweis${x.issues.length > 1 ? "e" : ""}` : "alles in Ordnung"}</small></div>`;
+      const facts = [x.status ? `Zustand ${x.status}` : "", x.temp != null ? `System ${Math.round(x.temp)} °C` : "", x.cpu_temp != null ? `CPU ${Math.round(x.cpu_temp)} °C` : "",
+        x.cpu != null ? `Last ${Math.round(x.cpu)} %` : "", x.ram != null ? `RAM ${Math.round(x.ram)} %` : "",
+        x.boot ? `läuft seit ${this._wwAgo(new Date(x.boot * 1000).toISOString()).replace(/^vor /, "")}` : "",
+        ...(x.links || []).map((l) => `${l.name} ${l.up === false ? "getrennt" : "verbunden"}`)].filter(Boolean).join(" · ");
+      const iss = (x.issues || []).map((i) => `<div class="mc-ww-li"><ha-icon icon="mdi:alert-outline" style="color:${C[i.lvl]}"></ha-icon><span><b>${esc(i.text)}</b></span></div>`).join("");
+      const vols = (x.volumes || []).map((v) => `<div class="mc-nas-v"><div class="mc-nas-vh"><b>${esc(v.name)}</b><small>${v.pct != null ? `${Math.round(v.pct)} %` : "–"}${v.free != null ? ` · ${gb(v.free, v.unit)} frei` : ""}${v.size ? ` von ${gb(v.size, v.unit)}` : ""}${v.eta != null ? ` · voll in ~${v.eta < 60 ? `${Math.round(v.eta)} Tagen` : `${Math.round(v.eta / 30)} Monaten`}` : ""}</small></div>
+        <div class="mc-nas-bar"><i style="width:${Math.min(100, v.pct || 0)}%;background:${C[v.lvl]}"></i></div></div>`).join("");
+      const drives = (x.drives || []).map((d) => `<div class="mc-wwd"><ha-icon icon="${d.type === "ssd" ? "mdi:expansion-card-variant" : "mdi:harddisk"}" style="color:${C[d.lvl]}"></ha-icon><span class="grow">Platte ${esc(d.id)}${d.model ? ` <small class="muted">${esc(d.model)}${d.desktop ? " · keine NAS-Platte" : ""}</small>` : ""}</span><b style="color:${C[d.lvl]}">${esc(d.status || "–")}${d.temp != null ? ` · ${Math.round(d.temp)} °C` : ""}</b></div>`).join("");
+      const desk = (x.drives || []).some((d) => d.desktop) ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Desktop-Platten (z. B. WD Green) sind nicht für den Dauerbetrieb gedacht – beim nächsten Tausch eine NAS-Platte (WD Red Plus, Seagate IronWolf) nehmen.</p>` : "";
+      const dis = (ns.disabled || []).length ? `<p class="muted small" style="color:var(--mc-warn)"><ha-icon icon="mdi:eye-off-outline"></ha-icon>${ns.disabled.length} Platten-Sensoren sind in Home Assistant abgeschaltet – unter Einstellungen › Geräte › ${esc(x.name)} einschalten.</p>` : "";
+      return `<section class="card mc-card mc-ww-c">${head}<p class="muted small">${esc(facts)}</p>${iss}${vols}${drives}${desk}${dis}</section>`;
+    });
+    const b = ns.backup;
+    if (b) {
+      const kind = { local: "Home Assistant", nas: "NAS", cloud: "Cloud", other: "extern" };
+      const lvl = b.failed ? "bad" : (b.known && !b.external) ? "warn" : "ok";
+      out.push(`<section class="card mc-card mc-ww-c"><div class="mc-ch"><span><ha-icon icon="mdi:backup-restore"></ha-icon> Backups von Home Assistant</span><small style="color:${C[lvl]};font-weight:600">${b.failed ? "fehlgeschlagen" : lvl === "warn" ? "nur lokal" : "ok"}</small></div>
+        ${b.failed ? `<div class="mc-ww-li"><ha-icon icon="mdi:alert-outline" style="color:var(--mc-err)"></ha-icon><span><b>Fehlgeschlagen ${esc(day(b.failed.at))}</b><small>${esc(b.failed.why || "Einstellungen › System › Backups prüfen")}</small></span></div>` : ""}
+        <div class="mc-dw-kv"><span>Letztes erfolgreich</span><b>${b.last ? esc(day(b.last)) : "–"}</b></div>
+        ${b.next ? `<div class="mc-dw-kv"><span>Nächstes</span><b>${esc(day(b.next))}</b></div>` : ""}
+        ${b.size_mb ? `<div class="mc-dw-kv"><span>Größe</span><b>${b.size_mb >= 1024 ? `${fmt(b.size_mb / 1024, 1)} GB` : `${b.size_mb} MB`}</b></div>` : ""}
+        ${b.known ? `<div class="mc-dw-kv"><span>Ziele</span><b>${esc(b.agents.map((a) => `${a.name}${a.kind !== "other" && a.kind !== "nas" ? ` (${kind[a.kind]})` : a.kind === "nas" ? " (NAS)" : ""}`).join(", "))}</b></div>` : ""}
+        ${b.known && !b.on_nas && (ns.list || []).length ? `<p class="muted small" style="color:${b.external ? "var(--muted)" : "var(--mc-warn)"}"><ha-icon icon="mdi:information-outline"></ha-icon>${b.external ? "Backups liegen außer Haus, aber nicht auf dem NAS." : "Backups liegen nur auf Home Assistant."} So kommen sie auf den NAS: im QNAP eine Freigabe „HA-Backup“ anlegen, dann in Home Assistant unter Einstellungen › System › Speicher › „Netzwerkspeicher hinzufügen“ (Zweck „Backup“) und unter Einstellungen › System › Backups als Ziel anhaken.</p>` : ""}</section>`);
+    }
+    return out.join("");
   }
 
   _netDevPop(key) {
@@ -17885,6 +17933,8 @@ span.mc-chip { cursor:default; }
 .mc-dw-jr { display:flex; gap:14px; align-items:center; } .mc-dw-jr .grow { flex:1; min-width:0; }
 .mc-dw-ring { width:110px; height:110px; flex:none; } .mc-dw-ring circle { fill:none; stroke-width:9; stroke-linecap:round; } .mc-dw-ring circle.bg { stroke:var(--line); }
 .mc-dw-ring text { text-anchor:middle; font-size:19px; font-weight:700; fill:var(--primary-text-color); }
+.mc-nas-v { margin:6px 0 8px; } .mc-nas-vh { display:flex; justify-content:space-between; gap:8px; font-size:13.5px; } .mc-nas-vh small { color:var(--muted); text-align:right; }
+.mc-nas-bar { height:6px; border-radius:3px; background:var(--divider,rgba(127,127,127,.2)); overflow:hidden; margin-top:3px; } .mc-nas-bar i { display:block; height:100%; border-radius:3px; }
 .mc-dw-kv { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:13.5px; } .mc-dw-kv span { color:var(--muted); } .mc-dw-kv b { text-align:right; }
 .mc-dw-pic { margin-top:10px; border-radius:12px; overflow:hidden; background:var(--line); cursor:pointer; } .mc-dw-jr .mc-dw-pic { margin:0; width:110px; height:110px; flex:none; }
 .mc-dw-pic img { display:block; width:100%; height:100%; object-fit:contain; max-height:260px; }

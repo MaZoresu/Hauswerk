@@ -100,7 +100,8 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_bell_mute": None,
     "ww_sec": True,          # Sicherheits-Check (Haus-Technik)
     "ww_network": True,      # Netzwerk-Seite (Geräte aus FRITZ!Box Netzwerk)
-    "ww_net_new": True,      # neue, unbekannte Geräte melden    # an = kein Gong, nur Licht und Nachricht (z. B. Fokus des iPhones, Helfer „Baby schläft“)
+    "ww_net_new": True,      # neue, unbekannte Geräte melden
+    "ww_nas": True,          # NAS-Wächter (QNAP) und Backups von Home Assistant    # an = kein Gong, nur Licht und Nachricht (z. B. Fokus des iPhones, Helfer „Baby schläft“)
     "ww_guard": True,        # Garten-Wache: Person/Fahrzeug an der Kamera melden
     "ww_guard_when": "away_night",  # wann: niemand zu Hause oder nachts (22–6) · away · night · always
     "ww_guard_sensors": [],  # leer = automatisch (Bewegungs-Sensoren „Person“ bzw. „Fahrzeug“ der Kamera)
@@ -367,11 +368,100 @@ class Wachwerk:
     @perf.timed("wachwerk.minute")
     async def _async_tick(self, _now=None) -> None:
         await self.async_evaluate()
+        if self.settings.get("ww_nas", True):
+            self._nas_scan()
         if self.settings.get("ww_network", True):
             self._net_scan()
         sec = self._persist.get("sec") or {}
         if self.settings.get("ww_sec", True) and dt_util.utcnow().timestamp() - (sec.get("t") or 0) > 300:
             await self.async_security()
+
+    # ------------------------------------------------------------ NAS (QNAP) und Backups
+    def _nas_scan(self, now: float | None = None) -> list[dict[str, Any]]:
+        """NAS einlesen, Speicher-Verlauf je Tag merken, Probleme melden; Backups von Home Assistant prüfen."""
+        from . import nas  # noqa: PLC0415
+        now = now or dt_util.utcnow().timestamp()
+        p = self._persist
+        hist = p.setdefault("nas_hist", {})
+        lst = nas.collect(self.hass, hist, now)
+        changed = False
+        down = p.setdefault("nas_down", {})
+        for n in lst:
+            for v in n["volumes"]:
+                before = (hist.get(f"{n['id']}:{v['name']}") or [[0]])[-1][0]
+                nas.record(hist, f"{n['id']}:{v['name']}", v["pct"], now)
+                changed |= hist[f"{n['id']}:{v['name']}"][-1][0] != before if v["pct"] is not None else False
+            # nicht erreichbar ab 10 Min.
+            if not n["on"]:
+                if n["id"] not in down:
+                    down[n["id"]] = round(now)
+                    changed = True
+                if now - down[n["id"]] >= 600:
+                    self.haus.notify(f"ww_nas_off:{n['id']}", "nas", f"{n['name']} nicht erreichbar", f"seit {self._dur((now - down[n['id']]) / 60)} – Strom bzw. Netzwerk prüfen")
+            elif n["id"] in down:
+                mins = (now - down.pop(n["id"])) / 60
+                changed = True
+                self.haus.clear(f"ww_nas_off:{n['id']}")
+                if mins >= 10:
+                    self._event("net", f"{n['name']} wieder erreichbar – war {self._dur(mins)} weg")
+            told = set(p.get("nas_told") or [])
+            now_ids = set()
+            for i in n["issues"]:
+                if i["id"] == "off":
+                    continue
+                key = f"ww_nas:{n['id']}:{i['id']}"
+                now_ids.add(key)
+                if key not in told:
+                    told.add(key)
+                    changed = True
+                    self.log.add("security", f"{n['name']}: {i['text']}", None, module="wachwerk")
+                    self._event("net", f"{n['name']}: {i['text']}")
+                hint = ("Platte tauschen – vorher sichern!" if i["id"].startswith("drive:") else "Aufräumen oder erweitern" if i["id"].startswith("vol:")
+                        else "Lüftung und Staub prüfen" if "hot" in i["id"] or i["id"] == "temp" else "Im QNAP-Menü (QTS) nachsehen")
+                self.haus.notify(key, "nas", f"{n['name']}: {i['text']}", hint, actions=[{"title": "Ansehen", "uri": "/hauswerk/wachwerk/netzwerk"}])
+            for key in [k for k in told if k.startswith(f"ww_nas:{n['id']}:") and k not in now_ids]:
+                told.discard(key)
+                self.haus.clear(key)
+                changed = True
+            p["nas_told"] = sorted(told)[-100:]
+            # wichtig auf der Netzwerk-Seite (einmal vorschlagen – wer es abwählt, bleibt dabei)
+            net = getattr(self, "_net", None)
+            if net and n["on"]:
+                auto = set(p.get("net_auto") or [])
+                watch = set(p.get("net_watch") or [])
+                for d in net["devices"]:
+                    if d["key"] not in auto and (str(d["name"]).lower() == n["name"].lower() or (d.get("ha") or {}).get("id") == n["id"]):
+                        auto.add(d["key"])
+                        watch.add(d["key"])
+                        changed = True
+                p["net_auto"], p["net_watch"] = sorted(auto), sorted(watch)
+        self._nas = lst
+        # Backups von Home Assistant
+        b = nas.backup_info(self.hass, [n["name"] for n in lst], now)
+        self._backup = b
+        if b and b.get("failed"):
+            f = b["failed"]
+            self.haus.notify(f"ww_backup_fail:{f['at']}", "nas", "Backup fehlgeschlagen",
+                             (f"{f['why']} – " if f.get("why") else "") + "Einstellungen › System › Backups prüfen")
+            if p.get("backup_fail_told") != f["at"]:
+                p["backup_fail_told"] = f["at"]
+                self.log.add("security", "Backup fehlgeschlagen", f.get("why") or "", module="wachwerk")
+                changed = True
+        if changed:
+            self._save()
+        return lst
+
+    def nas_status(self) -> dict[str, Any] | None:
+        if not self.settings.get("ww_nas", True):
+            return None
+        from . import nas  # noqa: PLC0415
+        lst = getattr(self, "_nas", None)
+        if lst is None:
+            lst = self._nas_scan()
+        b = getattr(self, "_backup", None)
+        if not lst and not b:
+            return None
+        return {"list": lst, "backup": b, "disabled": nas.disabled_hint(self.hass) if lst else []}
 
     # ------------------------------------------------------------ Netzwerk (Geräte aus FRITZ!Box Netzwerk)
     def _net_scan(self, now: float | None = None) -> dict[str, Any]:
@@ -1720,6 +1810,7 @@ class Wachwerk:
                       "code": bool(alarm.attributes.get("code_arm_required")) if alarm is not None else False} if e.get("alarm") else None,
             "security": self._persist.get("sec") if self.settings.get("ww_sec", True) else None,
             "network": self.network_summary() if self.settings.get("ww_network", True) else None,
+            "nas": self.nas_status(),
             "bell": {"entity": e["bell"], "last": self._persist.get("bell_last"), "week": len(rings), "lat": self.bell_latency()} if e.get("bell") else None,
             "fire": "fire" in self._active, "water_alarm": "water" in self._active,
             "leave": self.leave_check() if getattr(self.haus, "away", False) else [],  # nur, wenn wirklich niemand zu Hause ist

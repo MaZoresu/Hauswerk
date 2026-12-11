@@ -156,6 +156,22 @@ async def async_check(hass: HomeAssistant, haus: Any, done: dict[str, float]) ->
         items.append({"id": "backup", "grp": "Backup", "lvl": "warn", "title": "Kein Backup gefunden", "text": "",
                       "fix": "Einstellungen › System › Backups: automatische Backups einrichten (verschlüsselt, auch außer Haus)"})
 
+    # --- Backup-Ziel und Fehlschlag (Backup-Manager von Home Assistant)
+    try:
+        from . import nas  # noqa: PLC0415
+        b = nas.backup_info(hass, [n["name"] for n in nas.collect(hass)], now)
+        if b and b.get("failed"):
+            f = b["failed"]
+            items.append({"id": "backup_fail", "grp": "Backup", "lvl": "bad", "title": "Letztes Backup fehlgeschlagen",
+                          "text": " · ".join(x for x in (dt_util.as_local(dt_util.utc_from_timestamp(f["at"])).strftime("%d.%m.%Y %H:%M"), f.get("why") or "") if x),
+                          "fix": "Einstellungen › System › Backups: Fehler ansehen, Ziel erreichbar?"})
+        if b and b.get("known") and not b.get("external"):
+            items.append({"id": "backup_ext", "grp": "Backup", "lvl": "warn", "title": "Backups nur auf Home Assistant",
+                          "text": "fällt der Rechner aus, sind auch die Backups weg",
+                          "fix": "Einstellungen › System › Speicher › Netzwerkspeicher hinzufügen (z. B. Freigabe auf dem NAS, Zweck „Backup“), dann unter Backups als Ziel wählen"})
+    except Exception:  # noqa: BLE001
+        pass
+
     checks = [{"id": k, "title": t, "text": x, "done": bool(done.get(k) and now - done[k] < CHECK_VALID_DAYS * DAY),
                "at": done.get(k)} for k, t, x in CHECKLIST]
     open_checks = sum(1 for c in checks if not c["done"])

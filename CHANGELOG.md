@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.64 – 11. Dezember 2026
+
+- **NAS-Wächter** (Wachwerk): liest den QNAP-Server aus der QNAP-Integration – Zustand, Festplatten mit Zustand, Temperatur und Modell, Speicher je Volume mit Balken und Prognose „voll in ~… Tagen“ (aus dem täglichen Verlauf), System- und CPU-Temperatur, Last, Netzwerkanschlüsse, Laufzeit. Karte auf Wachwerk › Netzwerk, Zeile in der Haus-Technik.
+- Meldungen (neue Art „NAS & Backups“): Platte defekt oder zu heiß, Volume ab 90 % voll bzw. voll in 30 Tagen, System zu heiß, NAS 10 Min. nicht erreichbar, Backup fehlgeschlagen. Hinweis bei Desktop-Platten (z. B. WD Green) und bei abgeschalteten Platten-Sensoren.
+- **Backups von Home Assistant**: letztes, nächstes, Größe, Ziele; Hinweis mit Anleitung, wenn die Backups nur auf Home Assistant und nicht auf dem NAS liegen. Im Sicherheits-Check zusätzlich „Backup fehlgeschlagen“ und „Backups nur auf Home Assistant“.
+- Der NAS wird auf der Netzwerk-Seite einmal als „wichtig“ markiert (30 Min. offline → Nachricht); wer es abwählt, bleibt dabei.
+- Wochenbericht: Zeile je NAS (Platten, volle Volumes, Hinweise) und Backup-Hinweis.
+- Behoben: Einstellungen › Wachwerk › Netzwerk öffnete die Einstellungen für Internet, WLAN & Strom. Heißt jetzt „Netzwerk & NAS“ mit Schalter „NAS & Backups“.
+
 ## 2026.12.63 – 11. Dezember 2026
 
 - Wachwerk › Netzwerk liest jetzt die Geräteliste von FRITZ!Box Netzwerk (Sensor „Geräte“) statt nur der Gerätetracker: WLAN-Band, Repeater („über …“), Gastnetz, Verbindungsrate und Signalqualität sind damit für alle Geräte da.

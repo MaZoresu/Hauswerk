@@ -95,7 +95,7 @@ KIND_MODULE = {
     "window": "heizwerk", "offline": "heizwerk", "frost": "heizwerk", "battery": "heizwerk", "cold": "heizwerk", "curve": "heizwerk", "vent": "heizwerk",
     "vent_done": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
     "mower": "beetwerk", "mower_guard": "beetwerk", "mower_care": "beetwerk", "irrigation": "beetwerk", "irrigation_alarm": "beetwerk", "smoke": "wachwerk", "water": "wachwerk",
-    "warn": "wachwerk", "door": "wachwerk", "detector": "wachwerk", "pollen": "wachwerk", "intruder": "wachwerk", "net": "wachwerk", "outage": "wachwerk", "problem": "wachwerk", "fridge": "wachwerk", "frostout": "wachwerk", "uv": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "vacuum": "putzwerk", "vacuum_alarm": "putzwerk", "print": "druckwerk", "print_alarm": "druckwerk", "appliance": "kraftwerk", "power": "kraftwerk",
+    "warn": "wachwerk", "door": "wachwerk", "detector": "wachwerk", "pollen": "wachwerk", "intruder": "wachwerk", "net": "wachwerk", "nas": "wachwerk", "outage": "wachwerk", "problem": "wachwerk", "fridge": "wachwerk", "frostout": "wachwerk", "uv": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "vacuum": "putzwerk", "vacuum_alarm": "putzwerk", "print": "druckwerk", "print_alarm": "druckwerk", "appliance": "kraftwerk", "power": "kraftwerk",
     "maint": "hauswerk", "weekly": "hauswerk", "waste": "hauswerk", "updates": "hauswerk",
 }
 MODULE_NAMES = {"heizwerk": "Heizwerk", "rollwerk": "Rollwerk", "kraftwerk": "Kraftwerk", "lichtwerk": "Lichtwerk",

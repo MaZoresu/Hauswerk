@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -5751,3 +5751,99 @@ def test_netzwerk_hostliste(hw):
     assert g["net"] == "gast" and g["band"] == "2,4 GHz" and g["wrong"] and r["wrong"] == ["aa:bb:cc:00:00:09"]
     tp = nz.throughput(hass)
     assert tp["down"] == {"v": 1.2, "u": "kB/s"} and tp["down_max"] == 111.3 and tp["uptime_s"] == 86400
+
+
+def test_nas_waechter(hw):
+    """NAS (QNAP): Sensoren je Gerät aus dem Register erkennen, Platten/Volumes/Temperaturen bewerten, Prognose „voll in …“,
+    Meldungen (Volume voll, Platte defekt, nicht erreichbar), NAS auf der Netzwerk-Seite als wichtig, Backups nur lokal/fehlgeschlagen."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 11, 15, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.config = types.SimpleNamespace(external_url=None)
+        hass.config_entries = types.SimpleNamespace(async_entries=lambda d=None: [])
+
+        def q(eid, state, name, **a):
+            REG[eid] = types.SimpleNamespace(entity_id=eid, device_id="qnap1", domain="sensor", disabled_by=None, platform="qnap")
+            hass.set(eid, state, {"friendly_name": name, **a}, name)
+        q("sensor.mazornas_status", "good", "MazorNAS Status")
+        q("sensor.mazornas_systemtemperatur", "37", "MazorNAS Systemtemperatur", unit_of_measurement="°C")
+        q("sensor.mazornas_cpu_auslastung", "9.3", "MazorNAS CPU-Auslastung", unit_of_measurement="%")
+        q("sensor.mazornas_eth0_link", "Up", "MazorNAS eth0 Link")
+        q("sensor.mazornas_betriebszeit", "2026-12-11T14:50:27+00:00", "MazorNAS Betriebszeit")
+        q("sensor.mazornas_volume_nutzung_filme", "91.3", "MazorNAS Volume-Nutzung (Filme)", unit_of_measurement="%")
+        q("sensor.mazornas_freier_speicherplatz_filme", "387.4", "MazorNAS Freier Speicherplatz (Filme)", unit_of_measurement="GiB")
+        q("sensor.mazornas_volume_nutzung_media", "20.5", "MazorNAS Volume-Nutzung (Media)", unit_of_measurement="%")
+        drv = {"Model": "WD40EZRX-00SPEB0", "Type": "hdd"}
+        q("sensor.mazornas_status_des_laufwerks_0_3", "OK", "MazorNAS Status des Laufwerks 0:3", Drive="0:3", **drv)
+        q("sensor.mazornas_laufwerk_0_3_temperatur", "30", "MazorNAS Laufwerk 0:3 Temperatur", Drive="0:3", unit_of_measurement="°C", **drv)
+        q("sensor.mazornas_status_des_laufwerks_0_1", "OK", "MazorNAS Status des Laufwerks 0:1", Drive="0:1", Model="SSD 840 EVO 500GB", Type="ssd")
+        hass.set("sensor.backup_letztes_erfolgreiches_automatisches_backup", "2026-12-11T06:49:22+00:00", {"device_class": "timestamp"})
+        hass.set("sensor.backup_zuletzt_versuchtes_automatisches_backup", "2026-12-11T06:28:49+00:00", {"device_class": "timestamp"})
+        hass.set("sensor.backup_grosse_des_letzten_erfolgreichen_automatischen_backups", "1033.8", {"unit_of_measurement": "MiB"})
+        hass.data["backup"] = types.SimpleNamespace(
+            config=types.SimpleNamespace(data=types.SimpleNamespace(create_backup=types.SimpleNamespace(agent_ids=["hassio.local"]))),
+            backup_agents={"hassio.local": types.SimpleNamespace(name="Home Assistant")})
+        # Netzwerk-Gerät des NAS (Tracker)
+        hass.set("device_tracker.mazornas", "home", {"source_type": "router", "mac": "00:08:9B:FF:41:B3", "ip": "192.168.178.41", "host_name": "MazorNAS"}, "MazorNAS")
+        nas = importlib.import_module("hw.nas")
+        lst = nas.collect(hass)
+        assert len(lst) == 1
+        n = lst[0]
+        assert n["name"] == "MazorNAS" and n["on"] and n["temp"] == 37 and n["cpu"] == 9.3 and n["links"] == [{"name": "eth0", "up": True}] and n["boot"]
+        assert [d["id"] for d in n["drives"]] == ["0:1", "0:3"]
+        d3 = n["drives"][1]
+        assert d3["status"] == "OK" and d3["temp"] == 30 and d3["lvl"] == "ok" and d3["desktop"] and not n["drives"][0]["desktop"]
+        filme = next(v for v in n["volumes"] if v["name"] == "Filme")
+        assert filme["lvl"] == "warn" and filme["free"] == 387.4 and round(filme["size"]) == 4453
+        assert n["lvl"] == "warn" and [i["id"] for i in n["issues"]] == ["vol:Filme"]
+        # Prognose: 14 Tage von 85 auf 91,3 % → ~19 Tage
+        assert round(nas.eta_days([[0, 85.0], [14 * 86400, 91.3]], 91.3)) == 19
+        assert nas.eta_days([[0, 85.0], [3 * 86400, 91.3]], 91.3) is None
+        b = nas.backup_info(hass, ["MazorNAS"])
+        assert b["known"] and not b["external"] and not b["on_nas"] and b["size_mb"] == 1034 and b["failed"] is None
+        hass.data["backup"].config.data.create_backup.agent_ids = ["hassio.local", "hassio.mazornas_backup"]
+        b = nas.backup_info(hass, ["MazorNAS"])
+        assert b["external"] and b["on_nas"]
+
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        ww._net_scan()
+        ww._nas_scan()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        titles = [d.get("title") or "" for dom, _s, d in hass.calls if dom == "notify"]
+        assert any("MazorNAS: Filme 91 % voll" in t for t in titles)
+        n0 = len(titles)
+        ww._nas_scan()
+        await asyncio.sleep(0)
+        assert len([1 for dom, _s, d in hass.calls if dom == "notify"]) == n0          # nur einmal
+        assert "00:08:9b:ff:41:b3" in ww._persist["net_watch"]                          # NAS auf der Netzwerk-Seite wichtig
+        await ww.async_network("watch", "00:08:9b:ff:41:b3", False)
+        ww._nas_scan()
+        assert "00:08:9b:ff:41:b3" not in ww._persist["net_watch"]                      # abgewählt bleibt abgewählt
+        st = ww.status()["nas"]
+        assert st["list"][0]["name"] == "MazorNAS" and st["backup"]["on_nas"]
+        # Platte defekt → Meldung
+        hass.set("sensor.mazornas_status_des_laufwerks_0_3", "Abnormal", {"friendly_name": "MazorNAS Status des Laufwerks 0:3", "Drive": "0:3", **drv})
+        ww._nas_scan()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert any("Platte 0:3 Abnormal" in (d.get("title") or "") for dom, _s, d in hass.calls if dom == "notify")
+        # NAS nicht erreichbar ab 10 Min.
+        hass.set("sensor.mazornas_status", "unavailable", {"friendly_name": "MazorNAS Status"})
+        ww._nas_scan()
+        NOW[0] += timedelta(minutes=11)
+        ww._nas_scan()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert any("MazorNAS nicht erreichbar" in (d.get("title") or "") for dom, _s, d in hass.calls if dom == "notify")
+        # Backup nur lokal → Sicherheits-Check
+        hass.data["backup"].config.data.create_backup.agent_ids = ["hassio.local"]
+        sec = await ww.async_security()
+        assert next(i for i in sec["items"] if i["id"] == "backup_ext")["lvl"] == "warn"
+
+    asyncio.run(run())

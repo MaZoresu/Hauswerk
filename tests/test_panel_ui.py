@@ -2860,7 +2860,7 @@ def test_wachwerk_mehr_ueberwachen_panel(panel):
     p.wait()
     tech = p.js(f"{EL}.shadowRoot.querySelector('.mc-tc').innerText")
     assert "ZigBee Hub Problem" in tech and "Internet" in tech and "Repeater-Garten offline" in tech and "Strom" in tech and "Kühlschrank" in tech, tech
-    assert "3 auffällig" in tech and "Homematic-Access-Point" in tech and "HmIP_Router seit" in tech, tech
+    assert "4 auffällig" in tech and "Homematic-Access-Point" in tech and "HmIP_Router seit" in tech, tech
     assert "Heute 2× Person" in p.js(f"{EL}.shadowRoot.querySelector('.mc-gd').innerText")
     assert p.has('.mc-gd [data-action="bw-svc"][data-e="siren.garten_sirene"][data-s="turn_on"]')
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
@@ -3441,3 +3441,24 @@ def test_wachwerk_netzwerk_seite(panel):
     p.click('.mc-page [data-action="net-do"][data-a="known"]')
     p.wait(300)
     assert any(m.get("action") == "known" and m.get("key") == "aa:99" for m in p.sent())
+
+
+
+def test_wachwerk_nas_karte(panel):
+    """NAS-Karte auf Wachwerk › Netzwerk und Zeile in der Haus-Technik; Einstellung „NAS & Backups“."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("network")
+    p.wait(600)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("MazorNAS", "Filme 91 % voll", "voll in ~19 Tagen", "Platte 0:3", "keine NAS-Platte", "Backups von Home Assistant", "nur lokal",
+              "Netzwerkspeicher hinzufügen"):
+        assert w in txt, (w, txt)
+    p.view("security")
+    p.wait(500)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    assert "MazorNAS" in txt, txt
+    p.js(f"{EL}._openPop && {EL}._openPop('wwlan')")
+    p.wait(400)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop') && {EL}.shadowRoot.querySelector('#pop').innerText") or ""
+    assert "NAS & Backups" in pop and "Netzwerk-Seite" in pop, pop

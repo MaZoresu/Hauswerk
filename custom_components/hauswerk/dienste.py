@@ -1395,6 +1395,19 @@ class Dienste:
             except Exception:  # noqa: BLE001
                 pass
         ww = self._mod(MODULE_SECURITY)
+        try:
+            ns = ww.nas_status() if ww is not None else None
+            for n in (ns or {}).get("list") or []:
+                bits = [f"{len(n['drives'])} Platten " + ("ok" if all(d["lvl"] in ("ok", "na") for d in n["drives"]) else "auffällig")] if n["drives"] else []
+                bits += [f"{v['name']} {v['pct']:.0f} %" + (f" (voll in ~{v['eta']:.0f} Tagen)" if v.get("eta") is not None and v["eta"] <= 120 else "")
+                         for v in n["volumes"] if v["pct"] is not None and (v["pct"] >= 80 or (v.get("eta") is not None and v["eta"] <= 120))]
+                bits += [i["text"] for i in n["issues"] if not i["id"].startswith("vol:")]
+                lines.append(f"🗄️ {n['name']}: " + (" · ".join(bits) or "alles in Ordnung"))
+            b = (ns or {}).get("backup")
+            if b and (b.get("failed") or (b.get("known") and not b.get("external"))):
+                lines.append("💾 Backup: " + ("letztes fehlgeschlagen" if b.get("failed") else "liegt nur auf Home Assistant – Ziel auf dem NAS einrichten"))
+        except Exception:  # noqa: BLE001
+            pass
         sec = (ww._persist.get("sec") if ww is not None and ww.settings.get("ww_sec", True) else None) or {}
         bad = [i["title"] for i in sec.get("items") or [] if i.get("lvl") != "ok"]
         if bad:
