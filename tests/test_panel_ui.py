@@ -3549,3 +3549,13 @@ def test_netzwerk_modul(panel):
     p.view("security")
     p.wait(300)
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.heatnav .hnav').length") == 0
+
+
+def test_tablet_modulleiste_passt(tablet):
+    """Wand-Tablet: alle Module samt Start und Einstellungen passen in die Leiste – bei wenig Höhe enger bzw. ohne Namen, nie abgeschnitten."""
+    p = tablet
+    for w, h in ((1280, 800), (1024, 600), (800, 480), (600, 960)):
+        p.page.set_viewport_size({"width": w, "height": h})
+        p.wait(400)
+        sh, ch, n = p.js(f"(() => {{ const r = {EL}.shadowRoot.getElementById('rail'); return [r.scrollHeight, r.clientHeight, r.querySelectorAll('.ri').length]; }})()")
+        assert sh <= ch + 1 and n >= 11, (w, h, sh, ch, n)

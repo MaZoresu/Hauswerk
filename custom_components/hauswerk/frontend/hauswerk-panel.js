@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.68";
+const VERSION = "2026.12.69";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1550,7 +1550,7 @@ class HauswerkPanel extends HTMLElement {
     const bnav = this.shadowRoot.getElementById("bnav");
     if (bnav && this._setHtml(bnav, this._data && !this._error ? this._bnavHtml() : "")) bnav.classList.toggle("many", bnav.children.length > 7);
     const rail = this.shadowRoot.getElementById("rail");
-    this._setHtml(rail, this._data && !this._error && this._tablet ? this._railHtml() : "");
+    if (this._setHtml(rail, this._data && !this._error && this._tablet ? this._railHtml() : "")) this._railFit();
     const chips = this.shadowRoot.getElementById("chips");
     if (chips)
       this._setHtml(chips,
@@ -2133,7 +2133,20 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Seite ohne Scrollen: Größe (und bei Listen zwei Spalten) so wählen, dass alles auf eine Seite passt – höchstens zwei Seiten zum Wischen. */
+  /** Modul-Leiste: passen nicht alle Einträge in die Höhe, erst enger, dann ohne Namen – nie abgeschnitten. */
+  _railFit() {
+    const rail = this.shadowRoot?.getElementById("rail");
+    if (!rail || !this._tablet || !rail.children.length) return;
+    rail.classList.remove("dense", "tight");
+    for (const c of ["dense", "tight"]) {
+      if (rail.scrollHeight <= rail.clientHeight + 1) break;
+      rail.classList.add(c);
+    }
+    rail.scrollTop = 0;
+  }
+
   _tabletFit(full = false) {
+    this._railFit();
     this._tabletWidth();
     const main = this.shadowRoot.getElementById("main");
     const box = main?.querySelector(".tpages");
@@ -19956,6 +19969,12 @@ pre.code { margin:6px 0 10px; padding:10px 14px; border-radius:10px; background:
   .rail .ri span { display:none; }
   .rail .ri { min-height:48px; }
 }
+:host([tablet]) .rail.dense { gap:2px; padding-top:6px; padding-bottom:calc(6px + env(safe-area-inset-bottom)); }
+.rail.dense .ri { padding:3px 4px; gap:2px; min-height:60px; max-height:60px; box-sizing:border-box; }
+.rail.dense .ri .mlogo, .rail.dense .ri > ha-icon { width:30px; height:30px; --mdc-icon-size:28px; }
+.rail.dense .ri span { font-size:11.5px; }
+.rail.tight .ri span { display:none; }
+.rail.tight .ri { min-height:0; max-height:none; padding:6px 4px; }
 :host([tablet]) .top .ttl span { display:none; }
 :host([tablet]) .app { flex:1; min-height:0; width:100%; max-width:none; margin:0; padding:10px 20px 0; display:flex; flex-direction:column; }
 :host([tablet]) #main { order:1; flex:1; min-height:0; overflow:hidden; position:relative; }
