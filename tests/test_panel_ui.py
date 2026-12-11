@@ -3451,9 +3451,13 @@ def test_wachwerk_nas_karte(panel):
     p.view("network")
     p.wait(600)
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("MazorNAS", "Filme 91 % voll", "voll in ~19 Tagen", "Platte 0:3", "keine NAS-Platte", "Backups von Home Assistant", "nur lokal",
+    for w in ("MazorNAS", "1 Hinweis", "91 %", "voll in ~19 Tagen", "LAN 2× verbunden", "Desktop-Platten", "Backups von Home Assistant", "nur lokal",
               "Netzwerkspeicher hinzufügen"):
         assert w in txt, (w, txt)
+    bays = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mc-nas-box text')].map((t) => t.textContent).join('|')")
+    for w in ("0:1", "SSD", "28°", "leer", "0:3", "WD Green", "30°", "0:4", "WD Red", "33°"):
+        assert w in bays.split("|"), (w, bays)
+    assert p.js(f"{EL}.shadowRoot.querySelector('.mc-nas .mc-nas-box') !== null && {EL}.shadowRoot.querySelectorAll('.mc-nas .mc-nas-bar').length === 2")
     p.view("security")
     p.wait(500)
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")

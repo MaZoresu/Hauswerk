@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.65 – 11. Dezember 2026
+
+- NAS-Kachel neu gestaltet: der NAS von vorn mit seinen Schächten – je Platte Zustands-LED, Typ (SSD, WD Red, WD Green …) und Temperatur, leere Schächte gestrichelt, auffällige Platten farbig umrandet. Darunter eine kurze Zeile (Temperatur, Last, RAM, LAN, Laufzeit) und je Volume ein Balken mit frei/gesamt und Prognose.
+
 ## 2026.12.64 – 11. Dezember 2026
 
 - **NAS-Wächter** (Wachwerk): liest den QNAP-Server aus der QNAP-Integration – Zustand, Festplatten mit Zustand, Temperatur und Modell, Speicher je Volume mit Balken und Prognose „voll in ~… Tagen“ (aus dem täglichen Verlauf), System- und CPU-Temperatur, Last, Netzwerkanschlüsse, Laufzeit. Karte auf Wachwerk › Netzwerk, Zeile in der Haus-Technik.

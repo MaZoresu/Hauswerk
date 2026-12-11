@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.64";
+const VERSION = "2026.12.65";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -9637,17 +9637,17 @@ class HauswerkPanel extends HTMLElement {
     const gb = (v, u) => v == null ? "" : (u || "GiB") === "GiB" && v >= 1024 ? `${fmt(v / 1024, 1)} TB` : `${fmt(v, 0)} ${u === "GiB" ? "GB" : u || "GB"}`;
     const out = (ns.list || []).map((x) => {
       const head = `<div class="mc-ch"><span><ha-icon icon="mdi:nas"></ha-icon> ${esc(x.name)}</span><small style="color:${C[x.lvl]};font-weight:600">${!x.on ? "nicht erreichbar" : x.issues?.length ? `${x.issues.length} Hinweis${x.issues.length > 1 ? "e" : ""}` : "alles in Ordnung"}</small></div>`;
-      const facts = [x.status ? `Zustand ${x.status}` : "", x.temp != null ? `System ${Math.round(x.temp)} °C` : "", x.cpu_temp != null ? `CPU ${Math.round(x.cpu_temp)} °C` : "",
+      const lk = x.links || [], lkOff = lk.filter((l) => l.up === false);
+      const facts = [x.status && !["good", "ok", "normal"].includes(String(x.status).toLowerCase()) ? `Zustand ${x.status}` : "", x.temp != null ? `${Math.round(x.temp)} °C` : "",
         x.cpu != null ? `Last ${Math.round(x.cpu)} %` : "", x.ram != null ? `RAM ${Math.round(x.ram)} %` : "",
-        x.boot ? `läuft seit ${this._wwAgo(new Date(x.boot * 1000).toISOString()).replace(/^vor /, "")}` : "",
-        ...(x.links || []).map((l) => `${l.name} ${l.up === false ? "getrennt" : "verbunden"}`)].filter(Boolean).join(" · ");
-      const iss = (x.issues || []).map((i) => `<div class="mc-ww-li"><ha-icon icon="mdi:alert-outline" style="color:${C[i.lvl]}"></ha-icon><span><b>${esc(i.text)}</b></span></div>`).join("");
+        lk.length ? (lkOff.length ? `${lkOff.map((l) => l.name).join(", ")} getrennt` : `LAN ${lk.length > 1 ? `${lk.length}× ` : ""}verbunden`) : "",
+        x.boot ? `läuft seit ${this._wwAgo(new Date(x.boot * 1000).toISOString()).replace(/^vor /, "")}` : ""].filter(Boolean).join(" · ");
+      const iss = (x.issues || []).filter((i) => !i.id.startsWith("vol:")).map((i) => `<div class="mc-ww-li"><ha-icon icon="mdi:alert-outline" style="color:${C[i.lvl]}"></ha-icon><span><b>${esc(i.text)}</b></span></div>`).join("");
       const vols = (x.volumes || []).map((v) => `<div class="mc-nas-v"><div class="mc-nas-vh"><b>${esc(v.name)}</b><small>${v.pct != null ? `${Math.round(v.pct)} %` : "–"}${v.free != null ? ` · ${gb(v.free, v.unit)} frei` : ""}${v.size ? ` von ${gb(v.size, v.unit)}` : ""}${v.eta != null ? ` · voll in ~${v.eta < 60 ? `${Math.round(v.eta)} Tagen` : `${Math.round(v.eta / 30)} Monaten`}` : ""}</small></div>
         <div class="mc-nas-bar"><i style="width:${Math.min(100, v.pct || 0)}%;background:${C[v.lvl]}"></i></div></div>`).join("");
-      const drives = (x.drives || []).map((d) => `<div class="mc-wwd"><ha-icon icon="${d.type === "ssd" ? "mdi:expansion-card-variant" : "mdi:harddisk"}" style="color:${C[d.lvl]}"></ha-icon><span class="grow">Platte ${esc(d.id)}${d.model ? ` <small class="muted">${esc(d.model)}${d.desktop ? " · keine NAS-Platte" : ""}</small>` : ""}</span><b style="color:${C[d.lvl]}">${esc(d.status || "–")}${d.temp != null ? ` · ${Math.round(d.temp)} °C` : ""}</b></div>`).join("");
       const desk = (x.drives || []).some((d) => d.desktop) ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Desktop-Platten (z. B. WD Green) sind nicht für den Dauerbetrieb gedacht – beim nächsten Tausch eine NAS-Platte (WD Red Plus, Seagate IronWolf) nehmen.</p>` : "";
       const dis = (ns.disabled || []).length ? `<p class="muted small" style="color:var(--mc-warn)"><ha-icon icon="mdi:eye-off-outline"></ha-icon>${ns.disabled.length} Platten-Sensoren sind in Home Assistant abgeschaltet – unter Einstellungen › Geräte › ${esc(x.name)} einschalten.</p>` : "";
-      return `<section class="card mc-card mc-ww-c">${head}<p class="muted small">${esc(facts)}</p>${iss}${vols}${drives}${desk}${dis}</section>`;
+      return `<section class="card mc-card mc-ww-c mc-nas">${head}${this._nasBays(x)}<p class="muted small mc-nas-f">${esc(facts)}</p>${iss}${vols}${desk}${dis}</section>`;
     });
     const b = ns.backup;
     if (b) {
@@ -9662,6 +9662,33 @@ class HauswerkPanel extends HTMLElement {
         ${b.known && !b.on_nas && (ns.list || []).length ? `<p class="muted small" style="color:${b.external ? "var(--muted)" : "var(--mc-warn)"}"><ha-icon icon="mdi:information-outline"></ha-icon>${b.external ? "Backups liegen außer Haus, aber nicht auf dem NAS." : "Backups liegen nur auf Home Assistant."} So kommen sie auf den NAS: im QNAP eine Freigabe „HA-Backup“ anlegen, dann in Home Assistant unter Einstellungen › System › Speicher › „Netzwerkspeicher hinzufügen“ (Zweck „Backup“) und unter Einstellungen › System › Backups als Ziel anhaken.</p>` : ""}</section>`);
     }
     return out.join("");
+  }
+
+  /** NAS von vorn: Schächte mit Platte (Zustands-LED, Typ, Temperatur) bzw. leer. */
+  _nasBays(x) {
+    const ds = x.drives || [];
+    if (!ds.length) return "";
+    const slot = (d) => { const m = String(d.id).match(/(\d+)\D*$/); return m ? +m[1] : 0; };
+    const by = new Map(ds.map((d) => [slot(d), d]));
+    const max = Math.max(...by.keys(), ds.length);
+    const n = Math.min(8, Math.max(max, 2));
+    const C = { ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)", na: "var(--muted)" };
+    const short = (d) => d.type === "ssd" ? "SSD" : /^WD\d+EF/i.test(d.model || "") ? "WD Red" : /^WD\d+(EZRX|EZAZ|EARS|EARX|EZRZ)/i.test(d.model || "") ? "WD Green"
+      : /^ST\d+VN/i.test(d.model || "") ? "IronWolf" : /^ST\d+DM/i.test(d.model || "") ? "Barracuda" : String(d.model || "Platte").split(/[\s-]/)[0].slice(0, 10);
+    const W = 300, pad = 12, gap = 8, bw = (W - 2 * pad - (n - 1) * gap) / n, H = 118;
+    const bays = Array.from({ length: n }, (_, i) => {
+      const d = by.get(i + 1);
+      const bx = pad + i * (bw + gap), cx = bx + bw / 2;
+      if (!d) return `<rect x="${bx}" y="10" width="${bw}" height="${H - 20}" rx="5" class="mc-nas-empty"/><text x="${cx}" y="${H / 2 + 4}" text-anchor="middle" class="mc-nas-t2">leer</text>`;
+      const lvl = d.lvl === "ok" && d.desktop ? "warn" : d.lvl;
+      return `<g><title>${esc(`Platte ${d.id}${d.model ? ` · ${d.model}` : ""} · ${d.status || "–"}${d.temp != null ? ` · ${Math.round(d.temp)} °C` : ""}${d.desktop ? " · keine NAS-Platte" : ""}`)}</title>
+        <rect x="${bx}" y="10" width="${bw}" height="${H - 20}" rx="5" class="mc-nas-bay" style="stroke:${lvl === "ok" || lvl === "na" ? "var(--divider-color,rgba(127,127,127,.35))" : C[lvl]};stroke-width:${lvl === "ok" || lvl === "na" ? 0.8 : 1.6}"/>
+        <circle cx="${cx}" cy="24" r="4" style="fill:${C[d.lvl]}"/>
+        <text x="${cx}" y="${H / 2 - 4}" text-anchor="middle" class="mc-nas-t1">${esc(d.id)}</text>
+        <text x="${cx}" y="${H / 2 + 13}" text-anchor="middle" class="mc-nas-t2" style="${d.desktop ? "fill:var(--mc-warn)" : ""}">${esc(short(d))}</text>
+        <text x="${cx}" y="${H - 20}" text-anchor="middle" class="mc-nas-t1" style="font-weight:400">${d.temp != null ? `${Math.round(d.temp)}°` : esc(d.status || "–")}</text></g>`;
+    }).join("");
+    return `<svg class="mc-nas-box" viewBox="0 0 ${W} ${H}" role="img" aria-label="Festplatten"><rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="10" class="mc-nas-case"/>${bays}</svg>`;
   }
 
   _netDevPop(key) {
@@ -17933,6 +17960,9 @@ span.mc-chip { cursor:default; }
 .mc-dw-jr { display:flex; gap:14px; align-items:center; } .mc-dw-jr .grow { flex:1; min-width:0; }
 .mc-dw-ring { width:110px; height:110px; flex:none; } .mc-dw-ring circle { fill:none; stroke-width:9; stroke-linecap:round; } .mc-dw-ring circle.bg { stroke:var(--line); }
 .mc-dw-ring text { text-anchor:middle; font-size:19px; font-weight:700; fill:var(--primary-text-color); }
+.mc-nas-box { display:block; width:100%; max-width:420px; margin:8px auto 4px; } .mc-nas-case { fill:var(--secondary-background-color,rgba(127,127,127,.12)); stroke:var(--divider-color,rgba(127,127,127,.35)); stroke-width:.6; }
+.mc-nas-bay { fill:var(--card-background-color,#fff); } .mc-nas-empty { fill:none; stroke:var(--divider-color,rgba(127,127,127,.45)); stroke-width:.8; stroke-dasharray:4 3; }
+.mc-nas-t1 { font-size:13px; font-weight:600; fill:var(--primary-text-color); } .mc-nas-t2 { font-size:11px; fill:var(--secondary-text-color); } .mc-nas-f { margin:2px 0 6px; }
 .mc-nas-v { margin:6px 0 8px; } .mc-nas-vh { display:flex; justify-content:space-between; gap:8px; font-size:13.5px; } .mc-nas-vh small { color:var(--muted); text-align:right; }
 .mc-nas-bar { height:6px; border-radius:3px; background:var(--divider,rgba(127,127,127,.2)); overflow:hidden; margin-top:3px; } .mc-nas-bar i { display:block; height:100%; border-radius:3px; }
 .mc-dw-kv { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:13.5px; } .mc-dw-kv span { color:var(--muted); } .mc-dw-kv b { text-align:right; }
