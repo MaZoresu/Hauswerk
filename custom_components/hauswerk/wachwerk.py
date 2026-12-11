@@ -400,7 +400,7 @@ class Wachwerk:
                 if now - down[n["id"]] >= 600:
                     acts = [{"title": "Aufwecken", "do": "ww_nas_wake", "data": {"id": n["id"]}}] if self._nas_macs(n) else []
                     self.haus.notify(f"ww_nas_off:{n['id']}", "nas", f"{n['name']} nicht erreichbar", f"seit {self._dur((now - down[n['id']]) / 60)} – Strom bzw. Netzwerk prüfen",
-                                     actions=acts + [{"title": "Ansehen", "uri": "/hauswerk/wachwerk/netzwerk"}])
+                                     actions=acts + [{"title": "Ansehen", "uri": "/hauswerk/netzwerk/uebersicht"}])
             elif n["id"] in down:
                 mins = (now - down.pop(n["id"])) / 60
                 changed = True
@@ -417,11 +417,11 @@ class Wachwerk:
                 if key not in told:
                     told.add(key)
                     changed = True
-                    self.log.add("security", f"{n['name']}: {i['text']}", None, module="wachwerk")
+                    self.log.add("security", f"{n['name']}: {i['text']}", None, module="netzwerk")
                     self._event("net", f"{n['name']}: {i['text']}")
                 hint = ("Platte tauschen – vorher sichern!" if i["id"].startswith("drive:") else "Aufräumen oder erweitern" if i["id"].startswith("vol:")
                         else "Lüftung und Staub prüfen" if "hot" in i["id"] or i["id"] == "temp" else "Im QNAP-Menü (QTS) nachsehen")
-                self.haus.notify(key, "nas", f"{n['name']}: {i['text']}", hint, actions=[{"title": "Ansehen", "uri": "/hauswerk/wachwerk/netzwerk"}])
+                self.haus.notify(key, "nas", f"{n['name']}: {i['text']}", hint, actions=[{"title": "Ansehen", "uri": "/hauswerk/netzwerk/uebersicht"}])
             for key in [k for k in told if k.startswith(f"ww_nas:{n['id']}:") and k not in now_ids]:
                 told.discard(key)
                 self.haus.clear(key)
@@ -452,7 +452,7 @@ class Wachwerk:
                 changed = True
                 name = n["name"] if n else "NAS"
                 self.haus.notify(f"ww_nas_wake:{wk['id']}", "nas", f"{name} reagiert nicht", "Wake-on-LAN im QNAP eingeschaltet? (Systemsteuerung › Hardware › Allgemein) – sonst Strom prüfen")
-                self.log.add("security", f"{name} reagiert nicht auf Wake-on-LAN", None, module="wachwerk")
+                self.log.add("security", f"{name} reagiert nicht auf Wake-on-LAN", None, module="netzwerk")
         self._nas = lst
         # Backups von Home Assistant
         b = nas.backup_info(self.hass, [n["name"] for n in lst], now)
@@ -463,7 +463,7 @@ class Wachwerk:
                              (f"{f['why']} – " if f.get("why") else "") + "Einstellungen › System › Backups prüfen")
             if p.get("backup_fail_told") != f["at"]:
                 p["backup_fail_told"] = f["at"]
-                self.log.add("security", "Backup fehlgeschlagen", f.get("why") or "", module="wachwerk")
+                self.log.add("security", "Backup fehlgeschlagen", f.get("why") or "", module="netzwerk")
                 changed = True
         if changed:
             self._save()
@@ -493,12 +493,12 @@ class Wachwerk:
                     await self.hass.services.async_call("wake_on_lan", "send_magic_packet", {"mac": m}, blocking=True)
                 ok = True
         except Exception as err:  # noqa: BLE001
-            self.log.add("error", f"{n['name']} aufwecken fehlgeschlagen", str(err), module="wachwerk")
+            self.log.add("error", f"{n['name']} aufwecken fehlgeschlagen", str(err), module="netzwerk")
             return False
         if ok:
             self._persist["nas_wake"] = {"id": n["id"], "at": round(dt_util.utcnow().timestamp())}
             self.haus.clear(f"ww_nas_wake:{n['id']}")
-            self.log.add("security", f"{n['name']} wird aufgeweckt", by or "", module="wachwerk")
+            self.log.add("security", f"{n['name']} wird aufgeweckt", by or "", module="netzwerk")
             self._save()
             self.haus.push_status()
         return ok
@@ -530,7 +530,7 @@ class Wachwerk:
             for d in res["devices"]:
                 known.setdefault(d["key"], {"name": d["name"], "t": round(now)})
             p["net_init"] = round(now)
-            self.log.add("security", "Netzwerk eingelesen", f"{res['n']} Geräte als bekannt gemerkt", module="wachwerk")
+            self.log.add("security", "Netzwerk eingelesen", f"{res['n']} Geräte als bekannt gemerkt", module="netzwerk")
             self._save()
             res = netzwerk.collect(self.hass, p, now)
         told = p.setdefault("net_told", [])
@@ -540,9 +540,9 @@ class Wachwerk:
                 what = " · ".join(x for x in (d["ip"], netzwerk.NETS.get(d["net"]), d["conn"]) if x)
                 self.haus.notify(f"ww_netnew:{d['key']}", "net", "Neues Gerät im Netz", f"{d['name']} – {what}",
                                  actions=[{"title": "Kenne ich", "do": "ww_net_known", "data": {"key": d["key"]}},
-                                          {"title": "Ansehen", "uri": "/hauswerk/wachwerk/netzwerk"}])
+                                          {"title": "Ansehen", "uri": "/hauswerk/netzwerk/uebersicht"}])
                 self._event("net", f"Neues Gerät: {d['name']}")
-                self.log.add("security", "Neues Gerät im Netz", f"{d['name']} · {what}", module="wachwerk")
+                self.log.add("security", "Neues Gerät im Netz", f"{d['name']} · {what}", module="netzwerk")
                 self._save()
             if d["watch"]:
                 key = f"ww_netwatch:{d['key']}"
@@ -563,7 +563,7 @@ class Wachwerk:
         if action == "known" and key:
             p.setdefault("net_known", {})[key] = {"name": str(value).strip()[:60] if value else name, "t": round(dt_util.utcnow().timestamp())}
             self.haus.clear(f"ww_netnew:{key}")
-            self.log.add("security", f"Netzwerk: {name} ist bekannt", by or "", module="wachwerk")
+            self.log.add("security", f"Netzwerk: {name} ist bekannt", by or "", module="netzwerk")
         elif action == "forget" and key:
             (p.get("net_known") or {}).pop(key, None)
             p["net_told"] = [k for k in p.get("net_told") or [] if k != key]

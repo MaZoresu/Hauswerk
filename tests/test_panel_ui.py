@@ -1439,7 +1439,7 @@ def test_einstellungen_neu_geordnet(panel):
     p.view("house")
     p.wait()
     tabs = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.setnav .sn')].map((b) => b.textContent.trim())")
-    assert tabs == ["Haus", "Heizwerk", "Rollwerk", "Kraftwerk", "Lichtwerk", "Beetwerk", "Wachwerk", "Putzwerk", "Druckwerk", "System"], tabs
+    assert tabs == ["Haus", "Heizwerk", "Rollwerk", "Kraftwerk", "Lichtwerk", "Beetwerk", "Wachwerk", "Putzwerk", "Druckwerk", "Netzwerk", "System"], tabs
     txt = p.js(f"{EL}.shadowRoot.querySelector('#set-list').innerText")
     assert "OFT GEBRAUCHT" in txt.upper() and "Dieses Tablet" not in txt and "Als Tablet verwenden" in txt and "Funk-Auslastung" not in txt
     assert p.has(".srow .sr-v")
@@ -3420,11 +3420,13 @@ def test_wachwerk_netzwerk_seite(panel):
     p.view("network")
     p.wait(600)
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("Übersicht", "Geräte", "Server", "Internet", "4 online", "Mesh", "4 von 4", "MazorNAS", "Zu tun", "Neu: Galaxy-A52", "Kenne ich",
+    for w in ("Internet", "4 online", "Mesh", "4 von 4", "MazorNAS", "Zu tun", "Neu: Galaxy-A52", "Kenne ich",
               "ANTELA Kaffeemaschine im falschen Netz", "weitere zeigen"):
         assert w in txt, (w, txt)
     assert "iPhone Jens" not in txt                     # Geräteliste nicht auf der Übersicht
-    assert "Netzwerk" in p.js(f"[...{EL}.shadowRoot.querySelectorAll('.hnav')].map((b) => b.innerText).join('|')")
+    nav = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.hnav')].map((b) => b.innerText).join('|')")
+    assert "Übersicht" in nav and "Geräte" in nav and "Server" in nav, nav
+    assert p.js("location.pathname") == "/hauswerk/netzwerk/uebersicht"
     p.click('[data-action="net-todo"]')
     p.wait()
     assert "Schwach: Shelly Garage" in p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
@@ -3518,7 +3520,7 @@ def test_netzwerk_mesh_schwach_aufwecken(panel):
     p.wait(300)
     assert "nur Kueche" in p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     p.click('[data-action="net-node"][data-v=""]')
-    p.click('[data-action="net-tab"][data-v="over"]')
+    p.view("network")
     p.wait()
     p.js(f"(() => {{ const n = {EL}._status.wachwerk.nas.list[0]; n.on = false; n.wol = true; {EL}._renderMain(); }})()")
     p.wait(300)
@@ -3529,3 +3531,21 @@ def test_netzwerk_mesh_schwach_aufwecken(panel):
     p.click('[data-action="net-tab"][data-v="srv"]')
     p.wait(300)
     assert "Wird geweckt" in p.js(f"{EL}.shadowRoot.querySelector('.mc-nas').innerText")
+
+
+
+def test_netzwerk_modul(panel):
+    """Netzwerk ist ein eigenes Modul: in der Modulleiste, mit Startkachel, Einstellungen „nw“, alte Adresse leitet weiter."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("start")
+    p.wait(500)
+    assert "4 online" in p.js(f"{EL}.shadowRoot.querySelector('.mc-mod[data-tab=network]').innerText")
+    p.view("netset")
+    p.wait(400)
+    txt = p.js(f"{EL}.shadowRoot.getElementById('main').innerText")
+    assert "Netzwerk & NAS" in txt and "Benachrichtigungen" in txt, txt
+    assert p.js(f"(() => {{ history.replaceState(null, '', '/hauswerk/wachwerk/netzwerk'); return {EL}._viewFromPath(); }})()") == "network"
+    p.view("security")
+    p.wait(300)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.heatnav .hnav').length") == 0

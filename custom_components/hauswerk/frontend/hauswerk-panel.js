@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.67";
+const VERSION = "2026.12.68";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -142,8 +142,8 @@ const NK_KINDS = [
   { k: "water", g: "Wachwerk", icon: "mdi:water-alert", c: C.alert, title: "Wasser erkannt", def: "important", ex: ["Wasser erkannt!", "Wassermelder HWR"], text: "Ein Wassermelder meldet Feuchte – Leck, Waschmaschine, Keller." },
   { k: "warn", g: "Wachwerk", icon: "mdi:alert-outline", c: "#f59e0b", title: "Amtliche Warnung", def: "normal", ex: ["Amtliche Warnung vor Sturmböen", "Böen bis 70 km/h"], text: "Neue Warnung von NINA bzw. DWD, mit Überschrift und Text – einmal je Warnung." },
   { k: "intruder", g: "Wachwerk", icon: "mdi:cctv", c: "#ef4444", title: "Person im Garten", def: "important", ex: ["Person – Garten", "niemand zu Hause · Licht an"], text: "Die Kamera erkennt eine Person oder ein Fahrzeug, während die Garten-Wache aktiv ist – mit Bild und Knopf „Sirene“." },
-  { k: "net", g: "Wachwerk", icon: "mdi:web-off", c: "#64748b", title: "Internet & WLAN", def: "normal", ex: ["Internet war 12 Min. weg", "von 03:10 bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an"], text: "Nach einem Internet-Ausfall bzw. wenn ein Repeater 10 Min. offline ist." },
-  { k: "nas", g: "Wachwerk", icon: "mdi:nas", c: "#6366f1", title: "NAS & Backups", def: "normal", ex: ["MazorNAS: Filme 91 % voll", "Aufräumen oder erweitern"], text: "Platte defekt oder zu heiß, Speicher ab 90 % voll, NAS 10 Min. nicht erreichbar, Backup fehlgeschlagen." },
+  { k: "net", g: "Netzwerk", icon: "mdi:web-off", c: "#64748b", title: "Internet & WLAN", def: "normal", ex: ["Internet war 12 Min. weg", "von 03:10 bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an"], text: "Nach einem Internet-Ausfall bzw. wenn ein Repeater 10 Min. offline ist." },
+  { k: "nas", g: "Netzwerk", icon: "mdi:nas", c: "#6366f1", title: "NAS & Backups", def: "normal", ex: ["MazorNAS: Filme 91 % voll", "Aufräumen oder erweitern"], text: "Platte defekt oder zu heiß, Speicher ab 90 % voll, NAS 10 Min. nicht erreichbar, Backup fehlgeschlagen." },
   { k: "outage", g: "Wachwerk", icon: "mdi:power-plug-off-outline", c: "#f59e0b", title: "Stromausfall", def: "important", ex: ["Home Assistant war 23 Min. aus", "seit 02:14 Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen."], text: "Home Assistant war länger aus bzw. Smart Meter, Solarbank und CCU gehen zugleich offline." },
   { k: "problem", g: "Wachwerk", icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Gerät meldet ein Problem", def: "normal", ex: ["Heizung Temperatur Überhitzung", "meldet ein Problem"], text: "Ein Problem-Sensor (Heizung, Drucker, Mäher, Zigbee, Backup …) meldet seit 2 Min. ein Problem." },
   { k: "fridge", g: "Wachwerk", icon: "mdi:fridge-alert-outline", c: "#0ea5e9", title: "Kühlschrank", def: "important", ex: ["Kühlschrank läuft durch", "seit 2,0 Std. ohne Pause – Tür offen oder Dichtung undicht?"], text: "Kühlschrank stundenlang ohne Strom bzw. ohne Pause." },
@@ -169,7 +169,7 @@ const NK_BTNS = {
   storm: ["In 30 Min.", "Gesehen"], door: ["Schließen (Tor)", "In 30 Min.", "Gesehen"], mower_guard: ["Garten frei", "2 Std. belegt"], mower: ["Gesehen"],
   maint: ["Erledigt", "In 1 Woche"], print: ["Ansehen"], print_alarm: ["Ansehen", "Gesehen"], curve: ["Gesehen"], weekly: ["Hauswerk öffnen"], updates: ["Ansehen", "Gesehen"], power: ["Gesehen"], bell: ["Wachwerk öffnen"], waste: ["Erledigt"], battery: ["Gesehen"],
 };
-const NK_GROUPS = { Putzwerk: ["#0891b2", "logo:putzwerk"], Druckwerk: ["#7c3aed", "logo:druckwerk"], Heizwerk: ["#f97316", "logo:heizen"], "Lüften": ["#22d3ee", "mdi:weather-windy"], Rollwerk: ["#0ea5e9", "logo:rollwerk"], Kraftwerk: ["#eab308", "logo:kraftwerk"], Lichtwerk: ["#6366f1", "logo:lichtwerk"], Beetwerk: ["#16a34a", "logo:beetwerk"], Wachwerk: ["#dc2626", "logo:wachwerk"], Hauswerk: ["#14b8a6", "mdi:home-outline"] };
+const NK_GROUPS = { Putzwerk: ["#0891b2", "logo:putzwerk"], Druckwerk: ["#7c3aed", "logo:druckwerk"], Heizwerk: ["#f97316", "logo:heizen"], "Lüften": ["#22d3ee", "mdi:weather-windy"], Rollwerk: ["#0ea5e9", "logo:rollwerk"], Kraftwerk: ["#eab308", "logo:kraftwerk"], Lichtwerk: ["#6366f1", "logo:lichtwerk"], Beetwerk: ["#16a34a", "logo:beetwerk"], Wachwerk: ["#dc2626", "logo:wachwerk"], Netzwerk: ["#2563eb", "logo:netzwerk"], Hauswerk: ["#14b8a6", "mdi:home-outline"] };
 const NK_GICON = { App: "mdi:cellphone", Pushover: "mdi:message-badge-outline", Telegram: "mdi:send-circle-outline", "E-Mail": "mdi:email-outline", Sprachausgabe: "mdi:account-voice", Bildschirm: "mdi:tablet", Weitere: "mdi:bell-outline", "Home Assistant": "mdi:home-assistant" };
 /** Kanäle eines Kraftwerk-Geräts (alte Einträge: nur Dienstname, notify_ha). */
 const appChannels = (a) => [...new Set([...(a.notify || []).map((x) => (x.includes(":") || x === "ha" ? x : `svc:${x}`)), ...(a.notify_ha ? ["ha"] : [])])];
@@ -536,7 +536,6 @@ const BW_VIEWS = [
 ];
 const WW_VIEWS = [
   { id: "security", slug: "sicherheit", name: "Sicherheit", icon: "mdi:shield-home-outline" },
-  { id: "network", slug: "netzwerk", name: "Netzwerk", icon: "mdi:lan" },
   { id: "secset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const PW_VIEWS = [
@@ -552,13 +551,21 @@ const DW_VIEWS = [
   { id: "printhist", slug: "verlauf", name: "Verlauf", icon: "mdi:chart-timeline-variant" },
   { id: "printset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
+const NW_VIEWS = [
+  { id: "network", slug: "uebersicht", name: "Übersicht", icon: "mdi:view-dashboard-outline" },
+  { id: "netdev", slug: "geraete", name: "Geräte", icon: "mdi:devices" },
+  { id: "netsrv", slug: "server", name: "Server", icon: "mdi:nas" },
+  { id: "netset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
+];
+const NW_LIVE = ["network", "netdev", "netsrv"];
+const NW_POPS = ["wwlan"];
 const DW_POPS = ["dwprinter", "dwplug", "dwcost", "dwams", "dwmt"];
 const DW_LIVE = ["print", "printams", "printhist"];
 // Arten von Live-Kacheln (wie core.Haus.LIVE_KINDS)
 const LIVE_KINDS = [["vacuum", "Saugroboter"], ["mower", "Mähroboter"], ["appliance", "Waschmaschine & Co."], ["water", "Bewässerung"], ["vent", "Lüften"], ["print", "3D-Drucker"]];
 const PW_LIVE = ["vacuum", "vacrobot", "vachist"];
 // Seiten, die Werte aus der Meldung von Heizwerk (Räume, Wachwerk, Beetwerk, Wartung, Termine …) zeigen – sie folgen jeder Meldung sofort
-const LIVE_STATUS_VIEWS = ["start", "overview", "vent", "boiler", "room", "security", "garden", "maint", "agenda", "network", ...PW_LIVE, ...DW_LIVE];
+const LIVE_STATUS_VIEWS = ["start", "overview", "vent", "boiler", "room", "security", "garden", "maint", "agenda", ...NW_LIVE, ...PW_LIVE, ...DW_LIVE];
 // Fenster, die nur anzeigen (keine Eingaben) und Werte aus dieser Meldung zeigen – ändert sich ihr Inhalt, werden sie nachgezogen
 const LIVE_POPS = /^(presq$|kwrun:|vent:|upd:|hdev:|bwz:)/;
 const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleaning: "saugt", returning_home: "fährt heim", idle: "bereit", paused: "pausiert", error: "Fehler",
@@ -628,7 +635,7 @@ const KW_VIEWS = [
   { id: "kwset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 // Einstellungsseiten der Module: nur noch über Einstellungen (Zahnrad) erreichbar, nicht in der Unterleiste der Module
-const SET_VIEWS = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "plans"];
+const SET_VIEWS = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset", "plans"];
 const MODULES = [
   { id: "heizen", no: 1, name: "Heizwerk", icon: "mdi:radiator", logo: "heizen", views: HEAT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "rollwerk", no: 2, name: "Rollwerk", icon: "mdi:window-shutter", logo: "rollwerk", views: SHUT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
@@ -638,8 +645,9 @@ const MODULES = [
   { id: "wachwerk", no: 6, name: "Wachwerk", icon: "mdi:shield-home-outline", logo: "wachwerk", views: WW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "putzwerk", no: 7, name: "Putzwerk", icon: "mdi:robot-vacuum", logo: "putzwerk", views: PW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "druckwerk", no: 8, name: "Druckwerk", icon: "mdi:printer-3d", logo: "druckwerk", views: DW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
+  { id: "netzwerk", no: 9, name: "Netzwerk", icon: "mdi:lan", logo: "netzwerk", views: NW_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
 ];
-const SUB_VIEWS = [...HEAT_VIEWS, ...SHUT_VIEWS, ...KW_VIEWS, ...LW_VIEWS, ...BW_VIEWS, ...WW_VIEWS, ...PW_VIEWS, ...DW_VIEWS];
+const SUB_VIEWS = [...HEAT_VIEWS, ...SHUT_VIEWS, ...KW_VIEWS, ...LW_VIEWS, ...BW_VIEWS, ...WW_VIEWS, ...PW_VIEWS, ...DW_VIEWS, ...NW_VIEWS];
 // Symbol eines Verbrauchers nach seinem Namen (erster Treffer zählt)
 const KW_ICONS = [
   [/w(ä|ae)rmepumpe|heat ?pump|\bwp\b/, "mdi:heat-pump-outline"], [/wallbox|e-?auto|\bev\b|lades(ä|ae)ule|laden|charger|auto/, "mdi:ev-station"],
@@ -666,7 +674,7 @@ const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint:
   ...Object.fromEntries(SHUT_VIEWS.map((v) => [v.id, `rollwerk/${v.slug}`])), ...Object.fromEntries(KW_VIEWS.map((v) => [v.id, `kraftwerk/${v.slug}`])),
   ...Object.fromEntries(LW_VIEWS.map((v) => [v.id, `lichtwerk/${v.slug}`])), ...Object.fromEntries(BW_VIEWS.map((v) => [v.id, `beetwerk/${v.slug}`])),
   ...Object.fromEntries(WW_VIEWS.map((v) => [v.id, `wachwerk/${v.slug}`])), ...Object.fromEntries(PW_VIEWS.map((v) => [v.id, `putzwerk/${v.slug}`])),
-  ...Object.fromEntries(DW_VIEWS.map((v) => [v.id, `druckwerk/${v.slug}`])) };
+  ...Object.fromEntries(DW_VIEWS.map((v) => [v.id, `druckwerk/${v.slug}`])), ...Object.fromEntries(NW_VIEWS.map((v) => [v.id, `netzwerk/${v.slug}`])) };
 // Pop-ups von Rollwerk (Einstellungen unter Rollwerk › Einstellungen)
 const WIZ_USES = [
   { id: "wohnen", label: "Wohnzimmer", icon: "mdi:sofa-outline", comfort: 21, eco: 18, plan: "berufstaetig", match: /wohn|living|stube/ },
@@ -1421,6 +1429,7 @@ class HauswerkPanel extends HTMLElement {
       const slug = `heizen/${parts[2] || "raeume"}`;
       return Object.keys(SLUGS).find((k) => SLUGS[k] === slug) || "overview";
     }
+    if (parts[1] === "wachwerk" && parts[2] === "netzwerk") return "network";   // alte Adresse (bis 2026.12.67)
     // Module mit Unterseiten: /hauswerk/<modul>/<unterseite>, ohne Unterseite die erste
     const mod = MODULES.find((m) => m.id !== "heizen" && m.id === parts[1]);
     if (mod) return Object.keys(SLUGS).find((k) => SLUGS[k] === `${mod.id}/${parts[2] || ""}`) || mod.views[0];
@@ -1546,7 +1555,7 @@ class HauswerkPanel extends HTMLElement {
     if (chips)
       this._setHtml(chips,
         this._data && !this._error
-          ? (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security", "network"].includes(this._tab) ? this._wwNavHtml() : "")
+          ? (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security"].includes(this._tab) ? this._wwNavHtml() : "") + (NW_LIVE.includes(this._tab) ? this._nwNavHtml() : "")
           : "");
   }
 
@@ -1847,7 +1856,7 @@ class HauswerkPanel extends HTMLElement {
       shutters: this._viewShutters, shutset: () => this._settingsPage("rw"),
       kwflow: this._viewKwFlow, kwdev: this._viewKwDev, kwrep: this._viewKwRep, kwset: () => this._settingsPage("kw"),
       lights: this._viewLights, lwrep: this._viewLwRep, lightset: () => this._settingsPage("lw"),
-      garden: this._viewGarden, gardenset: () => this._settingsPage("bw"), security: this._viewSecurity, network: () => this._viewNetwork(), secset: () => this._settingsPage("ww"), vacuum: () => this._viewVacuum("rooms"), vacrobot: () => this._viewVacuum("robot"), vachist: () => this._viewVacuum("hist"), vacset: () => this._settingsPage("pw"),
+      garden: this._viewGarden, gardenset: () => this._settingsPage("bw"), security: this._viewSecurity, network: () => this._viewNetwork("over"), netdev: () => this._viewNetwork("dev"), netsrv: () => this._viewNetwork("srv"), netset: () => this._settingsPage("nw"), secset: () => this._settingsPage("ww"), vacuum: () => this._viewVacuum("rooms"), vacrobot: () => this._viewVacuum("robot"), vachist: () => this._viewVacuum("hist"), vacset: () => this._settingsPage("pw"),
       print: () => this._viewPrint("live"), printams: () => this._viewPrint("ams"), printhist: () => this._viewPrint("hist"), printset: () => this._settingsPage("dw") }[this._tab] || this._viewStart;
     let html;
     try {
@@ -2137,7 +2146,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "vacuum", "vacrobot", "vachist", "print", "printams", "printhist", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || ["report", "kwrep", "lwrep"].includes(tab);
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset", "network", "netdev", "netsrv", "vacuum", "vacrobot", "vachist", "print", "printams", "printhist", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || ["report", "kwrep", "lwrep"].includes(tab);
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       // Größe (Kompakt/Groß) als Zoom – die Breite so, dass gezoomt genau die Seite füllt (sonst ragt „Groß“ rechts hinaus)
@@ -2151,7 +2160,7 @@ class HauswerkPanel extends HTMLElement {
       if (dots) dots.innerHTML = "";
       return;
     }
-    const onePage = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "house"].includes(tab);
+    const onePage = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset", "house"].includes(tab);
     const ZOOMS = [1.4, 1.3, 1.2, 1.1, 1, 0.92, 0.85, 0.78, 0.72, 0.66, ...(onePage ? [0.6, 0.55] : [])].map((z) => Math.round(z * f * 100) / 100);
     const maxZ = Math.max(f, Math.min(1.4 * f, (W / 820) * f));
     const zs = ZOOMS.filter((z) => z <= maxZ + 0.001);
@@ -3280,6 +3289,16 @@ class HauswerkPanel extends HTMLElement {
       mods.push({ tab: "print", logo: "druckwerk", c: bad ? "var(--mc-err)" : "var(--mc-print)", name: "Druckwerk",
         val: bad ? "Hilfe!" : act ? (dst === "pause" ? "Pause" : isFinite(dpr) ? `${fmt(dpr, 0)} %` : "druckt") : { finish: "fertig", failed: "abgebr.", idle: "bereit" }[dst] || (dws.plug && dws.plug.on === false ? "aus" : "–"),
         sub: act && de && !isNaN(de) ? `fertig ${de.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : (dws.ams || []).some((u) => u.level === "wet") ? "AMS feucht" : (dws.maint || []).some((m) => m.due) ? "Wartung fällig" : "", on: act });
+    }
+    const wsN = st.wachwerk || {};
+    if (wsN.network?.n || wsN.nas?.list?.length) {
+      const N = wsN.network || {}, inet = wsN.more?.net?.online;
+      const x = (wsN.nas?.list || [])[0];
+      const todo = this._netTodo(this._netData, wsN.nas, wsN.more?.net || {}).n;
+      const bad = inet === false || (x && !x.on);
+      mods.push({ tab: "network", logo: "netzwerk", c: bad ? "var(--mc-err)" : todo || (N.new || []).length ? "var(--mc-warn)" : "var(--mc-net)", name: "Netzwerk",
+        val: inet === false ? "offline" : N.n ? `${N.online} online` : x ? (x.on ? "NAS ok" : "NAS aus") : "–",
+        sub: inet === false ? "Internet weg" : x && !x.on ? `${x.name} aus` : (N.new || []).length ? `${N.new.length} neu im Netz` : todo ? `${todo} zu tun` : x ? `${x.name} ok` : "", on: false });
     }
     const mt = this._status?.dienste?.tasks;
     if (mt) {
@@ -6226,7 +6245,6 @@ class HauswerkPanel extends HTMLElement {
       { g: "Haus", id: "wwgate", icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentore", sum: !(ws.gates || []).length ? "kein Garagentor gefunden" : `${ws.gates.map((g) => g.name).join(", ")} · ` + (p.ww_gate_remind === false ? "Erinnerung aus" : `Erinnerung ab Dunkelheit, spätestens ${p.ww_gate_time || "22:00"} Uhr${p.ww_gate_auto ? " · schließt nach 15 Min. selbst" : ""}`), words: "garage garagentor tor abends nacht schließen erinnerung" },
       { g: "Haus", id: "wwdoors", t: "oft", icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sum: `${list("ww_doors", E.doors)} · Hinweis nach ${p.ww_door_min ?? 30} Min.${p.ww_leave_check !== false ? " · Check beim Gehen" : ""}`, words: "haustür garage tor terrasse offen verlassen" },
       { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage", sum: E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", words: "alarmo alarmanlage scharf unscharf" },
-      { g: "Haus", id: "wwlan", icon: "mdi:lan", c: "#6366f1", title: "Netzwerk & NAS", sum: [p.ww_network === false ? "" : `Geräte aus FRITZ!Box Netzwerk${p.ww_net_new === false ? "" : " · neue Geräte melden"}`, p.ww_nas === false ? "" : "NAS & Backups"].filter(Boolean).join(" · ") || "aus", words: "netzwerk fritzbox geräte wlan lan gast neue geräte internet nas qnap server festplatte speicher backup sicherung" },
       { g: "Haus", id: "wwbell", icon: "mdi:doorbell", c: "#0ea5e9", title: "Klingel", sum: [E.bell ? this._entityName(E.bell) : "keine Klingel", p.ww_bell_sound ? `Gong ${p.ww_bell_vol ?? 40} %` : "",
           p.ww_bell_light ? `Licht ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[p.ww_bell_color || "yellow"]}` : "",
           p.ww_bell_mute ? `leise bei ${this._entityName(p.ww_bell_mute)}` : "", p.ww_bell_quiet ? `Ruhezeit ${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"}` : ""].filter(Boolean).join(" · "),
@@ -9556,11 +9574,32 @@ class HauswerkPanel extends HTMLElement {
           + `<p class="muted small">0 = diese Aufgabe aus.</p>` : ""}` };
   }
 
-  // ------------------------------------------------------------ Wachwerk › Netzwerk
-  _wwNavHtml() {
+  // ------------------------------------------------------------ Netzwerk (eigenes Modul; Daten aus Wachwerk)
+  _nwNavHtml() {
     const ws = this._status?.wachwerk || {};
     const N = ws.network || {};
-    const badge = (id) => (id === "network" && (N.new || []).length ? `<em class="warn">${N.new.length} neu</em>` : id === "network" && ws.net?.online === false ? `<em class="warn">offline</em>` : "");
+    const nas = ws.nas;
+    const todo = this._netTodo(this._netData, nas, ws.more?.net || {}).n;
+    const x = (nas?.list || [])[0];
+    const badge = (id) => (id === "network" && ws.more?.net?.online === false ? `<em class="warn">offline</em>` : id === "network" && todo ? `<em class="warn">${todo}</em>`
+      : id === "netdev" && (N.new || []).length ? `<em class="warn">${N.new.length} neu</em>` : id === "netsrv" && x && (!x.on || x.lvl !== "ok") ? `<em class="warn">${!x.on ? "aus" : "prüfen"}</em>` : "");
+    return `<nav class="heatnav">${NW_VIEWS.filter((v) => !v.hidden).map((v) => `<button class="hnav ${this._tab === v.id ? "on" : ""}" data-action="tab" data-tab="${v.id}"><ha-icon icon="${v.icon}"></ha-icon><span>${v.name}</span>${badge(v.id)}</button>`).join("")}</nav>`;
+  }
+
+  _nwRows(p) {
+    const ns = this._status?.wachwerk?.nas;
+    return [
+      { g: "Netzwerk", id: "wwlan", icon: "mdi:lan", c: "#2563eb", title: "Netzwerk & NAS", sum: [p.ww_network === false ? "" : `Geräte aus FRITZ!Box Netzwerk${p.ww_net_new === false ? "" : " · neue Geräte melden"}`, p.ww_nas === false ? "" : "NAS & Backups"].filter(Boolean).join(" · ") || "aus", words: "netzwerk fritzbox geräte wlan lan gast neue geräte internet nas qnap server festplatte speicher backup sicherung" },
+      { g: "Netzwerk", go: "secset", icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sum: "Ausfälle, Repeater, Access Points – in Wachwerk", words: "internet ausfall repeater strom" },
+      ...(ns?.list || []).map((x) => ({ g: "Server", go: "netsrv", icon: "mdi:nas", c: "#2563eb", title: x.name, sum: `${x.drives?.length || 0} Platten · ${(x.volumes || []).length} Bereiche${x.wol ? " · Wake-on-LAN" : ""}`, words: "nas qnap server platte" })),
+      { g: "Allgemein", id: "notify", icon: "mdi:bell-outline", c: "#64748b", title: "Benachrichtigungen", sum: "Internet & WLAN · NAS & Backups · neue Geräte", words: "benachrichtigung nachricht" },
+      { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "neue Geräte, Ausfälle, NAS", words: "protokoll" },
+    ];
+  }
+
+  _wwNavHtml() {
+    if (WW_VIEWS.filter((x) => !x.hidden).length < 2) return "";
+    const badge = () => "";
     return `<nav class="heatnav">${WW_VIEWS.filter((x) => !x.hidden).map((x) => `<button class="hnav ${this._tab === x.id ? "on" : ""}" data-action="tab" data-tab="${x.id}"><ha-icon icon="${x.icon}"></ha-icon><span>${x.name}</span>${badge(x.id)}</button>`).join("")}</nav>`;
   }
 
@@ -9570,7 +9609,7 @@ class HauswerkPanel extends HTMLElement {
     this._netBusy = true;
     this._ws({ type: "hauswerk/wachwerk/network" }).then((r) => { this._netData = r?.network || null; this._netAt = Date.now(); })
       .catch(() => { this._netAt = Date.now(); })
-      .finally(() => { this._netBusy = false; if (this._tab === "network") this._renderMain(); if (this._pop?.id?.startsWith?.("netdev:")) this._renderPop(); });
+      .finally(() => { this._netBusy = false; if (NW_LIVE.includes(this._tab)) this._renderMain(); if (this._pop?.id?.startsWith?.("netdev:")) this._renderPop(); });
   }
 
   _netSub(d, noNode = false) {
@@ -9579,21 +9618,19 @@ class HauswerkPanel extends HTMLElement {
       d.ha ? `${d.ha.n} Entität${d.ha.n !== 1 ? "en" : ""}${d.ha.bad.length ? ` · ${d.ha.bad.length} nicht erreichbar` : ""}` : ""].filter(Boolean).join(" · ");
   }
 
-  _viewNetwork() {
+  _viewNetwork(tab = "over") {
     const ws = this._status?.wachwerk || {};
     const net = ws.more?.net || ws.net || {};
     this._netLoad();
     const D = this._netData;
     const T = this._tablet;
     const devs = D?.devices || [];
-    const tab = this._netTab || "over";
     const nas = ws.nas;
     if (D && !D.source) {
       return `<div class="mc-page"><section class="card mc-card"><div class="mc-ch"><span>Keine Geräte gefunden</span></div><p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Die Netzwerk-Seite liest die Integration „FRITZ!Box Netzwerk“ (HACS) bzw. „FRITZ!Box Tools“. Ist eine davon eingerichtet, erscheinen die Geräte hier.</p></section>${this._wwNasCard(nas)}</div>`;
     }
     const todo = this._netTodo(D, nas, net);
-    const seg = (k, t, n) => `<button class="mc-chip ${tab === k ? "on" : ""}" data-action="net-tab" data-v="${k}"><span>${esc(t)}${n ? ` <em class="mc-net-n">${n}</em>` : ""}</span></button>`;
-    const segs = `<div class="mc-chips mc-net-seg">${seg("over", "Übersicht", todo.n)}${seg("dev", "Geräte")}${nas?.list?.length || nas?.backup ? seg("srv", "Server") : ""}
+    const segs = `<div class="mc-chips mc-net-seg"><small class="muted">${D?.t ? `Stand ${new Date(D.t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "lädt …"}</small>
       <span class="grow"></span><button class="icon-btn" data-action="net-reload" title="Aktualisieren" aria-label="Aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>
       <button class="icon-btn" data-action="pop-open" data-pop="netinfo" title="Erklärung" aria-label="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button></div>`;
     let body;
@@ -11933,6 +11970,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     if (scope === "ww") return this._wwRows(p);
     if (scope === "pw") return this._pwRows(p);
     if (scope === "dw") return this._dwRows(p);
+    if (scope === "nw") return this._nwRows(p);
     if (scope === "house" || scope === "sys") {
       const vac = {
         off: "Nur von Hand",
@@ -12145,7 +12183,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
           <div class="grow"><h2>Protokoll</h2><small>Was wann warum entschieden wurde · ${L.days || 14} Tage</small></div>
           <span class="lg-live ${L.live ? "on" : ""}" id="lg-live">${this._logLiveHtml()}</span>
         </div>
-        <div class="lg-chips">${[["", "Alles", "mdi:home-outline", "#94a3b8"], ["heizwerk", "Heizwerk & Haus", "logo:heizen", "#fb923c"], ["rollwerk", "Rollwerk", "logo:rollwerk", "#0ea5e9"], ["kraftwerk", "Kraftwerk", "logo:kraftwerk", "#f59e0b"], ["beetwerk", "Beetwerk", "logo:beetwerk", "#16a34a"], ["lichtwerk", "Lichtwerk", "logo:lichtwerk", "#6366f1"], ["wachwerk", "Wachwerk", "logo:wachwerk", "#dc2626"], ["putzwerk", "Putzwerk", "logo:putzwerk", "#0891b2"], ["druckwerk", "Druckwerk", "logo:druckwerk", "#7c3aed"]]
+        <div class="lg-chips">${[["", "Alles", "mdi:home-outline", "#94a3b8"], ["heizwerk", "Heizwerk & Haus", "logo:heizen", "#fb923c"], ["rollwerk", "Rollwerk", "logo:rollwerk", "#0ea5e9"], ["kraftwerk", "Kraftwerk", "logo:kraftwerk", "#f59e0b"], ["beetwerk", "Beetwerk", "logo:beetwerk", "#16a34a"], ["lichtwerk", "Lichtwerk", "logo:lichtwerk", "#6366f1"], ["wachwerk", "Wachwerk", "logo:wachwerk", "#dc2626"], ["putzwerk", "Putzwerk", "logo:putzwerk", "#0891b2"], ["druckwerk", "Druckwerk", "logo:druckwerk", "#7c3aed"], ["netzwerk", "Netzwerk", "logo:netzwerk", "#2563eb"]]
           .map(([id, name, icon, c]) => `<button class="lg-cat lg-mod ${(this._logMod || "") === id ? "on" : ""}" style="--c:${c}" data-action="log-mod" data-id="${id}">${String(icon).startsWith("logo:") ? `<span class="lg-logo">${modIcon(icon)}</span>` : `<ha-icon icon="${icon}"></ha-icon>`}${name}</button>`)
           .join("")}</div>
         <div class="lg-chips">${[["", "Alle Räume", "#94a3b8"], ...rooms.map((r) => [r.id, r.name, this._roomColor(r.id)])]
@@ -12190,8 +12228,8 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       const e = L.entries[i];
       if (!cats.has(e.cat) && LOG_CATS[e.cat]) continue;
       if (room && e.room !== room) continue;
-      if (["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk", "druckwerk"].includes(this._logMod) && e.mod !== this._logMod) continue;
-      if (this._logMod === "heizwerk" && ["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk", "druckwerk"].includes(e.mod)) continue;
+      if (["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk", "druckwerk", "netzwerk"].includes(this._logMod) && e.mod !== this._logMod) continue;
+      if (this._logMod === "heizwerk" && ["rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk", "druckwerk", "netzwerk"].includes(e.mod)) continue;
       if (q && !`${e.title} ${e.why || ""} ${roomName(e)} ${LOG_CATS[e.cat]?.name || ""}`.toLowerCase().includes(q)) continue;
       hits.push(e);
     }
@@ -12247,7 +12285,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
   /** Minimal Control: Kopf je Einstellungsbereich – Logo, „2 prüfen“ bzw. „Alles eingerichtet“, Experte und Sprung zur Seite des Moduls. */
   _mcSetHead(scope) {
     const M = { house: ["Hauswerk", "hauswerk", "start"], sys: ["System", "hauswerk", "log"], heat: ["Heizwerk", "heizen", "overview"], rw: ["Rollwerk", "rollwerk", "shutters"],
-      kw: ["Kraftwerk", "kraftwerk", "kwflow"], lw: ["Lichtwerk", "lichtwerk", "lights"], bw: ["Beetwerk", "beetwerk", "garden"], pw: ["Putzwerk", "putzwerk", "vacuum"], dw: ["Druckwerk", "druckwerk", "print"], ww: ["Wachwerk", "wachwerk", "security"] }[scope] || ["Hauswerk", "hauswerk", "start"];
+      kw: ["Kraftwerk", "kraftwerk", "kwflow"], lw: ["Lichtwerk", "lichtwerk", "lights"], bw: ["Beetwerk", "beetwerk", "garden"], pw: ["Putzwerk", "putzwerk", "vacuum"], dw: ["Druckwerk", "druckwerk", "print"], nw: ["Netzwerk", "netzwerk", "network"], ww: ["Wachwerk", "wachwerk", "security"] }[scope] || ["Hauswerk", "hauswerk", "start"];
     const mod = EXPERT_MOD[scope];
     const xon = mod && this._expertOn(mod);
     let rows = [], todo = [];
@@ -12278,12 +12316,12 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
   /** Ein Einstieg für alle Einstellungen: Reiter Haus · Heizwerk · Rollwerk · Kraftwerk · Lichtwerk · System. */
   _setNav(scope) {
     const items = [["house", "Haus", "logo:hauswerk", "house"], ["heat", "Heizwerk", "logo:heizen", "settings"], ["rw", "Rollwerk", "logo:rollwerk", "shutset"],
-      ["kw", "Kraftwerk", "logo:kraftwerk", "kwset"], ["lw", "Lichtwerk", "logo:lichtwerk", "lightset"], ["bw", "Beetwerk", "logo:beetwerk", "gardenset"], ["ww", "Wachwerk", "logo:wachwerk", "secset"], ["pw", "Putzwerk", "logo:putzwerk", "vacset"], ["dw", "Druckwerk", "logo:druckwerk", "printset"], ["sys", "System", "mdi:cog-outline", "house"]];
+      ["kw", "Kraftwerk", "logo:kraftwerk", "kwset"], ["lw", "Lichtwerk", "logo:lichtwerk", "lightset"], ["bw", "Beetwerk", "logo:beetwerk", "gardenset"], ["ww", "Wachwerk", "logo:wachwerk", "secset"], ["pw", "Putzwerk", "logo:putzwerk", "vacset"], ["dw", "Druckwerk", "logo:druckwerk", "printset"], ["nw", "Netzwerk", "logo:netzwerk", "netset"], ["sys", "System", "mdi:cog-outline", "house"]];
     return `<div class="setnav" role="tablist" aria-label="Einstellungen">${items.map(([k, l, i, tab]) => `<button class="sn ${scope === k ? "on" : ""}" role="tab" aria-selected="${scope === k}" data-action="set-nav" data-tab="${tab}" data-sys="${k === "sys" ? 1 : 0}"><span class="sn-ic">${modIcon(i)}</span><span>${l}</span></button>`).join("")}</div>`;
   }
 
 
-  _settingsList(scope = this._tab === "house" ? (this._setSys ? "sys" : "house") : this._tab === "shutset" ? "rw" : this._tab === "kwset" ? "kw" : this._tab === "lightset" ? "lw" : this._tab === "gardenset" ? "bw" : this._tab === "secset" ? "ww" : this._tab === "vacset" ? "pw" : this._tab === "printset" ? "dw" : "heat") {
+  _settingsList(scope = this._tab === "house" ? (this._setSys ? "sys" : "house") : this._tab === "shutset" ? "rw" : this._tab === "kwset" ? "kw" : this._tab === "lightset" ? "lw" : this._tab === "gardenset" ? "bw" : this._tab === "secset" ? "ww" : this._tab === "vacset" ? "pw" : this._tab === "printset" ? "dw" : this._tab === "netset" ? "nw" : "heat") {
     const q = (this._setQuery || "").toLowerCase().trim();
     const ex = this._expertOn(EXPERT_MOD[scope] || "haus");
     const all = this._settingRows(scope).filter((r) => !r.x || ex);
@@ -12804,7 +12842,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         this._renderMain();
       }).catch(() => {});
     }
-    if (this._setQuery && ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset"].includes(this._tab)) this._setHit = this._setQuery.trim();
+    if (this._setQuery && ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset"].includes(this._tab)) this._setHit = this._setQuery.trim();
     this._settings = clone(this._data.settings);
     this._pop = { id, draft };
     this._renderPop();
@@ -12899,7 +12937,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
   _popEnhance(host, body) {
     const sheet = host.querySelector(".sheet");
     if (!sheet || !body) return;
-    const setTab = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset"].includes(this._tab);
+    const setTab = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset"].includes(this._tab);
     const dock = setTab && window.innerWidth >= 1100 && !/^(search|setup|errtext|cwiz|rwiz)$/.test(this._pop.id);
     this.toggleAttribute("setdock", !!dock);
     host.querySelector(".backdrop")?.classList.toggle("dock", !!dock);
@@ -15905,23 +15943,20 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       }
       case "net-f":
         this._netF = el.dataset.v;
-        this._netTab = "dev";
-        this._renderMain();
+        if (this._tab !== "netdev") this._setView("netdev"); else this._renderMain();
         break;
       case "net-todo":
         this._netTodoAll = !this._netTodoAll;
         this._renderMain();
         break;
       case "net-tab":
-        this._netTab = el.dataset.v || "over";
         if (this._pop) this._closePop?.();
-        this._renderMain();
-        this.shadowRoot.querySelector(".mc-page")?.scrollIntoView?.({ block: "start" });
+        this._setView({ over: "network", dev: "netdev", srv: "netsrv" }[el.dataset.v] || "network");
         break;
       case "net-node":
         this._netNode = el.dataset.v || null;
-        if (this._netNode) { this._netTab = "dev"; this._netF = "all"; this._netQ = ""; }
-        this._renderMain();
+        if (this._netNode) { this._netF = "all"; this._netQ = ""; }
+        if (this._netNode && this._tab !== "netdev") this._setView("netdev"); else this._renderMain();
         break;
       case "net-grp": {
         const shut = this._netShut || (this._netShut = new Set(["__off"]));
@@ -16619,7 +16654,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       }
       case "settings-go":
         // zentrale Pop-ups unter Hauswerk-Einstellungen, alle anderen unter Heizwerk › Einstellungen
-        this._setView(PW_POPS.includes(el.dataset.sub) ? "vacset" : DW_POPS.includes(el.dataset.sub) ? "printset" : HOUSE_POPS.includes(el.dataset.sub) ? "house" : LW_POPS.includes(el.dataset.sub) ? "lightset" : BW_POPS.includes(el.dataset.sub) ? "gardenset" : WW_POPS.includes(el.dataset.sub) ? "secset" : RW_POPS.includes(el.dataset.sub) || el.dataset.sub?.startsWith("rwc:") || el.dataset.sub?.startsWith("rwp:") ? "shutset" : "settings");
+        this._setView(NW_POPS.includes(el.dataset.sub) ? "netset" : PW_POPS.includes(el.dataset.sub) ? "vacset" : DW_POPS.includes(el.dataset.sub) ? "printset" : HOUSE_POPS.includes(el.dataset.sub) ? "house" : LW_POPS.includes(el.dataset.sub) ? "lightset" : BW_POPS.includes(el.dataset.sub) ? "gardenset" : WW_POPS.includes(el.dataset.sub) ? "secset" : RW_POPS.includes(el.dataset.sub) || el.dataset.sub?.startsWith("rwc:") || el.dataset.sub?.startsWith("rwp:") ? "shutset" : "settings");
         if (el.dataset.sub) this._openPop(el.dataset.sub);
         break;
       case "person-new":
@@ -17705,6 +17740,16 @@ MODULE_LOGOS.druckwerk = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <path d="M20 29.8l4 2.2v4l-4-2.2z" fill="#fff" fill-opacity=".78"/>
   <path d="M28 29.8l-4 2.2v4l4-2.2z" fill="#fff" fill-opacity=".55"/>
 </svg>`;
+MODULE_LOGOS.netzwerk = `<svg viewBox="0 0 48 48" aria-hidden="true">
+  <defs><linearGradient id="nwlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#93c5fd"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs>
+  <rect width="48" height="48" rx="13" fill="url(#nwlg)"/>
+  <path d="M10.5 23.5 24 11.5l13.5 12" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M14.8 21.8V34.2a2.8 2.8 0 0 0 2.8 2.8h12.8a2.8 2.8 0 0 0 2.8-2.8V21.8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 25.2v3.6M24 28.8l-4.6 3.4M24 28.8l4.6 3.4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+  <circle cx="24" cy="24.6" r="2.4" fill="#fff"/>
+  <circle cx="19" cy="32.6" r="2.2" fill="#fff" fill-opacity=".85"/>
+  <circle cx="29" cy="32.6" r="2.2" fill="#fff" fill-opacity=".85"/>
+</svg>`;
 /** ha-icon oder – bei „logo:<modul>“ – das eigene Symbol des Moduls. */
 // Jede Kopie bekommt eigene IDs für den Farbverlauf: sonst bleibt sie leer, wenn die erste Kopie verborgen ist.
 let logoNo = 0;
@@ -17805,7 +17850,7 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 .rw-pbar { display:block; margin:4px 0; }
 /* ---------- Minimal Control (Test): Design-Tokens ---------- */
 :host([mc]) { --mc-clean:#0E7C93; } :host([mc][dark]) { --mc-clean:#5BC8DE; }
-:host([mc]) { --mc-print:#7c3aed; } :host([mc][dark]) { --mc-print:#a78bfa; }
+:host([mc]) { --mc-print:#7c3aed; --mc-net:#2563eb; } :host([mc][dark]) { --mc-print:#a78bfa; --mc-net:#60a5fa; }
 :host([mc]) { --mc-heat:#C76C26; --mc-power:#148876; --mc-shutter:#287ABD; --mc-on:#21865B; --mc-warn:#B86D17; --mc-err:#CB4545; --mc-light:#5B5BD6; --mc-garden:#3B7D3A; --mc-lamp:#C9A100; --mc-hand:#7C5CD6; }
 :host([mc][dark]) { --mc-heat:#F0A15B; --mc-power:#58D6B2; --mc-shutter:#75BAF4; --mc-on:#65D6A0; --mc-warn:#F3BE65; --mc-err:#F07878; --mc-light:#A5A8F7; --mc-garden:#8BD48A; --mc-lamp:#FACC15; --mc-hand:#B39DF5; }
 /* Startseite: Wetter und Anwesenheit stehen im eigenen Kopf – oben schlanker */

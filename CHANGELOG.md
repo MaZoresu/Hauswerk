@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.68 – 11. Dezember 2026
+
+- **Neues Modul Netzwerk** (eigenes Logo, Platz 9 in der Modulleiste, Startkachel „45 online · 2 zu tun“): Seiten **Übersicht · Geräte · Server** unter /hauswerk/netzwerk/…, eigene Einstellungen (Einstellungen › Netzwerk) und eigene Gruppe in den Benachrichtigungen („Internet & WLAN“, „NAS & Backups“) sowie im Protokoll. Die Netzwerk-Seite unter Wachwerk entfällt; die alte Adresse /hauswerk/wachwerk/netzwerk leitet weiter.
+- Nachrichten zu Netz und NAS kommen mit dem Netzwerk-Logo und öffnen die neue Übersicht.
+- Reiter-Badges: Übersicht (zu tun bzw. offline), Geräte (neu), Server (aus bzw. prüfen).
+
 ## 2026.12.67 – 11. Dezember 2026
 
 - **Netzwerk-Seite aufgeräumt:** drei Reiter **Übersicht · Geräte · Server** statt einer langen Seite.
