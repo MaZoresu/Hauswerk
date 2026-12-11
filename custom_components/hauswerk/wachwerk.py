@@ -97,7 +97,8 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_bell_light": None,   # Lampe, die beim Klingeln kurz leuchtet (danach wie vorher)
     "ww_bell_color": "yellow",  # Farbe: yellow · red · green · blue · purple · white
     "ww_bell_light_secs": 5,  # so lange
-    "ww_bell_mute": None,    # an = kein Gong, nur Licht und Nachricht (z. B. Fokus des iPhones, Helfer „Baby schläft“)
+    "ww_bell_mute": None,
+    "ww_sec": True,          # Sicherheits-Check (Haus-Technik)    # an = kein Gong, nur Licht und Nachricht (z. B. Fokus des iPhones, Helfer „Baby schläft“)
     "ww_guard": True,        # Garten-Wache: Person/Fahrzeug an der Kamera melden
     "ww_guard_when": "away_night",  # wann: niemand zu Hause oder nachts (22–6) · away · night · always
     "ww_guard_sensors": [],  # leer = automatisch (Bewegungs-Sensoren „Person“ bzw. „Fahrzeug“ der Kamera)
@@ -363,6 +364,31 @@ class Wachwerk:
     @perf.timed("wachwerk.minute")
     async def _async_tick(self, _now=None) -> None:
         await self.async_evaluate()
+        sec = self._persist.get("sec") or {}
+        if self.settings.get("ww_sec", True) and dt_util.utcnow().timestamp() - (sec.get("t") or 0) > 3600:
+            await self.async_security()
+
+    # ------------------------------------------------------------ Sicherheits-Check
+    async def async_security(self, check: str | None = None, done: bool | None = None, by: str | None = None) -> dict[str, Any]:
+        """Sicherheits-Check neu rechnen; mit check/done einen Punkt der Checkliste abhaken bzw. wieder öffnen."""
+        from . import sicherheit  # noqa: PLC0415
+        marks = self._persist.setdefault("sec_done", {})
+        if check:
+            if done:
+                marks[check] = round(dt_util.utcnow().timestamp())
+            else:
+                marks.pop(check, None)
+            label = next((t for k, t, _x in sicherheit.CHECKLIST if k == check), check)
+            self.log.add("security", f"Sicherheits-Check: {label} {'erledigt' if done else 'wieder offen'}", by or "", module="wachwerk")
+        old = self._persist.get("sec") or {}
+        res = await sicherheit.async_check(self.hass, self.haus, marks)
+        worse = [i for i in res["items"] if i["lvl"] != "ok" and i["id"] not in {x["id"] for x in old.get("items") or [] if x["lvl"] != "ok"}]
+        if old and worse:
+            self.log.add("security", "Sicherheits-Check: neuer Hinweis", " · ".join(i["title"] for i in worse), module="wachwerk")
+        self._persist["sec"] = res
+        self._save()
+        self.haus.push_status()
+        return res
 
     # ------------------------------------------------------------ Klingel
     @staticmethod
@@ -1593,6 +1619,7 @@ class Wachwerk:
             "doors": [item(x) for x in e["doors"]], "warnings": warns,
             "alarm": {"entity": e["alarm"], "state": alarm.state if alarm is not None else None,
                       "code": bool(alarm.attributes.get("code_arm_required")) if alarm is not None else False} if e.get("alarm") else None,
+            "security": self._persist.get("sec") if self.settings.get("ww_sec", True) else None,
             "bell": {"entity": e["bell"], "last": self._persist.get("bell_last"), "week": len(rings), "lat": self.bell_latency()} if e.get("bell") else None,
             "fire": "fire" in self._active, "water_alarm": "water" in self._active,
             "leave": self.leave_check() if getattr(self.haus, "away", False) else [],  # nur, wenn wirklich niemand zu Hause ist

@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.59 – 11. Dezember 2026
+
+### Neu – Wachwerk: Sicherheits-Check
+Neue Karte unter Wachwerk › Sicherheit: wie gut Home Assistant von außen geschützt ist. Wachwerk prüft stündlich und ändert nichts selbst; antippen zeigt je Punkt, was zu tun ist.
+- **Anmeldung:** Admins ohne Zwei-Faktor (rot), mehr als zwei Admins, Zugangstoken, die über ein Jahr nicht benutzt wurden.
+- **Fernzugriff:** Nabu Casa aktiv (gut) bzw. Hinweis bei einer eigenen externen Adresse (offener Port?).
+- **Cloud:** Integrationen über Hersteller-Clouds, mit lokaler Alternative (z. B. Tuya → LocalTuya, Bambu → LAN-Modus).
+- **Updates:** offene Sicherheits-Updates, Home Assistant nicht aktuell, Firmware der Homematic-Zentrale.
+- **Backup:** Alter des letzten Backups (gelb ab 7, rot ab 14 Tagen) bzw. kein Backup.
+- **Checkliste zum Abhaken** für das, was Home Assistant nicht sieht: FritzBox-Portfreigaben, UPnP, Gastnetz für IoT-Geräte, CCU-Passwort und -Firewall, Fernwartung des Wand-Tablets, Zwei-Faktor bei Cloud-Konten, Passwort-Manager. Ein Haken gilt ein Jahr.
+- Neue Hinweise stehen im Protokoll; im Wochenbericht eine Zeile „🔐 Sicherheit: …“, solange etwas offen ist.
+
 ## 2026.12.58 – 9. Dezember 2026
 
 ### Behoben – Druckwerk: „fertig um“ und Restzeit stimmten nicht

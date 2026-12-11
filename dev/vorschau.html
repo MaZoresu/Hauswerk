@@ -232,6 +232,13 @@ const status = {
     co: [{ entity: "binary_sensor.co_melder", name: "CO-Melder", state: "off", on: false }], water: [{ entity: "binary_sensor.wassermelder_hwr", name: "Wassermelder HWR", state: "off", on: false }],
     doors: [{ entity: "binary_sensor.kuche_tur", name: "Küche Tür", state: "on", on: true, since: new Date(Date.now() - 12 * 60000).toISOString() }, { entity: "cover.garagentor", name: "Garagentor", state: "open", on: true, since: new Date(Date.now() - 95 * 60000).toISOString() }],
     warnings: [{ entity: "binary_sensor.leipzig_warnung_1", title: "Amtliche Warnung vor Sturmböen", text: "Es treten Sturmböen bis 70 km/h auf." }],
+    security: { t: Math.floor(Date.now() / 1000) - 600, lvl: "bad", warn: 2, open_checks: 6, items: [
+      { id: "mfa", grp: "Anmeldung", lvl: "bad", title: "1 Admin ohne Zwei-Faktor", text: "Jens", fix: "Profil › Sicherheit › Multi-Faktor-Authentifizierung" },
+      { id: "remote", grp: "Fernzugriff", lvl: "ok", title: "Fernzugriff über Nabu Casa", text: "keine Portfreigabe nötig", fix: "" },
+      { id: "cloud", grp: "Cloud", lvl: "warn", title: "5 Integrationen über Hersteller-Clouds", text: "Bambu Lab, Tuya, Roborock, myVaillant, Anker Solix", fix: "Lokal geht: Tuya: LocalTuya" },
+      { id: "backup", grp: "Backup", lvl: "ok", title: "Letztes Backup vor 1 Tag", text: "10.12.2026 04:45", fix: "" }],
+      checks: [{ id: "ports", title: "FritzBox: keine Portfreigaben", text: "Internet › Freigaben leer", done: true, at: Math.floor(Date.now() / 1000) - 86400 },
+        { id: "upnp", title: "FritzBox: UPnP aus", text: "Heimnetz › Netzwerk", done: false }] },
     alarm: { entity: "alarm_control_panel.alarmo", state: "disarmed", code: false }, bell: { entity: "event.klingel", last: new Date(Date.now() - 3 * 3600e3).toISOString(), week: 4, lat: { n: 12, react: 9, light: 840, sound: null, light_miss: 1, slow: 2, last: { react: 11, light: 3400, sound: null, sound_miss: true } } },
     gate: { entity: "cover.garagentor", close: "cover.garagentor", open: true }, bell_quiet: false,
     gates: [{ entity: "cover.garagentor", close: "cover.garagentor", name: "Garagentor", ha_name: "Garagentor", open: true, state: "open" },
@@ -455,6 +462,7 @@ const hass = {
     if (msg.type === "hauswerk/dienste/photo") return { data: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#14b8a6"/><text x="200" y="160" font-size="40" text-anchor="middle" fill="#fff">1,6 bar</text></svg>') };
     if (msg.type === "hauswerk/putzwerk/cmd") return { status: status.putzwerk };
     if (msg.type === "hauswerk/druckwerk/cmd") return { status: status.druckwerk };
+    if (msg.type === "hauswerk/wachwerk/security") return { security: status.wachwerk.security };
     if (msg.type === "hauswerk/dienste/task_snooze") return { status: status.dienste };
     if (msg.type === "hauswerk/dienste/update") { if (msg.action === "skip") status.dienste.updates.items = status.dienste.updates.items.filter((u) => u.id !== msg.entity_id); return { backup: msg.action === "install" && msg.entity_id.includes("home_assistant"), status: status.dienste }; }
     if (msg.type === "update/release_notes") return "## Neu\n- Schnellere Suche\n\n## Breaking Changes\n- Alte Option entfernt";

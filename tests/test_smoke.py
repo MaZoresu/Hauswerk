@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -5572,5 +5572,54 @@ def test_druckwerk_ende_aus_restzeit_und_fortschritt(hw):
         t, src = dw.eta()
         assert src == "Restzeit + Fortschritt" and 21 * 3600 < t % 86400 < 22 * 3600, (t, src)
         assert dw.status()["eta"] == round(t)
+
+    asyncio.run(run())
+
+
+def test_wachwerk_sicherheits_check(hw):
+    """Sicherheits-Check: Admin ohne Zwei-Faktor (rot), altes Zugangstoken, eigene externe Adresse, Cloud-Integrationen,
+    Backup-Alter; Checkliste abhaken; neuer Hinweis ins Protokoll; Wochenbericht-Zeile."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        tok = lambda typ, name, days: types.SimpleNamespace(token_type=typ, client_name=name,  # noqa: E731
+                                                            last_used_at=NOW[0] - timedelta(days=days), created_at=NOW[0] - timedelta(days=days + 10))
+        jens = types.SimpleNamespace(name="Jens", is_active=True, system_generated=False, is_admin=True,
+                                     refresh_tokens={"a": tok("long_lived_access_token", "Alter Skript-Token", 500), "b": tok("normal", "iPhone", 0)})
+        jule = types.SimpleNamespace(name="Jule", is_active=True, system_generated=False, is_admin=False, refresh_tokens={})
+        mfa = {"Jens": {}}
+        async def users():
+            return [jens, jule]
+        async def enabled(u):
+            return mfa.get(u.name, {})
+        hass.auth = types.SimpleNamespace(async_get_users=users, async_get_enabled_mfa=enabled)
+        hass.config = types.SimpleNamespace(external_url="https://haus.example.org:8123")
+        hass.config_entries = types.SimpleNamespace(async_entries=lambda d=None: [])
+        hass.set("sensor.backup_last_successful_automatic_backup", (NOW[0] - timedelta(days=10)).isoformat(), {}, "Letztes Backup")
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        res = await ww.async_security()
+        by = {i["id"]: i for i in res["items"]}
+        assert by["mfa"]["lvl"] == "bad" and "Jens" in by["mfa"]["text"] and res["lvl"] == "bad"
+        assert by["tokens"]["lvl"] == "warn" and "Alter Skript-Token" in by["tokens"]["text"]
+        assert by["remote"]["lvl"] == "warn" and "haus.example.org" in by["remote"]["text"]
+        assert by["backup"]["lvl"] == "warn" and "10 Tagen" in by["backup"]["title"]
+        assert res["open_checks"] == len(res["checks"]) and ww.status()["security"]["warn"] == 4
+        # abhaken
+        res = await ww.async_security("ports", True, by="Jens")
+        assert next(c for c in res["checks"] if c["id"] == "ports")["done"] and res["open_checks"] == len(res["checks"]) - 1
+        # Zwei-Faktor eingerichtet → grün; neuer Hinweis (frisches Backup fehlt) landet im Protokoll
+        mfa["Jens"] = {"totp": "Authentifizierungs-App"}
+        hass.st.pop("sensor.backup_last_successful_automatic_backup")
+        res = await ww.async_security()
+        by = {i["id"]: i for i in res["items"]}
+        assert by["mfa"]["lvl"] == "ok"
+        # ein Haken gilt ein Jahr
+        NOW[0] += timedelta(days=370)
+        res = await ww.async_security()
+        assert not next(c for c in res["checks"] if c["id"] == "ports")["done"]
 
     asyncio.run(run())

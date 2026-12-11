@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.58";
+const VERSION = "2026.12.59";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -563,7 +563,7 @@ const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleani
   sleeping: "schläft", zoned_cleaning: "saugt Zone", segment_cleaning: "saugt Räume", spot_cleaning: "Punktreinigung", emptying_the_bin: "entleert den Behälter",
   washing_the_mop: "wäscht den Mopp", going_to_wash_the_mop: "fährt zum Mopp-Waschen", charger_disconnected: "nicht in der Station", locked: "gesperrt",
   manual_mode: "von Hand", remote_control_active: "Fernsteuerung", shutting_down: "schaltet ab", updating: "Update", docking: "dockt an", air_drying_stopping: "trocknet" };
-const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbell", "wwbellq", "wwsig", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
+const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbell", "wwbellq", "wwsig", "wwsec", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
 const POLLEN = { hasel: "Hasel", erle: "Erle", esche: "Esche", birke: "Birke", graeser: "Gräser", roggen: "Roggen", beifuss: "Beifuß", ambrosia: "Ambrosia" };
 const POLLEN_LVL = { 0.5: "keine–gering", 1: "gering", 1.5: "gering–mittel", 2: "mittel", 2.5: "mittel–hoch", 3: "hoch" };
 const BW_POPS = ["bwmower", "bwplan", "bwwater", "bwpause", "bwcare", "bwguard", "bwwatch", "bwzones", "bwprice", "bwtake", "bwheat", "bwseason", "bwplanw", "bwplanx"];
@@ -5683,6 +5683,7 @@ class HauswerkPanel extends HTMLElement {
     const todayC = this._wwToday(ws.today || []);
     const guardC = this._wwGuard(mo.guard);
     const techC = this._wwTech(mo);
+    const secC = this._wwSec(ws.security);
     // Ruhiges auf eine Zeile einklappen (antippen klappt auf); Auffälliges nach oben
     const xo = this._wwOpen || (this._wwOpen = new Set());
     const calm = (k, icon, title, sum, html) => html && !xo.has(k) ? `<section class="card mc-card mc-calm" role="button" data-action="ww-x" data-k="${k}"><ha-icon icon="${icon}"></ha-icon><b>${esc(title)}</b><small>${esc(sum)}</small><ha-icon class="nk-chev" icon="mdi:chevron-down"></ha-icon></section>` : html;
@@ -5692,6 +5693,7 @@ class HauswerkPanel extends HTMLElement {
     const cards = [
       [warn, nW || ws.wx?.active || ws.fire || ws.water_alarm],
       [techC && techOk ? calm("tech", "mdi:server-network", "Haus-Technik", "alles läuft", techC) : techC, !techOk],
+      [secC && ws.security?.lvl === "ok" ? calm("sec", "mdi:shield-lock-outline", "Sicherheits-Check", ws.security.open_checks ? `${ws.security.open_checks} Punkte zum Abhaken` : "alles gut", secC) : secC, ws.security?.lvl === "bad"],
       [detOk ? calm("det", "mdi:smoke-detector-variant", "Melder", detSum, secDet) : secDet, !detOk || ws.fire || ws.water_alarm],
       [!open.length && !lv2.length ? calm("door", "mdi:door-closed", "Türen & Tore", "alle zu", secDoor) : secDoor, open.length || lv2.length],
       [guardC, mo.guard?.armed && (mo.guard?.today || []).length],
@@ -6066,6 +6068,19 @@ class HauswerkPanel extends HTMLElement {
       ${S[e.img] && S[e.img] !== "x" ? `<img src="${esc(S[e.img])}" alt="" loading="lazy">` : `<span class="mc-cam-ph"></span>`}<figcaption>${hm(e.t)} · ${esc(e.x.split(" – ")[0])}</figcaption></figure>`).join("")}</div>`;
   }
 
+  /** Sicherheits-Check: Ampel je Punkt, antippen öffnet Details und Checkliste. */
+  _wwSec(sec) {
+    if (!sec?.items) return "";
+    const C = { ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)" };
+    const I = { ok: "mdi:check-circle-outline", warn: "mdi:alert-outline", bad: "mdi:alert-octagon-outline" };
+    const rows = [...sec.items].sort((a, b) => ({ bad: 0, warn: 1, ok: 2 })[a.lvl] - ({ bad: 0, warn: 1, ok: 2 })[b.lvl])
+      .map((i) => `<div class="mc-ww-li ${i.lvl === "ok" ? "ok" : "warn"}" style="--c:${C[i.lvl]}"><ha-icon icon="${I[i.lvl]}" style="color:${C[i.lvl]}"></ha-icon><span><b>${esc(i.title)}</b>${i.text ? `<small>${esc(i.text)}</small>` : ""}</span></div>`);
+    const n = sec.items.filter((i) => i.lvl !== "ok").length;
+    const done = (sec.checks || []).filter((c) => c.done).length;
+    rows.push(`<div class="mc-ww-li ${sec.open_checks ? "" : "ok"}"><ha-icon icon="mdi:clipboard-check-outline"></ha-icon><span><b>Checkliste ${done} von ${(sec.checks || []).length}</b><small>${sec.open_checks ? "FritzBox, Gastnetz, CCU, Tablet, Cloud-Konten – antippen zum Abhaken" : "alles abgehakt"}</small></span></div>`);
+    return `<section class="card mc-card mc-ww-c" role="button" data-action="pop-open" data-pop="wwsec"><div class="mc-ch"><span>Sicherheits-Check</span><small style="${n ? `color:${C[sec.lvl]};font-weight:600` : ""}">${n ? `${n} Hinweis${n > 1 ? "e" : ""}` : "alles gut"}</small></div>${rows.join("")}</section>`;
+  }
+
   /** Haus-Technik: Internet, Repeater, Strom, Kühlschrank, Geräte mit Problem. */
   _wwTech(mo) {
     const n = mo.net, pw = mo.power, fr = mo.fridge, pr = mo.problems || [];
@@ -6356,6 +6371,20 @@ class HauswerkPanel extends HTMLElement {
           body: `${pk("ww_doors", "Türen und Tore", "mdi:door", E.doors)}
             <label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Hinweis, wenn offen länger als</span>${minutes("ww_door_min", 30, 5, 240, 5)}</label>
             <div class="wxrows">${this._setRow("wwlc", "Check beim Gehen", "wenn niemand mehr zu Hause ist", sw("ww_leave_check"), "Verlässt der Letzte das Haus, prüft Wachwerk Türen, Fenster (Heizwerk) und Lichter (Lichtwerk) und meldet, was noch offen bzw. an ist.")}</div>` };
+      case "wwsec": {
+        const sec = this._status?.wachwerk?.security;
+        const C = { ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)" };
+        const items = sec?.items || [];
+        const when = sec?.t ? new Date(sec.t * 1000).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+        return { icon: "mdi:shield-lock-outline", c: "#6366f1", title: "Sicherheits-Check", sub: `Wachwerk · geprüft ${when}`,
+          body: `${!sec ? `<p class="muted small">Noch nicht geprüft.</p>` : ""}
+            ${[...new Set(items.map((i) => i.grp))].map((g) => `${head("mdi:shield-outline", g)}${items.filter((i) => i.grp === g).map((i) => `<div class="mc-ww-li" style="--c:${C[i.lvl]}"><ha-icon icon="${i.lvl === "ok" ? "mdi:check-circle-outline" : "mdi:alert-outline"}" style="color:${C[i.lvl]}"></ha-icon><span><b>${esc(i.title)}</b>${i.text ? `<small>${esc(i.text)}</small>` : ""}${i.fix ? `<small style="color:${C[i.lvl]}">→ ${esc(i.fix)}</small>` : ""}</span></div>`).join("")}`).join("")}
+            ${head("mdi:clipboard-check-outline", "Checkliste – kann Home Assistant nicht selbst sehen")}
+            ${(sec?.checks || []).map((c) => `<div class="mc-ww-li ${c.done ? "ok" : ""}"><ha-icon icon="${c.done ? "mdi:checkbox-marked-outline" : "mdi:checkbox-blank-outline"}" style="color:${c.done ? "var(--mc-on)" : "var(--muted)"}"></ha-icon><span><b>${esc(c.title)}</b><small>${esc(c.text)}${c.done && c.at ? ` · abgehakt ${new Date(c.at * 1000).toLocaleDateString("de-DE")}` : ""}</small></span>
+              ${this._admin ? `<button class="mc-chip ${c.done ? "" : "on"}" data-action="ww-sec-check" data-id="${esc(c.id)}" data-done="${c.done ? "0" : "1"}"><span>${c.done ? "offen" : "erledigt"}</span></button>` : ""}</div>`).join("")}
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Wachwerk prüft stündlich und ändert nichts selbst. Ein Haken gilt ein Jahr, dann erinnert der Check wieder. Neue Hinweise stehen im Protokoll und im Wochenbericht.</p>
+            ${this._admin ? `<button class="mc-chip" data-action="ww-sec-check" data-id=""><ha-icon icon="mdi:refresh"></ha-icon><span>Jetzt prüfen</span></button>` : ""}` };
+      }
       case "wwalarm":
         return { icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage", sub: "Wachwerk",
           body: `<div class="field"><span><ha-icon icon="mdi:shield-home-outline"></ha-icon> Alarmanlage${p.ww_explicit ? lz("ww_alarm") : !p.ww_alarm && E.alarm ? ` (leer = automatisch: ${esc(this._entityName(E.alarm))})` : ""}</span>${this._picker("ww_alarm", p.ww_alarm ? [p.ww_alarm] : [])}</div>
@@ -15516,6 +15545,19 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         } catch (e) {
           this._toast(e?.message || "Ging nicht");
         }
+        this._renderMain();
+        break;
+      }
+      case "ww-sec-check": {
+        try {
+          const id = el.dataset.id;
+          const res = await this._ws({ type: "hauswerk/wachwerk/security", ...(id ? { check: id, done: el.dataset.done === "1" } : {}) });
+          if (res?.security && this._status?.wachwerk) this._status = { ...this._status, wachwerk: { ...this._status.wachwerk, security: res.security } };
+          this._toast(id ? (el.dataset.done === "1" ? "Abgehakt" : "Wieder offen") : "Geprüft");
+        } catch (e) {
+          this._toast(e?.message || "Ging nicht");
+        }
+        if (this._pop?.id === "wwsec") this._renderPop();
         this._renderMain();
         break;
       }

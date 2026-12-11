@@ -3365,3 +3365,21 @@ def test_klingel_reaktionszeit(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     for w in ("Reaktion: Licht nach 3,4 s", "Median aus 12×: Befehl 9 ms", "Licht 840 ms", "1× ohne Bestätigung", "2× über 3 s"):
         assert w in txt, (w, txt)
+
+
+def test_wachwerk_sicherheits_check(panel):
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("security")
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("Sicherheits-Check", "1 Admin ohne Zwei-Faktor", "2 Hinweise", "Checkliste 1 von 2"):
+        assert w in txt, (w, txt)
+    p.click('[data-pop="wwsec"]')
+    p.wait()
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    for w in ("Anmeldung", "Multi-Faktor", "Lokal geht: Tuya", "FritzBox: UPnP aus", "Jetzt prüfen"):
+        assert w in pop, (w, pop)
+    p.click('[data-action="ww-sec-check"][data-id="upnp"]')
+    p.wait(300)
+    assert any(m["type"] == "hauswerk/wachwerk/security" and m.get("check") == "upnp" and m.get("done") is True for m in p.sent())

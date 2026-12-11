@@ -452,6 +452,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("ww_bell_quiet"): bool,
         vol.Optional("ww_bell_from"): _hm,
         vol.Optional("ww_bell_to"): _hm,
+        vol.Optional("ww_sec"): bool,
         vol.Optional("ww_bell_sound"): _opt(vol.All(str, vol.Match(r"^(siren|media_player)\.[a-z0-9_]+$"))),
         vol.Optional("ww_bell_tone"): vol.Any(None, vol.All(str, vol.Length(max=40))),
         vol.Optional("ww_bell_vol"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
@@ -721,6 +722,21 @@ async def ws_dw_cmd(hass: HomeAssistant, connection, msg) -> None:
         connection.send_error(msg["id"], "not_possible", err)
         return
     connection.send_result(msg["id"], {"status": dw.status()})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/wachwerk/security",
+                                  vol.Optional("check"): vol.All(str, vol.Length(max=20)), vol.Optional("done"): bool})
+@websocket_api.async_response
+async def ws_ww_security(hass: HomeAssistant, connection, msg) -> None:
+    """Sicherheits-Check neu rechnen; Admins können einen Punkt der Checkliste abhaken."""
+    ww = (hass.data.get(DOMAIN) or {}).get(MODULE_SECURITY)
+    if ww is None:
+        return _not_ready(connection, msg)
+    if msg.get("check") and not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Nur für Admins")
+        return
+    res = await ww.async_security(msg.get("check"), msg.get("done"), by=_who(connection))
+    connection.send_result(msg["id"], {"security": res})
 
 
 def _hd(hass: HomeAssistant):
@@ -1807,6 +1823,7 @@ COMMANDS = (
     ws_get,
     ws_pw_cmd,
     ws_dw_cmd,
+    ws_ww_security,
     ws_subscribe,
     ws_room_save,
     ws_room_delete,

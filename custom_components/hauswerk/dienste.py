@@ -1394,6 +1394,11 @@ class Dienste:
                     lines.append("🖨️ Druckwerk: " + " · ".join(bits))
             except Exception:  # noqa: BLE001
                 pass
+        ww = self._mod(MODULE_SECURITY)
+        sec = (ww._persist.get("sec") if ww is not None and ww.settings.get("ww_sec", True) else None) or {}
+        bad = [i["title"] for i in sec.get("items") or [] if i.get("lvl") != "ok"]
+        if bad:
+            lines.append("🔐 Sicherheit: " + " · ".join(bad[:3]))
         ups = ((self.updates() or {}).get("items") or [])
         if ups:
             lines.append(f"🔄 Updates: {len(ups)} {'wartet' if len(ups) == 1 else 'warten'} – " + updates.summary_line(ups, 3))
