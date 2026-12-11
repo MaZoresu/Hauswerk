@@ -2,8 +2,9 @@
 „FRITZ!Box Tools“ (fritz) auswerten – wer ist online, in welchem Netz, über WLAN oder LAN, welches Smart-Home-Gerät gehört
 dazu; neue, unbekannte Geräte; Geräte im falschen Netz; wichtige Geräte offline.
 
-Hauswerk liest nur. Die Attribute der Gerätetracker werden tolerant gelesen (deutsch/englisch, verschiedene Namen), weil
-die Integrationen sie unterschiedlich nennen.
+Hauswerk liest nur. Bevorzugte Quelle ist die Geräteliste „hosts“ am Sensor „… Geräte“ von FRITZ!Box Netzwerk (WLAN-Band,
+Repeater, Gastnetz, Internetzugang, Hersteller, zuletzt gesehen). Ohne sie werden die Attribute der Gerätetracker tolerant
+gelesen (deutsch/englisch, verschiedene Namen).
 """
 from __future__ import annotations
 
@@ -96,6 +97,35 @@ def _ha_devices(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
     return out
 
 
+def hosts_sensor(hass: HomeAssistant):
+    """Sensor mit der Geräteliste „hosts“ (FRITZ!Box Netzwerk)."""
+    for st in hass.states.async_all("sensor"):
+        h = st.attributes.get("hosts")
+        if isinstance(h, list) and h and isinstance(h[0], dict) and "mac" in h[0]:
+            return st
+    return None
+
+
+def _ts(v: Any) -> float | None:
+    if not v:
+        return None
+    d = dt_util.parse_datetime(str(v))
+    return d.timestamp() if d is not None else None
+
+
+def _ha_device_by_id(hass: HomeAssistant, dev_id: str) -> dict[str, Any] | None:
+    try:
+        from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+        from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+        d = dr.async_get(hass).async_get(dev_id)
+        if d is None:
+            return None
+        ents = [e.entity_id for e in er.async_entries_for_device(er.async_get(hass), d.id) if not e.disabled_by and not e.entity_id.startswith("device_tracker.")]
+        return {"id": d.id, "name": d.name_by_user or d.name or "", "entities": ents}
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def guest_by_ip(ip: str | None, home_prefix: str | None) -> bool | None:
     if not ip:
         return None
@@ -122,6 +152,51 @@ def collect(hass: HomeAssistant, persist: dict[str, Any], now: float | None = No
     except Exception:  # noqa: BLE001
         home_prefix = None
     devs = []
+    hs = hosts_sensor(hass)
+    if hs is not None:
+        ids = []
+        trackers = {str(k).lower(): v for k, v in (hs.attributes.get("trackers") or {}).items()}
+        for h in hs.attributes.get("hosts") or []:
+            mac = norm_mac(h.get("mac"))
+            key = mac or f"host:{h.get('index')}"
+            on = bool(h.get("active"))
+            ip = h.get("ip") or None
+            g = h.get("guest")
+            guest = bool(g) if g is not None else guest_by_ip(ip, home_prefix)
+            conn = conn_kind(h.get("connection")) or conn_kind(h.get("link_type"))
+            band = band_of(h.get("band")) if h.get("band") else None
+            if band and not conn:
+                conn = "WLAN"
+            wifi = h.get("wifi") or {}
+            sig = wifi.get("signal")
+            sig = f"{sig} dBm" if isinstance(sig, (int, float)) else sig
+            if sig in (None, "") and wifi.get("score") is not None:
+                sig = f"{wifi['score']} %"
+            mbit = h.get("link_mbit") or wifi.get("mbit")
+            node = h.get("connected_via") or (("FRITZ!Box" if conn else None) if on else None)
+            last_ts = now if on else _ts(h.get("last_seen"))
+            ha = None
+            dev_id = h.get("ha_device_id")
+            if dev_id:
+                ha = next((v for v in has.values() if v["id"] == dev_id), None) or _ha_device_by_id(hass, dev_id)
+            if ha is None and mac:
+                ha = has.get(mac)
+            bad_ents = [e for e in (ha or {}).get("entities", []) if (s := hass.states.get(e)) is not None and s.state == "unavailable"]
+            net = "gast" if guest else "heim"
+            w = want.get(key)
+            name = (known.get(key) or {}).get("name") or h.get("ha_name") or h.get("friendly_name") or h.get("name") or h.get("host_name") or key
+            wan = str(h.get("wan_access") or "").lower()
+            devs.append({
+                "key": key, "entity": trackers.get(re.sub(r"[^0-9a-f]", "", (mac or "").lower())), "name": str(name), "ip": ip, "mac": mac,
+                "on": on, "net": net, "conn": conn, "band": band, "signal": sig, "mbit": round(mbit) if isinstance(mbit, (int, float)) and mbit else None,
+                "node": str(node) if node else None, "last": round(last_ts) if last_ts else None,
+                "ha": {"id": ha["id"], "name": ha["name"], "n": len(ha["entities"]), "bad": bad_ents[:5]} if ha else None,
+                "vendor": h.get("vendor") or None, "model": h.get("model") or None, "repeater": bool(h.get("repeater")),
+                "inet": False if (h.get("blocked") or wan in ("denied", "blocked", "gesperrt")) else True,
+                "lost": bool(h.get("lost")), "first": round(t) if (t := _ts(h.get("first_seen"))) else None,
+                "want": w, "wrong": bool(w) and ((w == "gast") != (net == "gast")), "watch": key in watch,
+                "known": key in known, "new": key not in known and bool(persist.get("net_init")),
+            })
     for eid in ids:
         st = hass.states.get(eid)
         if st is None:
@@ -165,7 +240,7 @@ def collect(hass: HomeAssistant, persist: dict[str, Any], now: float | None = No
             "known": key in known, "new": key not in known and bool(persist.get("net_init")),
         })
     devs.sort(key=lambda d: (not d["on"], d["name"].lower()))
-    return {"devices": devs, "source": next((p for p in PLATFORMS if ids), None), "t": round(now),
+    return {"devices": devs, "source": "fritzbox_netzwerk" if hs is not None else next((p for p in PLATFORMS if ids), None), "t": round(now),
             "n": len(devs), "online": sum(1 for d in devs if d["on"]), "guest": sum(1 for d in devs if d["net"] == "gast"),
             "wlan": sum(1 for d in devs if d["on"] and d["conn"] == "WLAN"), "lan": sum(1 for d in devs if d["on"] and d["conn"] == "LAN"),
             "new": [d["key"] for d in devs if d["new"]], "wrong": [d["key"] for d in devs if d["wrong"]],
@@ -174,7 +249,22 @@ def collect(hass: HomeAssistant, persist: dict[str, Any], now: float | None = No
 
 def throughput(hass: HomeAssistant) -> dict[str, Any] | None:
     """Durchsatz der FRITZ!Box (falls die Integration Sensoren dafür hat)."""
-    out = {}
+    out: dict[str, Any] = {}
+    hs = hosts_sensor(hass)
+    c = (hs.attributes.get("connection") or {}) if hs is not None else {}
+    if c:
+        unit = next((s.attributes.get("unit_of_measurement") for s in hass.states.async_all("sensor")
+                     if re.search(r"fritz.*download_aktuell", s.entity_id)), None) or "kB/s"
+        for k in ("down", "up"):
+            if c.get(f"{k}_rate") is not None:
+                out[k] = {"v": c[f"{k}_rate"], "u": unit}
+            if c.get(f"{k}_max"):
+                out[f"{k}_max"] = c[f"{k}_max"]
+        if c.get("uptime"):
+            out["uptime_s"] = c["uptime"]
+        if c.get("external_ip"):
+            out["ip"] = c["external_ip"]
+        return out or None
     for st in hass.states.async_all("sensor"):
         eid = st.entity_id
         if st.state in BAD or not re.search(r"fritz", eid):

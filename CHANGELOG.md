@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.63
+
+- Wachwerk › Netzwerk liest jetzt die Geräteliste von FRITZ!Box Netzwerk (Sensor „Geräte“) statt nur der Gerätetracker: WLAN-Band, Repeater („über …“), Gastnetz, Verbindungsrate und Signalqualität sind damit für alle Geräte da.
+- Gerätedetails zeigen zusätzlich Hersteller/Modell, Internetzugang (erlaubt/gesperrt) und „Erstmals gesehen“; gesperrte Geräte bekommen in der Liste die Marke „kein Internet“.
+- Internet-Karte: aktueller Durchsatz, Leitungsrate und Online-Dauer direkt aus der FRITZ!Box.
+
 ## 2026.12.62 – 11. Dezember 2026
 
 ### Neu – Wachwerk › Netzwerk

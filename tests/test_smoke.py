@@ -5721,3 +5721,33 @@ def test_netzwerk_hilfen(hw):
     assert nz.conn_kind("802.11ax") == "WLAN" and nz.conn_kind("Ethernet") == "LAN" and nz.conn_kind("") is None
     assert nz.band_of("5GHz") == "5 GHz" and nz.band_of("2.4 GHz") == "2,4 GHz"
     assert nz.guest_by_ip("192.168.179.5", "192.168.178.") is True and nz.guest_by_ip("192.168.178.5", "192.168.178.") is False
+
+
+def test_netzwerk_hostliste(hw):
+    """FRITZ!Box Netzwerk: Geräteliste „hosts“ am Sensor „Geräte“ ist die Hauptquelle."""
+    nz = importlib.import_module("hw.netzwerk")
+    hass = Hass()
+    hosts = [
+        {"index": 1, "name": "Repeater-Kueche", "mac": "62:FF:4D:FF:C8:EE", "ip": "192.168.178.23", "active": True, "connection": "wlan",
+         "band": "5", "connected_via": "Repeater-Garten", "guest": False, "wan_access": "granted", "link_mbit": 526.0,
+         "wifi": {"band": "5", "mbit": 526.0, "score": 78, "signal": None}, "vendor": "", "model": "FRITZ!WLAN Repeater 1750E",
+         "repeater": True, "last_seen": "2026-12-11T16:25:04+00:00", "first_seen": "2026-12-11T14:53:34+00:00"},
+        {"index": 2, "name": "SamsungTV", "mac": "68:27:37:F1:87:AE", "ip": "192.168.178.26", "active": False, "connection": "lan",
+         "band": "", "connected_via": "", "guest": False, "wan_access": "denied", "vendor": "Samsung", "last_seen": "2026-12-10T10:00:00+00:00"},
+        {"index": 3, "name": "Handy-Gast", "mac": "aa:bb:cc:00:00:09", "ip": "192.168.179.20", "active": True, "connection": "wlan",
+         "band": "2.4", "connected_via": "", "guest": True},
+    ]
+    hass.set("sensor.fritz_box_7590_netzwerk_gerate", "2", {"hosts": hosts, "trackers": {"682737f187ae": "device_tracker.tv"},
+             "connection": {"down_rate": 1.2, "up_rate": 1.4, "down_max": 111.3, "up_max": 9.8, "uptime": 86400, "online": True}})
+    hass.set("sensor.fritz_box_7590_netzwerk_download_aktuell", "1.2", {"unit_of_measurement": "kB/s"})
+    r = nz.collect(hass, {"net_want": {"aa:bb:cc:00:00:09": "heim"}}, 1_800_000_000)
+    assert r["source"] == "fritzbox_netzwerk" and r["n"] == 3 and r["online"] == 2 and r["guest"] == 1
+    d = {x["name"]: x for x in r["devices"]}
+    rep = d["Repeater-Kueche"]
+    assert rep["conn"] == "WLAN" and rep["band"] == "5 GHz" and rep["node"] == "Repeater-Garten" and rep["signal"] == "78 %" and rep["mbit"] == 526
+    tv = d["SamsungTV"]
+    assert not tv["on"] and tv["conn"] == "LAN" and tv["inet"] is False and tv["entity"] == "device_tracker.tv" and tv["vendor"] == "Samsung" and tv["last"]
+    g = d["Handy-Gast"]
+    assert g["net"] == "gast" and g["band"] == "2,4 GHz" and g["wrong"] and r["wrong"] == ["aa:bb:cc:00:00:09"]
+    tp = nz.throughput(hass)
+    assert tp["down"] == {"v": 1.2, "u": "kB/s"} and tp["down_max"] == 111.3 and tp["uptime_s"] == 86400

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.62";
+const VERSION = "2026.12.63";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -9592,7 +9592,7 @@ class HauswerkPanel extends HTMLElement {
     }
     const row = (d) => `<div class="mc-ww-li ${d.on ? "ok" : ""} mc-net-row" role="button" data-action="pop-open" data-pop="netdev:${esc(d.key)}">
       <ha-icon icon="${d.conn === "LAN" ? "mdi:ethernet" : d.conn === "WLAN" ? "mdi:wifi" : "mdi:devices"}" style="color:${d.on ? "var(--mc-on)" : "var(--muted)"}"></ha-icon>
-      <span class="grow"><b>${esc(d.name)}${d.new ? ` <em class="mc-net-tag warn">neu</em>` : ""}${d.net === "gast" ? ` <em class="mc-net-tag">Gast</em>` : ""}${d.wrong ? ` <em class="mc-net-tag bad">falsches Netz</em>` : ""}${d.watch ? ` <em class="mc-net-tag">wichtig</em>` : ""}</b><small>${esc(this._netSub(d))}</small></span></div>`;
+      <span class="grow"><b>${esc(d.name)}${d.new ? ` <em class="mc-net-tag warn">neu</em>` : ""}${d.net === "gast" ? ` <em class="mc-net-tag">Gast</em>` : ""}${d.wrong ? ` <em class="mc-net-tag bad">falsches Netz</em>` : ""}${d.watch ? ` <em class="mc-net-tag">wichtig</em>` : ""}${d.inet === false ? ` <em class="mc-net-tag bad">kein Internet</em>` : ""}</b><small>${esc(this._netSub(d))}</small></span></div>`;
     const flt = { all: () => true, on: (d) => d.on, off: (d) => !d.on, new: (d) => d.new, gast: (d) => d.net === "gast", watch: (d) => d.watch, wrong: (d) => d.wrong }[f] || (() => true);
     const shown = devs.filter(flt);
     const newC = (D?.new || []).length ? `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Neu im Netz</span><small>unbekannte Geräte</small></div>
@@ -9602,7 +9602,7 @@ class HauswerkPanel extends HTMLElement {
     const tp = D?.throughput;
     const inetC = `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Internet</span><small>${outs.length ? `${outs.length} Ausfall${outs.length > 1 ? "e" : ""} in 30 Tagen` : "kein Ausfall in 30 Tagen"}</small></div>
       <div class="mc-ww-li ${net.online === false ? "" : "ok"}"><ha-icon icon="${net.online === false ? "mdi:web-off" : "mdi:web"}" style="color:${net.online === false ? "var(--mc-err)" : "var(--mc-on)"}"></ha-icon><span><b>${esc(inetTxt || "Internet: kein Sensor")}</b>
-        <small>${esc([tp?.down ? `↓ ${tp.down.v} ${tp.down.u}` : "", tp?.up ? `↑ ${tp.up.v} ${tp.up.u}` : "", net.last ? `letzter Ausfall ${new Date(net.last.at * 1000).toLocaleDateString("de-DE")} (${net.last.min} Min.)` : ""].filter(Boolean).join(" · "))}</small></span></div>
+        <small>${esc([tp?.down ? `↓ ${tp.down.v} ${tp.down.u}` : "", tp?.up ? `↑ ${tp.up.v} ${tp.up.u}` : "", tp?.down_max ? `Leitung ${fmt(tp.down_max, 0)}/${fmt(tp.up_max || 0, 0)} Mbit/s` : "", tp?.uptime_s ? `online seit ${fmt(tp.uptime_s / 86400, 1)} Tagen` : "", net.last ? `letzter Ausfall ${new Date(net.last.at * 1000).toLocaleDateString("de-DE")} (${net.last.min} Min.)` : ""].filter(Boolean).join(" · "))}</small></span></div>
       ${outs.map((o) => `<div class="mc-wwd"><span class="grow">${new Date(o.at * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span><b>${o.min < 90 ? `${o.min} Min.` : `${fmt(o.min / 60, 1)} Std.`}</b></div>`).join("")}</section>`;
     const watch = devs.filter((d) => d.watch);
     const watchC = watch.length ? `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Wichtige Geräte</span><small>${watch.filter((d) => !d.on).length ? `${watch.filter((d) => !d.on).length} offline` : "alle online"}</small></div>${watch.map(row).join("")}</section>` : "";
@@ -9627,7 +9627,8 @@ class HauswerkPanel extends HTMLElement {
     const adm = this._admin;
     const wantChip = (v, t) => `<button class="pchip ${(d.want || "") === v ? "on" : ""}" data-action="net-do" data-a="want" data-key="${esc(d.key)}" data-v="${v}" ${adm ? "" : "disabled"}>${t}</button>`;
     return { icon: d.conn === "LAN" ? "mdi:ethernet" : "mdi:wifi", c: "#6366f1", title: d.name, sub: `Netzwerk · ${d.on ? "online" : "offline"}`,
-      body: `${kv("IP-Adresse", d.ip)}${kv("MAC-Adresse", d.mac)}${kv("Netz", NETS[d.net])}${kv("Verbindung", [d.conn, d.band].filter(Boolean).join(" · "))}${kv("Signal", d.signal)}${kv("Zugang über", d.node)}
+      body: `${kv("IP-Adresse", d.ip)}${kv("MAC-Adresse", d.mac)}${kv("Netz", NETS[d.net])}${kv("Verbindung", [d.conn, d.band, d.mbit ? `${d.mbit} Mbit/s` : ""].filter(Boolean).join(" · "))}${kv("Signal", d.signal)}${kv("Zugang über", d.node)}
+        ${kv("Hersteller", [d.vendor, d.model].filter(Boolean).join(" · "))}${kv("Internetzugang", d.inet === false ? "gesperrt" : d.inet ? "erlaubt" : "")}${kv("Erstmals gesehen", d.first ? new Date(d.first * 1000).toLocaleString("de-DE") : "")}
         ${kv("Zuletzt online", d.on ? "jetzt" : d.last ? new Date(d.last * 1000).toLocaleString("de-DE") : "")}${kv("Home-Assistant-Gerät", d.ha ? `${d.ha.name} (${d.ha.n} Entitäten)` : "")}
         ${d.ha?.bad?.length ? `<p class="muted small" style="color:var(--mc-warn)"><ha-icon icon="mdi:alert-outline"></ha-icon>Nicht erreichbar: ${esc(d.ha.bad.map((e) => this._entityName(e)).join(", "))}</p>` : ""}
         <div class="field"><span>Soll-Netz</span><div class="pchips">${wantChip("", "egal")}${wantChip("heim", "Heimnetz")}${wantChip("smart", "Smart-Home")}${wantChip("gast", "Gastnetz")}</div></div>
