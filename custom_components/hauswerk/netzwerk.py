@@ -174,6 +174,8 @@ def collect(hass: HomeAssistant, persist: dict[str, Any], now: float | None = No
                 sig = f"{wifi['score']} %"
             mbit = h.get("link_mbit") or wifi.get("mbit")
             node = h.get("connected_via") or (("FRITZ!Box" if conn else None) if on else None)
+            if node and str(node).lower() in ("fritz.box", "box"):
+                node = "FRITZ!Box"
             last_ts = now if on else _ts(h.get("last_seen"))
             ha = None
             dev_id = h.get("ha_device_id")

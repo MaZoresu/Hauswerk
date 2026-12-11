@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.67 – 11. Dezember 2026
+
+- **Netzwerk-Seite aufgeräumt:** drei Reiter **Übersicht · Geräte · Server** statt einer langen Seite.
+- **Übersicht:** vier Kacheln (Internet, Geräte, Mesh, NAS – antippen führt in den Bereich, Internet zeigt Durchsatz, Leitung und Ausfälle), eine Karte **„Zu tun“** statt einzelner Hinweiskarten (Internet weg, wichtige Geräte offline, NAS aus mit „Aufwecken“, NAS-Hinweise, Backup, neue Geräte mit „Kenne ich“, falsches Netz, Repeater-Hinweis, schwache Verbindungen; vier sichtbar, Rest aufklappbar), Mesh und eine kurze NAS-Kachel.
+- **Geräte:** Suchfeld (Name, IP, Hersteller), Filter inkl. „Schwach“, nach Knoten gruppiert (FRITZ!Box, Repeater …) und einklappbar, Offline-Geräte als eine eingeklappte Gruppe. Mesh-Knoten antippen zeigt nur dessen Geräte.
+- **Server:** NAS ausführlich und Backups.
+- Erklärungen (Mesh-Linien, Schwellen, Platten-Tipp, Prognose) stehen hinter ⓘ statt auf der Seite.
+
 ## 2026.12.66 – 11. Dezember 2026
 
 - **NAS aufwecken (Wake-on-LAN):** Ist der NAS aus bzw. nicht erreichbar, zeigt die NAS-Kachel „Aufwecken“; dieselbe Aktion steckt in der Nachricht „… nicht erreichbar“. Hauswerk drückt den Knopf der Integration „Wake on LAN“ für die MAC des NAS (sonst Dienst `wake_on_lan.send_magic_packet`) und meldet „ist wach“ bzw. nach 5 Min. „reagiert nicht“ (mit Hinweis auf die Einstellung im QNAP).
