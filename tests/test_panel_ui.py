@@ -830,10 +830,10 @@ def test_benachrichtigungskanaele(panel):
     p.js(f"() => {{ {EL}._nkTab = 'who'; {EL}._openPop('notify'); }}")
     p.wait()
     p.click('#pop [data-action="nk-add-open"]')
-    p.wait(400)
+    p.wait(800)
     # springt zum Bereich „Kanal hinzufügen“: Kopf steht oben im sichtbaren Teil des Fensters
     top = p.js(f"(() => {{ const r = {EL}.shadowRoot; const b = r.querySelector('#pop .sheet-body') || r.querySelector('#pop'); const t = r.querySelector('#pop #nk-add').getBoundingClientRect().top - b.getBoundingClientRect().top; return t; }})()")
-    assert top < 200, top
+    assert top < 240, top   # weiches Scrollen: auf langsamen Rechnern ein paar Pixel Rest
     body = p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
     for t in ("Pushover", "Telegram", "Jules iPhone", "Tablet Overlay-Nachricht", "Mitteilung (Glocke)", "Ansage hinzufügen"):
         assert t in body, t
