@@ -277,3 +277,20 @@ def backup_info(hass: HomeAssistant, nas_names: list[str] | None = None, now: fl
     return {"last": round(last) if last else None, "attempted": round(attempted) if attempted else None, "next": round(nxt) if nxt else None,
             "size_mb": round(size) if size is not None else None, "failed": failed, "agents": agents,
             "known": bool(agents), "external": any(a["kind"] != "local" for a in agents), "on_nas": any(a["kind"] == "nas" for a in agents)}
+
+
+# ---------------------------------------------------------------- Wake-on-LAN
+def wol_buttons(hass: HomeAssistant, macs: list[str]) -> list[str]:
+    """Knöpfe der Integration „Wake on LAN“ für diese MAC-Adressen (Entitäts-ID enthält die MAC)."""
+    keys = {re.sub(r"[^0-9a-f]", "", str(m).lower()) for m in macs if m}
+    out = []
+    try:
+        from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+        cands = [e.entity_id for e in er.async_get(hass).entities.values() if getattr(e, "platform", None) == "wake_on_lan" and e.domain == "button"]
+    except Exception:  # noqa: BLE001
+        cands = []
+    cands = cands or [s.entity_id for s in hass.states.async_all("button") if "wake_on_lan" in s.entity_id]
+    for eid in cands:
+        if re.sub(r"[^0-9a-f]", "", eid.split(".", 1)[1].replace("wake_on_lan", "")) in keys:
+            out.append(eid)
+    return sorted(out)

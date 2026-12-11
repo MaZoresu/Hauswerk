@@ -276,3 +276,65 @@ def throughput(hass: HomeAssistant) -> dict[str, Any] | None:
         elif re.search(r"(uptime|verbindungsdauer|connection_uptime|online_seit)", eid):
             out["uptime"] = st.state
     return out or None
+
+
+# ---------------------------------------------------------------- Mesh und schwache Verbindungen
+WEAK_MBIT = 20      # WLAN-Verbindung unter … Mbit/s gilt als schwach (2,4-GHz-IoT läuft oft mit 35–40 Mbit/s – das ist normal)
+WEAK_SCORE = 40     # bzw. Qualität unter … % (FRITZ!Box Netzwerk: wifi.score)
+
+
+def _short(name: str) -> str:
+    return re.sub(r"^(fritz!?\s*)?(wlan\s*)?repeater[\s_-]*", "", str(name or ""), flags=re.I).strip() or str(name)
+
+
+def mesh(hass: HomeAssistant) -> dict[str, Any] | None:
+    """FRITZ!Box mit Repeatern als Baum (wer hängt woran, LAN/WLAN, Mbit/s, Band, Geräte je Knoten) und schwach verbundene Geräte."""
+    hs = hosts_sensor(hass)
+    if hs is None:
+        return None
+    hosts = [h for h in hs.attributes.get("hosts") or [] if isinstance(h, dict)]
+    members = [m for m in ((hs.attributes.get("mesh") or {}).get("members") or []) if isinstance(m, dict)]
+    box = next((m for m in members if m.get("role") == "box"), None)
+    box_name = (box or {}).get("model") or "FRITZ!Box"
+    rep_hosts = {str(h.get("name") or h.get("host_name")): h for h in hosts if h.get("repeater")}
+    names = [str(m.get("name")) for m in members if m.get("role") in ("repeater", "switch")] or list(rep_hosts)
+    box_ids = {"", "box", str((box or {}).get("name") or "fritz.box"), str((box or {}).get("ip") or "fritz.box")}
+    nodes: list[dict[str, Any]] = [{"id": "box", "name": box_name, "short": "FRITZ!Box", "role": "box", "online": True, "parent": None,
+                                    "link": None, "mbit": None, "band": None, "ip": (box or {}).get("ip")}]
+    for n in names:
+        m = next((x for x in members if str(x.get("name")) == n), {}) or {}
+        h = rep_hosts.get(n) or {}
+        via = h.get("connected_via") or m.get("connected_via") or ""
+        via = "" if via in box_ids else via
+        link = (h.get("link_type") or m.get("link_type") or ("WLAN" if h.get("connection") == "wlan" else "LAN" if h.get("connection") == "lan" else "")) or None
+        mbit = h.get("link_mbit") or m.get("link_mbit") or (h.get("wifi") or {}).get("mbit")
+        nodes.append({"id": n, "name": n, "short": _short(n), "role": m.get("role") or "repeater", "model": h.get("model") or m.get("model"),
+                      "online": bool(h.get("active", m.get("online", True))), "parent": via if via in names else "box",
+                      "link": link, "mbit": round(mbit) if isinstance(mbit, (int, float)) and mbit else None,
+                      "band": band_of(h.get("band")) if h.get("band") else None, "ip": h.get("ip") or m.get("ip")})
+    ids = {x["id"] for x in nodes}
+    via_of = lambda h: "box" if (h.get("connected_via") or "") in box_ids else h["connected_via"]  # noqa: E731
+    for x in nodes:
+        x["clients"] = sum(1 for h in hosts if h.get("active") and not h.get("repeater") and via_of(h) == x["id"] and str(h.get("name")) != x["id"])
+        x["wlan"] = sum(1 for h in hosts if h.get("active") and not h.get("repeater") and h.get("connection") == "wlan" and via_of(h) == x["id"])
+    # Geräte an unbekannten Knoten der FritzBox zuschlagen
+    nodes[0]["clients"] += sum(1 for h in hosts if h.get("active") and not h.get("repeater") and via_of(h) not in ids)
+    weak = []
+    for h in hosts:
+        if not h.get("active") or h.get("connection") != "wlan":
+            continue
+        wifi = h.get("wifi") or {}
+        mbit = h.get("link_mbit") or wifi.get("mbit")
+        score = wifi.get("score")
+        if (isinstance(mbit, (int, float)) and 0 < mbit < WEAK_MBIT) or (isinstance(score, (int, float)) and score < WEAK_SCORE):
+            node = "FRITZ!Box" if (h.get("connected_via") or "") in box_ids else h["connected_via"]
+            band = band_of(h.get("band")) if h.get("band") else None
+            tip = ("nur 2,4 GHz – Standort näher an " + _short(node) if band == "2,4 GHz" else
+                   f"Funk schwach – näher an {_short(node)} oder Repeater versetzen")
+            weak.append({"key": norm_mac(h.get("mac")) or str(h.get("index")), "name": str(h.get("ha_name") or h.get("friendly_name") or h.get("name") or "?"),
+                         "mbit": round(mbit) if isinstance(mbit, (int, float)) else None, "score": score, "node": _short(node), "band": band, "tip": tip})
+    weak.sort(key=lambda w: (w["mbit"] if w["mbit"] is not None else 999, w["score"] if w["score"] is not None else 999))
+    for x in nodes:
+        if x["role"] == "repeater" and x.get("link") == "WLAN" and x.get("clients", 0) >= 8:
+            x["hint"] = f"{x['clients']} Geräte teilen sich die Funkstrecke – per LAN anbinden wäre schneller"
+    return {"nodes": nodes, "weak": weak[:12], "weak_n": len(weak), "complete": bool((hs.attributes.get("mesh") or {}).get("complete"))}

@@ -479,7 +479,16 @@ const hass = {
         { key: "aa:03", entity: "device_tracker.tuya", name: "ANTELA Kaffeemaschine", ip: "192.168.178.41", mac: "aa:03", on: true, net: "heim", conn: "WLAN", band: "2,4 GHz", signal: null, node: null, last: now, ha: { id: "d3", name: "Kaffeemaschine", n: 6, bad: ["sensor.antela_kaffeemaschine_leistung"] }, want: "gast", wrong: true, watch: false, known: true, new: false },
         { key: "aa:04", entity: "device_tracker.nas", name: "NAS", ip: "192.168.178.10", mac: "aa:04", on: false, net: "heim", conn: "LAN", band: null, signal: null, node: null, last: now - 7200, ha: null, want: null, wrong: false, watch: false, known: true, new: false },
         { key: "aa:99", entity: "device_tracker.unbekannt", name: "Galaxy-A52", ip: "192.168.179.23", mac: "aa:99", on: true, net: "gast", conn: "WLAN", band: "2,4 GHz", signal: null, node: null, last: now, ha: null, want: null, wrong: false, watch: false, known: false, new: true }],
-        outages: [{ at: now - 5 * 86400, min: 12 }], throughput: { down: { v: "412", u: "kB/s" }, up: { v: "38", u: "kB/s" } } });
+        outages: [{ at: now - 5 * 86400, min: 12 }], throughput: { down: { v: "412", u: "kB/s" }, up: { v: "38", u: "kB/s" } },
+        mesh: { complete: true, weak_n: 2, nodes: [
+          { id: "box", name: "FRITZ!Box 7590", short: "FRITZ!Box", role: "box", online: true, parent: null, link: null, mbit: null, band: null, clients: 18, wlan: 7 },
+          { id: "Repeater-Wohnzimmer", name: "Repeater-Wohnzimmer", short: "Wohnzimmer", role: "repeater", online: true, parent: "box", link: "LAN", mbit: 1000, band: null, clients: 9, wlan: 8 },
+          { id: "Repeater-Dachgeschoss", name: "Repeater-Dachgeschoss", short: "Dachgeschoss", role: "repeater", online: true, parent: "box", link: "LAN", mbit: 1000, band: null, clients: 5, wlan: 5 },
+          { id: "Repeater-Garten", name: "Repeater-Garten", short: "Garten", role: "repeater", online: true, parent: "box", link: "LAN", mbit: 1000, band: null, clients: 6, wlan: 6 },
+          { id: "Repeater-Kueche", name: "Repeater-Kueche", short: "Kueche", role: "repeater", online: true, parent: "Repeater-Garten", link: "WLAN", mbit: 526, band: "5 GHz", clients: 15, wlan: 15, hint: "15 Geräte teilen sich die Funkstrecke – per LAN anbinden wäre schneller" }],
+          weak: [{ key: "1c:69", name: "SBS50-99CA0B", mbit: 23, score: 31, node: "Garten", band: "2,4 GHz", tip: "nur 2,4 GHz – Standort näher an Garten" },
+                 { key: "1c:70", name: "Shelly Garage", mbit: 39, score: null, node: "Kueche", band: "2,4 GHz", tip: "nur 2,4 GHz – Standort näher an Kueche" }] } });
+      if (msg.action === "wake") { status.wachwerk.nas.wake = { id: msg.key, at: now }; return { ok: true, nas: status.wachwerk.nas }; }
       if (msg.action === "known") { const d = N.devices.find((x) => x.key === msg.key); d.known = true; d.new = false; N.new = []; }
       return { network: N };
     }

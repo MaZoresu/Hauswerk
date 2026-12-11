@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.66 – 11. Dezember 2026
+
+- **NAS aufwecken (Wake-on-LAN):** Ist der NAS aus bzw. nicht erreichbar, zeigt die NAS-Kachel „Aufwecken“; dieselbe Aktion steckt in der Nachricht „… nicht erreichbar“. Hauswerk drückt den Knopf der Integration „Wake on LAN“ für die MAC des NAS (sonst Dienst `wake_on_lan.send_magic_packet`) und meldet „ist wach“ bzw. nach 5 Min. „reagiert nicht“ (mit Hinweis auf die Einstellung im QNAP).
+- **Mesh** auf Wachwerk › Netzwerk: FRITZ!Box, Repeater und Switch als Baum – wer hängt woran, LAN (durchgezogen) oder WLAN (gestrichelt) mit Mbit/s, Geräte je Knoten. Hinweis, wenn viele Geräte an einem per WLAN angebundenen Repeater hängen.
+- **Schwache Verbindungen:** WLAN-Geräte unter 20 Mbit/s bzw. 40 % Qualität mit Repeater, Band und Tipp; antippen öffnet das Gerät.
+
 ## 2026.12.65 – 11. Dezember 2026
 
 - NAS-Kachel neu gestaltet: der NAS von vorn mit seinen Schächten – je Platte Zustands-LED, Typ (SSD, WD Red, WD Green …) und Temperatur, leere Schächte gestrichelt, auffällige Platten farbig umrandet. Darunter eine kurze Zeile (Temperatur, Last, RAM, LAN, Laufzeit) und je Volume ein Balken mit frei/gesamt und Prognose.

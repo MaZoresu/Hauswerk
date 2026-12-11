@@ -3466,3 +3466,23 @@ def test_wachwerk_nas_karte(panel):
     p.wait(400)
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop') && {EL}.shadowRoot.querySelector('#pop').innerText") or ""
     assert "NAS & Backups" in pop and "Netzwerk-Seite" in pop, pop
+
+
+def test_netzwerk_mesh_schwach_aufwecken(panel):
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("network")
+    p.wait(600)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("Mesh", "4 Repeater verbunden", "Funkstrecke", "Schwache Verbindungen", "SBS50-99CA0B", "23 Mbit/s", "nur 2,4 GHz"):
+        assert w in txt, (w, txt)
+    mesh = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mc-net-mesh text')].map((t) => t.textContent).join('|')")
+    for w in ("FRITZ!Box", "Garten", "Kueche", "WLAN 526 M", "LAN 1 G", "18 Geräte", "15 Geräte"):
+        assert w in mesh, (w, mesh)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-net-mesh path[stroke-dasharray]').length") == 1
+    p.js(f"(() => {{ const n = {EL}._status.wachwerk.nas.list[0]; n.on = false; n.wol = true; {EL}._renderMain(); }})()")
+    p.wait(300)
+    p.click('[data-action="net-do"][data-a="wake"]')
+    p.wait(400)
+    assert any(m["type"] == "hauswerk/wachwerk/network" and m.get("action") == "wake" and m.get("key") == "q1" for m in p.sent())
+    assert "Wird geweckt" in p.js(f"{EL}.shadowRoot.querySelector('.mc-nas').innerText")

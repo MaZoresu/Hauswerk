@@ -744,7 +744,7 @@ async def ws_ww_security(hass: HomeAssistant, connection, msg) -> None:
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/wachwerk/network",
-                                  vol.Optional("action", default="scan"): vol.In(["scan", "known", "forget", "want", "watch"]),
+                                  vol.Optional("action", default="scan"): vol.In(["scan", "known", "forget", "want", "watch", "wake"]),
                                   vol.Optional("key"): vol.All(str, vol.Length(max=80)),
                                   vol.Optional("value"): vol.Any(None, bool, vol.All(str, vol.Length(max=60)))})
 @websocket_api.async_response
@@ -759,6 +759,10 @@ async def ws_ww_network(hass: HomeAssistant, connection, msg) -> None:
     if msg["action"] == "scan":
         ww._net_scan()
         res = ww.network_full()
+    elif msg["action"] == "wake":
+        ok = await ww.async_nas_wake(msg.get("key") or "", by=_who(connection))
+        connection.send_result(msg["id"], {"ok": ok, "nas": ww.nas_status()})
+        return
     else:
         res = await ww.async_network(msg["action"], msg.get("key") or "", msg.get("value"), by=_who(connection))
     connection.send_result(msg["id"], {"network": res})

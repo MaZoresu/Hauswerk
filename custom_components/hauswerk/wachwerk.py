@@ -199,6 +199,7 @@ class Wachwerk:
         self.haus.action_handlers["ww_close"] = self._act_close
         self.haus.action_handlers["ww_gate_keep"] = self._act_gate_keep
         self.haus.action_handlers["ww_siren"] = self._act_siren
+        self.haus.action_handlers["ww_nas_wake"] = lambda d, by: self.hass.async_create_task(self.async_nas_wake(str(d.get("id") or ""), by=by))
         self.haus.action_handlers["ww_net_known"] = lambda d, by: self.hass.async_create_task(self.async_network("known", str(d.get("key") or ""), by=by))
         self._boot_check()
         if self._persist.get("bell_light_prev"):
@@ -397,7 +398,9 @@ class Wachwerk:
                     down[n["id"]] = round(now)
                     changed = True
                 if now - down[n["id"]] >= 600:
-                    self.haus.notify(f"ww_nas_off:{n['id']}", "nas", f"{n['name']} nicht erreichbar", f"seit {self._dur((now - down[n['id']]) / 60)} – Strom bzw. Netzwerk prüfen")
+                    acts = [{"title": "Aufwecken", "do": "ww_nas_wake", "data": {"id": n["id"]}}] if self._nas_macs(n) else []
+                    self.haus.notify(f"ww_nas_off:{n['id']}", "nas", f"{n['name']} nicht erreichbar", f"seit {self._dur((now - down[n['id']]) / 60)} – Strom bzw. Netzwerk prüfen",
+                                     actions=acts + [{"title": "Ansehen", "uri": "/hauswerk/wachwerk/netzwerk"}])
             elif n["id"] in down:
                 mins = (now - down.pop(n["id"])) / 60
                 changed = True
@@ -435,6 +438,21 @@ class Wachwerk:
                         watch.add(d["key"])
                         changed = True
                 p["net_auto"], p["net_watch"] = sorted(auto), sorted(watch)
+        wk = p.get("nas_wake")
+        if wk:
+            n = next((x for x in lst if x["id"] == wk["id"]), None)
+            if n is not None and n["on"]:
+                p["nas_wake"] = None
+                changed = True
+                mins = (now - wk["at"]) / 60
+                self.haus.notify(f"ww_nas_wake:{n['id']}", "nas", f"{n['name']} ist wach", f"nach {max(1, round(mins))} Min. erreichbar")
+                self._event("net", f"{n['name']} aufgeweckt")
+            elif now - wk["at"] > 300:
+                p["nas_wake"] = None
+                changed = True
+                name = n["name"] if n else "NAS"
+                self.haus.notify(f"ww_nas_wake:{wk['id']}", "nas", f"{name} reagiert nicht", "Wake-on-LAN im QNAP eingeschaltet? (Systemsteuerung › Hardware › Allgemein) – sonst Strom prüfen")
+                self.log.add("security", f"{name} reagiert nicht auf Wake-on-LAN", None, module="wachwerk")
         self._nas = lst
         # Backups von Home Assistant
         b = nas.backup_info(self.hass, [n["name"] for n in lst], now)
@@ -451,6 +469,40 @@ class Wachwerk:
             self._save()
         return lst
 
+    def _nas_macs(self, n: dict[str, Any]) -> list[str]:
+        """MAC-Adressen des NAS aus der Netzwerk-Seite (gleicher Name bzw. gleiches Gerät)."""
+        net = getattr(self, "_net", None) or {}
+        return [d["mac"] for d in net.get("devices") or [] if d.get("mac") and (str(d["name"]).lower() == n["name"].lower() or (d.get("ha") or {}).get("id") == n["id"])]
+
+    async def async_nas_wake(self, nas_id: str, by: str | None = None) -> bool:
+        """NAS per Wake-on-LAN wecken: Knopf der Integration „Wake on LAN“, sonst Dienst wake_on_lan.send_magic_packet."""
+        from . import nas  # noqa: PLC0415
+        lst = getattr(self, "_nas", None) or self._nas_scan()
+        n = next((x for x in lst if x["id"] == nas_id), None) or (lst[0] if lst and not nas_id else None)
+        if n is None:
+            return False
+        macs = self._nas_macs(n)
+        btns = nas.wol_buttons(self.hass, macs)
+        ok = False
+        try:
+            if btns:
+                await self.hass.services.async_call("button", "press", {"entity_id": btns}, blocking=True)
+                ok = True
+            elif macs and self.hass.services.has_service("wake_on_lan", "send_magic_packet"):
+                for m in macs:
+                    await self.hass.services.async_call("wake_on_lan", "send_magic_packet", {"mac": m}, blocking=True)
+                ok = True
+        except Exception as err:  # noqa: BLE001
+            self.log.add("error", f"{n['name']} aufwecken fehlgeschlagen", str(err), module="wachwerk")
+            return False
+        if ok:
+            self._persist["nas_wake"] = {"id": n["id"], "at": round(dt_util.utcnow().timestamp())}
+            self.haus.clear(f"ww_nas_wake:{n['id']}")
+            self.log.add("security", f"{n['name']} wird aufgeweckt", by or "", module="wachwerk")
+            self._save()
+            self.haus.push_status()
+        return ok
+
     def nas_status(self) -> dict[str, Any] | None:
         if not self.settings.get("ww_nas", True):
             return None
@@ -461,7 +513,10 @@ class Wachwerk:
         b = getattr(self, "_backup", None)
         if not lst and not b:
             return None
-        return {"list": lst, "backup": b, "disabled": nas.disabled_hint(self.hass) if lst else []}
+        wol = {n["id"]: bool(nas.wol_buttons(self.hass, macs := self._nas_macs(n)) or (macs and self.hass.services.has_service("wake_on_lan", "send_magic_packet")))
+               for n in lst}
+        return {"list": [{**n, "wol": wol.get(n["id"], False)} for n in lst], "backup": b, "disabled": nas.disabled_hint(self.hass) if lst else [],
+                "wake": self._persist.get("nas_wake")}
 
     # ------------------------------------------------------------ Netzwerk (Geräte aus FRITZ!Box Netzwerk)
     def _net_scan(self, now: float | None = None) -> dict[str, Any]:
@@ -534,7 +589,7 @@ class Wachwerk:
         res = res or getattr(self, "_net", None) or self._net_scan()
         now = dt_util.utcnow().timestamp()
         return {**res, "outages": [o for o in self._persist.get("net_outages") or [] if now - o["at"] < 30 * 86400],
-                "throughput": netzwerk.throughput(self.hass)}
+                "throughput": netzwerk.throughput(self.hass), "mesh": netzwerk.mesh(self.hass)}
 
     def network_summary(self) -> dict[str, Any] | None:
         res = getattr(self, "_net", None)

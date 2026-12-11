@@ -5847,3 +5847,76 @@ def test_nas_waechter(hw):
         assert next(i for i in sec["items"] if i["id"] == "backup_ext")["lvl"] == "warn"
 
     asyncio.run(run())
+
+
+def test_netzwerk_mesh_und_schwache(hw):
+    nz = importlib.import_module("hw.netzwerk")
+    hass = Hass()
+    hosts = [
+        {"index": 1, "name": "Repeater-Garten", "mac": "aa:00:00:00:00:01", "active": True, "repeater": True, "connection": "lan", "link_type": "LAN", "link_mbit": 1000.0, "connected_via": ""},
+        {"index": 2, "name": "Repeater-Kueche", "mac": "aa:00:00:00:00:02", "active": True, "repeater": True, "connection": "wlan", "link_type": "WLAN", "link_mbit": 526.0, "band": "5", "connected_via": "Repeater-Garten"},
+        {"index": 3, "name": "SBS50", "mac": "1c:69:20:f8:0f:dc", "active": True, "connection": "wlan", "band": "2.4", "link_mbit": 23.0, "wifi": {"score": 31}, "connected_via": "Repeater-Garten"},
+        {"index": 4, "name": "Handy", "mac": "aa:00:00:00:00:04", "active": True, "connection": "wlan", "band": "5", "link_mbit": 400.0, "wifi": {"score": 90}, "connected_via": "Repeater-Kueche"},
+        {"index": 5, "name": "PC", "mac": "aa:00:00:00:00:05", "active": True, "connection": "lan", "connected_via": ""},
+        {"index": 6, "name": "Alt", "mac": "aa:00:00:00:00:06", "active": False, "connection": "wlan", "link_mbit": 5.0},
+    ]
+    members = [{"role": "box", "model": "FRITZ!Box 7590", "name": "fritz.box"},
+               {"role": "repeater", "name": "Repeater-Garten", "online": True}, {"role": "repeater", "name": "Repeater-Kueche", "online": True}]
+    hass.set("sensor.fritz_box_7590_netzwerk_gerate", "4", {"hosts": hosts, "mesh": {"complete": True, "members": members}})
+    m = nz.mesh(hass)
+    by = {n["id"]: n for n in m["nodes"]}
+    assert by["box"]["name"] == "FRITZ!Box 7590" and by["box"]["clients"] == 1
+    assert by["Repeater-Garten"]["parent"] == "box" and by["Repeater-Garten"]["link"] == "LAN" and by["Repeater-Garten"]["short"] == "Garten" and by["Repeater-Garten"]["clients"] == 1
+    k = by["Repeater-Kueche"]
+    assert k["parent"] == "Repeater-Garten" and k["link"] == "WLAN" and k["mbit"] == 526 and k["band"] == "5 GHz" and k["clients"] == 1
+    assert [w["name"] for w in m["weak"]] == ["SBS50"] and m["weak"][0]["mbit"] == 23 and "2,4 GHz" in m["weak"][0]["tip"] and m["weak"][0]["node"] == "Garten"
+
+
+def test_nas_aufwecken(hw):
+    """Wake-on-LAN: Knopf der Integration „Wake on LAN“ für die MAC des NAS drücken, danach „ist wach“ bzw. „reagiert nicht“."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 11, 20, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.config = types.SimpleNamespace(external_url=None)
+        hass.config_entries = types.SimpleNamespace(async_entries=lambda d=None: [])
+        REG["sensor.mazornas_status"] = types.SimpleNamespace(entity_id="sensor.mazornas_status", device_id="q1", domain="sensor", disabled_by=None, platform="qnap")
+        REG["button.wake_on_lan_00_08_9b_ff_41_b3"] = types.SimpleNamespace(entity_id="button.wake_on_lan_00_08_9b_ff_41_b3", device_id=None, domain="button", disabled_by=None, platform="wake_on_lan")
+        hass.set("sensor.mazornas_status", "unavailable", {"friendly_name": "MazorNAS Status"}, "MazorNAS Status")
+        hass.set("button.wake_on_lan_00_08_9b_ff_41_b3", "unknown", {}, "Wake on LAN")
+        hass.set("device_tracker.mazornas", "not_home", {"source_type": "router", "mac": "00:08:9B:FF:41:B3", "ip": "192.168.178.41"}, "MazorNAS")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        ww._net_scan()
+        ww._nas_scan()
+        st = ww.nas_status()
+        assert st["list"][0]["wol"] and not st["list"][0]["on"]
+        # nach 10 Min. offline: Nachricht mit „Aufwecken“
+        NOW[0] += timedelta(minutes=11)
+        ww._nas_scan()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        off = [d for dom, _s, d in hass.calls if dom == "notify" and "nicht erreichbar" in (d.get("title") or "")]
+        assert off and "Aufwecken" in str(off[-1])
+        assert await ww.async_nas_wake("q1", by="Jens")
+        assert ("button", "press") in [(dom, sv) for dom, sv, _d in hass.calls] and ww.nas_status()["wake"]["id"] == "q1"
+        # hochgefahren → „ist wach“
+        NOW[0] += timedelta(minutes=2)
+        hass.set("sensor.mazornas_status", "good", {"friendly_name": "MazorNAS Status"}, "MazorNAS Status")
+        ww._nas_scan()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert any("MazorNAS ist wach" in (d.get("title") or "") for dom, _s, d in hass.calls if dom == "notify") and not ww.nas_status()["wake"]
+        # Weckruf ohne Antwort → nach 5 Min. „reagiert nicht“
+        hass.set("sensor.mazornas_status", "unavailable", {"friendly_name": "MazorNAS Status"}, "MazorNAS Status")
+        await ww.async_nas_wake("q1")
+        NOW[0] += timedelta(minutes=6)
+        ww._nas_scan()
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert any("reagiert nicht" in (d.get("title") or "") for dom, _s, d in hass.calls if dom == "notify")
+
+    asyncio.run(run())

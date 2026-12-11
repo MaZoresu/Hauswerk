@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.65";
+const VERSION = "2026.12.66";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -9624,9 +9624,10 @@ class HauswerkPanel extends HTMLElement {
         || `<section class="card mc-card"><p class="muted small">Kein Gerät für diesen Filter.</p></section>`;
     const wide = T || (this.clientWidth || window.innerWidth) >= 900;
     const nasC = this._wwNasCard(ws.nas);
-    const side = [newC, inetC, nasC, watchC].filter(Boolean).join("");
+    const meshC = this._netMesh(D?.mesh), weakC = this._netWeak(D?.mesh);
+    const side = [newC, inetC, meshC, weakC, nasC, watchC].filter(Boolean).join("");
     if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2"><div class="mc-col">${listC}</div><div class="mc-col">${side}</div></div></div>`;
-    return `<div class="mc-page">${head}${newC}${inetC}${nasC}${watchC}${listC}</div>`;
+    return `<div class="mc-page">${head}${newC}${inetC}${meshC}${weakC}${nasC}${watchC}${listC}</div>`;
   }
 
   /** NAS (QNAP) mit Platten, Speicher je Volume und Backups von Home Assistant – auf Wachwerk › Netzwerk. */
@@ -9647,7 +9648,10 @@ class HauswerkPanel extends HTMLElement {
         <div class="mc-nas-bar"><i style="width:${Math.min(100, v.pct || 0)}%;background:${C[v.lvl]}"></i></div></div>`).join("");
       const desk = (x.drives || []).some((d) => d.desktop) ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Desktop-Platten (z. B. WD Green) sind nicht für den Dauerbetrieb gedacht – beim nächsten Tausch eine NAS-Platte (WD Red Plus, Seagate IronWolf) nehmen.</p>` : "";
       const dis = (ns.disabled || []).length ? `<p class="muted small" style="color:var(--mc-warn)"><ha-icon icon="mdi:eye-off-outline"></ha-icon>${ns.disabled.length} Platten-Sensoren sind in Home Assistant abgeschaltet – unter Einstellungen › Geräte › ${esc(x.name)} einschalten.</p>` : "";
-      return `<section class="card mc-card mc-ww-c mc-nas">${head}${this._nasBays(x)}<p class="muted small mc-nas-f">${esc(facts)}</p>${iss}${vols}${desk}${dis}</section>`;
+      const waking = ns.wake && ns.wake.id === x.id && Date.now() / 1000 - ns.wake.at < 330;
+      const wake = !x.on && x.wol ? `<div class="mc-ww-li"><ha-icon icon="mdi:power" style="color:var(--mc-err)"></ha-icon><span class="grow"><b>${waking ? "Wird geweckt …" : "Aus bzw. nicht erreichbar"}</b><small>${waking ? `Weckruf ${this._wwAgo(new Date(ns.wake.at * 1000).toISOString())} – Hauswerk meldet sich, sobald er da ist` : "per Wake-on-LAN einschalten"}</small></span>
+        ${this._admin && !waking ? `<button class="mc-chip on" data-action="net-do" data-a="wake" data-key="${esc(x.id)}"><ha-icon icon="mdi:power"></ha-icon><span>Aufwecken</span></button>` : ""}</div>` : "";
+      return `<section class="card mc-card mc-ww-c mc-nas">${head}${wake}${this._nasBays(x)}<p class="muted small mc-nas-f">${esc(facts)}</p>${iss}${vols}${desk}${dis}</section>`;
     });
     const b = ns.backup;
     if (b) {
@@ -9662,6 +9666,55 @@ class HauswerkPanel extends HTMLElement {
         ${b.known && !b.on_nas && (ns.list || []).length ? `<p class="muted small" style="color:${b.external ? "var(--muted)" : "var(--mc-warn)"}"><ha-icon icon="mdi:information-outline"></ha-icon>${b.external ? "Backups liegen außer Haus, aber nicht auf dem NAS." : "Backups liegen nur auf Home Assistant."} So kommen sie auf den NAS: im QNAP eine Freigabe „HA-Backup“ anlegen, dann in Home Assistant unter Einstellungen › System › Speicher › „Netzwerkspeicher hinzufügen“ (Zweck „Backup“) und unter Einstellungen › System › Backups als Ziel anhaken.</p>` : ""}</section>`);
     }
     return out.join("");
+  }
+
+  /** Mesh: FRITZ!Box und Repeater als Baum – Linie durchgezogen = LAN, gestrichelt = WLAN, mit Mbit/s; je Knoten Geräte. */
+  _netMesh(M) {
+    const nodes = M?.nodes || [];
+    if (nodes.length < 2) return "";
+    const by = new Map(nodes.map((n) => [n.id, n]));
+    const depth = (n, k = 0) => (!n.parent || k > 6 || !by.has(n.parent) ? 0 : 1 + depth(by.get(n.parent), k + 1));
+    const layers = [];
+    for (const n of nodes) (layers[depth(n)] = layers[depth(n)] || []).push(n);
+    // Kinder unter ihren Eltern ordnen
+    for (let i = 1; i < layers.length; i++) layers[i].sort((a, b) => (layers[i - 1].indexOf(by.get(a.parent)) - layers[i - 1].indexOf(by.get(b.parent))) || a.short.localeCompare(b.short));
+    const W = 340, nh = 46, gy = 50, top = 6;
+    const nw = Math.min(100, Math.max(76, Math.floor(W / Math.max(...layers.map((l) => l.length))) - 10));
+    const pos = new Map();
+    layers.forEach((l, d) => l.forEach((n, i) => {
+      const step = W / l.length;
+      pos.set(n.id, { x: step * i + step / 2, y: top + d * (nh + gy) });
+    }));
+    const H = top + layers.length * (nh + gy) - gy + 6;
+    const C = (n) => (!n.online ? "var(--mc-err)" : n.link === "WLAN" && n.mbit && n.mbit < 200 ? "var(--mc-warn)" : "var(--mc-on)");
+    const lines = nodes.filter((n) => n.parent && pos.has(n.parent)).map((n) => {
+      const a = pos.get(n.parent), b = pos.get(n.id);
+      const y1 = a.y + nh, y2 = b.y, my = (y1 + y2) / 2;
+      const lbl = [n.link, n.mbit ? `${n.mbit >= 1000 ? `${n.mbit / 1000} G` : `${n.mbit} M`}` : ""].filter(Boolean).join(" ");
+      return `<path d="M${a.x} ${y1} C${a.x} ${my} ${b.x} ${my} ${b.x} ${y2}" fill="none" style="stroke:${C(n)}" stroke-width="1.6" ${n.link === "WLAN" ? 'stroke-dasharray="5 4"' : ""}/>
+        ${lbl ? `<text x="${b.x < a.x - 4 ? b.x - 6 : b.x + 6}" y="${y2 - 8}" text-anchor="${b.x < a.x - 4 ? "end" : "start"}" class="mc-nas-t2">${esc(lbl)}</text>` : ""}`;
+    }).join("");
+    const boxes = nodes.map((n) => {
+      const p = pos.get(n.id);
+      return `<g><title>${esc(`${n.name}${n.model ? ` · ${n.model}` : ""}${n.band ? ` · ${n.band}` : ""} · ${n.clients || 0} Geräte`)}</title>
+        <rect x="${p.x - nw / 2}" y="${p.y}" width="${nw}" height="${nh}" rx="8" class="mc-nas-bay" style="stroke:${C(n)};stroke-width:${n.online ? 0.9 : 1.6}"/>
+        <text x="${p.x}" y="${p.y + 19}" text-anchor="middle" class="mc-nas-t1" style="font-size:12px">${esc(n.short.length > Math.floor(nw / 7.5) ? n.short.slice(0, Math.floor(nw / 7.5) - 1) + "…" : n.short)}</text>
+        <text x="${p.x}" y="${p.y + 35}" text-anchor="middle" class="mc-nas-t2">${n.online ? `${n.clients || 0} Geräte` : "offline"}</text></g>`;
+    }).join("");
+    const reps = nodes.filter((n) => n.role === "repeater");
+    const off = reps.filter((n) => !n.online).length;
+    return `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Mesh</span><small style="${off ? "color:var(--mc-err);font-weight:600" : ""}">${off ? `${off} Repeater offline` : `${reps.length} Repeater verbunden`}</small></div>
+      <svg class="mc-net-mesh" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mesh">${lines}${boxes}</svg>
+      ${nodes.filter((n) => n.hint).map((n) => `<div class="mc-ww-li"><ha-icon icon="mdi:lan-pending" style="color:var(--mc-warn)"></ha-icon><span><b>${esc(n.short)}</b><small>${esc(n.hint)}</small></span></div>`).join("")}
+      <p class="muted small">Linie durchgezogen = LAN, gestrichelt = WLAN · Zahlen = Verbindung in Mbit/s</p></section>`;
+  }
+
+  _netWeak(M) {
+    const w = M?.weak || [];
+    if (!w.length) return "";
+    return `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Schwache Verbindungen</span><small style="color:var(--mc-warn);font-weight:600">${M.weak_n} Gerät${M.weak_n > 1 ? "e" : ""}</small></div>
+      ${w.map((d) => `<div class="mc-ww-li" role="button" data-action="pop-open" data-pop="netdev:${esc(d.key)}"><ha-icon icon="mdi:wifi-strength-1-alert" style="color:var(--mc-warn)"></ha-icon><span class="grow"><b>${esc(d.name)}</b><small>${esc([d.mbit != null ? `${d.mbit} Mbit/s` : "", d.score != null ? `Qualität ${d.score} %` : "", d.band, `über ${d.node}`].filter(Boolean).join(" · "))}</small><small>${esc(d.tip)}</small></span></div>`).join("")}
+      <p class="muted small">Unter 20 Mbit/s bzw. 40 % Qualität (2,4-GHz-Kleingeräte mit 30–40 Mbit/s sind normal). Oft hilft: Gerät oder Repeater umstellen, Repeater per LAN anbinden, 2,4-GHz-Geräte nicht hinter Wände mit Metall.</p></section>`;
   }
 
   /** NAS von vorn: Schächte mit Platte (Zustands-LED, Typ, Temperatur) bzw. leer. */
@@ -15760,6 +15813,12 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         try {
           const r = await this._ws({ type: "hauswerk/wachwerk/network", action: a, key: el.dataset.key, ...(value !== undefined ? { value } : {}) });
           if (r?.network) { this._netData = r.network; this._netAt = Date.now(); }
+          if (a === "wake") {
+            if (r?.nas && this._status?.wachwerk) this._status.wachwerk.nas = r.nas;
+            this._toast(r?.ok ? "Weckruf gesendet – NAS fährt hoch (1–3 Min.)" : "Kein Wake-on-LAN gefunden");
+            this._renderMain();
+            break;
+          }
           this._toast({ known: "Gemerkt", forget: "Vergessen", want: "Soll-Netz gespeichert", watch: value ? "Wird überwacht" : "Nicht mehr überwacht" }[a] || "OK");
         } catch (e) {
           this._toast(e?.message || "Ging nicht");
@@ -17960,6 +18019,7 @@ span.mc-chip { cursor:default; }
 .mc-dw-jr { display:flex; gap:14px; align-items:center; } .mc-dw-jr .grow { flex:1; min-width:0; }
 .mc-dw-ring { width:110px; height:110px; flex:none; } .mc-dw-ring circle { fill:none; stroke-width:9; stroke-linecap:round; } .mc-dw-ring circle.bg { stroke:var(--line); }
 .mc-dw-ring text { text-anchor:middle; font-size:19px; font-weight:700; fill:var(--primary-text-color); }
+.mc-net-mesh { display:block; width:100%; max-width:460px; margin:6px auto 2px; }
 .mc-nas-box { display:block; width:100%; max-width:420px; margin:8px auto 4px; } .mc-nas-case { fill:var(--secondary-background-color,rgba(127,127,127,.12)); stroke:var(--divider-color,rgba(127,127,127,.35)); stroke-width:.6; }
 .mc-nas-bay { fill:var(--card-background-color,#fff); } .mc-nas-empty { fill:none; stroke:var(--divider-color,rgba(127,127,127,.45)); stroke-width:.8; stroke-dasharray:4 3; }
 .mc-nas-t1 { font-size:13px; font-weight:600; fill:var(--primary-text-color); } .mc-nas-t2 { font-size:11px; fill:var(--secondary-text-color); } .mc-nas-f { margin:2px 0 6px; }
