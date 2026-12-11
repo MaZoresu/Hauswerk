@@ -98,7 +98,9 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_bell_color": "yellow",  # Farbe: yellow · red · green · blue · purple · white
     "ww_bell_light_secs": 5,  # so lange
     "ww_bell_mute": None,
-    "ww_sec": True,          # Sicherheits-Check (Haus-Technik)    # an = kein Gong, nur Licht und Nachricht (z. B. Fokus des iPhones, Helfer „Baby schläft“)
+    "ww_sec": True,          # Sicherheits-Check (Haus-Technik)
+    "ww_network": True,      # Netzwerk-Seite (Geräte aus FRITZ!Box Netzwerk)
+    "ww_net_new": True,      # neue, unbekannte Geräte melden    # an = kein Gong, nur Licht und Nachricht (z. B. Fokus des iPhones, Helfer „Baby schläft“)
     "ww_guard": True,        # Garten-Wache: Person/Fahrzeug an der Kamera melden
     "ww_guard_when": "away_night",  # wann: niemand zu Hause oder nachts (22–6) · away · night · always
     "ww_guard_sensors": [],  # leer = automatisch (Bewegungs-Sensoren „Person“ bzw. „Fahrzeug“ der Kamera)
@@ -196,6 +198,7 @@ class Wachwerk:
         self.haus.action_handlers["ww_close"] = self._act_close
         self.haus.action_handlers["ww_gate_keep"] = self._act_gate_keep
         self.haus.action_handlers["ww_siren"] = self._act_siren
+        self.haus.action_handlers["ww_net_known"] = lambda d, by: self.hass.async_create_task(self.async_network("known", str(d.get("key") or ""), by=by))
         self._boot_check()
         if self._persist.get("bell_light_prev"):
             self._bell_light_restore()  # Neustart mitten im Klingel-Licht
@@ -364,9 +367,94 @@ class Wachwerk:
     @perf.timed("wachwerk.minute")
     async def _async_tick(self, _now=None) -> None:
         await self.async_evaluate()
+        if self.settings.get("ww_network", True):
+            self._net_scan()
         sec = self._persist.get("sec") or {}
         if self.settings.get("ww_sec", True) and dt_util.utcnow().timestamp() - (sec.get("t") or 0) > 300:
             await self.async_security()
+
+    # ------------------------------------------------------------ Netzwerk (Geräte aus FRITZ!Box Netzwerk)
+    def _net_scan(self, now: float | None = None) -> dict[str, Any]:
+        """Geräte einlesen; beim ersten Mal alle als bekannt merken; neue Geräte und wichtige Geräte offline melden."""
+        from . import netzwerk  # noqa: PLC0415
+        now = now or dt_util.utcnow().timestamp()
+        p = self._persist
+        res = netzwerk.collect(self.hass, p, now)
+        known = p.setdefault("net_known", {})
+        if not p.get("net_init") and res["devices"]:
+            for d in res["devices"]:
+                known.setdefault(d["key"], {"name": d["name"], "t": round(now)})
+            p["net_init"] = round(now)
+            self.log.add("security", "Netzwerk eingelesen", f"{res['n']} Geräte als bekannt gemerkt", module="wachwerk")
+            self._save()
+            res = netzwerk.collect(self.hass, p, now)
+        told = p.setdefault("net_told", [])
+        for d in res["devices"]:
+            if d["new"] and d["key"] not in told and self.settings.get("ww_net_new", True):
+                told.append(d["key"])
+                what = " · ".join(x for x in (d["ip"], netzwerk.NETS.get(d["net"]), d["conn"]) if x)
+                self.haus.notify(f"ww_netnew:{d['key']}", "net", "Neues Gerät im Netz", f"{d['name']} – {what}",
+                                 actions=[{"title": "Kenne ich", "do": "ww_net_known", "data": {"key": d["key"]}},
+                                          {"title": "Ansehen", "uri": "/hauswerk/wachwerk/netzwerk"}])
+                self._event("net", f"Neues Gerät: {d['name']}")
+                self.log.add("security", "Neues Gerät im Netz", f"{d['name']} · {what}", module="wachwerk")
+                self._save()
+            if d["watch"]:
+                key = f"ww_netwatch:{d['key']}"
+                if not d["on"] and d["last"] and now - d["last"] >= 1800:
+                    self.haus.notify(key, "net", f"{d['name']} offline", f"seit {self._dur((now - d['last']) / 60)} nicht im Netz")
+                elif d["on"]:
+                    self.haus.clear(key)
+        p["net_told"] = told[-200:]
+        self._net = res
+        return res
+
+    async def async_network(self, action: str, key: str = "", value: Any = None, by: str | None = None) -> dict[str, Any]:
+        """known (Kenne ich, optional mit Name) · forget · want (Soll-Netz heim/smart/gast/None) · watch (wichtig an/aus) · scan."""
+        p = self._persist
+        res = getattr(self, "_net", None) or self._net_scan()
+        dev = next((d for d in res["devices"] if d["key"] == key), None)
+        name = (dev or {}).get("name") or key
+        if action == "known" and key:
+            p.setdefault("net_known", {})[key] = {"name": str(value).strip()[:60] if value else name, "t": round(dt_util.utcnow().timestamp())}
+            self.haus.clear(f"ww_netnew:{key}")
+            self.log.add("security", f"Netzwerk: {name} ist bekannt", by or "", module="wachwerk")
+        elif action == "forget" and key:
+            (p.get("net_known") or {}).pop(key, None)
+            p["net_told"] = [k for k in p.get("net_told") or [] if k != key]
+        elif action == "want" and key:
+            w = p.setdefault("net_want", {})
+            if value in ("heim", "smart", "gast"):
+                w[key] = value
+            else:
+                w.pop(key, None)
+        elif action == "watch" and key:
+            ws = set(p.get("net_watch") or [])
+            ws.add(key) if value else ws.discard(key)
+            p["net_watch"] = sorted(ws)
+            if not value:
+                self.haus.clear(f"ww_netwatch:{key}")
+        res = self._net_scan()
+        self._save()
+        self.haus.push_status()
+        return self.network_full(res)
+
+    def network_full(self, res: dict[str, Any] | None = None) -> dict[str, Any]:
+        from . import netzwerk  # noqa: PLC0415
+        res = res or getattr(self, "_net", None) or self._net_scan()
+        now = dt_util.utcnow().timestamp()
+        return {**res, "outages": [o for o in self._persist.get("net_outages") or [] if now - o["at"] < 30 * 86400],
+                "throughput": netzwerk.throughput(self.hass)}
+
+    def network_summary(self) -> dict[str, Any] | None:
+        res = getattr(self, "_net", None)
+        if not res or not res["devices"]:
+            return {"n": 0, "source": None} if self.settings.get("ww_network", True) else None
+        by = {d["key"]: d for d in res["devices"]}
+        return {"n": res["n"], "online": res["online"], "guest": res["guest"], "wlan": res["wlan"], "lan": res["lan"], "source": res["source"],
+                "new": [{"key": k, "name": by[k]["name"], "ip": by[k]["ip"]} for k in res["new"]][:10],
+                "wrong": len(res["wrong"]), "watch_off": [by[k]["name"] for k in res["watch_off"]],
+                "outages30": len([o for o in self._persist.get("net_outages") or [] if dt_util.utcnow().timestamp() - o["at"] < 30 * 86400])}
 
     # ------------------------------------------------------------ Sicherheits-Check
     async def async_security(self, check: str | None = None, done: bool | None = None, by: str | None = None) -> dict[str, Any]:
@@ -382,6 +470,14 @@ class Wachwerk:
             self.log.add("security", f"Sicherheits-Check: {label} {'erledigt' if done else 'wieder offen'}", by or "", module="wachwerk")
         old = self._persist.get("sec") or {}
         res = await sicherheit.async_check(self.hass, self.haus, marks)
+        net = getattr(self, "_net", None)
+        if net and net.get("devices") and any(d.get("want") for d in net["devices"]):
+            wrong = [d["name"] for d in net["devices"] if d["wrong"]]
+            res["items"].append({"id": "netsplit", "grp": "Netzwerk", "lvl": "warn" if wrong else "ok",
+                                 "title": f"{len(wrong)} Gerät{'e' if len(wrong) != 1 else ''} im falschen Netz" if wrong else "Alle Geräte im richtigen Netz",
+                                 "text": ", ".join(wrong[:5]), "fix": "Wachwerk › Netzwerk: Gerät ins Soll-Netz umziehen (FritzBox: WLAN bzw. Gastzugang)" if wrong else ""})
+            res["lvl"] = "bad" if any(i["lvl"] == "bad" for i in res["items"]) else "warn" if any(i["lvl"] == "warn" for i in res["items"]) else "ok"
+            res["warn"] = sum(1 for i in res["items"] if i["lvl"] != "ok")
         worse = [i for i in res["items"] if i["lvl"] != "ok" and i["id"] not in {x["id"] for x in old.get("items") or [] if x["lvl"] != "ok"}]
         if old and worse:
             self.log.add("security", "Sicherheits-Check: neuer Hinweis", " · ".join(i["title"] for i in worse), module="wachwerk")
@@ -1222,6 +1318,9 @@ class Wachwerk:
             mins = (now - down) / 60
             self._persist["net_down"] = None
             self._persist["net_last"] = {"at": down, "min": round(mins)}
+            outs = [o for o in self._persist.get("net_outages") or [] if now - o["at"] < 30 * 86400]
+            outs.append({"at": round(down), "min": round(mins)})
+            self._persist["net_outages"] = outs[-50:]
             self._event("net", f"Internet wieder da – war {self._dur(mins)} weg")
             if mins >= 2:
                 self.haus.notify("ww_net", "net", f"Internet war {self._dur(mins)} weg",
@@ -1620,6 +1719,7 @@ class Wachwerk:
             "alarm": {"entity": e["alarm"], "state": alarm.state if alarm is not None else None,
                       "code": bool(alarm.attributes.get("code_arm_required")) if alarm is not None else False} if e.get("alarm") else None,
             "security": self._persist.get("sec") if self.settings.get("ww_sec", True) else None,
+            "network": self.network_summary() if self.settings.get("ww_network", True) else None,
             "bell": {"entity": e["bell"], "last": self._persist.get("bell_last"), "week": len(rings), "lat": self.bell_latency()} if e.get("bell") else None,
             "fire": "fire" in self._active, "water_alarm": "water" in self._active,
             "leave": self.leave_check() if getattr(self.haus, "away", False) else [],  # nur, wenn wirklich niemand zu Hause ist

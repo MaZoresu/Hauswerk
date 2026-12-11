@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -5647,3 +5647,77 @@ def test_wachwerk_sicherheits_check_alle_5_minuten(hw):
         assert ww._persist["sec"]["t"] > t1 and next(i for i in ww._persist["sec"]["items"] if i["id"] == "backup")["lvl"] == "ok"
 
     asyncio.run(run())
+
+
+def test_wachwerk_netzwerk(hw):
+    """Netzwerk: Geräte aus den FRITZ!Box-Gerätetrackern (Attribute tolerant), erstes Einlesen = bekannt, neues Gerät melden,
+    „Kenne ich“, Soll-Netz → falsches Netz (auch im Sicherheits-Check), wichtiges Gerät 30 Min. offline, Internet-Ausfälle."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 11, 15, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.config = types.SimpleNamespace(external_url=None)
+        hass.config_entries = types.SimpleNamespace(async_entries=lambda d=None: [])
+        dt = lambda eid, state, **a: hass.set(eid, state, {"source_type": "router", **a}, eid.split(".")[1])  # noqa: E731
+        dt("device_tracker.iphone_jens", "home", mac="AA-BB-CC-00-00-01", ip="192.168.178.20", connection_type="WLAN", band="5 GHz", connected_to="Repeater Flur")
+        dt("device_tracker.ccu3", "home", mac="aa:bb:cc:00:00:02", ip_address="192.168.178.30", interface_type="Ethernet")
+        dt("device_tracker.tuya_kaffee", "home", mac="aa:bb:cc:00:00:03", ip="192.168.178.41", verbindung="WLAN", frequency="2,4 GHz")
+        dt("device_tracker.nas", "not_home", mac="aa:bb:cc:00:00:04", ip="192.168.178.10", last_online=(NOW[0] - timedelta(minutes=5)).isoformat())
+        hass.set("binary_sensor.fritz_box_7590_internet", "on", {"device_class": "connectivity"}, "FRITZ!Box Internet")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        res = ww._net_scan()
+        by = {d["key"]: d for d in res["devices"]}
+        ip = by["aa:bb:cc:00:00:01"]
+        assert ip["conn"] == "WLAN" and ip["band"] == "5 GHz" and ip["node"] == "Repeater Flur" and ip["on"] and ip["known"]
+        assert by["aa:bb:cc:00:00:02"]["conn"] == "LAN" and by["aa:bb:cc:00:00:02"]["ip"] == "192.168.178.30"
+        assert by["aa:bb:cc:00:00:03"]["band"] == "2,4 GHz" and by["aa:bb:cc:00:00:03"]["conn"] == "WLAN"
+        assert not by["aa:bb:cc:00:00:04"]["on"] and res["n"] == 4 and res["online"] == 3 and not res["new"]
+        # neues Gerät im Gastnetz → Nachricht mit „Kenne ich“
+        dt("device_tracker.unbekannt", "home", mac="aa:bb:cc:00:00:99", ip="192.168.179.23")
+        res = ww._net_scan()
+        await asyncio.sleep(0)
+        assert res["new"] == ["aa:bb:cc:00:00:99"] and next(d for d in res["devices"] if d["key"] == "aa:bb:cc:00:00:99")["net"] == "gast"
+        for _ in range(3):
+            await asyncio.sleep(0)
+        sent = [d for dom, _s, d in hass.calls if dom == "notify" and "Neues Gerät im Netz" in (d.get("title") or "")]
+        assert sent and "192.168.179.23" in sent[-1]["message"] and "Gastnetz" in sent[-1]["message"]
+        n = len(sent)
+        ww._net_scan()
+        await asyncio.sleep(0)
+        assert len([d for dom, _s, d in hass.calls if dom == "notify" and "Neues Gerät im Netz" in (d.get("title") or "")]) == n   # nur einmal
+        full = await ww.async_network("known", "aa:bb:cc:00:00:99", "Handy Oma", by="Jens")
+        d99 = next(d for d in full["devices"] if d["key"] == "aa:bb:cc:00:00:99")
+        assert d99["known"] and d99["name"] == "Handy Oma" and not full["new"]
+        # Soll-Netz: Tuya-Steckdose gehört ins Gastnetz → falsches Netz, auch im Sicherheits-Check
+        full = await ww.async_network("want", "aa:bb:cc:00:00:03", "gast")
+        assert full["wrong"] == ["aa:bb:cc:00:00:03"] and ww.network_summary()["wrong"] == 1
+        sec = await ww.async_security()
+        assert next(i for i in sec["items"] if i["id"] == "netsplit")["lvl"] == "warn"
+        # wichtiges Gerät: NAS 30 Min. offline → Nachricht
+        await ww.async_network("watch", "aa:bb:cc:00:00:04", True)
+        NOW[0] += timedelta(minutes=30)
+        ww._net_scan()
+        await asyncio.sleep(0)
+        assert any(d.get("title") == "nas offline" or "offline" in (d.get("title") or "") for dom, _s, d in hass.calls if dom == "notify")
+        # Internet-Ausfall wird gemerkt
+        x = {**ww.entities(), "internet": "binary_sensor.fritz_box_7590_internet"}
+        hass.set("binary_sensor.fritz_box_7590_internet", "off", {"device_class": "connectivity"}, "FRITZ!Box Internet")
+        ww._net_check(x, NOW[0].timestamp())
+        NOW[0] += timedelta(minutes=12)
+        hass.set("binary_sensor.fritz_box_7590_internet", "on", {"device_class": "connectivity"}, "FRITZ!Box Internet")
+        ww._net_check(x, NOW[0].timestamp())
+        assert ww.network_full()["outages"][-1]["min"] == 12 and ww.network_summary()["outages30"] == 1
+
+    asyncio.run(run())
+
+
+def test_netzwerk_hilfen(hw):
+    nz = importlib.import_module("hw.netzwerk")
+    assert nz.norm_mac("AA-BB-CC-00-00-01") == "aa:bb:cc:00:00:01" and nz.norm_mac("x") is None
+    assert nz.conn_kind("802.11ax") == "WLAN" and nz.conn_kind("Ethernet") == "LAN" and nz.conn_kind("") is None
+    assert nz.band_of("5GHz") == "5 GHz" and nz.band_of("2.4 GHz") == "2,4 GHz"
+    assert nz.guest_by_ip("192.168.179.5", "192.168.178.") is True and nz.guest_by_ip("192.168.178.5", "192.168.178.") is False

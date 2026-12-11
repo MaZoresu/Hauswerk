@@ -3411,3 +3411,33 @@ def test_sicherheits_check_einklappbar(panel):
     p.click('[data-action="ww-sec-x"][data-v="open"]')
     p.wait()
     assert p.has('.mc-sec-x')
+
+
+def test_wachwerk_netzwerk_seite(panel):
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("network")
+    p.wait(600)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("4 von 5 online", "Neu im Netz", "Galaxy-A52", "Kenne ich", "Internet", "1 Ausfall in 30 Tagen", "Heimnetz", "Gastnetz",
+              "Repeater Flur", "falsches Netz", "1 nicht erreichbar", "Wichtige Geräte", "CCU3"):
+        assert w in txt, (w, txt)
+    assert "Netzwerk" in p.js(f"[...{EL}.shadowRoot.querySelectorAll('.hnav')].map((b) => b.innerText).join('|')")
+    p.click('[data-action="net-f"][data-v="off"]')
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-col, .mc-page').innerText")
+    assert "NAS" in txt and "iPhone Jens" not in txt
+    p.click('[data-action="net-f"][data-v="all"]')
+    p.wait()
+    p.click('[data-pop="netdev:aa:03"]')
+    p.wait(400)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    for w in ("ANTELA Kaffeemaschine", "192.168.178.41", "Soll-Netz", "Gastnetz", "Wichtig"):
+        assert w in pop, (w, pop)
+    p.click('#pop [data-action="net-do"][data-a="watch"][data-v="1"]')
+    p.wait(300)
+    assert any(m["type"] == "hauswerk/wachwerk/network" and m.get("action") == "watch" and m.get("value") is True for m in p.sent())
+    p.js(f"{EL}._closePop && {EL}._closePop()")
+    p.click('.mc-page [data-action="net-do"][data-a="known"]')
+    p.wait(300)
+    assert any(m.get("action") == "known" and m.get("key") == "aa:99" for m in p.sent())

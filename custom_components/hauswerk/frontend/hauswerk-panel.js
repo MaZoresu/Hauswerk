@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.61";
+const VERSION = "2026.12.62";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -535,6 +535,7 @@ const BW_VIEWS = [
 ];
 const WW_VIEWS = [
   { id: "security", slug: "sicherheit", name: "Sicherheit", icon: "mdi:shield-home-outline" },
+  { id: "network", slug: "netzwerk", name: "Netzwerk", icon: "mdi:lan" },
   { id: "secset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const PW_VIEWS = [
@@ -556,14 +557,14 @@ const DW_LIVE = ["print", "printams", "printhist"];
 const LIVE_KINDS = [["vacuum", "Saugroboter"], ["mower", "Mähroboter"], ["appliance", "Waschmaschine & Co."], ["water", "Bewässerung"], ["vent", "Lüften"], ["print", "3D-Drucker"]];
 const PW_LIVE = ["vacuum", "vacrobot", "vachist"];
 // Seiten, die Werte aus der Meldung von Heizwerk (Räume, Wachwerk, Beetwerk, Wartung, Termine …) zeigen – sie folgen jeder Meldung sofort
-const LIVE_STATUS_VIEWS = ["start", "overview", "vent", "boiler", "room", "security", "garden", "maint", "agenda", ...PW_LIVE, ...DW_LIVE];
+const LIVE_STATUS_VIEWS = ["start", "overview", "vent", "boiler", "room", "security", "garden", "maint", "agenda", "network", ...PW_LIVE, ...DW_LIVE];
 // Fenster, die nur anzeigen (keine Eingaben) und Werte aus dieser Meldung zeigen – ändert sich ihr Inhalt, werden sie nachgezogen
 const LIVE_POPS = /^(presq$|kwrun:|vent:|upd:|hdev:|bwz:)/;
 const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleaning: "saugt", returning_home: "fährt heim", idle: "bereit", paused: "pausiert", error: "Fehler",
   sleeping: "schläft", zoned_cleaning: "saugt Zone", segment_cleaning: "saugt Räume", spot_cleaning: "Punktreinigung", emptying_the_bin: "entleert den Behälter",
   washing_the_mop: "wäscht den Mopp", going_to_wash_the_mop: "fährt zum Mopp-Waschen", charger_disconnected: "nicht in der Station", locked: "gesperrt",
   manual_mode: "von Hand", remote_control_active: "Fernsteuerung", shutting_down: "schaltet ab", updating: "Update", docking: "dockt an", air_drying_stopping: "trocknet" };
-const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbell", "wwbellq", "wwsig", "wwsec", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
+const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbell", "wwbellq", "wwsig", "wwsec", "wwnet", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
 const POLLEN = { hasel: "Hasel", erle: "Erle", esche: "Esche", birke: "Birke", graeser: "Gräser", roggen: "Roggen", beifuss: "Beifuß", ambrosia: "Ambrosia" };
 const POLLEN_LVL = { 0.5: "keine–gering", 1: "gering", 1.5: "gering–mittel", 2: "mittel", 2.5: "mittel–hoch", 3: "hoch" };
 const BW_POPS = ["bwmower", "bwplan", "bwwater", "bwpause", "bwcare", "bwguard", "bwwatch", "bwzones", "bwprice", "bwtake", "bwheat", "bwseason", "bwplanw", "bwplanx"];
@@ -1544,7 +1545,7 @@ class HauswerkPanel extends HTMLElement {
     if (chips)
       this._setHtml(chips,
         this._data && !this._error
-          ? (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "")
+          ? (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security", "network"].includes(this._tab) ? this._wwNavHtml() : "")
           : "");
   }
 
@@ -1845,7 +1846,7 @@ class HauswerkPanel extends HTMLElement {
       shutters: this._viewShutters, shutset: () => this._settingsPage("rw"),
       kwflow: this._viewKwFlow, kwdev: this._viewKwDev, kwrep: this._viewKwRep, kwset: () => this._settingsPage("kw"),
       lights: this._viewLights, lwrep: this._viewLwRep, lightset: () => this._settingsPage("lw"),
-      garden: this._viewGarden, gardenset: () => this._settingsPage("bw"), security: this._viewSecurity, secset: () => this._settingsPage("ww"), vacuum: () => this._viewVacuum("rooms"), vacrobot: () => this._viewVacuum("robot"), vachist: () => this._viewVacuum("hist"), vacset: () => this._settingsPage("pw"),
+      garden: this._viewGarden, gardenset: () => this._settingsPage("bw"), security: this._viewSecurity, network: () => this._viewNetwork(), secset: () => this._settingsPage("ww"), vacuum: () => this._viewVacuum("rooms"), vacrobot: () => this._viewVacuum("robot"), vachist: () => this._viewVacuum("hist"), vacset: () => this._settingsPage("pw"),
       print: () => this._viewPrint("live"), printams: () => this._viewPrint("ams"), printhist: () => this._viewPrint("hist"), printset: () => this._settingsPage("dw") }[this._tab] || this._viewStart;
     let html;
     try {
@@ -6214,6 +6215,7 @@ class HauswerkPanel extends HTMLElement {
       { g: "Haus", id: "wwgate", icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentore", sum: !(ws.gates || []).length ? "kein Garagentor gefunden" : `${ws.gates.map((g) => g.name).join(", ")} · ` + (p.ww_gate_remind === false ? "Erinnerung aus" : `Erinnerung ab Dunkelheit, spätestens ${p.ww_gate_time || "22:00"} Uhr${p.ww_gate_auto ? " · schließt nach 15 Min. selbst" : ""}`), words: "garage garagentor tor abends nacht schließen erinnerung" },
       { g: "Haus", id: "wwdoors", t: "oft", icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sum: `${list("ww_doors", E.doors)} · Hinweis nach ${p.ww_door_min ?? 30} Min.${p.ww_leave_check !== false ? " · Check beim Gehen" : ""}`, words: "haustür garage tor terrasse offen verlassen" },
       { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage", sum: E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", words: "alarmo alarmanlage scharf unscharf" },
+      { g: "Haus", id: "wwnet", icon: "mdi:lan", c: "#6366f1", title: "Netzwerk", sum: p.ww_network === false ? "aus" : `Geräte aus FRITZ!Box Netzwerk${p.ww_net_new === false ? "" : " · neue Geräte melden"}`, words: "netzwerk fritzbox geräte wlan lan gast neue geräte internet" },
       { g: "Haus", id: "wwbell", icon: "mdi:doorbell", c: "#0ea5e9", title: "Klingel", sum: [E.bell ? this._entityName(E.bell) : "keine Klingel", p.ww_bell_sound ? `Gong ${p.ww_bell_vol ?? 40} %` : "",
           p.ww_bell_light ? `Licht ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[p.ww_bell_color || "yellow"]}` : "",
           p.ww_bell_mute ? `leise bei ${this._entityName(p.ww_bell_mute)}` : "", p.ww_bell_quiet ? `Ruhezeit ${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"}` : ""].filter(Boolean).join(" · "),
@@ -6386,6 +6388,11 @@ class HauswerkPanel extends HTMLElement {
           body: `${pk("ww_doors", "Türen und Tore", "mdi:door", E.doors)}
             <label class="field narrow"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Hinweis, wenn offen länger als</span>${minutes("ww_door_min", 30, 5, 240, 5)}</label>
             <div class="wxrows">${this._setRow("wwlc", "Check beim Gehen", "wenn niemand mehr zu Hause ist", sw("ww_leave_check"), "Verlässt der Letzte das Haus, prüft Wachwerk Türen, Fenster (Heizwerk) und Lichter (Lichtwerk) und meldet, was noch offen bzw. an ist.")}</div>` };
+      case "wwnet":
+        return { icon: "mdi:lan", c: "#6366f1", title: "Netzwerk", sub: "Wachwerk",
+          body: `<div class="wxrows">${this._setRow("wwnetpage", "Netzwerk-Seite", "Geräte aus FRITZ!Box Netzwerk bzw. FRITZ!Box Tools", sw("ww_network"), "Wachwerk liest die Gerätetracker der FRITZ!Box-Integration: wer ist online, in welchem Netz, über WLAN oder LAN, welches Home-Assistant-Gerät gehört dazu. Es ändert nichts an der FritzBox.")}
+            ${this._setRow("wwnetnew", "Neue Geräte melden", "einmal je unbekanntem Gerät, mit „Kenne ich“", sw("ww_net_new"), "Beim ersten Einlesen merkt sich Wachwerk alle Geräte als bekannt. Danach kommt für jedes neue Gerät eine Nachricht.")}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Soll-Netz und „wichtig“ stellst du je Gerät unter Wachwerk › Netzwerk ein (Gerät antippen).</p>` };
       case "wwsec": {
         const sec = this._status?.wachwerk?.security;
         const C = { ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)" };
@@ -9537,6 +9544,98 @@ class HauswerkPanel extends HTMLElement {
           + `<p class="muted small">0 = diese Aufgabe aus.</p>` : ""}` };
   }
 
+  // ------------------------------------------------------------ Wachwerk › Netzwerk
+  _wwNavHtml() {
+    const ws = this._status?.wachwerk || {};
+    const N = ws.network || {};
+    const badge = (id) => (id === "network" && (N.new || []).length ? `<em class="warn">${N.new.length} neu</em>` : id === "network" && ws.net?.online === false ? `<em class="warn">offline</em>` : "");
+    return `<nav class="heatnav">${WW_VIEWS.filter((x) => !x.hidden).map((x) => `<button class="hnav ${this._tab === x.id ? "on" : ""}" data-action="tab" data-tab="${x.id}"><ha-icon icon="${x.icon}"></ha-icon><span>${x.name}</span>${badge(x.id)}</button>`).join("")}</nav>`;
+  }
+
+  /** Geräteliste holen (beim Öffnen und höchstens jede Minute; die Seite selbst bekommt sonst nur die Zusammenfassung). */
+  _netLoad(force = false) {
+    if (this._netBusy || (!force && this._netData && Date.now() - (this._netAt || 0) < 60000)) return;
+    this._netBusy = true;
+    this._ws({ type: "hauswerk/wachwerk/network" }).then((r) => { this._netData = r?.network || null; this._netAt = Date.now(); })
+      .catch(() => { this._netAt = Date.now(); })
+      .finally(() => { this._netBusy = false; if (this._tab === "network") this._renderMain(); if (this._pop?.id?.startsWith?.("netdev:")) this._renderPop(); });
+  }
+
+  _netSub(d) {
+    const ago = d.last && !d.on ? this._wwAgo(new Date(d.last * 1000).toISOString()) : "";
+    return [d.ip, d.conn ? `${d.conn}${d.band ? ` ${d.band}` : ""}` : "", d.node ? `über ${d.node}` : "", !d.on ? (ago ? `offline · zuletzt ${ago}` : "offline") : "",
+      d.ha ? `${d.ha.n} Entität${d.ha.n !== 1 ? "en" : ""}${d.ha.bad.length ? ` · ${d.ha.bad.length} nicht erreichbar` : ""}` : ""].filter(Boolean).join(" · ");
+  }
+
+  _viewNetwork() {
+    const ws = this._status?.wachwerk || {};
+    const net = ws.net || {};
+    this._netLoad();
+    const D = this._netData;
+    const T = this._tablet;
+    const NETS = { heim: "Heimnetz", smart: "Smart-Home", gast: "Gastnetz" };
+    const devs = D?.devices || [];
+    const f = this._netF || "all";
+    const C = net.online === false ? "var(--mc-err)" : (D?.new || []).length ? "var(--mc-warn)" : "var(--mc-on)";
+    const chip = (k, t, n) => `<button class="mc-chip ${f === k ? "on" : ""}" data-action="net-f" data-v="${k}"><span>${esc(t)}${n != null ? ` ${n}` : ""}</span></button>`;
+    const counts = { all: devs.length, on: devs.filter((d) => d.on).length, off: devs.filter((d) => !d.on).length, new: devs.filter((d) => d.new).length,
+      gast: devs.filter((d) => d.net === "gast").length, watch: devs.filter((d) => d.watch).length, wrong: devs.filter((d) => d.wrong).length };
+    const inetTxt = net.online === false ? `Internet weg${net.down ? ` seit ${new Date(net.down * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : ""}` : net.online ? "Internet da" : "";
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${C}">
+      <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.wachwerk}</span>
+      <b class="mc-v" style="color:${C}">${D ? `${counts.on} von ${counts.all} online` : "Netzwerk"}</b>
+      <small>${esc([inetTxt, D ? `${D.wlan} WLAN · ${D.lan} LAN` : "", counts.gast ? `${counts.gast} im Gastnetz` : "", counts.new ? `${counts.new} neu` : ""].filter(Boolean).join(" · ") || "lädt …")}</small>
+      <div class="mc-chips">${chip("all", "Alle", counts.all)}${chip("on", "Online", counts.on)}${chip("off", "Offline", counts.off)}${counts.new ? chip("new", "Neu", counts.new) : ""}${counts.gast ? chip("gast", "Gast", counts.gast) : ""}${counts.watch ? chip("watch", "Wichtig", counts.watch) : ""}${counts.wrong ? chip("wrong", "Falsches Netz", counts.wrong) : ""}
+        <button class="mc-chip" data-action="net-reload"><ha-icon icon="mdi:refresh"></ha-icon><span>Aktualisieren</span></button></div></section>`;
+    if (D && !D.source) {
+      return `<div class="mc-page">${head}<section class="card mc-card"><div class="mc-ch"><span>Keine Geräte gefunden</span></div><p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Die Netzwerk-Seite liest die Gerätetracker der Integration „FRITZ!Box Netzwerk“ (HACS) bzw. „FRITZ!Box Tools“. Ist eine davon eingerichtet und die Geräte-Verfolgung an, erscheinen die Geräte hier.</p></section></div>`;
+    }
+    const row = (d) => `<div class="mc-ww-li ${d.on ? "ok" : ""} mc-net-row" role="button" data-action="pop-open" data-pop="netdev:${esc(d.key)}">
+      <ha-icon icon="${d.conn === "LAN" ? "mdi:ethernet" : d.conn === "WLAN" ? "mdi:wifi" : "mdi:devices"}" style="color:${d.on ? "var(--mc-on)" : "var(--muted)"}"></ha-icon>
+      <span class="grow"><b>${esc(d.name)}${d.new ? ` <em class="mc-net-tag warn">neu</em>` : ""}${d.net === "gast" ? ` <em class="mc-net-tag">Gast</em>` : ""}${d.wrong ? ` <em class="mc-net-tag bad">falsches Netz</em>` : ""}${d.watch ? ` <em class="mc-net-tag">wichtig</em>` : ""}</b><small>${esc(this._netSub(d))}</small></span></div>`;
+    const flt = { all: () => true, on: (d) => d.on, off: (d) => !d.on, new: (d) => d.new, gast: (d) => d.net === "gast", watch: (d) => d.watch, wrong: (d) => d.wrong }[f] || (() => true);
+    const shown = devs.filter(flt);
+    const newC = (D?.new || []).length ? `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Neu im Netz</span><small>unbekannte Geräte</small></div>
+      ${devs.filter((d) => d.new).map((d) => `<div class="mc-ww-li"><ha-icon icon="mdi:help-network-outline" style="color:var(--mc-warn)"></ha-icon><span class="grow"><b>${esc(d.name)}</b><small>${esc(this._netSub(d))}</small></span>
+        ${this._admin ? `<button class="mc-chip on" data-action="net-do" data-a="known" data-key="${esc(d.key)}"><span>Kenne ich</span></button>` : ""}</div>`).join("")}</section>` : "";
+    const outs = [...(D?.outages || [])].reverse().slice(0, 6);
+    const tp = D?.throughput;
+    const inetC = `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Internet</span><small>${outs.length ? `${outs.length} Ausfall${outs.length > 1 ? "e" : ""} in 30 Tagen` : "kein Ausfall in 30 Tagen"}</small></div>
+      <div class="mc-ww-li ${net.online === false ? "" : "ok"}"><ha-icon icon="${net.online === false ? "mdi:web-off" : "mdi:web"}" style="color:${net.online === false ? "var(--mc-err)" : "var(--mc-on)"}"></ha-icon><span><b>${esc(inetTxt || "Internet: kein Sensor")}</b>
+        <small>${esc([tp?.down ? `↓ ${tp.down.v} ${tp.down.u}` : "", tp?.up ? `↑ ${tp.up.v} ${tp.up.u}` : "", net.last ? `letzter Ausfall ${new Date(net.last.at * 1000).toLocaleDateString("de-DE")} (${net.last.min} Min.)` : ""].filter(Boolean).join(" · "))}</small></span></div>
+      ${outs.map((o) => `<div class="mc-wwd"><span class="grow">${new Date(o.at * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}</span><b>${o.min < 90 ? `${o.min} Min.` : `${fmt(o.min / 60, 1)} Std.`}</b></div>`).join("")}</section>`;
+    const watch = devs.filter((d) => d.watch);
+    const watchC = watch.length ? `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Wichtige Geräte</span><small>${watch.filter((d) => !d.on).length ? `${watch.filter((d) => !d.on).length} offline` : "alle online"}</small></div>${watch.map(row).join("")}</section>` : "";
+    const groups = ["heim", "gast"].map((n) => [n, shown.filter((d) => d.net === n)]).filter(([, l]) => l.length);
+    const listC = !D ? `<section class="card mc-card"><p class="muted small">Geräte werden geladen …</p></section>`
+      : groups.map(([n, l]) => `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>${NETS[n]}</span><small>${l.filter((d) => d.on).length} von ${l.length} online</small></div>${l.map(row).join("")}</section>`).join("")
+        || `<section class="card mc-card"><p class="muted small">Kein Gerät für diesen Filter.</p></section>`;
+    const wide = T || (this.clientWidth || window.innerWidth) >= 900;
+    const side = [newC, inetC, watchC].filter(Boolean).join("");
+    if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2"><div class="mc-col">${listC}</div><div class="mc-col">${side}</div></div></div>`;
+    return `<div class="mc-page">${head}${newC}${inetC}${watchC}${listC}</div>`;
+  }
+
+  _netDevPop(key) {
+    const d = (this._netData?.devices || []).find((x) => x.key === key);
+    if (!d) {
+      this._netLoad();
+      return { icon: "mdi:lan", c: "#6366f1", title: "Gerät", sub: "Netzwerk", body: `<p class="muted">Gerät wird geladen …</p>`, foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
+    const NETS = { heim: "Heimnetz", smart: "Smart-Home", gast: "Gastnetz" };
+    const kv = (k, v) => (v ? `<div class="mc-dw-kv"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>` : "");
+    const adm = this._admin;
+    const wantChip = (v, t) => `<button class="pchip ${(d.want || "") === v ? "on" : ""}" data-action="net-do" data-a="want" data-key="${esc(d.key)}" data-v="${v}" ${adm ? "" : "disabled"}>${t}</button>`;
+    return { icon: d.conn === "LAN" ? "mdi:ethernet" : "mdi:wifi", c: "#6366f1", title: d.name, sub: `Netzwerk · ${d.on ? "online" : "offline"}`,
+      body: `${kv("IP-Adresse", d.ip)}${kv("MAC-Adresse", d.mac)}${kv("Netz", NETS[d.net])}${kv("Verbindung", [d.conn, d.band].filter(Boolean).join(" · "))}${kv("Signal", d.signal)}${kv("Zugang über", d.node)}
+        ${kv("Zuletzt online", d.on ? "jetzt" : d.last ? new Date(d.last * 1000).toLocaleString("de-DE") : "")}${kv("Home-Assistant-Gerät", d.ha ? `${d.ha.name} (${d.ha.n} Entitäten)` : "")}
+        ${d.ha?.bad?.length ? `<p class="muted small" style="color:var(--mc-warn)"><ha-icon icon="mdi:alert-outline"></ha-icon>Nicht erreichbar: ${esc(d.ha.bad.map((e) => this._entityName(e)).join(", "))}</p>` : ""}
+        <div class="field"><span>Soll-Netz</span><div class="pchips">${wantChip("", "egal")}${wantChip("heim", "Heimnetz")}${wantChip("smart", "Smart-Home")}${wantChip("gast", "Gastnetz")}</div></div>
+        ${d.wrong ? `<p class="muted small" style="color:var(--mc-warn)"><ha-icon icon="mdi:swap-horizontal"></ha-icon>Steht im ${NETS[d.net]}, soll ins ${NETS[d.want]} – in der FritzBox mit dem passenden WLAN (Gastzugang) verbinden.</p>` : ""}
+        <div class="field"><span>Wichtig – melden, wenn 30 Min. offline</span><div class="pchips"><button class="pchip ${d.watch ? "" : "on"}" data-action="net-do" data-a="watch" data-key="${esc(d.key)}" data-v="0" ${adm ? "" : "disabled"}>nein</button><button class="pchip ${d.watch ? "on" : ""}" data-action="net-do" data-a="watch" data-key="${esc(d.key)}" data-v="1" ${adm ? "" : "disabled"}>ja</button></div></div>`,
+      foot: `${adm ? (d.known ? `<button class="secondary" data-action="net-do" data-a="forget" data-key="${esc(d.key)}">Vergessen</button>` : `<button class="primary" data-action="net-do" data-a="known" data-key="${esc(d.key)}">Kenne ich</button>`) : ""}<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+  }
+
   _pwNavHtml() {
     const ps = this._status?.putzwerk || {};
     const due = (ps.due || []).length, st = this._hass?.states?.[ps.entity]?.state;
@@ -12658,6 +12757,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     if (id.startsWith("hdev:")) return this._healthDevPop(id.slice(5));
     if (id === "hbuy" || id === "hradio") return this._healthListPop(id);
     if (id.startsWith("upd:")) return this._updPop(id.slice(4));
+    if (id.startsWith("netdev:")) return this._netDevPop(id.slice(7));
     if (id === "updskip") {
       const list = this._status?.dienste?.updates?.skipped || [];
       return { icon: "mdi:debug-step-over", c: "#14b8a6", title: "Übersprungene Updates", sub: "Wartung › Updates",
@@ -15571,6 +15671,27 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         this._renderMain();
         break;
       }
+      case "net-f":
+        this._netF = el.dataset.v;
+        this._renderMain();
+        break;
+      case "net-reload":
+        this._netLoad(true);
+        break;
+      case "net-do": {
+        const a = el.dataset.a, v = el.dataset.v;
+        const value = a === "watch" ? v === "1" : a === "want" ? (v || null) : undefined;
+        try {
+          const r = await this._ws({ type: "hauswerk/wachwerk/network", action: a, key: el.dataset.key, ...(value !== undefined ? { value } : {}) });
+          if (r?.network) { this._netData = r.network; this._netAt = Date.now(); }
+          this._toast({ known: "Gemerkt", forget: "Vergessen", want: "Soll-Netz gespeichert", watch: value ? "Wird überwacht" : "Nicht mehr überwacht" }[a] || "OK");
+        } catch (e) {
+          this._toast(e?.message || "Ging nicht");
+        }
+        if (this._pop?.id?.startsWith?.("netdev:")) this._renderPop();
+        this._renderMain();
+        break;
+      }
       case "ww-sec-x": {
         const sec = this._status?.wachwerk?.security;
         const sig = (sec?.items || []).filter((i) => i.lvl !== "ok").map((i) => i.id).sort().join(",");
@@ -17777,6 +17898,9 @@ span.mc-chip { cursor:default; }
 .mc-dw-hum { display:grid; grid-template-columns:auto auto 1fr; gap:4px 8px; align-items:center; margin-bottom:6px; } .mc-dw-hum ha-icon { color:var(--c); } .mc-dw-hum span { color:var(--c); font-size:12.5px; }
 .mc-dw-hum > i { grid-column:1 / 4; position:relative; height:6px; border-radius:3px; background:var(--line); } .mc-dw-hum > i > i { display:block; height:100%; border-radius:3px; background:var(--c); }
 .mc-dw-hum em { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--muted); }
+.mc-net-tag { font-style:normal; font-size:11px; font-weight:600; padding:1px 6px; border-radius:8px; background:var(--line); color:var(--muted); margin-left:4px; }
+.mc-net-tag.warn { background:color-mix(in srgb, var(--mc-warn) 18%, transparent); color:var(--mc-warn); } .mc-net-tag.bad { background:color-mix(in srgb, var(--mc-err) 18%, transparent); color:var(--mc-err); }
+.mc-net-row .grow { flex:1; min-width:0; display:flex; flex-direction:column; }
 .mc-sec-x { margin-left:auto; width:30px; height:30px; } .mc-sec-x ha-icon { --mdc-icon-size:20px; }
 .mc-dw-mt { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); } .mc-dw-mt:first-of-type { border-top:0; }
 .mc-dw-mt .grow { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; } .mc-dw-mt small { font-size:11.5px; }

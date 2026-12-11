@@ -2,6 +2,17 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.62 – 11. Dezember 2026
+
+### Neu – Wachwerk › Netzwerk
+Neue Unterseite von Wachwerk (neben Sicherheit). Datenquelle sind die Gerätetracker der Integration **FRITZ!Box Netzwerk** (bzw. FRITZ!Box Tools); Hauswerk liest nur und ändert nichts an der FritzBox.
+- **Kopf:** wie viele Geräte online sind, WLAN/LAN, Gastnetz, neue Geräte; Filter Alle · Online · Offline · Neu · Gast · Wichtig · Falsches Netz.
+- **Geräte** nach Heimnetz und Gastnetz: IP, WLAN-Band bzw. LAN, über welchen Repeater, zuletzt online, zugehöriges Home-Assistant-Gerät und ob dessen Entitäten erreichbar sind.
+- **Neu im Netz:** Beim ersten Einlesen gelten alle Geräte als bekannt; danach kommt für jedes neue Gerät einmal eine Nachricht mit „Kenne ich“.
+- **Internet:** Status, Durchsatz (falls die Integration ihn liefert), Ausfälle der letzten 30 Tage mit Dauer.
+- **Je Gerät (antippen):** Details, Soll-Netz (Heimnetz, Smart-Home, Gastnetz) – steht es im falschen Netz, zeigt das die Seite und der Sicherheits-Check –, „Wichtig“ (Nachricht nach 30 Min. offline), Kenne ich / Vergessen.
+- Einstellungen › Wachwerk › Netzwerk: Seite an/aus, neue Geräte melden an/aus.
+
 ## 2026.12.61 – 11. Dezember 2026
 
 ### Behoben – Sicherheits-Check aktualisierte sich nicht nach Änderungen
