@@ -618,24 +618,15 @@ def test_tablet_schoner_wecken_und_nacht(tablet):
 
 
 def test_schoner_module_als_symbole(tablet):
-    """Bildschirmschoner: je Modul Logo + Symbole mit Zahlen statt Sätzen."""
+    """Bildschirmschoner: je Modul mit Fehlern das Logo und die Anzahl – keine Werte wie „heizt 6“ oder Watt mehr."""
     p = tablet
     p.js(f"(kw) => Object.assign({EL}._data.settings, kw)", KW)
     p.js(f"{EL}._saverShow()")
-    mods = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-mod')].map((m) => [m.querySelector('.sv-logo svg') != null, m.querySelectorAll('.sv-i').length, m.innerText])")
-    assert len(mods) == 6 and all(m[0] and m[1] >= 1 for m in mods), mods  # Heizwerk, Rollwerk, Kraftwerk, Lichtwerk, Beetwerk, Wachwerk
-    assert "mäht" in mods[4][2] and "64 %" in mods[4][2], mods[4]
-    # Winterpause: nur die Schneeflocke
-    p.js(f"() => {{ {EL}._hass.states['switch.automower_winter_mode'] = {{ entity_id: 'switch.automower_winter_mode', state: 'on', attributes: {{}} }}; {EL}._status.beetwerk.entities.winter = 'switch.automower_winter_mode'; }}")
-    p.js(f"{EL}._saverShow()")
-    bw = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-mod')].map((m) => [m.querySelectorAll('.sv-i').length, m.innerText])[4]")
-    assert bw[0] == 1 and "%" not in bw[1] and "winterpause" not in bw[1].lower(), bw
+    mods = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-mod')].map((m) => [m.querySelector('.sv-logo svg') != null, m.innerText.trim()])")
+    assert mods and all(m[0] and m[1].isdigit() and int(m[1]) > 0 for m in mods), mods
     text = p.js(f"{EL}.shadowRoot.getElementById('saver').innerText")
-    assert "Raum heizt" not in text and "Rollläden:" not in text and "Solar " not in text
-    # Heizwerk wie bisher · Rollwerk offen/zu · Kraftwerk ohne Akku · Lichtwerk wie viele an
-    assert mods[1][1] == 2, mods[1]
-    assert "%" not in mods[2][2], mods[2]
-    assert mods[3][1] == 1 and mods[3][2].strip().isdigit(), mods[3]
+    import re
+    assert not re.search(r"\d W\b", text) and "mäht" not in text and "Raum heizt" not in text
 
 
 def test_tablet_hell_dunkel_nach_sonne(tablet):
@@ -3571,3 +3562,20 @@ def test_tablet_wachwerk_spalten(tablet):
     assert cols[0][:3] == ["Alarmanlage", "Türen & Tore", "Melder"], cols
     assert "Wetter & Draußen" in cols[1] and "Klingel" in cols[1] and "Garten-Wache" in cols[1], cols
     assert cols[2][0] == "Haus-Technik" and "Heute" in cols[2], cols
+
+
+
+def test_tablet_schoner_nur_fehler(tablet):
+    """Bildschirmschoner: Modul-Logos nur bei Fehlern, mit Anzahl; ohne Fehler „Alles in Ordnung“."""
+    p = tablet
+    p.js("localStorage.setItem('hauswerk.tablet.saver','1')")
+    p.js(f"() => {{ {EL}._lastAct = Date.now() - 61000; {EL}._saverTick(); }}")
+    p.wait(400)
+    errs = p.js(f"{EL}._modErrors()")
+    shown = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-err')].map((e) => e.getAttribute('title'))")
+    assert len(shown) == len([k for k, v in errs.items() if v > 0]) and shown, (errs, shown)
+    nums = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-err .sv-n')].map((e) => +e.textContent)")
+    assert all(n > 0 for n in nums) and sum(nums) == sum(errs.values())
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('#saver .sv-i').length") == 0     # keine Zahlen wie „heizt 6“, „85 W“ mehr
+    p.js(f"() => {{ {EL}._modErrors = () => ({{}}); {EL}._saverRender(); }}")
+    assert "Alles in Ordnung" in p.js(f"{EL}.shadowRoot.getElementById('saver').innerText")

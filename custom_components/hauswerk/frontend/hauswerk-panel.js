@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.70";
+const VERSION = "2026.12.71";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3040,6 +3040,35 @@ class HauswerkPanel extends HTMLElement {
     this._saverRender();
   }
 
+  /** Fehler je Modul (für den Bildschirmschoner): Warnungen und Störungen aus den Hinweisen plus Haus-Technik, Netz und NAS. */
+  _modErrors() {
+    const out = {};
+    const inc = (m, n = 1) => { if (n > 0) out[m] = (out[m] || 0) + n; };
+    const NOT_ERR = /fertig$|genug gelüftet|lüften|Müllabfuhr|Update|Wartung fällig|Keine Personen|Automatik aus|Kein Heizplan/i;
+    const IS_ERR = /nicht erreichbar|Batterie|nicht lesbar|schaltet nicht|übernimmt|bleibt kalt|ausgelastet|Kein Messwert|Kein Thermostat|Alarm|Rauch|Wasser erkannt|Schimmel/i;
+    const SUB = { demand: "heizen", radio: "heizen", hmlinks: "heizen", vent: "heizen", vacation: "heizen", lwlinks: "lichtwerk" };
+    const modOf = (h) => {
+      const d = h.data || {};
+      if (["room-edit", "plan-open", "plan-sel"].includes(h.action)) return "heizen";
+      if (d.tab) { const m = MODULES.find((x) => x.views.includes(d.tab) || SET_VIEWS.includes(d.tab) && x.views.some((v) => v === d.tab)); if (m) return m.id; if (/^kw/.test(d.tab)) return "kraftwerk"; if (/^lw/.test(d.tab)) return "lichtwerk"; }
+      if (String(d.pop || "").startsWith("rwc:")) return "rollwerk";
+      if (h.action === "settings-go" && SUB[d.sub]) return SUB[d.sub];
+      return "hauswerk";
+    };
+    for (const h of this._hints()) {
+      if (NOT_ERR.test(h.text) && !IS_ERR.test(h.text)) continue;
+      if (h.lvl !== "warn" && !IS_ERR.test(h.text)) continue;
+      inc(modOf(h));
+    }
+    const ws = this._status?.wachwerk || {};
+    const mo = ws.more || {};
+    inc("wachwerk", (mo.problems || []).length + (mo.power?.down ? 1 : 0) + (mo.fridge && mo.fridge.state !== "ok" ? 1 : 0));
+    inc("netzwerk", (mo.net?.online === false ? 1 : 0) + (mo.net?.devices || []).filter((d) => !d.on).length);
+    for (const x of ws.nas?.list || []) inc("netzwerk", !x.on ? 1 : (x.issues || []).filter((i) => i.lvl === "bad" || i.id.startsWith("drive:")).length);
+    if (ws.nas?.backup?.failed) inc("netzwerk");
+    return out;
+  }
+
   _saverRender() {
     const el = this.shadowRoot.getElementById("saver");
     if (!el || el.hidden || !this._data) return;
@@ -3082,52 +3111,10 @@ class HauswerkPanel extends HTMLElement {
       el.innerHTML = `<div class="sv-in" style="transform:translate(${dx}vw, ${dy}vh)"><div class="sv-time small">${time}</div>${urgentHtml}</div>`;
       return;
     }
-    // Module als Symbole mit Zahlen: Logo, dann je Wert Symbol + Zahl
-    const f = this._facts();
+    // Module nur bei Fehlern: Logo mit Anzahl; ohne Fehler ein ruhiges „Alles in Ordnung“
     const set = this._data.settings || {};
-    const covers = this._data.rollwerk ? this._rwCovers() : [];
-    const mods = [];
-    const it = (icon, val, title) => `<span class="sv-i" title="${esc(title)}"><ha-icon icon="${icon}"></ha-icon>${val != null ? `<b>${esc(String(val))}</b>` : ""}</span>`;
-    if (f.rooms.length) {
-      const x = [it("mdi:fire", f.heating, "heizen")];
-      if (f.open) x.push(it("mdi:window-open-variant", f.open, "Fenster offen"));
-      if (this._status?.away) x.push(it("mdi:home-export-outline", null, "niemand zu Hause"));
-      mods.push(["heizen", x]);
-    }
-    if (covers.length) {
-      const pos = covers.map((c) => this._rwPos(c.st)).filter((v) => v != null);
-      const x = [it("mdi:window-shutter-open", pos.filter((v) => v >= 95).length, "offen"), it("mdi:window-shutter", pos.filter((v) => v <= 5).length, "zu")];
-      mods.push(["rollwerk", x]);
-    }
-    if ((set.kw_solar || []).length || set.kw_grid) {
-      const fl = this._kwFlow();
-      const x = [];
-      if (fl.solar != null) x.push(it("mdi:solar-power-variant", this._kwFmt(fl.solar), "Solar"));
-      if (fl.grid != null) x.push(it(fl.grid > 0 ? "mdi:transmission-tower-import" : "mdi:transmission-tower-export", this._kwFmt(Math.abs(fl.grid)), fl.grid > 0 ? "Bezug" : "Einspeisung"));
-      if (x.length) mods.push(["kraftwerk", x]);
-    }
-    if (this._data.lichtwerk && this._lwLights().length) {
-      const ls = this._lwLights();
-      const on = ls.filter((l) => l.st?.state === "on").length;
-      mods.push(["lichtwerk", [it("mdi:lightbulb-on-outline", String(on), "Lichter an")]]);
-    }
-    const bws = this._status?.beetwerk;
-    if (bws?.entities?.mower) {
-      const mv = this._bwMowerState(bws);
-      const x = [it(mv.icon, null, mv.label)];
-      if (mv.k !== "winter") {
-        // Winterpause: nur die Schneeflocke
-        const b = this._bwNum(bws.entities.battery);
-        if (b != null) x.push(it("mdi:battery-outline", `${fmt(b, 0)} %`, "Akku"));
-        x.push(`<span class="sv-i sv-t">${esc(mv.short)}</span>`);
-      }
-      mods.push(["beetwerk", x]);
-    }
-    const wss = this._status?.wachwerk;
-    if (wss?.configured) {
-      const lv = this._wwLevel(wss);
-      mods.push(["wachwerk", [it(lv.icon, null, lv.title), `<span class="sv-i sv-t">${esc(lv.title)}</span>`]]);
-    }
+    const errs = this._modErrors();
+    const mods = Object.entries(errs).filter(([, n]) => n > 0).sort((a, b) => (MODULES.findIndex((m) => m.id === a[0]) + 1 || 99) - (MODULES.findIndex((m) => m.id === b[0]) + 1 || 99));
     // Vorhersage der nächsten Stunden
     let fcHtml = "";
     const wid = set.weather_entity || Object.keys(this._hass.states).find((e) => e.startsWith("weather."));
@@ -3146,7 +3133,8 @@ class HauswerkPanel extends HTMLElement {
         <div class="sv-time">${time}</div>
         <div class="sv-date">${esc(date)}</div>
         ${w ? `<div class="sv-wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b><span>${esc(this._wxSentence() || w.label)}</span></div>` : ""}
-        ${mods.length ? `<div class="sv-mods">${mods.map(([m, x]) => `<div class="sv-mod"><span class="sv-logo">${MODULE_LOGOS[m] || ""}</span>${x.join("")}</div>`).join("")}</div>` : ""}
+        <div class="sv-mods">${mods.length ? mods.map(([m, n]) => `<div class="sv-mod sv-err" title="${esc(MODULES.find((x) => x.id === m)?.name || "Hauswerk")}: ${n} Fehler"><span class="sv-logo">${MODULE_LOGOS[MODULES.find((x) => x.id === m)?.logo || m] || MODULE_LOGOS.wartung || ""}</span><b class="sv-n">${n}</b></div>`).join("")
+          : `<div class="sv-mod sv-okk"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span class="sv-t">Alles in Ordnung</span></div>`}</div>
         ${urgentHtml}
         ${side.length ? `<div class="sv-side">${side.join("")}</div>` : ""}
         <div class="sv-tap">Antippen zum Aufwecken${urgentHtml ? " · Warnung lange drücken: für heute ausblenden" : ""}</div>
@@ -20310,6 +20298,9 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .sv-wx { display:flex; align-items:center; gap:12px; font-size:min(2.8vw, 4vh); color:#cbd5e1; }
 .sv-wx ha-icon { --mdc-icon-size:min(5vw, 7vh); }
 .sv-wx b { font-size:min(4.2vw, 6vh); font-weight:500; color:#e5e7eb; }
+.sv-mod.sv-err { position:relative; } .sv-mod.sv-err .sv-logo { width:min(3.4vw, 4.6vh); height:min(3.4vw, 4.6vh); }
+.sv-mod.sv-err .sv-n { position:absolute; top:-8px; right:-12px; min-width:22px; height:22px; padding:0 6px; box-sizing:border-box; border-radius:11px; background:var(--mc-err,#ef4444); color:#fff; font-size:13px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; border:2px solid #000; }
+.sv-mod.sv-okk { opacity:.7; } .sv-mod.sv-okk ha-icon { color:var(--mc-on,#22c55e); }
 .sv-mods { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 28px; margin-bottom:min(2.4vh, 22px); }
 .sv-mod { display:flex; align-items:center; gap:12px; font-size:min(1.9vw, 2.7vh); color:#cbd5e1; }
 .sv-logo { display:inline-flex; width:min(2.6vw, 3.6vh); height:min(2.6vw, 3.6vh); }

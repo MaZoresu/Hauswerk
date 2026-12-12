@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.71 – 12. Dezember 2026
+
+- **Bildschirmschoner am Tablet:** Modul-Symbole erscheinen nur noch, wenn im Modul ein Fehler vorliegt – als Logo mit roter Zahl (Anzahl der Fehler), wie ein App-Badge. Keine Werte mehr wie „heizt 6“, „85 W“ oder Rollläden offen/zu. Ohne Fehler steht dort ruhig „Alles in Ordnung“.
+- Als Fehler zählen Störungen und Warnungen: Geräte nicht erreichbar, Batterie schwach, Heizkörper bleibt kalt, Thermostat übernimmt nicht, Licht schaltet nicht, Funk ausgelastet, Melder-/Wasser-/Rauchalarm, Geräte-Probleme der Haus-Technik, Internet/Repeater/wichtige Geräte offline, NAS aus bzw. Plattenproblem, Backup fehlgeschlagen. Nicht als Fehler: Gerät fertig, Lüften, Müll, Updates, fällige Wartung.
+
 ## 2026.12.70 – 12. Dezember 2026
 
 - **Wachwerk am Wand-Tablet aufgeräumt:** feste Spalten statt automatisch verteilter Karten – **Schutz** (Alarmanlage oben, Türen & Tore, Melder) · **Draußen** (Wetter & Warnungen, Klingel, Garten-Wache) · **Haus & System** (Haus-Technik, Sicherheits-Check, Heute). Innerhalb jeder Spalte rückt Auffälliges nach oben; Ruhiges bleibt eingeklappt. Bei schmalen Tablets zwei Spalten.
