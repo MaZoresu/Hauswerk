@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.74 – 12. Dezember 2026
+
+- **Lebendigeres Layout** – leise Bewegung, die etwas bedeutet (alles aus bei „Bewegung reduzieren“, Animationen nur auf der sichtbaren Seite):
+  - **Energiefluss:** Zusätzlich zu den laufenden Linien wandern Leuchtpunkte die Leitungen entlang – je mehr Watt, desto schneller und desto mehr Punkte.
+  - **Laufende Geräte:** Waschmaschine und Trockner wackeln, die Spülmaschine wippt, andere Geräte pulsieren; der Fortschrittsring des 3D-Druckers glüht, der Saugroboter fährt im Putzwerk-Kopf hin und her; aktive Module „atmen“ auf der Startseite.
+  - **Weiche Zahlen:** Geänderte Werte (°C, W, %, Anzahl) zählen weich zum neuen Wert und leuchten kurz auf.
+  - **Mini-Verläufe:** Raum-Kacheln mit eigenem Temperaturfühler und die Kraftwerk-Kachel zeigen die letzten 24 Stunden als kleine Kurve (aus der Home-Assistant-Historie, alle 10 Min. neu).
+  - **Modulfarben:** Jede Modulseite hat einen dezenten Farbschein ihres Moduls im Hintergrund.
+  - **Tageszeit und Wetter:** Die Startseite färbt sich morgens warm, tagsüber hell, abends violett-orange und nachts tiefblau mit feinen Sternpunkten. Bei Regen bzw. Schnee fällt in der Wetterkarte und im Bildschirmschoner leiser Regen bzw. Schnee.
+  - **Begrüßung:** „Guten Abend, Jens – Haus warm (21,1°), alle Türen zu, Trockner fertig um 19:40, 2 Sachen zu tun.“ unter der Uhr.
+  - **Gefühl:** Seiten und Fenster gleiten weich herein, Knöpfe geben beim Antippen nach, Bestätigungen kommen mit Häkchen.
+
 ## 2026.12.73 – 12. Dezember 2026
 
 - **Netzwerk ist ein eigenes Backend-Modul** (`netzwerk_modul.py`): eigener Speicher (`hauswerk.netzwerk`), eigener Minutentakt, eigene Statusmeldung (`netzwerk`). Beim ersten Start ziehen bekannte Geräte, Soll-Netz, „wichtig“, NAS-Verlauf und Weckrufe automatisch aus dem Wachwerk-Speicher um. Die Schalter bleiben in den Wachwerk-Einstellungen (nichts neu einstellen); Internet-Ausfälle misst weiter Wachwerk (Haus-Technik).

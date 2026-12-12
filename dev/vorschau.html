@@ -150,7 +150,7 @@ const settings = {
 const rooms = {
   a1: { id: "a1", name: "Wohnzimmer", type: "heizkoerper", comfort: 21, eco: 18, fireplace: true, climates: ["climate.wohnzimmer", "climate.wohnzimmer_heizkoerper", "climate.wohnzimmer_heizkoerper2"], assist_entities: ["climate.wohnzimmer_heizkoerper2"], windows: [], enabled: true,
     schedule: [{ days: [0, 1, 2, 3, 4, 5, 6], start: "06:00", end: "22:00" }] },
-  b2: { id: "b2", name: "Gästebad Erdgeschoss", type: "flaeche", comfort: 22, eco: 19, climates: ["climate.bad"], windows: ["binary_sensor.fenster_bad"], enabled: true,
+  b2: { id: "b2", name: "Gästebad Erdgeschoss", type: "flaeche", comfort: 22, eco: 19, temp_sensor: "sensor.bad_temperatur", climates: ["climate.bad"], windows: ["binary_sensor.fenster_bad"], enabled: true,
     humidity_sensor: "sensor.bad_feuchte", shower_boost: 30, show_entities: ["climate.bad_heizkoerper", "switch.fussbodenheizung_bad"],
     schedule: [{ days: [0, 1, 2, 3, 4, 5, 6], start: "05:30", end: "08:00" }] },
 };
@@ -529,7 +529,16 @@ const hass = {
       "share": [{"room": "a1", "valve_h": 210.0, "pct": 62, "kwh": 255.0, "cost": 30.65}, {"room": "b2", "valve_h": 129.0, "pct": 38, "kwh": 157.0, "cost": 18.79}], "punctual": {"a1": {"n": 14, "ontime": 6, "late": 7, "missed": 1, "median_late": 18, "median_early": 0, "level": "warn", "tip": "Meist 18 Min. zu spät warm. Vorheizen etwa 18 Min. früher starten (Raum › Vorheizen) oder auf „lernend“ stellen."}, "b2": {"n": 14, "ontime": 14, "late": 0, "missed": 0, "median_late": 0, "median_early": 95, "level": "info", "tip": "Meist schon 95 Min. vor Beginn warm – kürzer vorheizen spart Energie."}}, "savings": {"items": [{"key": "eco", "name": "Eco laut Heizplan", "hours": 168.0, "deg_h": 310.0, "kwh": 27.0}, {"key": "abwesend", "name": "Niemand zu Hause", "hours": 42.0, "deg_h": 96.0, "kwh": 8.4}, {"key": "fenster", "name": "Fensterpause", "hours": 3.5, "deg_h": 21.0, "kwh": 1.8}], "kwh": 37.2}, "devices": {"issues": [{"title": "Heizkörper Bad übernimmt den Sollwert nicht", "n": 3, "last": Date.now() / 1000 - 7200, "rooms": ["Gästebad Erdgeschoss"]}], "now": [{"kind": "battery", "room": "Wohnzimmer", "name": "Fensterkontakt", "level": 12}]}}, _analysis: {"a1": {"verdict": "weak", "facts": {"ok_pct": 67, "dev": -0.5, "valve": 75, "full_pct": 35, "over_pct": 4, "heat_h": 35.0, "rate": 0.4, "ok_cold": 57, "ok_mild": 75, "pause_h": 0.0, "openings": 0, "fire_h": 0.0}, "findings": [{"level": "warn", "title": "Zu schwach – wird nicht warm genug", "text": "Nur in 67 % der Komfortzeit warm genug, obwohl das Ventil weit offen ist (im Schnitt 75 %, 35 % der Heizzeit fast ganz auf). Der Heizkörper gibt also nicht genug Wärme ab. Mögliche Ursachen: Heizkörper zu klein, Vorlauftemperatur bzw. Heizkurve zu niedrig, Luft im Heizkörper oder fehlender hydraulischer Abgleich."}, {"level": "warn", "title": "Heizt langsam auf", "text": "Gelernt: 0,4 °C pro Stunde – wenig für Heizkörper. Deshalb startet das Vorheizen früh."}]}, "b2": {"verdict": "good", "facts": {"ok_pct": 100, "dev": 0.4, "valve": 18, "full_pct": 0, "over_pct": 18, "heat_h": 35.0, "rate": 0.25, "ok_cold": null, "ok_mild": 100, "pause_h": 0.0, "openings": 0, "fire_h": 0.0}, "findings": [{"level": "ok", "title": "Wird warm", "text": "In 100 % der Komfortzeit warm genug – im Schnitt 0,4 °C über Soll. Das Ventil ist dabei im Schnitt 18 % offen."}, {"level": "info", "title": "Oft zu warm", "text": "In 18 % der Komfortzeit mehr als 1 °C wärmer als gewollt. Mögliche Gründe: Sonne oder andere Wärmequellen, die Trägheit der Fußbodenheizung (früher absenken) oder ein Thermostat, das zu kalt misst. Weniger heizen spart hier Energie."}]}} };
     if (msg.type === "hauswerk/heizen/settings/save") return Object.assign(settings, msg.settings);
     if (msg.type === "hauswerk/heizen/room/save") { const r = { ...msg.room, id: msg.room.id || "neu_" + Date.now() }; rooms[r.id] = r; return r; }
-    if (msg.type === "history/history_during_period") return {};
+    if (msg.type === "history/history_during_period" && !msg.minimal_response) return {};
+    if (msg.type === "history/history_during_period") {
+      // Mini-Verläufe: 24 Std. mit Tagesgang je Entität
+      const out = {};
+      for (const id of msg.entity_ids || []) {
+        const base = parseFloat(states[id]?.state) || 20, amp = /power|leistung|_w$|verbrauch|bezug|grid/.test(id) ? base * 0.6 + 200 : 1.4;
+        out[id] = Array.from({ length: 96 }, (_, i) => ({ s: String((base + amp * Math.sin(i / 96 * Math.PI * 2 - 1.2) + (i % 7) * amp * 0.04).toFixed(2)), lu: (Date.now() - 86400000) / 1000 + i * 900 }));
+      }
+      return out;
+    }
     if (msg.type === "energy/get_prefs") return { energy_sources: [
       { type: "grid", flow_from: [{ stat_energy_from: "sensor.smartmeter_bezug", stat_cost: null, entity_energy_price: null, number_energy_price: 0.32 }],
         flow_to: [{ stat_energy_to: "sensor.smartmeter_einspeisung", number_energy_price: 0.082 }], cost_adjustment_day: 0 },

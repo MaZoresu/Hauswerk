@@ -3628,3 +3628,31 @@ def test_status_nur_aenderungen(panel):
     st = p.js(f"({{ away: {EL}._status.away, n: {EL}._status.netzwerk.network.n, vp: 'vent_plan' in {EL}._status, rooms: !!{EL}._status.rooms, keys: Object.keys({EL}._status).length }})")
     assert st["away"] is True and st["n"] == 9 and not st["vp"] and st["rooms"], st
     assert "_delta" not in p.js(f"Object.keys({EL}._status)")
+
+
+def test_lebendiges_layout(panel):
+    """Begrüßung, Tageszeit- und Modulfarbe, Regen in der Wetterkarte, weiche Zahlen mit Aufleuchten, Mini-Verläufe, Seitenwechsel."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("start")
+    p.wait(600)
+    greet = p.js(f"{EL}.shadowRoot.querySelector('.mc-greet').innerText")
+    assert greet.split(" ")[0] in ("Guten", "Hallo", "Gute") and "°" in greet, greet
+    assert p.js(f"{EL}.getAttribute('tod')") in ("morning", "day", "evening", "night")
+    # Regen → Partikel-Fläche in der Wetterkarte
+    p.js(f"() => {{ const h = {EL}._hass; const id = Object.keys(h.states).find((k) => k.startsWith('weather.')); h.states[id] = {{ ...h.states[id], state: 'rainy' }}; {EL}._lastMain = null; {EL}._renderMain(); }}")
+    p.wait(400)
+    assert p.js(f"{EL}.shadowRoot.querySelector('.mc-wxc canvas.mc-fx')?.dataset.fx") == "rain"
+    # Mini-Verläufe in Raum-Kacheln (Historie der Temperatur)
+    p.wait(600)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-room .mc-spark path.l').length") >= 1
+    # Modul: Farbe des Moduls
+    p.view("network")
+    p.wait(300)
+    assert p.js(f"{EL}.getAttribute('mod')") == "netzwerk" and p.js(f"{EL}.getAttribute('view')") == "mod"
+    # weiche Zahl + Aufleuchten bei Änderung
+    p.js(f"() => {{ const s = JSON.parse(JSON.stringify({EL}._status)); s.netzwerk = {{ ...(s.netzwerk || {{}}), network: {{ ...(s.wachwerk.network || {{}}) }} }}; {EL}._netData = {{ ...{EL}._netData, devices: [...{EL}._netData.devices, {{ ...{EL}._netData.devices[0], key: 'zz', name: 'Neu', on: true }}] }}; {EL}._renderMain(); }}")
+    p.wait(150)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-chg').length") >= 1
+    p.wait(1200)
+    assert "5 online" in p.js(f"{EL}.shadowRoot.querySelector('.mc-net-tiles').innerText")
