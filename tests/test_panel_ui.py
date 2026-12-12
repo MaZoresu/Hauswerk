@@ -1389,7 +1389,7 @@ def test_lueft_bilanz_ampel(panel):
     main = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert "morgens (Ø 3 Tage)" in main, main
     p.js(f"{EL}._closePop()")
-    p.js(f"() => {{ delete {EL}._status.rooms.a1.air.open; delete {EL}._status.rooms.a1.vent; }}")
+    p.js(f"() => {{ delete {EL}._status.rooms.a1.air.open; delete {EL}._status.rooms.a1.vent; {EL}._memoGen++; }}")
     h = [x for x in p.js(f"{EL}._hints()") if x["text"] == "Zu selten gelüftet"]
     assert h and h[0]["lvl"] == "warn" and "3 Tage nicht gelüftet, Feuchte morgens 68 %" in h[0]["sub"]
 
@@ -3615,3 +3615,16 @@ def test_layout_zu_tun_einheitlich(panel):
     p.view("secset")
     p.wait(300)
     assert "Internet, WLAN & Strom" not in p.js(f"{EL}.shadowRoot.getElementById('set-list').innerText")
+
+
+def test_status_nur_aenderungen(panel):
+    """Seit 2026.12.73: Panel meldet sich mit delta=True an und setzt Teil-Meldungen ({_delta, Bereich, _gone}) in den Status ein."""
+    p = panel
+    sub = [m for m in p.js("window.hwSubMsgs || []") if m["type"] == "hauswerk/heizen/subscribe"]
+    assert sub and sub[-1].get("delta") is True, sub
+    before = p.js(f"Object.keys({EL}._status).length")
+    p.js(f"""() => {{ window.hwSubs['hauswerk/heizen/subscribe']({{ _delta: true, away: true, netzwerk: {{ network: {{ n: 9, online: 9 }}, nas: null }}, _gone: ['vent_plan'] }}); }}""")
+    p.wait()
+    st = p.js(f"({{ away: {EL}._status.away, n: {EL}._status.netzwerk.network.n, vp: 'vent_plan' in {EL}._status, rooms: !!{EL}._status.rooms, keys: Object.keys({EL}._status).length }})")
+    assert st["away"] is True and st["n"] == 9 and not st["vp"] and st["rooms"], st
+    assert "_delta" not in p.js(f"Object.keys({EL}._status)")

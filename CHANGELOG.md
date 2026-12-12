@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.73 – 12. Dezember 2026
+
+- **Netzwerk ist ein eigenes Backend-Modul** (`netzwerk_modul.py`): eigener Speicher (`hauswerk.netzwerk`), eigener Minutentakt, eigene Statusmeldung (`netzwerk`). Beim ersten Start ziehen bekannte Geräte, Soll-Netz, „wichtig“, NAS-Verlauf und Weckrufe automatisch aus dem Wachwerk-Speicher um. Die Schalter bleiben in den Wachwerk-Einstellungen (nichts neu einstellen); Internet-Ausfälle misst weiter Wachwerk (Haus-Technik).
+- **Weniger Daten je Aktualisierung:** Das Panel bekommt nach der ersten vollen Meldung nur noch die Bereiche, die sich geändert haben (z. B. nur Wachwerk, wenn eine Tür aufgeht). Prüfsummen werden einmal je Meldung für alle offenen Panels berechnet. Ältere, noch zwischengespeicherte Panels bekommen weiter den vollen Status.
+- **Doppelte Arbeit vermieden:** Der Sicherheits-Check nimmt NAS- und Backup-Stand aus dem letzten Einlesen statt alles noch einmal zu lesen; Wake-on-LAN-Knöpfe und abgeschaltete Platten-Sensoren werden höchstens jede Minute gesucht statt bei jeder Statusmeldung. Im Panel werden Hinweise und „Zu tun“ je Stand nur einmal berechnet (vorher bis zu achtmal je Bild).
+- **Schnellere Prüfung:** Die Panel-Klicktests laufen auf GitHub auf drei Läufern parallel (`--shard=K/N`); die übrigen Tests getrennt davon.
+
 ## 2026.12.72 – 12. Dezember 2026
 
 - **„Zu tun“ überall gleich:** Auf der Startseite (Handy und Tablet) ersetzt die Karte „Zu tun“ den Kasten „Jetzt wichtig“ und die Warnungs-Kapsel – mit Punkten aus **allen** Modulen, je Zeile mit dem Logo des Moduls, Zähler und „alle n“. In jedem Modul steht unter den Reitern an derselben Stelle eine Zeile „Zu tun“ für dieses Modul (+n öffnet alle). Startseite, Modul-Zeilen, Bildschirmschoner und Modul-Badges zählen aus derselben Quelle (inkl. Haus-Technik, Netz, NAS, Backup).

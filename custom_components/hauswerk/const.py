@@ -32,6 +32,8 @@ CLEAN_STORAGE_KEY = f"{DOMAIN}.{MODULE_CLEAN}"
 # Druckwerk: 3D-Drucker mit Steckdose
 MODULE_PRINT = "druckwerk"
 PRINT_STORAGE_KEY = f"{DOMAIN}.{MODULE_PRINT}"
+MODULE_NETWORK = "netzwerk"
+NETWORK_STORAGE_KEY = f"{DOMAIN}.{MODULE_NETWORK}"
 # Hausdienste: Wartung, Wochenbericht, Jahresrückblick
 MODULE_SERVICES = "dienste"
 SERVICES_STORAGE_KEY = f"{DOMAIN}.{MODULE_SERVICES}"

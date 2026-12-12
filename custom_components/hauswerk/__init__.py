@@ -34,6 +34,7 @@ from .const import (
     MODULE_GARDEN,
     MODULE_SECURITY,
     MODULE_CLEAN,
+    MODULE_NETWORK,
     MODULE_PRINT,
     MODULE_SERVICES,
     MODULE_LOG,
@@ -55,6 +56,7 @@ from .dienste import Dienste
 from .wachwerk import Wachwerk
 from .putzwerk import Putzwerk
 from .druckwerk import Druckwerk
+from .netzwerk_modul import Netzwerk
 from .log import Protokoll
 from .rename import async_track_renames
 from .rollwerk import Rollwerk
@@ -139,10 +141,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await clean.async_load()
     printer = Druckwerk(hass, log, haus)
     await printer.async_load()
+    network = Netzwerk(hass, log, haus, security)
+    await network.async_load()
     services = Dienste(hass, log, haus)
     await services.async_load()
     hass.data[DOMAIN] = {MODULE_LOG: log, MODULE_HOUSE: haus, MODULE_HEATING: heating, MODULE_SHUTTER: shutters, MODULE_POWER: power,
-                         MODULE_LIGHT: lights, MODULE_GARDEN: garden, MODULE_SECURITY: security, MODULE_CLEAN: clean, MODULE_PRINT: printer, MODULE_SERVICES: services}
+                         MODULE_LIGHT: lights, MODULE_GARDEN: garden, MODULE_SECURITY: security, MODULE_CLEAN: clean, MODULE_PRINT: printer, MODULE_NETWORK: network, MODULE_SERVICES: services}
 
     api.async_register(hass)
     entry.async_on_unload(async_track_renames(hass, entry))
@@ -157,6 +161,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await security.async_start()
     await clean.async_start()
     await printer.async_start()
+    await network.async_start()
     await services.async_start()
     return True
 

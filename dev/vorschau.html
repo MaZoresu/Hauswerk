@@ -616,6 +616,7 @@ const hass = {
   connection: { subscribeMessage: (cb, msg) => {
     wsLog.push(msg.type);
     (window.hwSubs = window.hwSubs || {})[msg.type] = cb;  // für die Klicktests: Meldungen vom Server nachspielen
+    (window.hwSubMsgs = window.hwSubMsgs || []).push(msg);
     if (msg.type === "weather/subscribe_forecast") {
       const conds = ["cloudy", "partlycloudy", "rainy", "sunny", "clear-night", "snowy", "partlycloudy"];
       const now = new Date(); now.setMinutes(0, 0, 0);

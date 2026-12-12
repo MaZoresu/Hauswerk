@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from . import perf
 from . import geraet
-from .const import (DOMAIN, MODULE_CLEAN, MODULE_PRINT, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY,
+from .const import (DOMAIN, MODULE_CLEAN, MODULE_PRINT, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY, MODULE_NETWORK,
                     SERVICES_STORAGE_KEY)
 from . import devmaint
 from . import updates
@@ -1396,7 +1396,8 @@ class Dienste:
                 pass
         ww = self._mod(MODULE_SECURITY)
         try:
-            ns = ww.nas_status() if ww is not None else None
+            nw = self._mod(MODULE_NETWORK)
+            ns = nw.nas_status() if nw is not None else None
             for n in (ns or {}).get("list") or []:
                 bits = [f"{len(n['drives'])} Platten " + ("ok" if all(d["lvl"] in ("ok", "na") for d in n["drives"]) else "auffällig")] if n["drives"] else []
                 bits += [f"{v['name']} {v['pct']:.0f} %" + (f" (voll in ~{v['eta']:.0f} Tagen)" if v.get("eta") is not None and v["eta"] <= 120 else "")

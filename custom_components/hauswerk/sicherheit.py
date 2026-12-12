@@ -43,7 +43,7 @@ def _lvl(items: list[dict[str, Any]]) -> str:
     return "bad" if any(i["lvl"] == "bad" for i in items) else "warn" if any(i["lvl"] == "warn" for i in items) else "ok"
 
 
-async def async_check(hass: HomeAssistant, haus: Any, done: dict[str, float]) -> dict[str, Any]:
+async def async_check(hass: HomeAssistant, haus: Any, done: dict[str, float], nas_cache: tuple | None = None) -> dict[str, Any]:
     now = dt_util.utcnow().timestamp()
     items: list[dict[str, Any]] = []
 
@@ -159,7 +159,8 @@ async def async_check(hass: HomeAssistant, haus: Any, done: dict[str, float]) ->
     # --- Backup-Ziel und Fehlschlag (Backup-Manager von Home Assistant)
     try:
         from . import nas  # noqa: PLC0415
-        b = nas.backup_info(hass, [n["name"] for n in nas.collect(hass)], now)
+        # Netzwerk hat NAS und Backup gerade gelesen – nicht ein zweites Mal
+        b = nas_cache[1] if nas_cache else nas.backup_info(hass, [n["name"] for n in nas.collect(hass)], now)
         if b and b.get("failed"):
             f = b["failed"]
             items.append({"id": "backup_fail", "grp": "Backup", "lvl": "bad", "title": "Letztes Backup fehlgeschlagen",

@@ -1,6 +1,8 @@
 """WebSocket-Befehle für das Hauswerk-Panel."""
 from __future__ import annotations
 
+import json
+
 from functools import wraps
 from typing import Any
 
@@ -12,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 
 import logging
 
-from .const import MODULE_CLEAN, MODULE_PRINT, MODULE_SECURITY, MODULE_SERVICES
+from .const import MODULE_CLEAN, MODULE_NETWORK, MODULE_PRINT, MODULE_SECURITY, MODULE_SERVICES
 from .const import DOMAIN, HOUSE_KEYS, LOG_DAYS, MODULE_GARDEN, MODULE_HEATING, MODULE_HOUSE, MODULE_LIGHT, MODULE_LOG, MODULE_POWER, MODULE_SHUTTER
 from .logic import MODES, TYPE_DEFAULTS, TYPE_FLOOR, TYPE_RADIATOR, block_conflicts, parse_hm
 
@@ -750,7 +752,7 @@ async def ws_ww_security(hass: HomeAssistant, connection, msg) -> None:
 @websocket_api.async_response
 async def ws_ww_network(hass: HomeAssistant, connection, msg) -> None:
     """Netzwerk-Seite: alle Geräte; Admins merken Geräte als bekannt, setzen Soll-Netz und „wichtig“."""
-    ww = (hass.data.get(DOMAIN) or {}).get(MODULE_SECURITY)
+    ww = (hass.data.get(DOMAIN) or {}).get(MODULE_NETWORK)
     if ww is None:
         return _not_ready(connection, msg)
     if msg["action"] != "scan" and not connection.user.is_admin:
@@ -1018,16 +1020,52 @@ def ws_get(hass: HomeAssistant, connection, msg) -> None:
     )
 
 
-@websocket_api.websocket_command({vol.Required("type"): "hauswerk/heizen/subscribe"})
+_DIGEST: dict[str, Any] = {"id": None, "keys": {}}
+
+
+def _digests(status: dict) -> dict[str, int]:
+    """Prüfsumme je Bereich des Status – einmal je Meldung berechnet, für alle offenen Panels gemeinsam."""
+    if _DIGEST["id"] is not status:
+        keys = {}
+        for k, v in status.items():
+            try:
+                keys[k] = hash(json.dumps(v, sort_keys=True, default=str, separators=(",", ":")))
+            except (TypeError, ValueError):
+                keys[k] = id(v)
+        _DIGEST["id"], _DIGEST["keys"] = status, keys
+    return _DIGEST["keys"]
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/heizen/subscribe", vol.Optional("delta"): bool})
 @callback
 def ws_subscribe(hass: HomeAssistant, connection, msg) -> None:
+    """Status ans Panel. Mit delta=True nach der ersten vollen Meldung nur noch die geänderten Bereiche
+    ({"_delta": true, <Bereich>: …, "_gone": [...]}) – spart bei jeder Änderung den kompletten Status aller Module."""
     ctl = _ctl(hass)
     if ctl is None:
         return _not_ready(connection, msg)
+    delta = bool(msg.get("delta"))
+    last: dict[str, int] = {}
 
     @callback
     def forward(status: dict) -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], status))
+        if not delta:
+            connection.send_message(websocket_api.event_message(msg["id"], status))
+            return
+        dig = _digests(status)
+        if not last:
+            out = dict(status)
+        else:
+            out = {k: status[k] for k, h in dig.items() if last.get(k) != h}
+            gone = [k for k in last if k not in dig]
+            if not out and not gone:
+                return
+            out["_delta"] = True
+            if gone:
+                out["_gone"] = gone
+        last.clear()
+        last.update(dig)
+        connection.send_message(websocket_api.event_message(msg["id"], out))
 
     connection.subscriptions[msg["id"]] = ctl.subscribe(forward)
     connection.send_result(msg["id"])

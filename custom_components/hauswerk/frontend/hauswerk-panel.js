@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.72";
+const VERSION = "2026.12.73";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -791,6 +791,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   set hass(hass) {
+    this._memoGen = (this._memoGen || 0) + 1;
     const first = !this._hass;
     this._hass = hass;
     // Design, Akzentfarbe, Hintergrund und Größe (Hauswerk › Einstellungen › Darstellung)
@@ -1206,8 +1207,15 @@ class HauswerkPanel extends HTMLElement {
 
   _subscribe() {
     this._unsub = this._hass.connection.subscribeMessage(
-      (status) => {
-        this._perfMsg("meldung.heizwerk", status);
+      (msg) => {
+        this._perfMsg("meldung.heizwerk", msg);
+        // Seit 2026.12.73 schickt Hauswerk nach der ersten vollen Meldung nur noch geänderte Bereiche
+        let status = msg;
+        if (msg?._delta && this._status) {
+          status = { ...this._status };
+          for (const [k, v] of Object.entries(msg)) if (k !== "_delta" && k !== "_gone") status[k] = v;
+          for (const k of msg._gone || []) delete status[k];
+        }
         this._status = status;
         // Alle Seiten, die Werte aus dieser Meldung zeigen, sofort nachziehen (unverändertes bleibt unangetastet).
         // Nicht: Einstellungen (Formulare), Berichte (eigene Abfragen), Seiten mit eigener Meldung (Licht, Rollläden, Protokoll).
@@ -1216,7 +1224,7 @@ class HauswerkPanel extends HTMLElement {
         else this._renderChrome();
         this._refreshLivePop();
       },
-      { type: "hauswerk/heizen/subscribe" }
+      { type: "hauswerk/heizen/subscribe", delta: true }
     );
     if (this._data?.rollwerk) {
       this._rwStatus = this._data.rollwerk.status;
@@ -1537,6 +1545,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _renderChrome() {
+    this._memoGen = (this._memoGen || 0) + 1;
     if (this._renderPaused()) return;
     const head = this.shadowRoot.getElementById("head");
     if (this._setHtml(head, this._headHtml())) {
@@ -1661,7 +1670,22 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Alle Hinweise an einer Stelle: warn = sollte man beheben, info = gut zu wissen. */
+  /** Hinweise werden je Stand (Status, Zustände, Einstellungen) nur einmal berechnet – Kopf, Zu tun, Badges und Schoner teilen sie. */
+  _memo(name, fn) {
+    // gültig bis zum nächsten Zeichnen bzw. neuen Stand – innerhalb eines Bildes nur einmal rechnen
+    const key = [this._memoGen, this._status, this._hass?.states, this._data, this._rwStatus, this._lwStatus, this._netData];
+    const c = (this._memoC = this._memoC || {})[name];
+    if (c && c.key.length === key.length && c.key.every((v, i) => v === key[i])) return c.val;
+    const val = fn();
+    this._memoC[name] = { key, val };
+    return val;
+  }
+
   _hints() {
+    return this._memo("hints", () => this._hintsCalc());
+  }
+
+  _hintsCalc() {
     const out = [];
     const S = this._hass?.states || {};
     const s = this._status || {};
@@ -1841,6 +1865,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _renderMain() {
+    this._memoGen = (this._memoGen || 0) + 1;
     const main = this.shadowRoot.getElementById("main");
     if (!main) return;
     if (this._data && main.dataset.sig && this._renderPaused()) return;
@@ -3043,6 +3068,12 @@ class HauswerkPanel extends HTMLElement {
     this._saverRender();
   }
 
+  /** Netzwerk-Status (eigenes Backend-Modul seit 2026.12.73; vorher unter Wachwerk). */
+  _nwSt() {
+    const st = this._status || {};
+    return { network: st.netzwerk?.network ?? st.wachwerk?.network, nas: st.netzwerk?.nas ?? st.wachwerk?.nas };
+  }
+
   /** Zu welchem Modul gehört ein Hinweis? (Heizwerk, Rollwerk, … bzw. „hauswerk“ für Allgemeines) */
   _hintMod(h) {
     const d = h.data || {};
@@ -3081,16 +3112,20 @@ class HauswerkPanel extends HTMLElement {
     if (mo.fridge && mo.fridge.state !== "ok") add("wachwerk", "mdi:fridge-alert-outline", mo.fridge.name || "Kühlschrank", "prüfen", "security");
     if (mo.net?.online === false) add("netzwerk", "mdi:web-off", "Internet weg", "", "network");
     for (const d of (mo.net?.devices || []).filter((x) => !x.on)) add("netzwerk", "mdi:access-point-network-off", `${d.name} offline`, "Repeater bzw. Access Point", "network");
-    for (const x of ws.nas?.list || []) {
+    for (const x of this._nwSt().nas?.list || []) {
       if (!x.on) add("netzwerk", "mdi:nas", `${x.name} nicht erreichbar`, x.wol ? "aufwecken über Netzwerk › Server" : "", "netsrv");
       else for (const i of (x.issues || []).filter((i) => i.lvl === "bad" || i.id.startsWith("drive:"))) add("netzwerk", "mdi:harddisk", `${x.name}: ${i.text}`, "", "netsrv");
     }
-    if (ws.nas?.backup?.failed) add("netzwerk", "mdi:backup-restore", "Backup fehlgeschlagen", ws.nas.backup.failed.why || "", "netsrv");
+    if (this._nwSt().nas?.backup?.failed) add("netzwerk", "mdi:backup-restore", "Backup fehlgeschlagen", this._nwSt().nas.backup.failed.why || "", "netsrv");
     return out;
   }
 
   /** Alle Störungen und Warnungen mit Modul – gemeinsame Quelle für „Zu tun“, Modul-Leisten und Bildschirmschoner. */
   _todoAll(withWarn = true) {
+    return this._memo(`todo${withWarn ? 1 : 0}`, () => this._todoCalc(withWarn));
+  }
+
+  _todoCalc(withWarn) {
     const seen = new Set();
     return [...this._hints().filter((h) => this._hintErr(h) || (withWarn && h.lvl === "warn")), ...this._extraTodos()]
       .map((h) => ({ ...h, mod: this._hintMod(h) }))
@@ -3116,6 +3151,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _saverRender() {
+    this._memoGen = (this._memoGen || 0) + 1;
     const el = this.shadowRoot.getElementById("saver");
     if (!el || el.hidden || !this._data) return;
     this._calLoad();
@@ -3342,10 +3378,11 @@ class HauswerkPanel extends HTMLElement {
         sub: act && de && !isNaN(de) ? `fertig ${de.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : (dws.ams || []).some((u) => u.level === "wet") ? "AMS feucht" : (dws.maint || []).some((m) => m.due) ? "Wartung fällig" : "", on: act });
     }
     const wsN = st.wachwerk || {};
-    if (wsN.network?.n || wsN.nas?.list?.length) {
-      const N = wsN.network || {}, inet = wsN.more?.net?.online;
-      const x = (wsN.nas?.list || [])[0];
-      const todo = this._netTodo(this._netData, wsN.nas, wsN.more?.net || {}).n;
+    const NW = this._nwSt();
+    if (NW.network?.n || NW.nas?.list?.length) {
+      const N = NW.network || {}, inet = wsN.more?.net?.online;
+      const x = (NW.nas?.list || [])[0];
+      const todo = this._netTodo(this._netData, NW.nas, wsN.more?.net || {}).n;
       const bad = inet === false || (x && !x.on);
       mods.push({ tab: "network", logo: "netzwerk", c: bad ? "var(--mc-err)" : todo || (N.new || []).length ? "var(--mc-warn)" : "var(--mc-net)", name: "Netzwerk",
         val: inet === false ? "offline" : N.n ? `${N.online} online` : x ? (x.on ? "NAS ok" : "NAS aus") : "–",
@@ -5756,7 +5793,7 @@ class HauswerkPanel extends HTMLElement {
     void leave;
     const todayC = this._wwToday(ws.today || []);
     const guardC = this._wwGuard(mo.guard);
-    const techC = this._wwTech(mo, ws.nas);
+    const techC = this._wwTech(mo, this._nwSt().nas);
     const secC = this._wwSec(ws.security);
     // Ruhiges auf eine Zeile einklappen (antippen klappt auf); Auffälliges nach oben
     const xo = this._wwOpen || (this._wwOpen = new Set());
@@ -9621,8 +9658,8 @@ class HauswerkPanel extends HTMLElement {
   // ------------------------------------------------------------ Netzwerk (eigenes Modul; Daten aus Wachwerk)
   _nwNavHtml() {
     const ws = this._status?.wachwerk || {};
-    const N = ws.network || {};
-    const nas = ws.nas;
+    const N = this._nwSt().network || {};
+    const nas = this._nwSt().nas;
     const todo = this._netTodo(this._netData, nas, ws.more?.net || {}).n;
     const x = (nas?.list || [])[0];
     const badge = (id) => (id === "network" && ws.more?.net?.online === false ? `<em class="warn">offline</em>` : id === "network" && todo ? `<em class="warn">${todo}</em>`
@@ -9631,7 +9668,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _nwRows(p) {
-    const ns = this._status?.wachwerk?.nas;
+    const ns = this._nwSt().nas;
     const mo = this._status?.wachwerk?.more || {};
     return [
       { g: "Netzwerk", id: "wwlan", icon: "mdi:lan", c: "#2563eb", title: "Netzwerk & NAS", sum: [p.ww_network === false ? "" : `Geräte aus FRITZ!Box Netzwerk${p.ww_net_new === false ? "" : " · neue Geräte melden"}`, p.ww_nas === false ? "" : "NAS & Backups"].filter(Boolean).join(" · ") || "aus", words: "netzwerk fritzbox geräte wlan lan gast neue geräte internet nas qnap server festplatte speicher backup sicherung" },
@@ -9670,7 +9707,7 @@ class HauswerkPanel extends HTMLElement {
     const D = this._netData;
     const T = this._tablet;
     const devs = D?.devices || [];
-    const nas = ws.nas;
+    const nas = this._nwSt().nas;
     if (D && !D.source) {
       return `<div class="mc-page"><section class="card mc-card"><div class="mc-ch"><span>Keine Geräte gefunden</span></div><p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Die Netzwerk-Seite liest die Integration „FRITZ!Box Netzwerk“ (HACS) bzw. „FRITZ!Box Tools“. Ist eine davon eingerichtet, erscheinen die Geräte hier.</p></section>${this._wwNasCard(nas)}</div>`;
     }
@@ -16054,7 +16091,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
           const r = await this._ws({ type: "hauswerk/wachwerk/network", action: a, key: el.dataset.key, ...(value !== undefined ? { value } : {}) });
           if (r?.network) { this._netData = r.network; this._netAt = Date.now(); }
           if (a === "wake") {
-            if (r?.nas && this._status?.wachwerk) this._status.wachwerk.nas = r.nas;
+            if (r?.nas && this._status) this._status.netzwerk = { ...(this._status.netzwerk || {}), nas: r.nas };
             this._toast(r?.ok ? "Weckruf gesendet – NAS fährt hoch (1–3 Min.)" : "Kein Wake-on-LAN gefunden");
             this._renderMain();
             break;

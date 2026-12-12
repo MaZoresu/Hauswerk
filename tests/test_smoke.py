@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -114,6 +114,7 @@ def hw(tmp_path_factory):
         Wachwerk=importlib.import_module("hw.wachwerk").Wachwerk,
         Putzwerk=importlib.import_module("hw.putzwerk").Putzwerk,
         druckwerk=importlib.import_module("hw.druckwerk"),
+        Netzwerk=importlib.import_module("hw.netzwerk_modul").Netzwerk,
         Dienste=_no_memo(importlib.import_module("hw.dienste")).Dienste,
         kw_watch=importlib.import_module("hw.kw_watch"),
         kw_control=importlib.import_module("hw.kw_control"),
@@ -5667,8 +5668,11 @@ def test_wachwerk_netzwerk(hw):
         hass.set("binary_sensor.fritz_box_7590_internet", "on", {"device_class": "connectivity"}, "FRITZ!Box Internet")
         log, haus, ctl = await _setup(hw, hass)
         await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
-        ww = hw.Wachwerk(hass, log, haus)
+        wwm = hw.Wachwerk(hass, log, haus)
+        await wwm.async_load()
+        ww = hw.Netzwerk(hass, log, haus, wwm)
         await ww.async_load()
+        hass.data.setdefault("hauswerk", {})["netzwerk"] = ww
         res = ww._net_scan()
         by = {d["key"]: d for d in res["devices"]}
         ip = by["aa:bb:cc:00:00:01"]
@@ -5695,7 +5699,7 @@ def test_wachwerk_netzwerk(hw):
         # Soll-Netz: Tuya-Steckdose gehört ins Gastnetz → falsches Netz, auch im Sicherheits-Check
         full = await ww.async_network("want", "aa:bb:cc:00:00:03", "gast")
         assert full["wrong"] == ["aa:bb:cc:00:00:03"] and ww.network_summary()["wrong"] == 1
-        sec = await ww.async_security()
+        sec = await wwm.async_security()
         assert next(i for i in sec["items"] if i["id"] == "netsplit")["lvl"] == "warn"
         # wichtiges Gerät: NAS 30 Min. offline → Nachricht
         await ww.async_network("watch", "aa:bb:cc:00:00:04", True)
@@ -5704,12 +5708,12 @@ def test_wachwerk_netzwerk(hw):
         await asyncio.sleep(0)
         assert any(d.get("title") == "nas offline" or "offline" in (d.get("title") or "") for dom, _s, d in hass.calls if dom == "notify")
         # Internet-Ausfall wird gemerkt
-        x = {**ww.entities(), "internet": "binary_sensor.fritz_box_7590_internet"}
+        x = {**wwm.entities(), "internet": "binary_sensor.fritz_box_7590_internet"}
         hass.set("binary_sensor.fritz_box_7590_internet", "off", {"device_class": "connectivity"}, "FRITZ!Box Internet")
-        ww._net_check(x, NOW[0].timestamp())
+        wwm._net_check(x, NOW[0].timestamp())
         NOW[0] += timedelta(minutes=12)
         hass.set("binary_sensor.fritz_box_7590_internet", "on", {"device_class": "connectivity"}, "FRITZ!Box Internet")
-        ww._net_check(x, NOW[0].timestamp())
+        wwm._net_check(x, NOW[0].timestamp())
         assert ww.network_full()["outages"][-1]["min"] == 12 and ww.network_summary()["outages30"] == 1
 
     asyncio.run(run())
@@ -5809,8 +5813,11 @@ def test_nas_waechter(hw):
 
         log, haus, ctl = await _setup(hw, hass)
         await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
-        ww = hw.Wachwerk(hass, log, haus)
+        wwm = hw.Wachwerk(hass, log, haus)
+        await wwm.async_load()
+        ww = hw.Netzwerk(hass, log, haus, wwm)
         await ww.async_load()
+        hass.data.setdefault("hauswerk", {})["netzwerk"] = ww
         ww._net_scan()
         ww._nas_scan()
         for _ in range(3):
@@ -5843,7 +5850,8 @@ def test_nas_waechter(hw):
         assert any("MazorNAS nicht erreichbar" in (d.get("title") or "") for dom, _s, d in hass.calls if dom == "notify")
         # Backup nur lokal → Sicherheits-Check
         hass.data["backup"].config.data.create_backup.agent_ids = ["hassio.local"]
-        sec = await ww.async_security()
+        ww._nas_scan()                      # Sicherheits-Check nimmt den zuletzt gelesenen Stand (kein zweites Einlesen)
+        sec = await wwm.async_security()
         assert next(i for i in sec["items"] if i["id"] == "backup_ext")["lvl"] == "warn"
 
     asyncio.run(run())
@@ -5888,8 +5896,11 @@ def test_nas_aufwecken(hw):
         hass.set("device_tracker.mazornas", "not_home", {"source_type": "router", "mac": "00:08:9B:FF:41:B3", "ip": "192.168.178.41"}, "MazorNAS")
         log, haus, ctl = await _setup(hw, hass)
         await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
-        ww = hw.Wachwerk(hass, log, haus)
+        wwm = hw.Wachwerk(hass, log, haus)
+        await wwm.async_load()
+        ww = hw.Netzwerk(hass, log, haus, wwm)
         await ww.async_load()
+        hass.data.setdefault("hauswerk", {})["netzwerk"] = ww
         ww._net_scan()
         ww._nas_scan()
         st = ww.nas_status()
@@ -5936,4 +5947,28 @@ def test_wachwerk_name_ohne_seriennummer(hw):
         assert ww._clean_name("binary_sensor.zigbee") == "ZigBee Hub Problem"
         ww.settings["ww_names"] = {"binary_sensor.p2s_druckfehler": "3D-Drucker Fehler"}
         assert ww._clean_name("binary_sensor.p2s_druckfehler") == "3D-Drucker Fehler"
+    asyncio.run(run())
+
+
+def test_netzwerk_eigenes_modul_umzug(hw):
+    """Netzwerk ist ein eigenes Backend-Modul mit eigenem Speicher; beim ersten Start ziehen die Merkdaten aus Wachwerk um."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        ww._persist.update({"net_known": {"aa:01": {"name": "Handy", "t": 1}}, "net_watch": ["aa:01"], "nas_hist": {"q:Filme": [[0, 80.0]]}, "sec": {"t": 5}})
+        nw = hw.Netzwerk(hass, log, haus, ww)
+        await nw.async_load()
+        assert nw._persist["net_known"]["aa:01"]["name"] == "Handy" and nw._persist["net_watch"] == ["aa:01"] and "q:Filme" in nw._persist["nas_hist"]
+        assert "net_known" not in ww._persist and "nas_hist" not in ww._persist and ww._persist["sec"] == {"t": 5}   # Sicherheits-Check bleibt bei Wachwerk
+        # zweiter Start: eigener Speicher, nichts mehr umziehen
+        await nw.async_stop()
+        nw2 = hw.Netzwerk(hass, log, haus, ww)
+        await nw2.async_load()
+        assert nw2._persist["net_known"]["aa:01"]["name"] == "Handy"
+        assert set(haus.status()) >= {"netzwerk"} and set(haus.status()["netzwerk"]) == {"network", "nas"}
+        assert nw2.settings is ww.settings      # Schalter bleiben bei den Wachwerk-Einstellungen
     asyncio.run(run())
