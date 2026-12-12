@@ -54,6 +54,7 @@ PW_DEFAULTS: dict[str, Any] = {
 }
 DAY = 86400
 PENDING_S = 300                 # ein Befehl aus Putzwerk zählt für die Fahrt, die innerhalb von 5 Minuten beginnt
+CLOSE_RETRY_S = 180             # Schließen erst nach 3 Min. erneut senden, falls das Tor noch offen meldet
 MAPS_TTL = 3600
 RUNS_KEEP = 400
 MIN_DWELL = 90                  # so lange (s) muss er in einem Raum saugen, damit der Raum zählt – Durchfahren zählt nicht
@@ -147,6 +148,7 @@ class Putzwerk:
         self._pending: dict[str, Any] | None = None   # Raumreinigung bzw. Start aus Putzwerk
         self._maps_ts = 0.0
         self._opened_at = 0.0
+        self._closed_at = 0.0               # letzter Schließ-Befehl (nicht mehrfach senden)
         self._quiet_until = 0.0     # nach einer Einstellung (Wischen, Saugstärke): kurze Zustandssprünge sind kein Start
         self._cleaning_since: float | None = None   # seit wann er (wieder) unterwegs saugt
         self._nopower_since: float | None = None    # Station meldet keinen Strom
@@ -284,7 +286,7 @@ class Putzwerk:
             return None
         return st.state in ("open", "opening", "on")
 
-    async def _garage(self, open_: bool, why: str) -> None:
+    async def _garage(self, open_: bool, why: str, force: bool = False) -> None:
         g = self.settings.get("pw_garage")
         if not g:
             return
@@ -295,6 +297,14 @@ class Putzwerk:
                 return  # nur einmal antippen
             self._opened_at = now
             self._docked_since = now
+            self._closed_at = 0.0
+        else:
+            st = self._st(g)
+            if st is not None and st.state in ("closed", "closing", "off"):
+                return  # schon zu bzw. fährt zu
+            if now - self._closed_at < CLOSE_RETRY_S and not force:
+                return  # Tor meldet sich noch als offen – Befehl ist unterwegs, nicht erneut senden
+            self._closed_at = now
         self._g_cmd = (now, open_)
         dom = g.split(".")[0]
         if dom == "cover":
@@ -494,7 +504,7 @@ class Putzwerk:
         g = self.settings.get("pw_garage")
         auto = g and self.settings.get("pw_garage_auto", True)
         if action in ("garage_open", "garage_close"):
-            await self._garage(action == "garage_open", f"von Hand{f' · {by}' if by else ''}")
+            await self._garage(action == "garage_open", f"von Hand{f' · {by}' if by else ''}", force=True)
             return
         if not vac:
             return
@@ -849,6 +859,8 @@ class Putzwerk:
     def _event(self, text: str) -> None:
         now = round(dt_util.utcnow().timestamp())
         ev = [x for x in self._persist.get("events") or [] if now - x["t"] < 7 * 86400]
+        if ev and ev[-1]["x"] == text and now - ev[-1]["t"] < 120:
+            return  # gleiche Meldung gerade eben – nicht doppelt
         ev.append({"t": now, "x": text})
         self._persist["events"] = ev[-100:]
         self._save()

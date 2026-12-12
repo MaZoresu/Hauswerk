@@ -4662,6 +4662,23 @@ def test_putzwerk_saugroboter_mit_garage(hw):
         NOW[0] += timedelta(seconds=70)
         await pw.async_evaluate()
         assert ("cover", "close_cover", {"entity_id": "cover.lumi_lumi_curtain_acn002"}) in hass.calls
+        # Regression 2026.12.75: Tor meldet noch „offen“, viele Zustandsmeldungen kurz hintereinander -> nur EIN Schließ-Befehl
+        n_ev = len(pw._persist.get("events") or [])
+        for _ in range(6):
+            hass.set("cover.lumi_lumi_curtain_acn002", "open", {"device_class": "shade"}, "Saugroboter Garage")
+            NOW[0] += timedelta(seconds=2)
+            await pw.async_evaluate()
+        assert sum(1 for c in hass.calls if c[1] == "close_cover") == 1
+        assert len(pw._persist.get("events") or []) == n_ev
+        # meldet es nach 3 Min. immer noch offen: einmal nachfassen
+        NOW[0] += timedelta(minutes=3)
+        hass.set("cover.lumi_lumi_curtain_acn002", "open", {"device_class": "shade"}, "Saugroboter Garage")
+        await pw.async_evaluate()
+        assert sum(1 for c in hass.calls if c[1] == "close_cover") == 2
+        hass.set("cover.lumi_lumi_curtain_acn002", "open", {"device_class": "shade"}, "Saugroboter Garage")
+        # von Hand geht immer
+        await pw.async_cmd("garage_close", "Test")
+        assert sum(1 for c in hass.calls if c[1] == "close_cover") == 3
         # Start aus der App bei geschlossener Garage: anhalten, öffnen, weiter
         hass.calls.clear()
         hass.set("cover.lumi_lumi_curtain_acn002", "closed", {"device_class": "shade"}, "Saugroboter Garage")

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.75 – 12. Dezember 2026
+
+- **Putzwerk: Garage wird nur einmal geschlossen.** Meldete das Tor nach dem Schließ-Befehl noch ein paar Sekunden „offen“, hat jede neue Zustandsmeldung (Roboter, Tor, Minutentakt) den Befehl erneut geschickt – „Garage schließt – Roboter in der Station“ stand dann mehrfach unter „Zuletzt“. Jetzt geht der Befehl einmal raus; meldet das Tor nach 3 Min. immer noch offen, wird einmal nachgefasst. „Schließen“ von Hand geht weiterhin jederzeit.
+- **Verlauf ohne Doppel:** Dieselbe Meldung innerhalb von 2 Min. erscheint unter „Zuletzt“ nur einmal.
+
 ## 2026.12.74 – 12. Dezember 2026
 
 - **Lebendigeres Layout** – leise Bewegung, die etwas bedeutet (alles aus bei „Bewegung reduzieren“, Animationen nur auf der sichtbaren Seite):
