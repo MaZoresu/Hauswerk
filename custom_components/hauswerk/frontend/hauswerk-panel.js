@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.71";
+const VERSION = "2026.12.72";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -558,7 +558,7 @@ const NW_VIEWS = [
   { id: "netset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const NW_LIVE = ["network", "netdev", "netsrv"];
-const NW_POPS = ["wwlan"];
+const NW_POPS = ["wwlan", "wwnet"];
 const DW_POPS = ["dwprinter", "dwplug", "dwcost", "dwams", "dwmt"];
 const DW_LIVE = ["print", "printams", "printhist"];
 // Arten von Live-Kacheln (wie core.Haus.LIVE_KINDS)
@@ -1552,10 +1552,13 @@ class HauswerkPanel extends HTMLElement {
     const rail = this.shadowRoot.getElementById("rail");
     if (this._setHtml(rail, this._data && !this._error && this._tablet ? this._railHtml() : "")) this._railFit();
     const chips = this.shadowRoot.getElementById("chips");
+    const curMod = MODULES.find((m) => m.views.includes(this._tab))?.id;
+    const withInfo = (html) => (curMod && MOD_HELP[curMod] && /<\/nav>\s*$/.test(html) ? html.replace(/<\/nav>\s*$/, `<span class="grow"></span><button class="hnav mc-info" data-action="pop-open" data-pop="modinfo:${curMod}" title="So funktioniert ${esc(MODULES.find((m) => m.id === curMod)?.name || "")}" aria-label="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button></nav>`) : html);
+    const strip = curMod && !["wachwerk", "netzwerk"].includes(curMod) && this._data && !this._error ? this._modTodoStrip(curMod) : "";
     if (chips)
       this._setHtml(chips,
         this._data && !this._error
-          ? (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security"].includes(this._tab) ? this._wwNavHtml() : "") + (NW_LIVE.includes(this._tab) ? this._nwNavHtml() : "")
+          ? withInfo((MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security"].includes(this._tab) ? this._wwNavHtml() : "") + (NW_LIVE.includes(this._tab) ? this._nwNavHtml() : "")) + strip
           : "");
   }
 
@@ -3040,33 +3043,76 @@ class HauswerkPanel extends HTMLElement {
     this._saverRender();
   }
 
-  /** Fehler je Modul (für den Bildschirmschoner): Warnungen und Störungen aus den Hinweisen plus Haus-Technik, Netz und NAS. */
-  _modErrors() {
-    const out = {};
-    const inc = (m, n = 1) => { if (n > 0) out[m] = (out[m] || 0) + n; };
-    const NOT_ERR = /fertig$|genug gelüftet|lüften|Müllabfuhr|Update|Wartung fällig|Keine Personen|Automatik aus|Kein Heizplan/i;
-    const IS_ERR = /nicht erreichbar|Batterie|nicht lesbar|schaltet nicht|übernimmt|bleibt kalt|ausgelastet|Kein Messwert|Kein Thermostat|Alarm|Rauch|Wasser erkannt|Schimmel/i;
+  /** Zu welchem Modul gehört ein Hinweis? (Heizwerk, Rollwerk, … bzw. „hauswerk“ für Allgemeines) */
+  _hintMod(h) {
+    const d = h.data || {};
     const SUB = { demand: "heizen", radio: "heizen", hmlinks: "heizen", vent: "heizen", vacation: "heizen", lwlinks: "lichtwerk" };
-    const modOf = (h) => {
-      const d = h.data || {};
-      if (["room-edit", "plan-open", "plan-sel"].includes(h.action)) return "heizen";
-      if (d.tab) { const m = MODULES.find((x) => x.views.includes(d.tab) || SET_VIEWS.includes(d.tab) && x.views.some((v) => v === d.tab)); if (m) return m.id; if (/^kw/.test(d.tab)) return "kraftwerk"; if (/^lw/.test(d.tab)) return "lichtwerk"; }
-      if (String(d.pop || "").startsWith("rwc:")) return "rollwerk";
-      if (h.action === "settings-go" && SUB[d.sub]) return SUB[d.sub];
-      return "hauswerk";
-    };
-    for (const h of this._hints()) {
-      if (NOT_ERR.test(h.text) && !IS_ERR.test(h.text)) continue;
-      if (h.lvl !== "warn" && !IS_ERR.test(h.text)) continue;
-      inc(modOf(h));
+    if (h.mod) return h.mod;
+    if (["room-edit", "room-page", "plan-open", "plan-sel"].includes(h.action)) return "heizen";
+    if (d.tab) {
+      const m = MODULES.find((x) => x.views.includes(d.tab));
+      if (m) return m.id;
+      const SET = { settings: "heizen", shutset: "rollwerk", kwset: "kraftwerk", lightset: "lichtwerk", gardenset: "beetwerk", secset: "wachwerk", vacset: "putzwerk", printset: "druckwerk", netset: "netzwerk" };
+      if (SET[d.tab]) return SET[d.tab];
     }
+    if (String(d.pop || "").startsWith("rwc:")) return "rollwerk";
+    if (String(d.pop || "").startsWith("lw")) return "lichtwerk";
+    if (h.action === "settings-go" && SUB[d.sub]) return SUB[d.sub];
+    if (d.app) return "kraftwerk";
+    return "hauswerk";
+  }
+
+  /** Ist ein Hinweis eine Störung (nicht nur eine Info wie „fertig“, „lüften“, „Müll“)? */
+  _hintErr(h) {
+    const NOT_ERR = /fertig$|genug gelüftet|lüften|Müllabfuhr|Update|Wartung fällig|Keine Personen|Automatik aus|Kein Heizplan/i;
+    const IS_ERR = /nicht erreichbar|Batterie|nicht lesbar|schaltet nicht|übernimmt|bleibt kalt|ausgelastet|Kein Messwert|Kein Thermostat|Alarm|Rauch|Wasser erkannt|Schimmel|offline|fehlgeschlagen|Fehler|Problem/i;
+    if (NOT_ERR.test(h.text) && !IS_ERR.test(h.text)) return false;
+    return h.lvl === "warn" || IS_ERR.test(h.text);
+  }
+
+  /** Störungen, die nicht als Hinweis kommen: Haus-Technik (Wachwerk), Netz und NAS (Netzwerk). */
+  _extraTodos() {
+    const out = [];
     const ws = this._status?.wachwerk || {};
     const mo = ws.more || {};
-    inc("wachwerk", (mo.problems || []).length + (mo.power?.down ? 1 : 0) + (mo.fridge && mo.fridge.state !== "ok" ? 1 : 0));
-    inc("netzwerk", (mo.net?.online === false ? 1 : 0) + (mo.net?.devices || []).filter((d) => !d.on).length);
-    for (const x of ws.nas?.list || []) inc("netzwerk", !x.on ? 1 : (x.issues || []).filter((i) => i.lvl === "bad" || i.id.startsWith("drive:")).length);
-    if (ws.nas?.backup?.failed) inc("netzwerk");
+    const add = (mod, icon, text, sub, tab) => out.push({ mod, lvl: "warn", icon, text, sub, action: "tab", data: { tab } });
+    for (const p of mo.problems || []) add("wachwerk", "mdi:alert-circle-outline", p.name, "meldet ein Problem", "security");
+    if (mo.power?.down) add("wachwerk", "mdi:power-plug-off-outline", "Stromausfall", "", "security");
+    if (mo.fridge && mo.fridge.state !== "ok") add("wachwerk", "mdi:fridge-alert-outline", mo.fridge.name || "Kühlschrank", "prüfen", "security");
+    if (mo.net?.online === false) add("netzwerk", "mdi:web-off", "Internet weg", "", "network");
+    for (const d of (mo.net?.devices || []).filter((x) => !x.on)) add("netzwerk", "mdi:access-point-network-off", `${d.name} offline`, "Repeater bzw. Access Point", "network");
+    for (const x of ws.nas?.list || []) {
+      if (!x.on) add("netzwerk", "mdi:nas", `${x.name} nicht erreichbar`, x.wol ? "aufwecken über Netzwerk › Server" : "", "netsrv");
+      else for (const i of (x.issues || []).filter((i) => i.lvl === "bad" || i.id.startsWith("drive:"))) add("netzwerk", "mdi:harddisk", `${x.name}: ${i.text}`, "", "netsrv");
+    }
+    if (ws.nas?.backup?.failed) add("netzwerk", "mdi:backup-restore", "Backup fehlgeschlagen", ws.nas.backup.failed.why || "", "netsrv");
     return out;
+  }
+
+  /** Alle Störungen und Warnungen mit Modul – gemeinsame Quelle für „Zu tun“, Modul-Leisten und Bildschirmschoner. */
+  _todoAll(withWarn = true) {
+    const seen = new Set();
+    return [...this._hints().filter((h) => this._hintErr(h) || (withWarn && h.lvl === "warn")), ...this._extraTodos()]
+      .map((h) => ({ ...h, mod: this._hintMod(h) }))
+      .filter((h) => { const k = `${h.text}|${h.sub || ""}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  }
+
+  /** Fehler je Modul (für den Bildschirmschoner). */
+  _modErrors() {
+    const out = {};
+    for (const h of this._todoAll(false)) out[h.mod] = (out[h.mod] || 0) + 1;
+    return out;
+  }
+
+  /** Einheitlicher Platz unter den Modul-Reitern: eine Zeile „Zu tun“ des Moduls, antippen zeigt alle. */
+  _modTodoStrip(mod) {
+    const list = this._todoAll().filter((h) => h.mod === mod && !this._acked(h));
+    if (!list.length) return "";
+    const h = list[0];
+    const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
+    return `<div class="hstrip now-strip mc-todo-strip"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><b class="mc-todo-l">Zu tun</b>
+      <button class="now-t grow" data-action="${h.action}" data-hint="1" ${data}><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
+      ${list.length > 1 ? `<button class="link tiny" data-action="pop-open" data-pop="todo:${mod}">+${list.length - 1}</button>` : ""}</div>`;
   }
 
   _saverRender() {
@@ -3163,8 +3209,9 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** „Jetzt wichtig“: höchstens drei Punkte zum Erledigen – Öffnen bzw. „Gesehen“ und „Erledigt“ (für heute ausblenden). */
-  _nowBox(warn, full = false) {
+  _nowBox(warn, full = false, opt = {}) {
     const open = warn.filter((h) => !this._acked(h));
+    const title = opt.title ?? "Zu tun";
     if (!open.length) return "";
     if (this._tablet && !full) {
       // Tablet: eine Zeile, damit die Seite ohne Scrollen passt
@@ -3181,13 +3228,16 @@ class HauswerkPanel extends HTMLElement {
       const done = h.data?.app
         ? `<button class="primary small" data-action="app-act" data-id="${esc(h.data.app)}" data-a="ack"><ha-icon icon="mdi:check"></ha-icon>Gesehen</button>`
         : `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" title="Für heute ausblenden"><ha-icon icon="mdi:check"></ha-icon>Erledigt</button>`;
-      return `<div class="now-r"><span class="sr-ic"><ha-icon icon="${h.icon}"></ha-icon></span>
+      const logo = opt.mods && h.mod && h.mod !== "hauswerk" ? MODULE_LOGOS[MODULES.find((m) => m.id === h.mod)?.logo || h.mod] : "";
+      return `<div class="now-r"><span class="sr-ic ${logo ? "logo" : ""}" ${logo ? `title="${esc(MODULES.find((m) => m.id === h.mod)?.name || "")}"` : ""}>${logo || `<ha-icon icon="${h.icon}"></ha-icon>`}</span>
         <button class="now-t" ${can ? `data-action="${h.action}" data-hint="1" ${data}` : "disabled"}><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</button>${done}</div>`;
     };
+    if (opt.all) return open.map(row).join("");
+    const max = opt.max || 3;
     return `<section class="card now-box">
-      <div class="now-h"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><b>Jetzt wichtig</b><span class="grow"></span>
-        ${open.length > 3 ? `<button class="link tiny" data-action="hints-open">alle ${open.length}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : ""}</div>
-      ${open.slice(0, 3).map(row).join("")}</section>`;
+      ${title ? `<div class="now-h"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><b>${esc(title)}</b><span class="count">${open.length}</span><span class="grow"></span>
+        ${open.length > max ? `<button class="link tiny" data-action="pop-open" data-pop="todo-all">alle ${open.length}<ha-icon icon="mdi:chevron-right"></ha-icon></button>` : ""}</div>` : ""}
+      ${open.slice(0, max).map(row).join("")}</section>`;
   }
 
 
@@ -3241,7 +3291,7 @@ class HauswerkPanel extends HTMLElement {
       <div class="mc-chips">
         ${chip(pres[0], pres[1], pres[2], `data-action="pop-open" data-pop="presq"`)}
         ${wws ? chip(wws.tone === "ok" ? "mdi:shield-check-outline" : "mdi:shield-alert-outline", wws.tone === "ok" ? "Gesichert" : wws.title, wws.tone === "ok" ? "on" : wws.tone === "warn" ? "err" : "warn", `data-action="tab" data-tab="security"`) : ""}
-        ${warn.length ? chip("mdi:alert-outline", warn.length === 1 ? warn[0].text : `${warn.length} Warnungen`, "warn", `data-action="hints-open"`) : ""}
+
       </div></section>`;
     // Bereiche: je Modul höchstens drei Angaben
     const mods = [];
@@ -3350,14 +3400,14 @@ class HauswerkPanel extends HTMLElement {
     const floors = [...new Set(rooms.map((x) => x.fl.floor))];
     const roomHtml = floors.map((fl) => `${floors.length > 1 ? `<div class="mc-sub">${FL[fl] ?? `Ebene ${fl}`}</div>` : ""}<div class="mc-grid">${rooms.filter((x) => x.fl.floor === fl).map(roomTile).join("")}</div>`).join("");
     const nLoose = loose.reduce((n, x) => n + x.lights.length + x.covers.length, 0);
-    const main = `${this._setupCard()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
+    const main = `${this._setupCard()}${this._nowBox(this._todoAll(), true, { mods: true })}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
       ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}
       ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
     if (this._tablet) {
       // Tablet: Spalte mit Uhr, Wetter und Stundenvorhersage wie im ersten Entwurf, rechts die Modulkacheln
       const side = `<div class="mc-clock big"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
         ${this._mcWeather()}
-        ${this._nowBox(warn, true) || `<div class="ws-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles in Ordnung</div>`}`;
+        ${this._nowBox(this._todoAll(), true, { mods: true }) || `<div class="ws-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles in Ordnung</div>`}`;
       return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main">${this._setupCard()}<div class="mc-grid">${modHtml}</div></div></div>`;
     }
     return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
@@ -5504,7 +5554,7 @@ class HauswerkPanel extends HTMLElement {
       <div class="lwrep">${rows.map(([id, r]) => `<div class="lwrep-r">
         <button class="lwrep-n" data-action="pop-open" data-pop="${this._admin ? `lwl:${esc(id)}` : `lwbri:${esc(id)}`}"><b>${esc(name(id))}</b><span class="lwrep-t"><i style="width:${Math.max(r.week_h > 0 ? 2 : 0, (100 * r.week_h) / maxW)}%"></i></span><small>${fmt(r.week_h, 1)} Std. · heute ${fmt(r.today_h, 1)} Std.${r.kwh != null ? ` · ${fmt(r.kwh, 2)} kWh` : r.power ? "" : " · Leistung eintragen"}${r.manual ? ` · ${r.manual}× von Hand` : ""}</small></button>
         <div class="lwrep-b" title="${esc(r.hours.map((h, i) => `${dayNames[i]} ${fmt(h, 1)} Std.`).join(" · "))}">${r.hours.map((h, i) => `<span><i style="height:${Math.max(h > 0 ? 6 : 0, (h / maxH) * 100)}%"></i><small>${dayNames[i]}</small></span>`).join("")}</div></div>`).join("") || `<p class="muted">Noch keine Lichter.</p>`}</div>
-      <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Energie aus der Messung am Gerät oder der eingetragenen Leistung (Leuchte › Einstellungen). „Von Hand“ zählt nur Leuchten mit aktivem Profil; HmIP-Schaltungen zählen nicht.</p></section>`;
+      </section>`;
     const tabs = [["over", "Überblick", "mdi:view-dashboard-outline"], ["lights", "Leuchten", "mdi:lightbulb-group-outline"]];
     return this._repPage("lw", tabs, (t) => t === "over"
       ? { cards: [this._rc("lw-sugg", sCard, { open: true, key: `${sugg.length} ${sugg.length === 1 ? "Vorschlag" : "Vorschläge"} aus den letzten Tagen` }),
@@ -6055,20 +6105,6 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Tablet: Karten in Spalten verteilen (je Karte in die gerade kürzeste Spalte) – keine Lücken unter kurzen Karten. */
-  _mcCols(cards, extraCls = "") {
-    const list = cards.filter(Boolean);
-    const n = (this.clientWidth || window.innerWidth) <= 1100 ? 2 : 3;
-    const cols = Array.from({ length: n }, () => ({ h: 0, html: [] }));
-    // Höhe grob aus Zeilen, Listeneinträgen und Bildern schätzen
-    const est = (h) => 60 + (h.match(/<(div|li|button|tr|p)\b/g) || []).length * 14 + (h.match(/<(img|svg)\b/g) || []).length * 140;
-    for (const c of list) {
-      const col = cols.reduce((a, b) => (b.h < a.h ? b : a));
-      col.html.push(c);
-      col.h += est(c) + 12;
-    }
-    return `<div class="mc-ww3 mc-cols ${extraCls}">${cols.map((c) => `<div class="mc-col">${c.html.join("")}</div>`).join("")}</div>`;
-  }
-
   /** Garten-Wache: Kamerabild, ob die Wache gerade aktiv ist, heutige Erkennungen, Sirene. */
   _wwGuard(g) {
     if (!g) return "";
@@ -6259,7 +6295,6 @@ class HauswerkPanel extends HTMLElement {
           p.ww_bell_mute ? `leise bei ${this._entityName(p.ww_bell_mute)}` : "", p.ww_bell_quiet ? `Ruhezeit ${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"}` : ""].filter(Boolean).join(" · "),
         words: "klingel türklingel taster kamera bild gong mp3 mp3p sirene klingelton licht lampe farbe fokus leise ruhezeit nacht kinder schlafen" },
       { g: "Haus", id: "wwguard", icon: "mdi:cctv", c: "#ef4444", title: "Garten-Wache", sum: p.ww_guard === false ? "aus" : !mo.guard ? "keine Kamera mit Personen-Erkennung gefunden" : `${{ away_night: "niemand zu Hause oder nachts", away: "niemand zu Hause", night: "nachts", always: "immer" }[p.ww_guard_when || "away_night"]}${(p.ww_guard_lights || []).length ? " · Licht an" : ""}${p.ww_guard_siren ? (p.ww_guard_siren_auto ? " · Sirene" : " · Sirene per Knopf") : ""}`, words: "kamera garten person fahrzeug einbruch wache sirene reolink" },
-      { g: "Haus", id: "wwnet", icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sum: [p.ww_net === false ? "" : mo.net?.internet ? "Internet" : "", p.ww_net === false ? "" : mo.net?.devices?.length ? `${mo.net.devices.length} Repeater` : "", p.ww_hm_ap === false ? "" : mo.net?.aps?.length ? `${mo.net.aps.length} Access Point${mo.net.aps.length > 1 ? "s" : ""}` : "", p.ww_power === false ? "" : "Stromausfall"].filter(Boolean).join(" · ") || "aus", words: "internet wlan repeater fritz router strom stromausfall homematic access point hap drap funk" },
       { g: "Haus", id: "wwprob", icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Geräte-Probleme", sum: p.ww_problems === false ? "aus" : `${mo.problems_n || 0} Problem-Sensoren überwacht${(p.ww_problem_ignore || []).length ? ` · ${(p.ww_problem_ignore || []).length} ausgeblendet` : ""}`, words: "problem fehler störung heizung drucker mäher zigbee backup" },
       { g: "Haus", id: "wwfridge", icon: "mdi:fridge-outline", c: "#0ea5e9", title: "Kühlschrank", sum: !mo.fridge ? "keine Messsteckdose gefunden" : `aus ab ${p.ww_fridge_off_h ?? 3} Std. · durchgehend ab ${p.ww_fridge_run_h ?? 2} Std.`, words: "kühlschrank gefrierschrank gefriertruhe tür offen strom" },
       { g: "Melder", id: "wwout", icon: "mdi:thermometer-alert", c: "#38bdf8", title: "Frost, UV & Hitze", sum: [p.ww_frost === false ? "" : `Frost ${p.ww_frost_time || "18:00"} Uhr`, p.ww_uv === false ? "" : `UV ab ${p.ww_uv_level ?? 6} · ab ${p.ww_heat_temp ?? 30} °C`].filter(Boolean).join(" · ") || "aus", words: "frost außenwasserhahn uv sonne hitze sonnenbrand" },
@@ -9457,7 +9492,7 @@ class HauswerkPanel extends HTMLElement {
     const info = `<section class="card mc-card"><div class="mc-ch"><span>${esc(ds.name)}</span><small>${esc(ds.online === false ? "offline" : "online")}</small></div>
       ${kv("Druckstunden gesamt", ds.usage_h != null ? `${fmt(ds.usage_h, 0)} Std.` : "")}${kv("Düse", [this._hass.states[v.P.nozzle_d]?.state ? `${this._hass.states[v.P.nozzle_d].state} mm` : "", ({ hardened_steel: "Stahl gehärtet", stainless_steel: "Edelstahl", brass: "Messing" })[this._hass.states[v.P.nozzle_type]?.state] || ""].filter(Boolean).join(" · "))}
       ${kv("Druckplatte", esc(this._hass.states[v.P.plate]?.state && this._hass.states[v.P.plate].state !== "unknown" ? this._hass.states[v.P.plate].state : ""))}
-      ${!ds.control ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Pause und Abbrechen gehen hier nicht: Die Bambu-Lab-Integration bietet keine Knöpfe dafür (Bambu-Cloud mit Autorisierung). Bitte in der Bambu-Handy-App.</p>` : ""}</section>`;
+      ${!ds.control ? `<p class="muted small">Pause und Abbrechen: in der Bambu-App (ⓘ).</p>` : ""}</section>`;
     const ams = this._dwAms(ds);
     const hist = this._dwHist(ds);
     const maint = this._dwMaint(ds);
@@ -9597,9 +9632,10 @@ class HauswerkPanel extends HTMLElement {
 
   _nwRows(p) {
     const ns = this._status?.wachwerk?.nas;
+    const mo = this._status?.wachwerk?.more || {};
     return [
       { g: "Netzwerk", id: "wwlan", icon: "mdi:lan", c: "#2563eb", title: "Netzwerk & NAS", sum: [p.ww_network === false ? "" : `Geräte aus FRITZ!Box Netzwerk${p.ww_net_new === false ? "" : " · neue Geräte melden"}`, p.ww_nas === false ? "" : "NAS & Backups"].filter(Boolean).join(" · ") || "aus", words: "netzwerk fritzbox geräte wlan lan gast neue geräte internet nas qnap server festplatte speicher backup sicherung" },
-      { g: "Netzwerk", go: "secset", icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sum: "Ausfälle, Repeater, Access Points – in Wachwerk", words: "internet ausfall repeater strom" },
+      { g: "Netzwerk", id: "wwnet", icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sum: [p.ww_net === false ? "" : mo.net?.internet ? "Internet" : "", p.ww_net === false ? "" : mo.net?.devices?.length ? `${mo.net.devices.length} Repeater` : "", p.ww_hm_ap === false ? "" : mo.net?.aps?.length ? `${mo.net.aps.length} Access Point${mo.net.aps.length > 1 ? "s" : ""}` : "", p.ww_power === false ? "" : "Stromausfall"].filter(Boolean).join(" · ") || "aus", words: "internet wlan repeater fritz router strom stromausfall homematic access point hap drap funk" },
       ...(ns?.list || []).map((x) => ({ g: "Server", go: "netsrv", icon: "mdi:nas", c: "#2563eb", title: x.name, sum: `${x.drives?.length || 0} Platten · ${(x.volumes || []).length} Bereiche${x.wol ? " · Wake-on-LAN" : ""}`, words: "nas qnap server platte" })),
       { g: "Allgemein", id: "notify", icon: "mdi:bell-outline", c: "#64748b", title: "Benachrichtigungen", sum: "Internet & WLAN · NAS & Backups · neue Geräte", words: "benachrichtigung nachricht" },
       { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "neue Geräte, Ausfälle, NAS", words: "protokoll" },
@@ -9641,7 +9677,7 @@ class HauswerkPanel extends HTMLElement {
     const todo = this._netTodo(D, nas, net);
     const segs = `<div class="mc-chips mc-net-seg"><small class="muted">${D?.t ? `Stand ${new Date(D.t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "lädt …"}</small>
       <span class="grow"></span><button class="icon-btn" data-action="net-reload" title="Aktualisieren" aria-label="Aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>
-      <button class="icon-btn" data-action="pop-open" data-pop="netinfo" title="Erklärung" aria-label="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button></div>`;
+</div>`;
     let body;
     if (tab === "dev") body = this._netDevTab(D);
     else if (tab === "srv") body = this._wwNasCard(nas) || `<section class="card mc-card"><p class="muted small">Kein NAS gefunden (QNAP-Integration).</p></section>`;
@@ -12374,7 +12410,13 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     const rest = rows.filter((r) => !r.warn);
     const top = rest.filter((r) => oft(r) && !fine(r));
     const fin = rest.filter((r) => fine(r));
-    const mid = rest.filter((r) => !top.includes(r) && !fin.includes(r));
+    let mid = rest.filter((r) => !top.includes(r) && !fin.includes(r));
+    // Module: höchstens 6 Einträge sichtbar (Prüfen zählt nicht), der Rest unter „Mehr“
+    if (!["house", "sys"].includes(scope) && top.length + mid.length > 6) {
+      const keep = Math.max(0, 6 - top.length);
+      fin.unshift(...mid.slice(keep));
+      mid = mid.slice(0, keep);
+    }
     const recent = this._setRecentList().filter((x) => x.scope === scope).slice(0, 3);
     const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "gerade" : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : `vor ${Math.round(m / 1440)} Tg.`; };
     return [
@@ -12384,7 +12426,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       top.length ? card("Oft gebraucht", top) : "",
       ...[...new Set(mid.map((r) => r.g))].map((g) => card(g, mid.filter((r) => r.g === g), "",
         g === "Räume" && this._admin && this._rooms().length ? `<span class="grow"></span><button class="link" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon>Raum</button>` : "")),
-      fin.length ? `<details class="card sgroup sg-fine" ${this._setFineOpen ? "open" : ""}><summary class="sg-h" data-action="set-fine"><ha-icon icon="mdi:tune-variant"></ha-icon>Feinheiten<span class="count">${fin.length}</span><span class="grow"></span><ha-icon class="sg-chev" icon="mdi:chevron-down"></ha-icon></summary>${fin.map(row).join("")}</details>` : "",
+      fin.length ? `<details class="card sgroup sg-fine" ${this._setFineOpen ? "open" : ""}><summary class="sg-h" data-action="set-fine"><ha-icon icon="mdi:dots-horizontal-circle-outline"></ha-icon>Mehr<span class="count">${fin.length}</span><span class="grow"></span><ha-icon class="sg-chev" icon="mdi:chevron-down"></ha-icon></summary>${fin.map(row).join("")}</details>` : "",
     ].join("");
   }
 
@@ -13011,6 +13053,26 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     if (id === "hbuy" || id === "hradio") return this._healthListPop(id);
     if (id.startsWith("upd:")) return this._updPop(id.slice(4));
     if (id.startsWith("netdev:")) return this._netDevPop(id.slice(7));
+    if (id.startsWith("modinfo:")) {
+      const m = MODULES.find((x) => x.id === id.slice(8));
+      return { icon: "mdi:information-outline", c: "#6366f1", title: `So funktioniert ${m?.name || "das Modul"}`, sub: "Kurz erklärt",
+        body: (MOD_HELP[m?.id] || []).map(([k, v]) => `<div class="mc-dw-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join(""),
+        foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
+    if (id === "todo-all") {
+      const list = this._todoAll();
+      return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Zu tun", sub: `${list.length} ${list.length === 1 ? "Punkt" : "Punkte"} aus allen Modulen`,
+        body: this._nowBox(list, true, { all: true, mods: true }) || `<p class="muted">Alles in Ordnung.</p>`,
+        foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
+    if (id.startsWith("todo:")) {
+      const mod = id.slice(5);
+      const m = MODULES.find((x) => x.id === mod);
+      const list = this._todoAll().filter((h) => h.mod === mod);
+      return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: `Zu tun · ${m?.name || "Hauswerk"}`, sub: `${list.length} ${list.length === 1 ? "Punkt" : "Punkte"}`,
+        body: this._nowBox(list, true, { title: "", all: true }) || `<p class="muted">Alles in Ordnung.</p>`,
+        foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
     if (id === "netinfo") return { icon: "mdi:information-outline", c: "#6366f1", title: "So liest du die Netzwerk-Seite", sub: "Wachwerk › Netzwerk",
       body: `<div class="mc-dw-kv"><span>Mesh</span><b>Linie durchgezogen = LAN, gestrichelt = WLAN; Zahl = Verbindung in Mbit/s (1 G = 1000). Knoten antippen zeigt seine Geräte.</b></div>
         <div class="mc-dw-kv"><span>Schwach</span><b>WLAN unter 20 Mbit/s bzw. unter 40 % Qualität. 2,4-GHz-Kleingeräte mit 30–40 Mbit/s sind normal.</b></div>
@@ -14562,7 +14624,15 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
   }
   // ------------------------------------------------------------ Entitätsauswahl
   _entityName(id) {
-    return this._hass.states[id]?.attributes?.friendly_name || id;
+    const name = this._hass.states[id]?.attributes?.friendly_name || id;
+    // Seriennummern im Namen (z. B. „P2S_22E8BJ661300375 Druckfehler“) durch Hersteller und Modell bzw. den eigenen Gerätenamen ersetzen
+    const RX = /\b(?=(?:[\w-]*?\d){4})(?=[\w-]*[A-Za-z])[\w-]{10,}\b/;
+    if (typeof name !== "string" || name === id || !RX.test(name)) return name;
+    const d = this._hass.devices?.[this._hass.entities?.[id]?.device_id];
+    const own = d?.name_by_user && !RX.test(d.name_by_user) ? d.name_by_user : "";
+    const label = own || [d?.manufacturer, d?.model].filter((x) => x && !RX.test(String(x))).join(" ");
+    const rest = name.replace(new RegExp(RX.source, "g"), "").replace(/\s{2,}/g, " ").replace(/^[\s\-_·]+|[\s\-_·]+$/g, "");
+    return label ? `${label} ${rest}`.trim() : rest || name;
   }
 
   /** Zustand der Entitätssuche je Feld: Reiter, Suchtext, Filter, aufgeklappt. */
@@ -17661,6 +17731,18 @@ const LW_ICON_CHOICES = ["mdi:ceiling-light", "mdi:ceiling-light-multiple", "mdi
   "mdi:floor-lamp", "mdi:desk-lamp", "mdi:lamp", "mdi:lava-lamp", "mdi:led-strip-variant", "mdi:string-lights", "mdi:candle", "mdi:outdoor-lamp", "mdi:coach-lamp",
   "mdi:globe-light", "mdi:spotlight-beam", "mdi:christmas-tree", "mdi:television-ambient-light", "mdi:power-socket-eu", "mdi:bell-ring-outline", "mdi:fan", "mdi:speaker"];
 const LW_LK = { motion: "mdi:motion-sensor", button: "mdi:gesture-tap-button", other: "mdi:link-variant" };
+/** Kurze Erklärungen je Modul (ⓘ in der Modul-Leiste) – statt langer Sätze auf den Seiten. */
+const MOD_HELP = {
+  heizen: [["Komfort / Eco", "Jeder Raum folgt seinem Heizplan: Komfort, wenn jemand da ist, sonst Eco."], ["Fenster", "Offenes Fenster → Heizpause, danach geht es weiter."], ["Abwesend", "Niemand zu Hause bzw. Urlaub → alle Räume auf Eco bzw. Frostschutz."], ["Zu tun", "Batterie, Thermostat nicht erreichbar, Heizkörper bleibt kalt – antippen öffnet den Raum."]],
+  rollwerk: [["Automatik", "Rollläden folgen Sonne, Uhrzeit und Profil; von Hand gefahren gilt bis zum nächsten Zeitpunkt."], ["Schutz", "Sturm fährt hoch, offene Tür verhindert das Schließen."], ["Fahrzeit", "Wird ein Rollladen langsamer, meldet Rollwerk das (Gurt, Lager)."]],
+  kraftwerk: [["Energiefluss", "Solar, Netz, Akku und Verbrauch jetzt – Pfeile zeigen die Richtung."], ["Geräte", "Waschmaschine, Trockner & Co.: läuft, fertig, Verbrauch je Lauf."], ["Wächter", "Auffälliger Mehrverbrauch (z. B. Kühlschrank) erscheint unter Zu tun."]],
+  lichtwerk: [["Bericht", "Energie aus der Messung am Gerät bzw. der eingetragenen Leistung. „Von Hand“ zählt nur Leuchten mit aktivem Profil; HmIP-Schaltungen zählen nicht."], ["Profile", "Wann ein Licht an und aus geht: Sonne, Uhrzeit, Bewegung, Anwesenheit."], ["Von Hand", "Selbst geschaltet bleibt so, bis das Profil wieder dran ist."], ["Zu tun", "Licht schaltet nicht, Batterie schwach – antippen öffnet die Leuchte."]],
+  beetwerk: [["Mähen", "Mähroboter nach Wetter und Zeitplan; Regen verschiebt."], ["Gießen", "Zonen nach Bodenfeuchte und Vorhersage."], ["Winterpause", "Im Winter ruht alles – nur die Schneeflocke zeigt das an."]],
+  wachwerk: [["Alarmanlage", "Abwesend / Zu Hause / Nacht schaltet die Alarmanlage scharf."], ["Melder", "Rauch, CO und Wasser – Alarm geht an alle Handys."], ["Haus-Technik", "Geräte mit Problem, Internet, Strom, Repeater."]],
+  putzwerk: [["Saugen", "Räume einzeln oder alle; Hauswerk wartet, bis niemand da ist, wenn gewünscht."], ["Wartung", "Filter, Bürsten, Mopp – nach Betriebsstunden."]],
+  druckwerk: [["Druck", "Fortschritt, Restzeit und Fertig-Uhrzeit aus Drucker und Prozent abgeglichen."], ["Steckdose", "Nach dem Druck und Abkühlen schaltet die Steckdose aus."], ["Kosten", "Strom (aus der Leistung) plus Filament je Druck."], ["Pause / Abbrechen", "Nur, wenn die Bambu-Lab-Integration Knöpfe liefert (LAN-Modus). Mit Bambu-Cloud in der Bambu-App."]],
+  netzwerk: [["Mesh", "Linie durchgezogen = LAN, gestrichelt = WLAN; Zahl = Verbindung in Mbit/s. Knoten antippen zeigt seine Geräte."], ["Schwach", "WLAN unter 20 Mbit/s bzw. 40 % Qualität; 2,4-GHz-Kleingeräte mit 30–40 Mbit/s sind normal."], ["Neu", "Beim ersten Einlesen gelten alle Geräte als bekannt; danach meldet sich jedes neue Gerät."], ["Wichtig", "Wichtige Geräte melden sich nach 30 Min. offline."], ["Platten", "Desktop-Platten (WD Green) sind nicht für Dauerbetrieb gedacht – beim Tausch eine NAS-Platte nehmen."], ["Prognose", "„Voll in …“ erscheint, sobald eine Woche Verlauf da ist."]],
+};
 const MODULE_LOGOS = {
   heizen: `<svg viewBox="0 0 48 48" aria-hidden="true">
   <defs><linearGradient id="hwlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fdba74"/><stop offset="1" stop-color="#c2410c"/></linearGradient></defs>
@@ -20300,6 +20382,10 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .sv-wx b { font-size:min(4.2vw, 6vh); font-weight:500; color:#e5e7eb; }
 .sv-mod.sv-err { position:relative; } .sv-mod.sv-err .sv-logo { width:min(3.4vw, 4.6vh); height:min(3.4vw, 4.6vh); }
 .sv-mod.sv-err .sv-n { position:absolute; top:-8px; right:-12px; min-width:22px; height:22px; padding:0 6px; box-sizing:border-box; border-radius:11px; background:var(--mc-err,#ef4444); color:#fff; font-size:13px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; border:2px solid #000; }
+.mc-todo-strip { margin:0 0 10px; } .mc-todo-strip .mc-todo-l { white-space:nowrap; margin-right:4px; }
+.now-box .now-h .count { margin-left:6px; background:var(--mc-warn); color:#fff; border-radius:9px; padding:0 7px; font-size:12px; font-weight:700; }
+.now-r .sr-ic.logo { background:none; padding:0; } .now-r .sr-ic.logo svg { width:28px; height:28px; border-radius:22%; }
+.hnav.mc-info { flex:0 0 auto; min-width:40px; min-height:36px; padding-left:10px; padding-right:10px; justify-content:center; } .heatnav .grow { flex:1; }
 .sv-mod.sv-okk { opacity:.7; } .sv-mod.sv-okk ha-icon { color:var(--mc-on,#22c55e); }
 .sv-mods { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 28px; margin-bottom:min(2.4vh, 22px); }
 .sv-mod { display:flex; align-items:center; gap:12px; font-size:min(1.9vw, 2.7vh); color:#cbd5e1; }

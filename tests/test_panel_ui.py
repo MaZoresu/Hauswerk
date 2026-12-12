@@ -3283,7 +3283,7 @@ def test_druckwerk_seiten_und_einstellungen(panel):
     p.view("print")
     p.wait()
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("Druckt · 64 %", "Gridfinity Base", "Schicht 12/15", "Temperaturen", "Düse", "Ziel 220 °C", "Steckdose", "aus nach dem Druck", "Strom bisher", "Pause und Abbrechen gehen hier nicht"):
+    for w in ("Druckt · 64 %", "Gridfinity Base", "Schicht 12/15", "Temperaturen", "Düse", "Ziel 220 °C", "Steckdose", "aus nach dem Druck", "Strom bisher", "Pause und Abbrechen: in der Bambu-App"):
         assert w in page, (w, page)
     assert p.has(".mc-dw-ring")
     assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('.hnav')].map((b) => b.innerText.trim()).join('|')").startswith("Drucker")
@@ -3461,7 +3461,7 @@ def test_wachwerk_netzwerk_seite(panel):
     assert any(m["type"] == "hauswerk/wachwerk/network" and m.get("action") == "watch" and m.get("value") is True for m in p.sent())
     p.js(f"{EL}._closePop()")
     # Erklärung hinter ⓘ
-    p.click('[data-pop="netinfo"]')
+    p.click('#chips [data-pop="modinfo:netzwerk"]')
     p.wait(300)
     assert "gestrichelt = WLAN" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
 
@@ -3579,3 +3579,39 @@ def test_tablet_schoner_nur_fehler(tablet):
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('#saver .sv-i').length") == 0     # keine Zahlen wie „heizt 6“, „85 W“ mehr
     p.js(f"() => {{ {EL}._modErrors = () => ({{}}); {EL}._saverRender(); }}")
     assert "Alles in Ordnung" in p.js(f"{EL}.shadowRoot.getElementById('saver').innerText")
+
+
+
+def test_layout_zu_tun_einheitlich(panel):
+    """Einheitlich: „Zu tun“ auf der Startseite (aus allen Modulen, mit Logo), je Modul eine Zeile unter den Reitern, ⓘ am Ende der Reiter."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("start")
+    p.wait(500)
+    box = p.js(f"{EL}.shadowRoot.querySelector('.now-box') && {EL}.shadowRoot.querySelector('.now-box').innerText")
+    assert box and box.startswith("Zu tun"), box
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.now-box .sr-ic.logo svg').length") >= 1
+    allp = p.js(f"{EL}._todoAll().length")
+    p.click('.now-box [data-pop="todo-all"]') if allp > 3 else None
+    p.view("kwflow")
+    p.wait(400)
+    strip = p.js(f"{EL}.shadowRoot.querySelector('#chips .mc-todo-strip').innerText")
+    assert "Zu tun" in strip and "Kühlschrank" in strip, strip
+    p.click('#chips [data-pop="modinfo:kraftwerk"]')
+    p.wait(300)
+    assert "Energiefluss" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
+    # Fehlerzahl im Schoner = Störungen aus derselben Quelle
+    errs = p.js(f"{EL}._modErrors()")
+    assert sum(errs.values()) == p.js(f"{EL}._todoAll(false).length")
+    # Namen ohne Seriennummer
+    p.js(f"() => {{ const h = {EL}._hass; h.states['binary_sensor.p2s_x_druckfehler'] = {{ entity_id: 'binary_sensor.p2s_x_druckfehler', state: 'on', attributes: {{ friendly_name: 'P2S_22E8BJ661300375 Druckfehler' }} }};"
+         f" h.entities = h.entities || {{}}; h.devices = h.devices || {{}}; h.entities['binary_sensor.p2s_x_druckfehler'] = {{ device_id: 'dp' }}; h.devices.dp = {{ manufacturer: 'Bambu Lab', model: 'P2S', name: 'P2S_22E8BJ661300375' }}; }}")
+    assert p.js(f"{EL}._entityName('binary_sensor.p2s_x_druckfehler')") == "Bambu Lab P2S Druckfehler"
+    # Einstellungen: höchstens 6 sichtbar, Rest unter „Mehr“; Internet & Strom bei Netzwerk
+    p.view("netset")
+    p.wait(300)
+    assert "Internet, WLAN & Strom" in p.js(f"{EL}.shadowRoot.getElementById('set-list').innerText")
+    p.view("secset")
+    p.wait(300)
+    assert "Internet, WLAN & Strom" not in p.js(f"{EL}.shadowRoot.getElementById('set-list').innerText")

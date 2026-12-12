@@ -253,7 +253,7 @@ class Wachwerk:
         own = (self.settings.get("ww_names") or {}).get(entity_id or "")
         return own.strip() if isinstance(own, str) and own.strip() else self._ha_name(entity_id)
 
-    SERIAL_RX = re.compile(r"\b(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{10,}\b")
+    SERIAL_RX = re.compile(r"\b(?=(?:[\w-]*?\d){4})(?=[\w-]*[A-Za-z])[\w-]{10,}\b")
 
     def _clean_name(self, entity_id: str | None) -> str:
         """Name ohne Seriennummer (z. B. „P2S_22E8BJ661300375 Druckfehler“ → „Bambu Lab P2S Druckfehler“): eigene Bezeichnung gewinnt."""

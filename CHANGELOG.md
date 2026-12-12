@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.72 – 12. Dezember 2026
+
+- **„Zu tun“ überall gleich:** Auf der Startseite (Handy und Tablet) ersetzt die Karte „Zu tun“ den Kasten „Jetzt wichtig“ und die Warnungs-Kapsel – mit Punkten aus **allen** Modulen, je Zeile mit dem Logo des Moduls, Zähler und „alle n“. In jedem Modul steht unter den Reitern an derselben Stelle eine Zeile „Zu tun“ für dieses Modul (+n öffnet alle). Startseite, Modul-Zeilen, Bildschirmschoner und Modul-Badges zählen aus derselben Quelle (inkl. Haus-Technik, Netz, NAS, Backup).
+- **ⓘ in jedem Modul** am Ende der Reiterleiste: kurze Erklärung, wie das Modul arbeitet. Lange Erklärsätze auf den Seiten (z. B. Lichtwerk-Bericht, Druckwerk Pause/Abbrechen, Netzwerk) stehen jetzt dort.
+- **Einstellungen entrümpelt:** je Modul höchstens 6 Einträge sichtbar (plus „Prüfen“), der Rest unter **„Mehr“** (früher „Feinheiten“). „Internet, WLAN & Strom“ ist von Wachwerk zu Netzwerk umgezogen.
+- **Namen ohne Seriennummer überall:** Entitäten wie „P2S_22E8BJ661300375 Druckfehler“ heißen im ganzen Panel „Bambu Lab P2S Druckfehler“ (eigener Gerätename bzw. Hersteller + Modell).
+- Aufgeräumt: ungenutzte automatische Spaltenverteilung entfernt (alle Tablet-Seiten haben feste Spalten bzw. Kachelraster).
+
 ## 2026.12.71 – 12. Dezember 2026
 
 - **Bildschirmschoner am Tablet:** Modul-Symbole erscheinen nur noch, wenn im Modul ein Fehler vorliegt – als Logo mit roter Zahl (Anzahl der Fehler), wie ein App-Badge. Keine Werte mehr wie „heizt 6“, „85 W“ oder Rollläden offen/zu. Ohne Fehler steht dort ruhig „Alles in Ordnung“.
