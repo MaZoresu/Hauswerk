@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.70 – 12. Dezember 2026
+
+- **Wachwerk am Wand-Tablet aufgeräumt:** feste Spalten statt automatisch verteilter Karten – **Schutz** (Alarmanlage oben, Türen & Tore, Melder) · **Draußen** (Wetter & Warnungen, Klingel, Garten-Wache) · **Haus & System** (Haus-Technik, Sicherheits-Check, Heute). Innerhalb jeder Spalte rückt Auffälliges nach oben; Ruhiges bleibt eingeklappt. Bei schmalen Tablets zwei Spalten.
+- Pollenflug erscheint am Tablet nur noch, wenn Pollen fliegen; die Reaktionszeit der Klingel nur, wenn sie auffällig ist (sonst im Klingel-Fenster).
+- Geräte-Probleme ohne Seriennummer im Namen: aus „P2S_22E8BJ661300375 Druckfehler“ wird „Bambu Lab P2S Druckfehler“ (Hersteller und Modell bzw. eigener Gerätename) – in Haus-Technik, Kopfzeile, Protokoll und Nachrichten. Eine eigene Bezeichnung in Wachwerk gewinnt weiterhin.
+
 ## 2026.12.69 – 11. Dezember 2026
 
 - Wand-Tablet: Seit Netzwerk dazugekommen ist, passte die Modul-Leiste links auf manchen Bildschirmen nicht mehr in die Höhe – oben fehlte „Start“, unten war das Zahnrad abgeschnitten. Die Leiste misst jetzt nach und rückt bei Bedarf enger zusammen (Tasten bleiben 60 px hoch), bei sehr wenig Höhe ohne Namen. Gilt auch beim Drehen des Tablets.

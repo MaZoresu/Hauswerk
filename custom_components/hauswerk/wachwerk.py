@@ -253,6 +253,27 @@ class Wachwerk:
         own = (self.settings.get("ww_names") or {}).get(entity_id or "")
         return own.strip() if isinstance(own, str) and own.strip() else self._ha_name(entity_id)
 
+    SERIAL_RX = re.compile(r"\b(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{10,}\b")
+
+    def _clean_name(self, entity_id: str | None) -> str:
+        """Name ohne Seriennummer (z. B. „P2S_22E8BJ661300375 Druckfehler“ → „Bambu Lab P2S Druckfehler“): eigene Bezeichnung gewinnt."""
+        name = self._name(entity_id)
+        if (self.settings.get("ww_names") or {}).get(entity_id or "") or not self.SERIAL_RX.search(name):
+            return name
+        label = ""
+        try:
+            from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+            from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+            e = er.async_get(self.hass).async_get(entity_id)
+            d = dr.async_get(self.hass).async_get(e.device_id) if e is not None and e.device_id else None
+            if d is not None:
+                own = d.name_by_user if d.name_by_user and not self.SERIAL_RX.search(d.name_by_user) else ""
+                label = own or " ".join(x for x in (d.manufacturer, d.model) if x and not self.SERIAL_RX.search(str(x)))
+        except Exception:  # noqa: BLE001
+            label = ""
+        rest = re.sub(r"\s{2,}", " ", self.SERIAL_RX.sub("", name)).strip(" -_·")
+        return f"{label} {rest}".strip() if label else (rest or name)
+
     def _ha_name(self, entity_id: str | None) -> str:
         st = self.hass.states.get(entity_id) if entity_id else None
         return (st.name if st is not None and getattr(st, "name", None) else None) or (entity_id or "–")
@@ -1576,9 +1597,9 @@ class Wachwerk:
                 live.add(key)
                 if key not in self._active:
                     self._active.add(key)
-                    self._event("problem", f"{self._name(p)}")
+                    self._event("problem", f"{self._clean_name(p)}")
                     self.log.add("security", "Gerät meldet ein Problem", self._name(p), module="wachwerk")
-                self.haus.notify(key, "problem", self._name(p), "meldet ein Problem", actions=[{"title": "Gesehen", "do": "ack"}])
+                self.haus.notify(key, "problem", self._clean_name(p), "meldet ein Problem", actions=[{"title": "Gesehen", "do": "ack"}])
         for key in [k for k in self._active if k.startswith("ww_prob:") and k not in live]:
             self._active.discard(key)
             self.haus.clear(key)
@@ -1693,9 +1714,9 @@ class Wachwerk:
             if x["internet"] or x["devices"] or self._hm_aps() else None,
             "power": {"witness": [{"entity": w, "name": self._name(w), "on": st(w) == "on"} for w in x["witness"]],
                       "down": self._persist.get("power_down"), "last": self._persist.get("power_last")} if self.settings.get("ww_power", True) else None,
-            "problems": [{"entity": p, "name": self._name(p), "since": self._since(p)} for p in x["problems"] if st(p) == "on" and now - (self._since(p) or now) >= 120],
+            "problems": [{"entity": p, "name": self._clean_name(p), "since": self._since(p)} for p in x["problems"] if st(p) == "on" and now - (self._since(p) or now) >= 120],
             "problems_n": len(x["problems"]),
-            "problems_all": [{"entity": p, "name": self._name(p), "on": st(p) == "on", "ignored": p not in x["problems"]}
+            "problems_all": [{"entity": p, "name": self._clean_name(p), "on": st(p) == "on", "ignored": p not in x["problems"]}
                              for p in x["problems_all"]],
             "fridge": getattr(self, "_fridge_state", None),
             "outside": self.outside(),

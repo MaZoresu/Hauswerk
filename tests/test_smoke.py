@@ -5920,3 +5920,20 @@ def test_nas_aufwecken(hw):
         assert any("reagiert nicht" in (d.get("title") or "") for dom, _s, d in hass.calls if dom == "notify")
 
     asyncio.run(run())
+
+
+def test_wachwerk_name_ohne_seriennummer(hw):
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        hass.set("binary_sensor.p2s_druckfehler", "on", {"friendly_name": "P2S_22E8BJ661300375 Druckfehler", "device_class": "problem"}, "P2S_22E8BJ661300375 Druckfehler")
+        hass.set("binary_sensor.zigbee", "on", {"friendly_name": "ZigBee Hub Problem"}, "ZigBee Hub Problem")
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        assert ww._clean_name("binary_sensor.p2s_druckfehler") == "Druckfehler"
+        assert ww._clean_name("binary_sensor.zigbee") == "ZigBee Hub Problem"
+        ww.settings["ww_names"] = {"binary_sensor.p2s_druckfehler": "3D-Drucker Fehler"}
+        assert ww._clean_name("binary_sensor.p2s_druckfehler") == "3D-Drucker Fehler"
+    asyncio.run(run())

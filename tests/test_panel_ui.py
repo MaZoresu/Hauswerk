@@ -3559,3 +3559,15 @@ def test_tablet_modulleiste_passt(tablet):
         p.wait(400)
         sh, ch, n = p.js(f"(() => {{ const r = {EL}.shadowRoot.getElementById('rail'); return [r.scrollHeight, r.clientHeight, r.querySelectorAll('.ri').length]; }})()")
         assert sh <= ch + 1 and n >= 11, (w, h, sh, ch, n)
+
+
+def test_tablet_wachwerk_spalten(tablet):
+    """Wand-Tablet Wachwerk: feste Spalten – Schutz · Draußen · Haus & System; Pollen ohne Belastung ausgeblendet."""
+    p = tablet
+    p.view("security")
+    p.wait(600)
+    cols = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mc-ww-fix > .mc-col')].map((c) => [...c.querySelectorAll('.mc-ch > span:first-child, .mc-calm > b')].map((x) => x.textContent.trim()))")
+    assert len(cols) == 3, cols
+    assert cols[0][:3] == ["Alarmanlage", "Türen & Tore", "Melder"], cols
+    assert "Wetter & Draußen" in cols[1] and "Klingel" in cols[1] and "Garten-Wache" in cols[1], cols
+    assert cols[2][0] == "Haus-Technik" and "Heute" in cols[2], cols

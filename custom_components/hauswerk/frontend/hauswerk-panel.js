@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.69";
+const VERSION = "2026.12.70";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -5688,7 +5688,8 @@ class HauswerkPanel extends HTMLElement {
     const leaveNote = lv2.length ? `<p class="mc-note warn"><ha-icon icon="mdi:exit-run"></ha-icon>Niemand zu Hause – noch ${esc(lv2.map((o) => `${o.name} ${o.what}`).join(", "))}.</p>` : "";
     const secDoor = doors.length || leaveRest.length ? `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Türen & Tore</span><small>${open.length ? `${open.length} offen` : "alle zu"}</small></div>${doorRows}${leaveNote}</section>` : "";
     const hm = (ts) => new Date(ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-    const outRows = this._wwOut(mo.outside, S, true), pollB = this._wwPollen(ws.pollen || [], S, true);
+    const pollAny = (ws.pollen || []).some((x) => Math.max(x.today || 0, x.tomorrow || 0) > 0);
+    const outRows = this._wwOut(mo.outside, S, true), pollB = T && !pollAny ? "" : this._wwPollen(ws.pollen || [], S, true);
     const hasWarnSrc = (ws.warnings || []).length || (ws.entities?.warn || []).length || ws.wx?.threat || ws.wx?.active;
     const warn = hasWarnSrc || outRows || pollB
       ? `<section class="card mc-card mc-ww-w" id="mc-ww-warn"><div class="mc-ch"><span>Wetter & Draußen</span>${nW ? `<small style="color:var(--mc-warn);font-weight:600">${nW} Warnung${nW > 1 ? "en" : ""}</small>` : ""}</div>
@@ -5708,6 +5709,7 @@ class HauswerkPanel extends HTMLElement {
         ${(() => { const L = ws.bell.lat; if (!L) return "";
           const sec = (v) => v == null ? "–" : v < 1000 ? `${v} ms` : `${fmt(v / 1000, 1)} s`;
           const last = L.last || {}; const bad = last.light_miss || (last.light || 0) > 3000;
+          if (T && !bad) return "";
           return `<div class="mc-ww-li ${bad ? "warn" : "ok"}"><ha-icon icon="mdi:timer-outline"></ha-icon><span><b>Reaktion: ${last.light != null ? `Licht nach ${sec(last.light)}` : last.light_miss ? "Licht ohne Bestätigung" : `Befehl nach ${sec(last.react)}`}${last.sound != null ? ` · Gong ${sec(last.sound)}` : ""}</b>
             <small>${esc([`Median aus ${L.n}×: Befehl ${sec(L.react)}`, L.light != null ? `Licht ${sec(L.light)}` : "", L.sound != null ? `Gong ${sec(L.sound)}` : "", L.light_miss ? `${L.light_miss}× ohne Bestätigung` : "", L.slow ? `${L.slow}× über 3 s` : ""].filter(Boolean).join(" · "))}</small></span></div>`; })()}
         <div class="mc-ww-week">${this._wwBellDots(ws.bell)}</div></section>` : "";
@@ -5724,18 +5726,24 @@ class HauswerkPanel extends HTMLElement {
     const detOk = det.length && !det.some(([, x]) => x.on || bad(x) || x.silent_h);
     const detSum = kinds.map(([k, l]) => `${l.length} ${k === "water" ? "trocken" : "ruhig"}`).join(" · ");
     const techOk = !!techC && !/auffällig/.test(techC.slice(0, 400));
-    const cards = [
-      [warn, nW || ws.wx?.active || ws.fire || ws.water_alarm],
-      [techC && techOk ? calm("tech", "mdi:server-network", "Haus-Technik", "alles läuft", techC) : techC, !techOk],
-      [secC && this._wwSecShut(ws.security) ? `<section class="card mc-card mc-calm" role="button" data-action="ww-sec-x" data-v="open"><ha-icon icon="mdi:shield-lock-outline" style="color:${({ ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)" })[ws.security.lvl]}"></ha-icon><b>Sicherheits-Check</b><small>${esc(ws.security.warn ? `${ws.security.warn} Hinweis${ws.security.warn > 1 ? "e" : ""}` : ws.security.open_checks ? `${ws.security.open_checks} Punkte zum Abhaken` : "alles gut")}</small><ha-icon class="nk-chev" icon="mdi:chevron-down"></ha-icon></section>` : secC,
-        ws.security?.lvl === "bad" && !this._wwSecShut(ws.security)],
-      [detOk ? calm("det", "mdi:smoke-detector-variant", "Melder", detSum, secDet) : secDet, !detOk || ws.fire || ws.water_alarm],
-      [!open.length && !lv2.length ? calm("door", "mdi:door-closed", "Türen & Tore", "alle zu", secDoor) : secDoor, open.length || lv2.length],
-      [guardC, mo.guard?.armed && (mo.guard?.today || []).length],
-      [alarmC, false], [bell, false],
-    ].filter(([h]) => h);
-    const order = [...cards.filter(([, a]) => a), ...cards.filter(([, a]) => !a)].map(([h]) => h);
-    if (T) return `<div class="mc-page mc-ww-wall">${head}${this._mcCols([...order, todayC])}</div>`;
+    const techCard = [techC && techOk ? calm("tech", "mdi:server-network", "Haus-Technik", "alles läuft", techC) : techC, !techOk];
+    const secCard = [secC && this._wwSecShut(ws.security) ? `<section class="card mc-card mc-calm" role="button" data-action="ww-sec-x" data-v="open"><ha-icon icon="mdi:shield-lock-outline" style="color:${({ ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)" })[ws.security.lvl]}"></ha-icon><b>Sicherheits-Check</b><small>${esc(ws.security.warn ? `${ws.security.warn} Hinweis${ws.security.warn > 1 ? "e" : ""}` : ws.security.open_checks ? `${ws.security.open_checks} Punkte zum Abhaken` : "alles gut")}</small><ha-icon class="nk-chev" icon="mdi:chevron-down"></ha-icon></section>` : secC, ws.security?.lvl === "bad" && !this._wwSecShut(ws.security)];
+    const detCard = [detOk ? calm("det", "mdi:smoke-detector-variant", "Melder", detSum, secDet) : secDet, !detOk || ws.fire || ws.water_alarm];
+    const doorCard = [!open.length && !lv2.length ? calm("door", "mdi:door-closed", "Türen & Tore", "alle zu", secDoor) : secDoor, open.length || lv2.length];
+    const warnCard = [warn, nW || ws.wx?.active || ws.fire || ws.water_alarm];
+    const guardCard = [guardC, mo.guard?.armed && (mo.guard?.today || []).length];
+    const pick = (list) => { const l = list.filter(([h]) => h); return [...l.filter(([, a]) => a), ...l.filter(([, a]) => !a)].map(([h]) => h); };
+    if (T) {
+      // Wand-Tablet: feste Spalten – Schutz (Alarmanlage, Türen, Melder) · Draußen (Klingel, Wetter, Garten) · Haus & System; Auffälliges je Spalte nach oben
+      const A = [alarmC, ...pick([doorCard, detCard])].filter(Boolean);
+      const B = pick([warnCard, [bell, false], guardCard]);
+      const Cc = pick([techCard, secCard]);
+      const col = (l) => `<div class="mc-col">${l.join("")}</div>`;
+      const n = (this.clientWidth || window.innerWidth) <= 1100 ? 2 : 3;
+      const grid = n === 3 ? `${col(A)}${col(B)}${col([...Cc, todayC])}` : `${col([...A, ...B])}${col([...Cc, todayC])}`;
+      return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3 mc-cols mc-ww-fix">${grid}</div></div>`;
+    }
+    const order = pick([warnCard, techCard, secCard, detCard, doorCard, guardCard, [alarmC, false], [bell, false]]);
     return `<div class="mc-page">${head}${order.join("")}${todayC}</div>`;
   }
 
