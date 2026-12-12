@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.75";
+const VERSION = "2026.12.76";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -722,11 +722,6 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
   ["prevent_closing_multiple_times", "Nur einmal am Tag schließen"], ["prevent_shading_multiple_times", "Nur einmal am Tag beschatten"]];
 // Pop-ups, die zu den zentralen Hauswerk-Einstellungen gehören (alle anderen gehören zu Heizwerk)
 const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "weekly", "year", "updates"];
-// Akzentfarben der Darstellung: [gespeicherter Wert (null = Standard), Name, Anzeigefarbe]
-const ACCENTS = [
-  [null, "Türkis", "#14b8a6"], ["#0ea5e9", "Himmelblau"], ["#3b82f6", "Blau"], ["#8b5cf6", "Violett"],
-  ["#ec4899", "Pink"], ["#f43f5e", "Rot"], ["#f59e0b", "Orange"], ["#84cc16", "Grün"],
-];
 // Kategorien des Protokolls (Filter-Chips); off = standardmäßig ausgeblendet
 const LOG_CATS = {
   presence: { name: "Anwesenheit", icon: "mdi:home-account", c: "#8b5cf6" },
@@ -744,7 +739,6 @@ const LOG_CATS = {
   garden: { name: "Garten", icon: "mdi:robot-mower-outline", c: "#16a34a" },
   security: { name: "Sicherheit", icon: "mdi:shield-home-outline", c: "#dc2626" },
 };
-const SKIES = [["night", "Nacht"], ["dawn", "Sonnenaufgang"], ["day", "Tag"], ["dusk", "Sonnenuntergang"]];
 const DEFAULT_VIEW = "start";
 
 const esc = (v) =>
@@ -878,21 +872,11 @@ class HauswerkPanel extends HTMLElement {
     this.toggleAttribute("xmas", xmas);
     // Weicht die Wahl von Home Assistant ab, gelten Hauswerks eigene Farben (sonst bliebe „Hell“ bei dunklem HA dunkel)
     this.toggleAttribute("own", xmas || dark !== !!this._hass?.themes?.darkMode);
-    const c = /^#[0-9a-f]{6}$/i.test(p.look_accent || "") ? p.look_accent : null;
-    if (c) {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
-      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      // im hellen Design etwas dunkler, damit Text in der Akzentfarbe auf Weiß lesbar bleibt
-      this.style.setProperty("--accent", this.hasAttribute("dark") ? c : `color-mix(in srgb, ${c} 82%, #000)`);
-      this.style.setProperty("--ink", lum > 0.6 ? "#1f2328" : "#fff");
-    } else {
-      this.style.removeProperty("--accent");
-      this.style.removeProperty("--ink");
-    }
-    const bg = p.look_background || "pattern";
-    this.setAttribute("bg", bg);
-    if (bg === "daytime") this.setAttribute("sky", this._skyPhase());
-    else this.removeAttribute("sky");
+    // Akzentfarbe und Hintergrund gibt es seit 2026.12.76 nicht mehr: Farben kommen aus dem Design und den Modulen
+    this.style.removeProperty("--accent");
+    this.style.removeProperty("--ink");
+    this.setAttribute("bg", "plain");
+    this.removeAttribute("sky");
     this.setAttribute("size", this._lookSize());
     this.toggleAttribute("mc", true);
     this._statusBar();
@@ -953,19 +937,6 @@ class HauswerkPanel extends HTMLElement {
     if (s && ["above_horizon", "below_horizon"].includes(s.state)) return s.state === "below_horizon";
     const h = new Date().getHours();
     return h < 7 || h >= 19;
-  }
-
-  /** Tageszeit für den Himmel in der Kopfzeile: aus sun.sun, sonst aus der Uhrzeit. */
-  _skyPhase() {
-    const s = this._hass?.states?.[this._data?.settings?.sun_entity || "sun.sun"];
-    const el = Number(s?.attributes?.elevation);
-    if (s && !isNaN(el)) {
-      if (el > 6) return "day";
-      if (el < -6) return "night";
-      return s.attributes.rising ? "dawn" : "dusk";
-    }
-    const h = new Date().getHours();
-    return h < 6 || h >= 21 ? "night" : h < 8 ? "dawn" : h < 18 ? "day" : "dusk";
   }
 
   /** Größe der Oberfläche: nur auf diesem Gerät gemerkt. */
@@ -3327,6 +3298,14 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** „Jetzt wichtig“: höchstens drei Punkte zum Erledigen – Öffnen bzw. „Gesehen“ und „Erledigt“ (für heute ausblenden). */
+  /** Leerer Zustand „Zu tun“: kleines Haus mit Häkchen und ein Satz passend zur Tageszeit. */
+  _okCard(compact = false) {
+    const h = new Date().getHours();
+    const line = h >= 5 && h < 10 ? "Guten Start in den Tag." : h >= 10 && h < 17 ? "Alles läuft von selbst." : h >= 17 && h < 22 ? "Genieß den Abend." : "Gute Nacht.";
+    const svg = `<svg class="ok-svg" viewBox="0 0 64 64" aria-hidden="true"><path class="ok-house" d="M10 30 L32 11 L54 30 V53 a3 3 0 0 1 -3 3 H13 a3 3 0 0 1 -3 -3 Z"/><path class="ok-check" d="M22 36 L29 43 L43 28"/></svg>`;
+    return `<div class="ok-card${compact ? " compact" : ""}">${svg}<div><b>Nichts zu tun</b><small>${line}</small></div></div>`;
+  }
+
   _nowBox(warn, full = false, opt = {}) {
     const open = warn.filter((h) => !this._acked(h));
     const title = opt.title ?? "Zu tun";
@@ -3458,6 +3437,7 @@ class HauswerkPanel extends HTMLElement {
       const de = dEta ? new Date(dEta) : null;
       mods.push({ tab: "print", logo: "druckwerk", c: bad ? "var(--mc-err)" : "var(--mc-print)", name: "Druckwerk",
         val: bad ? "Hilfe!" : act ? (dst === "pause" ? "Pause" : isFinite(dpr) ? `${fmt(dpr, 0)} %` : "druckt") : { finish: "fertig", failed: "abgebr.", idle: "bereit" }[dst] || (dws.plug && dws.plug.on === false ? "aus" : "–"),
+        prog: act && isFinite(dpr) ? [Math.round(dpr), `Druck ${fmt(dpr, 0)} %`] : null,
         sub: act && de && !isNaN(de) ? `fertig ${de.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : (dws.ams || []).some((u) => u.level === "wet") ? "AMS feucht" : (dws.maint || []).some((m) => m.due) ? "Wartung fällig" : "", on: act });
     }
     const wsN = st.wachwerk || {};
@@ -3493,11 +3473,20 @@ class HauswerkPanel extends HTMLElement {
       }
     }
     const kwS = this._data?.settings || {};
+    // Fortschrittsbalken: laufendes Gerät mit der frühesten Fertigzeit (Kraftwerk) bzw. der Druck (Druckwerk)
+    const apSt = this._status?.appliances || {};
+    const nowS = Date.now() / 1000;
+    const apRun = (kwS.kw_appliances || []).map((c) => ({ c, a: apSt[c.id] })).filter((x) => x.a?.state === "running" && x.a.run?.eta && x.a.run.start)
+      .sort((x, y) => x.a.run.eta - y.a.run.eta)[0];
     for (const m of mods) {
       if (m.tab === "kwflow" && (kwS.kw_home || kwS.kw_grid)) m.spark = [kwS.kw_home || kwS.kw_grid, "var(--mc-power)"];
+      if (m.tab === "kwflow" && apRun) {
+        const pc = Math.round(100 * Math.min(0.97, Math.max(0, (nowS - apRun.a.run.start) / Math.max(60, apRun.a.run.eta - apRun.a.run.start))));
+        m.prog = [pc, `${apRun.c.name}: ${pc} %, fertig gegen ${new Date(apRun.a.run.eta * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`, "var(--en-home, var(--mc-power))"];
+      }
     }
     const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" ${m.pop ? `data-action="pop-open" data-pop="${m.pop}"` : `data-action="tab" data-tab="${m.tab}"`} title="${m.name}" aria-label="${m.name}">
-      ${m.logo ? `<span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span>` : `<span class="mc-corner badge" aria-hidden="true"><ha-icon icon="${m.icon}"></ha-icon></span>`}<b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small>${m.spark ? this._spark(m.spark[0], m.spark[1]) : ""}</button>`).join("");
+      ${m.logo ? `<span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span>` : `<span class="mc-corner badge" aria-hidden="true"><ha-icon icon="${m.icon}"></ha-icon></span>`}<b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small>${m.spark ? this._spark(m.spark[0], m.spark[1]) : ""}${m.prog ? `<span class="mc-prog" role="progressbar" aria-valuenow="${m.prog[0]}" aria-label="${esc(m.prog[1])}" title="${esc(m.prog[1])}" style="--p:${m.prog[0]}%${m.prog[2] ? `;--pc:${m.prog[2]}` : ""}"><i></i></span>` : ""}</button>`).join("");
     // Räume, nach Stockwerk gruppiert
     const rooms = this._mcRooms();
     const loose = this._mcRooms(true).filter((x) => !x.name);
@@ -3524,7 +3513,7 @@ class HauswerkPanel extends HTMLElement {
     const floors = [...new Set(rooms.map((x) => x.fl.floor))];
     const roomHtml = floors.map((fl) => `${floors.length > 1 ? `<div class="mc-sub">${FL[fl] ?? `Ebene ${fl}`}</div>` : ""}<div class="mc-grid">${rooms.filter((x) => x.fl.floor === fl).map(roomTile).join("")}</div>`).join("");
     const nLoose = loose.reduce((n, x) => n + x.lights.length + x.covers.length, 0);
-    const main = `${this._setupCard()}${this._nowBox(this._todoAll(), true, { mods: true })}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
+    const main = `${this._setupCard()}${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
       ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}
       ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
     if (this._tablet) {
@@ -3532,7 +3521,7 @@ class HauswerkPanel extends HTMLElement {
       const side = `<div class="mc-clock big"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
         <p class="mc-greet tab">${esc(this._greeting(wws))}</p>
         ${this._mcWeather()}
-        ${this._nowBox(this._todoAll(), true, { mods: true }) || `<div class="ws-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alles in Ordnung</div>`}`;
+        ${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}`;
       return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main">${this._setupCard()}<div class="mc-grid">${modHtml}</div></div></div>`;
     }
     return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
@@ -6010,8 +5999,8 @@ class HauswerkPanel extends HTMLElement {
       : pic ? `<section class="card mc-card mc-pw-map"><div class="mc-ch"><span>Karte</span><small>${esc(ps.active_map || "")}${here}</small></div>
       <div class="mc-pw-mi" role="button" data-action="more-info" data-entity="${esc(ps.map_img)}"><img src="${esc(pic)}" alt="Karte" loading="lazy"></div></section>` : "";
     const hm = (t) => new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-    const evs = [...(ps.events || [])].reverse().slice(0, 6);
-    const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div><ol class="mc-ww-tl">${evs.map((e) => `<li style="--c:var(--mc-clean)"><time>${hm(e.t)}</time><i></i><ha-icon icon="mdi:robot-vacuum"></ha-icon><span>${esc(e.x)}</span></li>`).join("")}</ol></section>` : "";
+    const evs = [...(ps.events || [])].reverse().slice(0, 30).map((e) => ({ ...e, ic: "mdi:robot-vacuum", c: "var(--mc-clean)" }));
+    const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div>${this._tl(evs, hm, 6)}</section>` : "";
     // Bereiche wie bei Heizwerk: Räume (Räume, Karte) · Roboter (Bedienung, Garage, Verbrauchsmaterial) · Verlauf (Woche, Fahrten)
     const parts = { rooms: [[roomsC], [mapC]], robot: [[robot], [garage, cons]], hist: [[weekC], [hist, evC]] }[part] || [[roomsC], [mapC]];
     if (wide) {
@@ -6366,6 +6355,20 @@ class HauswerkPanel extends HTMLElement {
       ${!watch.length ? `<p class="muted small"><ha-icon icon="mdi:bell-plus-outline"></ha-icon> Antippen und wählen, bei welchen Pollen eine Warnung kommt.</p>` : ""}${inner ? "</div>" : "</section>"}`;
   }
 
+  /** Zeitleiste „Zuletzt“/„Heute“: gleiche Einträge direkt nacheinander werden zu „×n“ gebündelt, frische Zeiten relativ
+   *  („gerade“, „vor 5 Min.“). items: neueste zuerst, je { t, x, ic, c }; fmt: Zeitformat für Älteres; max: höchstens so viele Zeilen. */
+  _tl(items, fmt, max = 99) {
+    const out = [];
+    for (const e of items) {
+      const last = out[out.length - 1];
+      if (last && last.x === e.x && last.ic === e.ic) { last.n++; continue; }
+      out.push({ ...e, n: 1 });
+    }
+    const now = Date.now() / 1000;
+    const when = (t) => { const d = now - t; return d < 60 ? "gerade" : d < 3600 ? `vor ${Math.floor(d / 60)} Min.` : fmt(t); };
+    return `<ol class="mc-ww-tl">${out.slice(0, max).map((e) => `<li style="--c:${e.c}"><time title="${esc(fmt(e.t))}">${esc(when(e.t))}</time><i></i><ha-icon icon="${e.ic}"></ha-icon><span>${esc(e.x)}${e.n > 1 ? ` <em class="tl-n">×${e.n}</em>` : ""}</span></li>`).join("")}</ol>`;
+  }
+
   /** Heute als Zeitleiste: Türen, Klingel, Alarmanlage, Warnungen – neueste oben, Türen je Tür zusammengefasst. */
   _wwToday(ev) {
     const K = { door_open: ["mdi:door-open", "var(--mc-warn)"], door_close: ["mdi:door-closed", "var(--mc-on)"], bell: ["mdi:doorbell", "#0ea5e9"],
@@ -6378,7 +6381,7 @@ class HauswerkPanel extends HTMLElement {
     const n = (k) => ev.filter((e) => e.k === k).length;
     const sum = [n("door_open") ? `${n("door_open")}× Tür auf` : "", n("bell") ? `${n("bell")}× Klingel` : "", n("warn") ? `${n("warn")} Warnung${n("warn") > 1 ? "en" : ""}` : ""].filter(Boolean).join(" · ");
     return `<section class="card mc-card mc-ww-today"><div class="mc-ch"><span>Heute</span><small>${esc(sum || "noch nichts")}</small></div>
-      ${list.length ? `<ol class="mc-ww-tl">${shown.map((e) => `<li style="--c:${(K[e.k] || K.warn)[1]}"><time>${hm(e.t)}</time><i></i><ha-icon icon="${(K[e.k] || K.warn)[0]}"></ha-icon><span>${esc(e.x)}</span></li>`).join("")}</ol>
+      ${list.length ? `${this._tl(shown.map((e) => ({ ...e, ic: (K[e.k] || K.warn)[0], c: (K[e.k] || K.warn)[1] })), hm)}
         ${list.length > 5 ? `<button class="link" data-action="ww-today-all">${all ? "weniger" : `alle ${list.length} zeigen`}</button>` : ""}`
         : `<p class="muted small">Heute ist noch nichts passiert – Türen, Klingel, Alarmanlage und Warnungen erscheinen hier.</p>`}</section>`;
   }
@@ -9643,8 +9646,8 @@ class HauswerkPanel extends HTMLElement {
     const hist = this._dwHist(ds);
     const maint = this._dwMaint(ds);
     const hm2 = (t) => new Date(t * 1000).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" });
-    const evs = [...(ds.events || [])].reverse().slice(0, 8);
-    const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div><ol class="mc-ww-tl">${evs.map((e) => `<li style="--c:var(--mc-print)"><time>${hm2(e.t)}</time><i></i><ha-icon icon="mdi:printer-3d"></ha-icon><span>${esc(e.x)}</span></li>`).join("")}</ol></section>` : "";
+    const evs = [...(ds.events || [])].reverse().slice(0, 30).map((e) => ({ ...e, ic: "mdi:printer-3d", c: "var(--mc-print)" }));
+    const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div>${this._tl(evs, hm2, 8)}</section>` : "";
     const parts = { live: [[job, cam], [temps, plug, info]], ams: [[ams], []], hist: [[hist], [maint, evC]] }[part] || [[job], [temps]];
     const wide = T || (this.clientWidth || window.innerWidth) >= 900;
     if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2">${parts.filter((c) => c.some(Boolean)).map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
@@ -12207,8 +12210,8 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
           sum: this._tablet ? `Kacheln ${{ wall: "groß", auto: "automatisch", detail: "Details" }[this._tabletOpt("tview", "wall")] || "groß"} · Bildschirmschoner nach ${this._tabletOpt("saver", "2")} Min.` : "Tabletmodus für ein Wand-Tablet – große Kacheln, Bildschirmschoner, kein Scrollen",
           val: this._tablet ? "an" : "aus", words: "tablet tabletmodus wand fully kiosk bildschirmschoner schoner nacht sperren startseite kacheln wand details zurück" },
         { g: "Darstellung", id: "look", val: themeName, icon: "mdi:palette-outline", c: "#a78bfa", title: "Darstellung",
-          sum: `${{ auto: "Wie Home Assistant", sun: "Nach Sonnenstand", light: "Hell", dark: "Dunkel", xmas: "Weihnachten" }[p.look_theme || "auto"]} · Akzent ${(ACCENTS.find(([v]) => v === (p.look_accent || null)) || [0, "eigene Farbe"])[1]} · Hintergrund ${{ pattern: "Muster", daytime: "Tageszeit", plain: "schlicht" }[p.look_background || "pattern"]}`,
-          words: "design farbe akzent hell dunkel hintergrund tageszeit himmel uhr uhrzeit wetter kopfzeile größe tablet" },
+          sum: `${{ auto: "Wie Home Assistant", sun: "Nach Sonnenstand", light: "Hell", dark: "Dunkel", xmas: "Weihnachten" }[p.look_theme || "auto"]} · Größe ${{ s: "kompakt", m: "normal", l: "groß" }[this._lookSize()] || "normal"}`,
+          words: "design hell dunkel weihnachten uhr uhrzeit wetter kopfzeile anwesenheit größe tablet" },
         { g: "Darstellung", id: "legend", act: "legend-open", icon: "mdi:help-circle-outline", c: "#64748b", title: "Symbole & Farben",
           sum: "Was die Zeichen und Farben in Heizwerk, Rollwerk, Kraftwerk und Lichtwerk bedeuten – mit Suche (am Computer auch Taste „?“)", words: "symbole farben legende zeichen bedeutung hilfe erklärung icon" },
         { g: "System", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll",
@@ -13210,7 +13213,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     if (id === "todo-all") {
       const list = this._todoAll();
       return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Zu tun", sub: `${list.length} ${list.length === 1 ? "Punkt" : "Punkte"} aus allen Modulen`,
-        body: this._nowBox(list, true, { all: true, mods: true }) || `<p class="muted">Alles in Ordnung.</p>`,
+        body: this._nowBox(list, true, { all: true, mods: true }) || this._okCard(true),
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
     }
     if (id.startsWith("todo:")) {
@@ -13218,7 +13221,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       const m = MODULES.find((x) => x.id === mod);
       const list = this._todoAll().filter((h) => h.mod === mod);
       return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: `Zu tun · ${m?.name || "Hauswerk"}`, sub: `${list.length} ${list.length === 1 ? "Punkt" : "Punkte"}`,
-        body: this._nowBox(list, true, { title: "", all: true }) || `<p class="muted">Alles in Ordnung.</p>`,
+        body: this._nowBox(list, true, { title: "", all: true }) || this._okCard(true),
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
     }
     if (id === "netinfo") return { icon: "mdi:information-outline", c: "#6366f1", title: "So liest du die Netzwerk-Seite", sub: "Wachwerk › Netzwerk",
@@ -14170,16 +14173,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         };
 
       case "look": {
-        const acc = p.look_accent || null;
-        const known = ACCENTS.some(([v]) => v === acc);
-        const bg = p.look_background || "pattern";
-        const now = this._skyPhase();
         const size = this._lookSize();
-        const bgText = {
-          pattern: "Dezentes Muster je Bereich: Glut und aufsteigende Wärme bei Heizwerk, Punkte auf der Startseite.",
-          daytime: "Die Kopfzeile folgt dem Sonnenstand (sun.sun, sonst der Uhrzeit): Nacht, Sonnenaufgang, Tag und Sonnenuntergang.",
-          plain: "Ruhiger, einfarbiger Hintergrund – gut für Wand-Tablets.",
-        }[bg];
         return {
           icon: "mdi:palette-outline", c: "#a78bfa", title: "Darstellung", sub: "Hauswerk · für alle Module und Benutzer",
           body: `
@@ -14187,16 +14181,6 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
             ${this._tablet ? `<p class="note"><ha-icon icon="mdi:tablet-dashboard"></ha-icon>Dieses Tablet hat ein eigenes Design. Es gilt statt der Auswahl darunter:</p>
               <div class="field"><div class="segs small">${[["sun", "Nach Sonnenstand"], ["global", "Wie unten"], ["light", "Hell"], ["dark", "Dunkel"], ["xmas", "Weihnachten"]].map(([v, l]) => `<button class="seg ${this._tabletOpt("theme", "sun") === v ? "on" : ""}" data-action="tablet-opt" data-k="theme" data-v="${v}">${l}</button>`).join("")}</div></div>` : ""}
             <div class="field">${segs("look_theme", [["auto", "Wie Home Assistant", "mdi:home-assistant"], ["sun", "Nach Sonnenstand", "mdi:weather-sunset"], ["light", "Hell", "mdi:white-balance-sunny"], ["dark", "Dunkel", "mdi:weather-night"], ["xmas", "Weihnachten", "mdi:pine-tree"]], "auto")}</div>
-            ${head("mdi:palette-outline", "Akzentfarbe")}
-            <div class="swatches">
-              ${ACCENTS.map(([v, name, show]) => `<button class="sw ${acc === v ? "on" : ""}" style="--c:${show || v}" data-action="look-accent" data-v="${v || ""}" title="${name}" aria-label="${name}" ${dis}></button>`).join("")}
-              <label class="sw custom ${known ? "" : "on"}" style="--c:${known ? "#94a3b8" : acc}" title="Eigene Farbe"><input type="color" data-look-color value="${known ? "#14b8a6" : acc}" aria-label="Eigene Farbe" ${dis}></label>
-              <span class="muted small">Eigene</span>
-            </div>
-            ${head("mdi:image-filter-hdr", "Hintergrund")}
-            <div class="field">${segs("look_background", [["pattern", "Muster", "mdi:texture-box"], ["daytime", "Tageszeit", "mdi:weather-sunset"], ["plain", "Schlicht", "mdi:square-rounded-outline"]], "pattern")}</div>
-            <p class="muted small">${bgText}</p>
-            ${bg === "daytime" ? `<div class="skies">${SKIES.map(([k, l]) => `<div class="skyc"><div class="sky ${k === now ? "on" : ""}" style="background:var(--sky-${k})">${k === now ? "<em>jetzt</em>" : ""}</div><small>${l}</small></div>`).join("")}</div>` : ""}
             ${head("mdi:page-layout-header", "Kopfzeile")}
             <label class="check"><span><b>Anwesenheit anzeigen</b><small>Wer zu Hause ist – Bild bzw. Anfangsbuchstabe mit grünem Punkt, dazu Urlaub, Abwesend, Gäste, Party und Eco. Antippen öffnet die Auswahl. Auf PC und Tablet; am Handy steht sie im Widget „Anwesenheit“.</small></span>${sw("look_header_people")}</label>
             <label class="check"><span><b>Wetter anzeigen</b><small>Außentemperatur und Wetterlage oben rechts. Die Quelle stellst du unter Hauswerk › Wetter ein.</small></span>${sw("look_header_weather")}</label>
@@ -15477,12 +15461,6 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     }
     if (t.dataset.lwhfloor !== undefined) {
       if (isChange) this._lwhSet(t.dataset.lwhfloor, Number(t.value));
-      return;
-    }
-    if (t.dataset.lookColor !== undefined && this._settings) {
-      this._settings.look_accent = t.value;
-      if (isChange) this._renderPop();
-      else this._applyLook(this._settings);
       return;
     }
     if (t.dataset.pwSelect && isChange) {
@@ -17425,10 +17403,6 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         this._logLimit = (this._logLimit || 200) + 300;
         this._renderLogList();
         break;
-      case "look-accent":
-        this._settings.look_accent = el.dataset.v || null;
-        this._renderPop();
-        break;
       case "look-size":
         try {
           localStorage.setItem("hauswerk.groesse", el.dataset.v);
@@ -18187,9 +18161,8 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 :host([mc]:not([xmas])) { --mc-text:#202A35; --mc-muted:#647383; --mc-card:#FFFFFF; --mc-line:#DCE3EA; }
 :host([mc][dark]:not([xmas])) { --mc-text:#F1F4F7; --mc-muted:#9AA6B2; --mc-card:#1B222B; --mc-line:#303A46; }
 /* Kopfzeile flach in den Layout-Farben – auch bei „Himmel nach Tageszeit“ (sonst weiße Schrift auf hellem Grund) */
-:host([mc]:not([xmas])) .top, :host([mc][sky]:not([xmas])) .top { background:var(--bg); border-bottom:1px solid var(--line);
+:host([mc]:not([xmas])) .top { background:var(--bg); border-bottom:1px solid var(--line);
   --text:var(--mc-text); --muted:var(--mc-muted); --card:var(--mc-card); --line:var(--mc-line); --line2:color-mix(in srgb, var(--mc-text) 18%, transparent); color:var(--mc-text); }
-:host([mc][sky]:not([xmas])) .top .ttl small { color:var(--accent); opacity:1; }
 :host([mc]) .card, :host([mc]) section.card { box-shadow:var(--shadow); border:1px solid var(--line); border-radius:16px; background-image:none; }
 :host([mc]) .hero { background-image:none !important; }
 :host([mc]) .room,:host([mc]) .rmini,:host([mc]) .hs-room { box-shadow:none; }
@@ -18573,10 +18546,10 @@ span.mc-chip { cursor:default; }
 .mc-pl-seg { flex-wrap:wrap; } .mc-pl-chips { justify-content:flex-start; } .mc-pl-seg button { flex:1 1 auto; }
 .mc-ww-dots2 i.mute { background:var(--mc-warn); }
 .mc-ww-gbtn { flex:none; padding:4px 10px; font-size:12px; }
-.mc-ww-tl { list-style:none; margin:0; padding:0; } .mc-ww-tl li { display:grid; grid-template-columns:42px 12px 20px minmax(0,1fr); align-items:center; gap:6px; font-size:13px; padding:4px 0; position:relative; }
-.mc-ww-tl time { color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; } .mc-ww-tl i { width:8px; height:8px; border-radius:50%; background:var(--c); justify-self:center; position:relative; }
+.mc-ww-tl { list-style:none; margin:0; padding:0; } .mc-ww-tl li { display:grid; grid-template-columns:74px 12px 20px minmax(0,1fr); align-items:center; gap:6px; font-size:13px; padding:4px 0; position:relative; }
+.mc-ww-tl time { color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .mc-ww-tl i { width:8px; height:8px; border-radius:50%; background:var(--c); justify-self:center; position:relative; }
 .mc-ww-tl li:not(:last-child) i::after { content:""; position:absolute; left:3px; top:8px; width:2px; height:22px; background:var(--line); }
-.mc-ww-tl ha-icon { --mdc-icon-size:17px; color:var(--c); } .mc-ww-tl span { overflow-wrap:anywhere; }
+.mc-ww-tl ha-icon { --mdc-icon-size:17px; color:var(--c); } .mc-ww-tl .tl-n { font-style:normal; font-size:11px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 14%, transparent); border-radius:99px; padding:1px 7px; margin-left:4px; white-space:nowrap; } .mc-ww-tl span { overflow-wrap:anywhere; }
 .mc-ww-dots2 i.al { background:var(--mc-err); animation:mcwwpulse 1.2s ease-in-out infinite; } .mc-ww-dots2 i.na { background:var(--muted); opacity:.5; }
 .mc-wwd { display:flex; align-items:center; gap:10px; padding:8px 0; font-size:13.5px; } .mc-wwd + .mc-wwd { border-top:1px solid var(--line); }
 .mc-wwd > ha-icon { --mdc-icon-size:20px; color:var(--mc-on); flex:none; } .mc-wwd .grow { min-width:0; overflow-wrap:anywhere; } .mc-wwd b { flex:none; font-size:13px; color:var(--mc-on); }
@@ -20099,25 +20072,7 @@ button:active, .mc-tile:active, [role="button"]:active { transform:scale(.97); f
 .room-t h4,.wh b,.sr-t b,.shead h3,.rm-name,.wrow b,.mt-t b,.ev b { font-size:var(--fs-title) !important; }
 .room-t small,.sr-t small,.wrow small,.wmini small,.ev small,.kv,.rs-top,.room-note,.muted.small,.trend,.gm .gl { font-size:var(--fs-sub) !important; }
 .room-temp span { font-size:14px !important; }
-/* Darstellung: Himmel nach Tageszeit, schlichter Hintergrund, Größe, Uhrzeit und Wetter oben rechts */
-:host {
-  --sky-night:radial-gradient(1.5px 1.5px at 12% 30%, #fff, transparent), radial-gradient(1px 1px at 32% 62%, #fffc, transparent),
-    radial-gradient(1.5px 1.5px at 58% 22%, #fff, transparent), radial-gradient(1px 1px at 76% 52%, #fffb, transparent),
-    radial-gradient(1px 1px at 90% 18%, #fffc, transparent), linear-gradient(165deg, #0b1026 0%, #1b2557 60%, #34386f 100%);
-  --sky-dawn:radial-gradient(60% 120% at 80% 120%, rgba(253,186,116,.9), transparent 70%), linear-gradient(165deg, #3b2c5f 0%, #a8507a 60%, #f39b62 100%);
-  --sky-day:radial-gradient(18% 60% at 88% 20%, rgba(255,247,200,.95), transparent 70%), linear-gradient(165deg, #3b82f6 0%, #7cb7fb 55%, #cfe6ff 100%);
-  --sky-dusk:radial-gradient(60% 120% at 20% 120%, rgba(251,146,60,.9), transparent 70%), linear-gradient(165deg, #251b48 0%, #873c69 60%, #ef8547 100%);
-}
-:host([sky]) .top { border-bottom-color:transparent; color:var(--text); }
-:host([sky="night"]) .top { background:var(--sky-night); }
-:host([sky="dawn"]) .top { background:var(--sky-dawn); }
-:host([sky="day"]) .top { background:var(--sky-day); }
-:host([sky="dusk"]) .top { background:var(--sky-dusk); }
-:host([sky="night"]) .top, :host([sky="dawn"]) .top, :host([sky="dusk"]) .top {
-  --text:#fff; --muted:rgba(255,255,255,.78); --card:rgba(255,255,255,.13); --line:rgba(255,255,255,.2); --line2:rgba(255,255,255,.35); }
-:host([sky="day"]) .top { --text:#0b2545; --muted:rgba(11,37,69,.72); --card:rgba(255,255,255,.6); --line:rgba(255,255,255,.7); --line2:rgba(255,255,255,.9); }
-:host([sky]) .top .ttl small { color:var(--text); opacity:.85; }
-:host([sky]) .top .mtab, :host([sky]) .top .bell, :host([sky]) .top .hinfo { backdrop-filter:blur(8px); }
+/* Darstellung: Größe, Uhrzeit und Wetter oben rechts */
 /* Weihnachten: Tannengrün, Kerzenrot und Gold – Lichterkette in der Kopfzeile, leiser Schneefall im Hintergrund */
 :host([xmas][dark][own]) {
   --text:#f7f1e3; --muted:#bccbb8; --bg:#0b1d15; --card:#12281e; --card2:#183427; --line:rgba(242,193,78,.16); --line2:rgba(242,193,78,.3);
@@ -20171,24 +20126,10 @@ button:active, .mc-tile:active, [role="button"]:active { transform:scale(.97); f
 .hclock + .hwx { padding-left:10px; border-left:1px solid var(--line2); }
 .top.slim .hinfo { height:36px; border-radius:12px; font-size:13.5px; }
 .bell.gear ha-icon { --mdc-icon-size:21px; }
-.swatches { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:6px; }
-.sw { all:unset; cursor:pointer; position:relative; width:38px; height:38px; border-radius:50%; background:var(--c); box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); display:grid; place-items:center; }
-.sw.on { box-shadow:0 0 0 3px var(--card), 0 0 0 5px var(--c); }
-.sw.on::after { content:""; width:12px; height:12px; border-radius:50%; background:#fff; box-shadow:0 0 0 2px rgba(0,0,0,.25); }
-.sw.custom { background:conic-gradient(#ef4444, #f59e0b, #84cc16, #0ea5e9, #8b5cf6, #ec4899, #ef4444); }
-.sw.custom input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; padding:0; border:none; }
-.sw[disabled] { cursor:default; opacity:.6; }
-.skies { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:4px 0 8px; }
-.skyc { display:flex; flex-direction:column; gap:4px; min-width:0; }
-.skyc small { font-size:12px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.sky { position:relative; height:58px; border-radius:12px; border:2px solid transparent; }
-.sky.on { border-color:var(--accent); }
-.sky em { position:absolute; left:6px; top:5px; font-style:normal; font-size:10px; font-weight:800; padding:1px 7px; border-radius:99px; background:var(--accent); color:var(--ink); }
 @media (max-width:600px) {
   .hclock { display:none; }
   .hclock + .hwx { border:none; padding:0; }
   .hinfo { padding:0 9px; height:38px; font-size:14px; }
-  .skies { grid-template-columns:repeat(2, 1fr); }
 }
 /* Wetter: Zeilen mit Wert rechts und Erklärung per „?“ */
 .wxrows { display:grid; gap:2px; margin-bottom:6px; }
@@ -20383,6 +20324,20 @@ button:active, .mc-tile:active, [role="button"]:active { transform:scale(.97); f
  
 .ws-l .now-box { margin:6px 0 0; flex:1; min-height:0; overflow:hidden; }
 .ws-l .now-t b { font-size:16px; } .ws-l .now-t small { font-size:13px; }
+/* Leerer Zustand „Zu tun“ */
+.mc-mod .mc-prog { position:absolute; left:12px; right:12px; bottom:7px; height:4px; border-radius:99px; background:color-mix(in srgb, var(--pc, var(--mc)) 18%, transparent); overflow:hidden; pointer-events:none; }
+.mc-mod .mc-prog i { display:block; height:100%; width:var(--p); border-radius:inherit; background:var(--pc, var(--mc)); transition:width .8s ease; position:relative; overflow:hidden; }
+.mc-mod .mc-prog i::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); transform:translateX(-100%); animation:mc-prog-shine 2.4s ease-in-out infinite; }
+@keyframes mc-prog-shine { to { transform:translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .mc-mod .mc-prog i::after { animation:none; } .mc-mod .mc-prog i { transition:none; } }
+.ok-card { display:flex; align-items:center; gap:14px; padding:14px 16px; margin:0 0 12px; border-radius:var(--r, 16px); background:color-mix(in srgb, var(--mc-on, #22c55e) 9%, var(--card)); border:1px solid color-mix(in srgb, var(--mc-on, #22c55e) 22%, transparent); }
+.ok-card.compact { margin:0; background:none; border:none; padding:8px 0; }
+.ok-card b { display:block; font-size:16px; } .ok-card small { color:var(--muted); font-size:13px; }
+.ok-svg { width:46px; height:46px; flex:none; }
+.ok-house { fill:color-mix(in srgb, var(--mc-on, #22c55e) 16%, transparent); stroke:var(--mc-on, #22c55e); stroke-width:3; stroke-linejoin:round; }
+.ok-check { fill:none; stroke:var(--mc-on, #22c55e); stroke-width:4; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:32; stroke-dashoffset:0; animation:ok-draw .7s .15s ease-out backwards; }
+@keyframes ok-draw { from { stroke-dashoffset:32; } }
+@media (prefers-reduced-motion: reduce) { .ok-check { animation:none; } }
 .ws-ok { display:flex; align-items:center; gap:8px; font-size:18px; color:#22c55e; margin-top:8px; } .ws-ok ha-icon { --mdc-icon-size:26px; }
 
 .ws-r { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:minmax(0, 1fr); gap:14px; min-height:0; }

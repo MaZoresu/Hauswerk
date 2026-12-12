@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.76 – 12. Dezember 2026
+
+- **„Zuletzt“ und „Heute“ aufgeräumt:** Gleiche Einträge direkt hintereinander werden zu einer Zeile mit „×6“ gebündelt; frische Zeiten stehen relativ da („gerade“, „vor 5 Min.“), ältere wie bisher mit Uhrzeit (Putzwerk, Druckwerk, Wachwerk).
+- **Fortschrittsbalken in den Kacheln:** Die Druckwerk-Kachel zeigt den Druckfortschritt, die Kraftwerk-Kachel das laufende Gerät mit der frühesten Fertigzeit (Waschmaschine, Trockner …) als schmalen Balken am unteren Rand.
+- **„Nichts zu tun“ freundlicher:** Ist nichts offen, zeigt die Startseite (Handy und Tablet) ein kleines Haus mit Häkchen und einen Satz zur Tageszeit statt eines leeren Kastens – ebenso die Listen „Zu tun“.
+- **Darstellung entschlackt:** Akzentfarbe und Hintergrund (Muster, Tageszeit, Schlicht) sind entfallen – im aktuellen Layout hatten sie keine bzw. kaum Wirkung; die Farben kommen aus dem Design und den Modulen. Design, Kopfzeile und Größe bleiben.
+
 ## 2026.12.75 – 12. Dezember 2026
 
 - **Putzwerk: Garage wird nur einmal geschlossen.** Meldete das Tor nach dem Schließ-Befehl noch ein paar Sekunden „offen“, hat jede neue Zustandsmeldung (Roboter, Tor, Minutentakt) den Befehl erneut geschickt – „Garage schließt – Roboter in der Station“ stand dann mehrfach unter „Zuletzt“. Jetzt geht der Befehl einmal raus; meldet das Tor nach 3 Min. immer noch offen, wird einmal nachgefasst. „Schließen“ von Hand geht weiterhin jederzeit.

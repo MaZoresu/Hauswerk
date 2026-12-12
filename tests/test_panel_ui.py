@@ -3656,3 +3656,33 @@ def test_lebendiges_layout(panel):
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-chg').length") >= 1
     p.wait(1200)
     assert "5 online" in p.js(f"{EL}.shadowRoot.querySelector('.mc-net-tiles').innerText")
+
+
+def test_zuletzt_gebuendelt_fortschritt_leer_darstellung(panel):
+    """„Zuletzt“ bündelt gleiche Einträge (×n) mit relativen Zeiten; Druckwerk-Kachel mit Fortschrittsbalken;
+    leeres „Zu tun“ als freundliche Karte; Darstellung ohne Akzentfarbe und Hintergrund."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    html = p.js(f"""(() => {{ const n = Date.now() / 1000; return {EL}._tl([
+        {{ t: n - 20, x: 'Garage schließt – Roboter in der Station', ic: 'mdi:robot-vacuum', c: 'red' }},
+        {{ t: n - 25, x: 'Garage schließt – Roboter in der Station', ic: 'mdi:robot-vacuum', c: 'red' }},
+        {{ t: n - 30, x: 'Garage schließt – Roboter in der Station', ic: 'mdi:robot-vacuum', c: 'red' }},
+        {{ t: n - 600, x: 'Fertig', ic: 'mdi:robot-vacuum', c: 'red' }},
+        {{ t: n - 7200, x: 'Start', ic: 'mdi:robot-vacuum', c: 'red' }}], (t) => 'ALT', 6); }})()""")
+    assert html.count("<li") == 3 and "×3" in html, html
+    assert "gerade" in html and "vor 10 Min." in html and ">ALT<" in html
+    # Fortschrittsbalken in der Druckwerk-Kachel (Vorschau: Druck läuft)
+    p.view("start")
+    p.wait(500)
+    bar = p.js(f"{EL}.shadowRoot.querySelector('.mc-mod .mc-prog')?.getAttribute('aria-valuenow')")
+    assert bar is not None and 0 < int(bar) <= 100, bar
+    # leer: freundliche Karte statt leerem Kasten
+    p.js(f"() => {{ {EL}._todoAll = () => []; {EL}._lastMain = null; {EL}._renderMain(); }}")
+    p.wait(200)
+    assert "Nichts zu tun" in p.js(f"{EL}.shadowRoot.querySelector('.ok-card').innerText")
+    # Darstellung: keine Akzentfarbe, kein Hintergrund mehr
+    p.js(f"() => {EL}._openPop('look')")
+    p.wait(200)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Akzentfarbe" not in body and "Hintergrund" not in body and "Größe" in body
+    assert not p.has('#pop [data-action="look-accent"]')
