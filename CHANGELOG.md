@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.77 – 13. Dezember 2026
+
+- **Neu: Morgen-Briefing.** Jeden Morgen eine Nachricht mit dem, was heute im Haus wichtig ist – aus allen Modulen: Warnungen und was nachts war (Klingel, Stromausfall, Melder), Wetter (Regen ab wann, Glätte, Sturm), Termine, offene Fenster und Lüften, Sonnenstrom und fertige Geräte, Müll und fällige Wartung, Garten, Putzen sowie Drucker, NAS-Backup und Updates.
+  - Höchstens 6 Zeilen, das Wichtigste zuerst (Warnungen → zu tun → Info), der Rest als „+n weitere in Hauswerk“.
+  - Einstellungen › Hauswerk › Alltag › **Morgen-Briefing**: Uhrzeit (am Wochenende auf Wunsch später), Bausteine an/aus, Empfänger mit lesbaren Namen, im Urlaub pausieren.
+  - **Live-Vorschau** „So sähe es heute aus“ – fällt ein Baustein weg, steht der Grund klein darunter (z. B. „kein Termin-Kalender gewählt“). „Probe senden“ speichert vorher.
+  - Kommt zur gewählten Uhrzeit auch in der Ruhezeit; nach einem Neustart wird bis zu 3 Std. nachgeholt. Unter Benachrichtigungen als eigene Art „Morgen-Briefing“.
+  - Standardmäßig aus – einmal einschalten.
+
 ## 2026.12.76 – 12. Dezember 2026
 
 - **„Zuletzt“ und „Heute“ aufgeräumt:** Gleiche Einträge direkt hintereinander werden zu einer Zeile mit „×6“ gebündelt; frische Zeiten stehen relativ da („gerade“, „vor 5 Min.“), ältere wie bisher mit Uhrzeit (Putzwerk, Druckwerk, Wachwerk).

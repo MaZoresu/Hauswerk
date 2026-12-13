@@ -280,7 +280,7 @@ const status = {
         { t: t(9, 3), k: "warn", x: "Amtliche Warnung vor Sturmböen" }, { t: t(11, 20), k: "bell", x: "Es hat geklingelt" }, { t: t(11, 22), k: "door_open", x: "Haustür geöffnet" },
         { t: t(11, 24), k: "door_close", x: "Haustür geschlossen" }, { t: t(15, 2), k: "door_open", x: "Garagentor geöffnet" }]; })(),
     fire: false, water_alarm: false, leave: [{ entity: "binary_sensor.kuche_tur", name: "Küche Tür", what: "offen" }] },
-  dienste: {
+  dienste: { brief_last: { at: new Date(Date.now() - 2 * 3600e3).toISOString(), title: "Guten Morgen", text: "", how: "gesendet an Pixel 8", test: false },
     ai_entity: "ai_task.openai_ai_task",
     tasks: [{ id: "t1", name: "Rauchmelder testen", icon: "mdi:smoke-detector-variant", days: 365, last: "2025-11-01", auto: false, left: -21 },
       { id: "auto:x", name: "Batterie wechseln: Fenster Bad", icon: "mdi:battery-alert-variant-outline", auto: true, left: 0 },
@@ -504,6 +504,19 @@ const hass = {
         { key: "mow", icon: "mdi:robot-mower-outline", c: "#16a34a", title: "Mähen", big: "412 Std.", small: "gemäht", sub: [] },
         { key: "clean", icon: "mdi:robot-vacuum", c: "#14b8a6", title: "Saugen", big: "1.940 m²", small: "gesaugt", sub: ["58 Fahrten · 41 Std."] },
         { key: "maint", icon: "mdi:wrench-check-outline", c: "#64748b", title: "Wartung", big: "14 erledigt", small: "240 €", sub: ["Rauchmelder testen, Filter wechseln"] }] }; }
+    if (msg.type === "hauswerk/dienste/brief") {
+      const B = { warn: "⚠️", weather: "🌤️", cal: "📅", heat: "🔥", energy: "⚡", waste: "🗑️", garden: "🌱", clean: "🧹", tech: "🖥️" };
+      const all = [["warn", 0, "Amtliche Warnung vor Sturmböen"], ["heat", 1, "Lüften: Gästebad Erdgeschoss"], ["energy", 1, "Trockner fertig – ausräumen"],
+        ["weather", 2, "Bewölkt, −1 bis 5 °C, ab 15 Uhr Regen, Glätte möglich"], ["cal", 2, "Termine: 09:30 Zahnarzt Jule, 15:00 Training"],
+        ["energy", 2, "Heute ca. 3,2 kWh Sonnenstrom"], ["waste", 2, "Morgen Müllabfuhr: Restabfall, Bioabfall"], ["clean", 2, "Saugen fällig: Küche, Flur"]];
+      const on = msg.blocks || Object.keys(B);
+      const lines = all.filter((l) => on.includes(l[0])).map(([b, prio, text]) => ({ b, prio, text, icon: B[b] }));
+      const skipped = { garden: "Beetwerk: heute nichts", tech: "heute nichts" };
+      const d = new Date();
+      return { title: `Guten Morgen – ${d.toLocaleDateString("de-DE", { weekday: "long" })}, ${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "short" })}`,
+        lines: lines.slice(0, 6), more: Math.max(0, lines.length - 6), all: lines, skipped: Object.fromEntries(Object.entries(skipped).filter(([k]) => on.includes(k))),
+        text: "", how: msg.send ? "Probe gesendet an Pixel 8" : undefined };
+    }
     if (msg.type === "hauswerk/dienste/weekly") return { title: "Wochenbericht", text: "", lines: ["🔥 Heizwerk: 84 Std. geheizt, Ø 20.6 °C, 23× Fenster geöffnet", "⚡ Kraftwerk: 41 kWh Solar, 96 kWh Netzbezug", "💡 Lichtwerk: 46 Std. Licht", "🛡️ Wachwerk: 4× geklingelt", "🔧 Wartung: Rauchmelder testen"],
       ...(msg.ai ? { ai_text: "Das Kinderzimmer war diese Woche 23× offen und hat dadurch gut 20 % mehr geheizt als in der Vorwoche 🪟. Sonst lief alles ruhig – 4× hat es geklingelt. Tipp: Im Kinderzimmer lieber 5 Min. stoßlüften statt kippen." } : {}) };
     if (msg.type === "hauswerk/wachwerk/alarm") { status.wachwerk.alarm.state = msg.action === "off" ? "disarmed" : `armed_${msg.action}`; return { ok: true }; }

@@ -96,7 +96,7 @@ KIND_MODULE = {
     "vent_done": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
     "mower": "beetwerk", "mower_guard": "beetwerk", "mower_care": "beetwerk", "irrigation": "beetwerk", "irrigation_alarm": "beetwerk", "smoke": "wachwerk", "water": "wachwerk",
     "warn": "wachwerk", "door": "wachwerk", "detector": "wachwerk", "pollen": "wachwerk", "intruder": "wachwerk", "net": "netzwerk", "nas": "netzwerk", "outage": "wachwerk", "problem": "wachwerk", "fridge": "wachwerk", "frostout": "wachwerk", "uv": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "vacuum": "putzwerk", "vacuum_alarm": "putzwerk", "print": "druckwerk", "print_alarm": "druckwerk", "appliance": "kraftwerk", "power": "kraftwerk",
-    "maint": "hauswerk", "weekly": "hauswerk", "waste": "hauswerk", "updates": "hauswerk",
+    "maint": "hauswerk", "weekly": "hauswerk", "brief": "hauswerk", "waste": "hauswerk", "updates": "hauswerk",
 }
 MODULE_NAMES = {"heizwerk": "Heizwerk", "rollwerk": "Rollwerk", "kraftwerk": "Kraftwerk", "lichtwerk": "Lichtwerk",
                 "beetwerk": "Beetwerk", "wachwerk": "Wachwerk", "putzwerk": "Putzwerk", "druckwerk": "Druckwerk", "netzwerk": "Netzwerk", "hauswerk": "Hauswerk"}

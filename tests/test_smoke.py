@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -2862,6 +2862,36 @@ def test_wachwerk_und_hausdienste(hw):
         assert rep["text"] == "\n".join(rep["lines"]) and "KI nicht erreichbar" in rep["ai_error"]
         rep = await hd.async_weekly_report(ai=False)
         assert "ai_text" not in rep
+        # Morgen-Briefing: Bausteine, Sortierung, fehlende Bausteine mit Grund, einmal am Tag zur Uhrzeit
+        rep = await hd.briefing().async_build()
+        assert rep["title"].startswith("Guten Morgen – ") and rep["lines"], rep
+        assert rep["lines"][0]["prio"] <= rep["lines"][-1]["prio"]
+        assert "Nachts:" not in rep["text"] or "geklingelt" in rep["text"]
+        assert rep["skipped"].get("cal") == "kein Termin-Kalender gewählt" and "Putzwerk" in rep["skipped"].get("clean", "")
+        assert {b["k"] for b in rep["blocks"]} >= {"warn", "weather", "heat", "energy", "waste"}
+        only = await hd.briefing().async_build(["waste"])
+        assert all(x["b"] == "waste" for x in only["all"]) and only["blocks"][0]["on"] is False
+        assert "Wartung fällig" in only["text"] or only["skipped"].get("waste") == "heute nichts"
+        await hd.async_save_settings({"hd_brief": True, "hd_brief_time": "06:30"}, by="Test")
+        NOW[0] = datetime(2026, 11, 23, 5, 31, tzinfo=timezone.utc)  # Mo 06:31 Ortszeit
+        gm = lambda: sum("Guten Morgen" in t for t in hass.sent())  # noqa: E731
+        n0 = gm()
+        await hd._async_brief()
+        await hd._async_brief()
+        await asyncio.sleep(0)
+        assert gm() == n0 + 1, hass.sent()
+        assert hd.status()["brief_last"]["title"].startswith("Guten Morgen") and not hd.status()["brief_last"]["test"]
+        # zu spät (mehr als 3 Std. nach der Uhrzeit) nicht mehr nachholen; am Wochenende eigene Uhrzeit
+        b = hd.briefing()
+        hd._persist.pop("brief_sent", None)
+        assert not b.due_now(datetime(2026, 11, 23, 10, 0)) and b.due_now(datetime(2026, 11, 23, 6, 30))
+        await hd.async_save_settings({"hd_brief_time_we": "08:30"}, by="Test")
+        assert not b.due_now(datetime(2026, 11, 28, 7, 0)) and b.due_now(datetime(2026, 11, 28, 8, 45))
+        # Briefing aus → nichts; Probe geht trotzdem
+        await hd.async_save_settings({"hd_brief": False}, by="Test")
+        assert not b.due_now(datetime(2026, 11, 23, 6, 30))
+        how = hd.brief_send(await b.async_build(), key="brief:test", test=True)
+        assert "Probe" in how or "kein Empfänger" in how
         await ww.async_stop()
         await hd.async_stop()
 

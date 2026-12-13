@@ -3686,3 +3686,33 @@ def test_zuletzt_gebuendelt_fortschritt_leer_darstellung(panel):
     body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert "Akzentfarbe" not in body and "Hintergrund" not in body and "Größe" in body
     assert not p.has('#pop [data-action="look-accent"]')
+
+
+def test_morgen_briefing_fenster(panel):
+    """Morgen-Briefing: Einstellungen unter Hauswerk › Alltag, Bausteine an/aus mit Grund, Empfänger, Live-Vorschau, Probe."""
+    p = panel
+    p.js(f"() => {EL}._openPop('brief')")
+    p.wait(800)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Briefing senden" in body and "Guten Morgen" in body and "Amtliche Warnung vor Sturmböen" in body, body
+    assert "+2 weitere in Hauswerk" in body and "Zuletzt heute" in body
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .br-b').length") == 9
+    assert "heute nichts" in p.js(f"{EL}.shadowRoot.querySelector('#pop .br-b.idle').innerText")
+    # Baustein aus → Vorschau ohne ihn (neu geladen mit den Bausteinen aus dem Entwurf)
+    p.js(f"() => {EL}.shadowRoot.querySelector('#pop .br-b[data-k=\"warn\"]').click()")
+    p.wait(600)
+    assert p.js(f"{EL}._settings.hd_brief_blocks.includes('warn')") is False
+    assert "Sturmböen" not in p.js(f"{EL}.shadowRoot.querySelector('#pop .br-prev').innerText")
+    # Empfänger: Standard-Kanal ist an, eigene Auswahl landet in notify_routes.brief
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .br-ch .pill.on').length") >= 1
+    p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('#pop .br-ch .pill:not(.on)')][0].click()")
+    p.wait(200)
+    assert len(p.js(f"{EL}._settings.notify_routes.brief")) >= 2
+    # Wochenende eigene Uhrzeit
+    p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"brief-we\"]').click()")
+    p.wait(200)
+    assert p.js(f"{EL}._settings.hd_brief_time_we") == "08:00"
+    # Probe senden → Toast
+    p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"brief-send\"]').click()")
+    p.wait(800)
+    assert "Probe gesendet" in p.js(f"{EL}.shadowRoot.innerHTML")

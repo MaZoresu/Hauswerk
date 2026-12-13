@@ -322,6 +322,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_bell"): NOTIFY_MODE,
         vol.Optional("notify_maint"): NOTIFY_MODE,
         vol.Optional("notify_weekly"): NOTIFY_MODE,
+        vol.Optional("notify_brief"): NOTIFY_MODE,
         vol.Optional("notify_updates"): NOTIFY_MODE,
         # Beetwerk (Garten)
         vol.Optional("bw_mower"): _opt(vol.All(str, vol.Match(r"^lawn_mower\.[a-z0-9_]+$"))),
@@ -506,6 +507,11 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("hd_weekly_day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=6)),
         vol.Optional("hd_weekly_time"): _hm,
         vol.Optional("hd_yearly"): bool,
+        vol.Optional("hd_brief"): bool,
+        vol.Optional("hd_brief_time"): _hm,
+        vol.Optional("hd_brief_time_we"): _opt(_hm),
+        vol.Optional("hd_brief_blocks"): vol.All([vol.In(["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"])], vol.Length(max=12)),
+        vol.Optional("hd_brief_vacation"): bool,
         vol.Optional("hd_updates"): bool,
         vol.Optional("hd_updates_backup"): bool,
         vol.Optional("hd_updates_time"): _hm,
@@ -963,6 +969,21 @@ async def ws_weekly(hass: HomeAssistant, connection, msg) -> None:
     rep = await hd.async_weekly_report(msg.get("ai"))
     if msg["send"]:
         _haus(hass).send(_haus(hass).channels_for("weekly"), rep["title"], rep["text"], key="weekly:test", kind="weekly")
+    connection.send_result(msg["id"], rep)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/brief", vol.Optional("send", default=False): bool,
+                                  vol.Optional("blocks"): vol.All([vol.In(["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"])], vol.Length(max=12))})
+@require_editor
+@websocket_api.async_response
+async def ws_brief(hass: HomeAssistant, connection, msg) -> None:
+    """Morgen-Briefing: Vorschau für heute (mit den Bausteinen aus dem Entwurf) bzw. jetzt als Probe senden."""
+    hd = _hd(hass)
+    if hd is None:
+        return _not_ready(connection, msg)
+    rep = await hd.briefing().async_build(msg.get("blocks"))
+    if msg["send"]:
+        rep["how"] = hd.brief_send(rep, key=f"brief:test:{dt_util.utcnow().timestamp():.0f}", test=True)
     connection.send_result(msg["id"], rep)
 
 
@@ -1933,6 +1954,7 @@ COMMANDS = (
     ws_update,
     ws_task_photo,
     ws_weekly,
+    ws_brief,
     ws_year,
     ws_ww_alarm,
     ws_rw_profile_save,

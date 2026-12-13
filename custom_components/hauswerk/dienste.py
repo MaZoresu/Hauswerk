@@ -111,6 +111,11 @@ HD_DEFAULTS: dict[str, Any] = {
     "hd_updates_time": "18:00",   # Nachricht „Updates warten“ einmal am Tag ab dieser Uhrzeit (nur bei neuen Versionen)
     "hd_ai": False,               # Wochenbericht mit KI formulieren (Home Assistant „AI Task“)
     "hd_ai_entity": None,         # ai_task.… (leer = erste gefundene)
+    "hd_brief": False,            # Morgen-Briefing senden
+    "hd_brief_time": "06:30",
+    "hd_brief_time_we": None,     # Samstag/Sonntag (leer = wie werktags)
+    "hd_brief_blocks": ["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"],
+    "hd_brief_vacation": True,    # im Urlaub pausieren
 }
 HD_KEYS = set(HD_DEFAULTS)
 
@@ -232,6 +237,7 @@ class Dienste:
             self._snap = snap
             self._changed()
         await self._async_weekly()
+        await self._async_brief()
         await self._async_yearly()
         self._check_updates()
 
@@ -1199,6 +1205,48 @@ class Dienste:
         from .jahr import async_year_review  # noqa: PLC0415
         return await async_year_review(self, year)
 
+    # ------------------------------------------------------------ Morgen-Briefing
+    def briefing(self):
+        from .briefing import Briefing  # noqa: PLC0415
+        if getattr(self, "_briefing", None) is None:
+            self._briefing = Briefing(self)
+        return self._briefing
+
+    async def _async_brief(self) -> None:
+        b = self.briefing()
+        now = dt_util.now()
+        if not b.due_now(now):
+            return
+        self._persist["brief_sent"] = now.date().isoformat()
+        self._save()
+        if self.settings.get("hd_brief_vacation", True) and getattr(self.haus, "vacation", False):
+            self.log.add("notify", "Morgen-Briefing pausiert", "Urlaub", module="haus")
+            return
+        rep = await b.async_build()
+        self.brief_send(rep, key=f"brief:{now.date().isoformat()}")
+
+    def brief_send(self, rep: dict[str, Any], key: str, test: bool = False) -> str:
+        """Briefing verschicken – zur gewählten Uhrzeit auch in der Ruhezeit (die Uhrzeit ist bewusst gewählt). Rückgabe: wie/wohin."""
+        haus = self.haus
+        mode = haus.notify_mode("brief")
+        targets = [c for c in haus.channels_for("brief") if c not in set(haus.settings.get("notify_off") or [])]
+        if mode in ("off", "log") and not test:
+            how = "nur Protokoll" if mode == "log" else "aus"
+            sent: list[str] = []
+        elif not targets:
+            how = "kein Empfänger gewählt"
+            sent = []
+        else:
+            sent = haus.send(targets, rep["title"], rep["text"], mode == "important", key, kind="brief",
+                             actions=haus._tokens(key, [{"title": "Hauswerk öffnen", "uri": "/hauswerk"}]))
+            how = f"{'Probe ' if test else ''}gesendet an {', '.join(haus.channel_name(c) for c in sent) or '– (kein Kanal erreichbar)'}"
+        haus._hist(rep["title"], rep["text"], "brief", "sent" if sent else "log", how)
+        self.log.add("notify", rep["title"], f"{rep['text']} · {how}", module="haus")
+        self._persist["brief_last"] = {"at": dt_util.utcnow().isoformat(), "title": rep["title"], "text": rep["text"], "how": how, "test": test}
+        self._save()
+        self._changed()
+        return how
+
     async def _async_weekly(self) -> None:
         if not self.settings.get("hd_weekly", True):
             return
@@ -1463,6 +1511,7 @@ class Dienste:
             "dev_found": self.dev_found(),
             "templates": TASK_TEMPLATES,
             "weekly_sent": self._persist.get("weekly_sent"),
+            "brief_last": self._persist.get("brief_last"),
             "ai_entity": self.ai_entity(),
             "health": self._health_safe(),
             "updates": self.updates(),
