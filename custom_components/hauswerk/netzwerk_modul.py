@@ -83,6 +83,8 @@ class Netzwerk:
     @perf.timed("netzwerk.minute")
     async def _async_tick(self, _now=None) -> None:
         if self.settings.get("ww_nas", True):
+            from . import nas  # noqa: PLC0415
+            await nas.async_refresh_list(self.hass)
             self._nas_scan()
         if self.settings.get("ww_network", True):
             self._net_scan()

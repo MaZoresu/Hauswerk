@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.83 – 13. Dezember 2026
+
+- **Sicherheits-Check: „Kein Backup gefunden“, obwohl es Backups gibt.** Der Check kannte nur die englisch benannten Backup-Sensoren; in einem deutschen Home Assistant heißt der Sensor `sensor.backup_letztes_erfolgreiches_automatisches_backup`. Jetzt werden beide erkannt.
+- **Auch von Hand erstellte Backups zählen:** Hauswerk liest zusätzlich alle Backups aus dem Backup-Manager von Home Assistant (die Sensoren kennen nur automatische). Gilt für den Sicherheits-Check und die Backup-Karte unter Netzwerk; ein von Hand nachgeholtes Backup beendet auch die Meldung „Backup fehlgeschlagen“.
+
 ## 2026.12.82 – 13. Dezember 2026
 
 - **Batteriewechsel selbst erkennen:** War eine Batterie schwach (Battery Notes) und ist danach deutlich voller, trägt Hauswerk „Batterie ersetzt“ in Battery Notes ein und schließt die Aufgabe – Quittieren unter Wartung ist nicht mehr nötig. Erkannt wird der Wechsel am Ereignis „Ladestand gestiegen“ von Battery Notes (sofort) bzw. wenn der Ladestand um mindestens 30 Prozentpunkte gestiegen ist und eine Stunde so bleibt; bei Geräten, die nur „fast leer“ melden, nach 6 Stunden ohne „fast leer“. Nur nach mindestens 30 Min. „Batterie schwach“ – kurzes Flattern zählt nicht. Hat Battery Notes den Wechsel schon selbst eingetragen, drückt Hauswerk nicht noch einmal. Jeder Wechsel steht im Protokoll; abschaltbar unter Wartung › Einstellungen.

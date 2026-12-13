@@ -140,13 +140,21 @@ async def async_check(hass: HomeAssistant, haus: Any, done: dict[str, float], na
     except Exception:  # noqa: BLE001
         pass
 
-    # --- Backup (Backup-Integration von Home Assistant)
+    # --- Backup (Backup-Integration von Home Assistant: Sensoren – englisch wie deutsch benannt – und alle Backups im Backup-Manager)
     last = None
     for st in hass.states.async_all("sensor"):
-        if re.search(r"backup.*last_successful|last_successful.*backup|letzte.*erfolgreiche.*sicherung", st.entity_id) and st.state not in ("unknown", "unavailable", ""):
+        if re.search(r"backup.*last_successful|last_successful.*backup|letzte[sn]?_erfolgreiche|letzte.*erfolgreiche.*sicherung", st.entity_id) \
+                and not re.search(r"grosse|size", st.entity_id) and st.state not in ("unknown", "unavailable", ""):
             d = dt_util.parse_datetime(st.state)
             if d is not None and (last is None or d > last):
                 last = d
+    try:
+        from . import nas as _nas  # noqa: PLC0415
+        bk = await _nas.async_refresh_list(hass)
+        if bk.get("last") and (last is None or bk["last"] > last.timestamp()):
+            last = dt_util.utc_from_timestamp(bk["last"])
+    except Exception:  # noqa: BLE001
+        pass
     if last is not None:
         age = (now - last.timestamp()) / DAY
         items.append({"id": "backup", "grp": "Backup", "lvl": "bad" if age > 2 * BACKUP_WARN_DAYS else "warn" if age > BACKUP_WARN_DAYS else "ok",

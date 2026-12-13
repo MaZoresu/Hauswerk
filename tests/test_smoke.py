@@ -6251,3 +6251,39 @@ def test_batteriewechsel_selbst_erkennen(hw):
         await hd.async_stop()
 
     asyncio.run(run())
+
+
+def test_backup_deutsch_und_von_hand(hw):
+    """Backup-Sensoren auf Deutsch (letztes_erfolgreiches_automatisches_backup) und von Hand erstellte Backups
+    (nur im Backup-Manager) zählen im Sicherheits-Check und in der Backup-Karte."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 13, 15, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.config = types.SimpleNamespace(external_url=None)
+        hass.config_entries = types.SimpleNamespace(async_entries=lambda d=None: [])
+        log, haus, ctl = await _setup(hw, hass)
+        N = importlib.import_module("hw.nas")
+        N._BK.update({"at": 0.0, "last": None, "n": None})
+        S = importlib.import_module("hw.sicherheit")
+        # 1) deutsch benannter Sensor
+        hass.set("sensor.backup_letztes_erfolgreiches_automatisches_backup", (NOW[0] - timedelta(days=1)).isoformat(), {}, "Letztes erfolgreiches automatisches Backup")
+        res = await S.async_check(hass, haus, {})
+        b = next(i for i in res["items"] if i["id"] == "backup")
+        assert b["lvl"] == "ok" and "Kein Backup" not in b["title"], b
+        # 2) keine Sensoren, aber Backups von Hand im Backup-Manager
+        hass.st.pop("sensor.backup_letztes_erfolgreiches_automatisches_backup")
+        N._BK["at"] = 0.0
+
+        async def get_backups():
+            return ({"a": types.SimpleNamespace(date=(NOW[0] - timedelta(days=3)).isoformat()),
+                     "b": types.SimpleNamespace(date=(NOW[0] - timedelta(hours=5)).isoformat())}, {})
+        hass.data["backup"] = types.SimpleNamespace(async_get_backups=get_backups, config=None, backup_agents={})
+        res = await S.async_check(hass, haus, {})
+        b = next(i for i in res["items"] if i["id"] == "backup")
+        assert b["lvl"] == "ok" and b["title"] == "Backup von heute", b
+        info = N.backup_info(hass, [], NOW[0].timestamp())
+        assert info["count"] == 2 and info["last"] == round((NOW[0] - timedelta(hours=5)).timestamp())
+
+    asyncio.run(run())

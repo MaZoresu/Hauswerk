@@ -231,6 +231,33 @@ def collect(hass: HomeAssistant, hist: dict[str, list[list[float]]] | None = Non
 
 
 # ---------------------------------------------------------------- Backups von Home Assistant
+# Alle Backups aus dem Backup-Manager (auch von Hand erstellte – die Backup-Sensoren zählen nur automatische)
+_BK: dict[str, Any] = {"at": 0.0, "last": None, "n": None}
+
+
+async def async_refresh_list(hass: HomeAssistant, max_age: float = 600) -> dict[str, Any]:
+    """Höchstens alle 10 Min.: Backups im Backup-Manager lesen (neuestes Datum, Anzahl)."""
+    now = dt_util.utcnow().timestamp()
+    if now - _BK["at"] < max_age:
+        return _BK
+    _BK["at"] = now
+    try:
+        mgr = hass.data.get("backup")
+        res = await mgr.async_get_backups()
+        backups = res[0] if isinstance(res, tuple) else res
+        dates = []
+        for b in (backups or {}).values():
+            d = getattr(b, "date", None) if not isinstance(b, dict) else b.get("date")
+            t = dt_util.parse_datetime(str(d)) if d else None
+            if t is not None:
+                dates.append(t.timestamp())
+        _BK["last"] = max(dates) if dates else None
+        _BK["n"] = len(backups or {})
+    except Exception:  # noqa: BLE001 - ohne Backup-Manager bleiben die Sensoren
+        _BK["n"] = None
+    return _BK
+
+
 def backup_info(hass: HomeAssistant, nas_names: list[str] | None = None, now: float | None = None) -> dict[str, Any] | None:
     """Letztes erfolgreiches/versuchtes Backup, nächstes, Größe, fehlgeschlagen, Ziele (lokal, NAS, Cloud)."""
     now = now or dt_util.utcnow().timestamp()
@@ -272,9 +299,14 @@ def backup_info(hass: HomeAssistant, nas_names: list[str] | None = None, now: fl
             agents.append({"id": aid, "name": name, "kind": kind})
     except Exception:  # noqa: BLE001
         agents = []
+    any_last = _BK.get("last")
+    if any_last and (last is None or any_last > last):
+        last = any_last  # auch ein von Hand erstelltes Backup zählt
+        if failed is not None and failed["at"] < any_last:
+            failed = None
     if last is None and attempted is None and not agents:
         return None
-    return {"last": round(last) if last else None, "attempted": round(attempted) if attempted else None, "next": round(nxt) if nxt else None,
+    return {"count": _BK.get("n"), "last": round(last) if last else None, "attempted": round(attempted) if attempted else None, "next": round(nxt) if nxt else None,
             "size_mb": round(size) if size is not None else None, "failed": failed, "agents": agents,
             "known": bool(agents), "external": any(a["kind"] != "local" for a in agents), "on_nas": any(a["kind"] == "nas" for a in agents)}
 
