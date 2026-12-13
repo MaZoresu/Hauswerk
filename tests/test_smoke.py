@@ -6178,3 +6178,76 @@ def test_wachwerk_draussen_sichern(hw):
         await ww.async_stop()
 
     asyncio.run(run())
+
+
+def test_batteriewechsel_selbst_erkennen(hw):
+    """War „Batterie schwach“ (Battery Notes) und ist danach deutlich voller → „Batterie ersetzt“ eintragen, ohne Quittieren;
+    kurzes Flattern zählt nicht; Ereignis „battery_increased“ von Battery Notes trägt sofort ein; schon eingetragen → nicht doppelt."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        DEVS.clear()
+        NOW[0] = datetime(2026, 12, 13, 8, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+
+        def ent(eid, dev, state, attrs=None, name=None):
+            hass.set(eid, state, attrs or {}, name)
+            REG[eid] = types.SimpleNamespace(entity_id=eid, device_id=dev, platform="battery_notes", disabled_by=None, original_name=None)
+        for d, n in [("kt", "S_Klingeltaster"), ("tk", "Türkontakt")]:
+            DEVS[d] = types.SimpleNamespace(name=n, name_by_user=None, model="HM", area_id=None, config_entries=set())
+        ent("binary_sensor.kt_battery_plus_low", "kt", "on", {"device_class": "battery"}, "S_Klingeltaster fast leer")
+        ent("sensor.kt_battery_plus", "kt", "8", {"device_class": "battery", "unit_of_measurement": "%"}, "S_Klingeltaster Ladestand")
+        ent("button.kt_battery_replaced", "kt", "unknown", {}, "S_Klingeltaster Batterie ersetzt")
+        ent("binary_sensor.tk_battery_plus_low", "tk", "on", {"device_class": "battery"}, "Türkontakt fast leer")
+        ent("button.tk_battery_replaced", "tk", "unknown", {}, "Türkontakt Batterie ersetzt")
+        ent("sensor.tk_battery_last_replaced", "tk", "2024-01-01T00:00:00+00:00", {"device_class": "timestamp"}, "Türkontakt zuletzt ersetzt")
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        await hd.async_start()
+        hd._scan_devices(force=True)
+        press = lambda b: ("button", "press", {"entity_id": b}) in hass.calls  # noqa: E731
+        await hd._async_bat_watch()
+        assert set(hd._persist["batwatch"]) == {"auto:bat:kt", "auto:bat:tk"}
+        # 40 Min. später: Klingeltaster neue Batterie (8 → 100 %), Türkontakt flattert nur
+        NOW[0] += timedelta(minutes=40)
+        hass.set("binary_sensor.kt_battery_plus_low", "off", {"device_class": "battery"}, "S_Klingeltaster fast leer")
+        hass.set("sensor.kt_battery_plus", "100", {"device_class": "battery", "unit_of_measurement": "%"}, "S_Klingeltaster Ladestand")
+        await hd._async_bat_watch()
+        assert not press("button.kt_battery_replaced")   # erst nach einer Stunde „gut“
+        NOW[0] += timedelta(minutes=61)
+        await hd._async_bat_watch()
+        assert press("button.kt_battery_replaced") and "auto:bat:kt" not in hd._persist["batwatch"]
+        assert any(e["title"] == "Batterie gewechselt erkannt: S_Klingeltaster" and "8 → 100 %" in e["why"] for e in log.entries)
+        assert not any(t["name"] == "Batterie wechseln: S_Klingeltaster" for t in hd.tasks())
+        # Flattern: nur 10 Min. schwach → nichts eintragen
+        hass.set("binary_sensor.kt_battery_plus_low", "on", {"device_class": "battery"}, "S_Klingeltaster fast leer")
+        hass.set("sensor.kt_battery_plus", "15", {"device_class": "battery", "unit_of_measurement": "%"}, "S_Klingeltaster Ladestand")
+        await hd._async_bat_watch()
+        NOW[0] += timedelta(minutes=10)
+        hass.set("binary_sensor.kt_battery_plus_low", "off", {"device_class": "battery"}, "S_Klingeltaster fast leer")
+        hass.set("sensor.kt_battery_plus", "22", {"device_class": "battery", "unit_of_measurement": "%"}, "S_Klingeltaster Ladestand")
+        hass.calls.clear()
+        await hd._async_bat_watch()
+        NOW[0] += timedelta(hours=2)
+        await hd._async_bat_watch()
+        assert not press("button.kt_battery_replaced") and "auto:bat:kt" not in hd._persist["batwatch"]
+        # Türkontakt: Ereignis von Battery Notes → sofort; Battery Notes hatte es schon eingetragen → kein zweiter Druck
+        hass.set("sensor.tk_battery_last_replaced", NOW[0].isoformat(), {"device_class": "timestamp"}, "Türkontakt zuletzt ersetzt")
+        hd._on_bat_increased(types.SimpleNamespace(data={"device_id": "tk", "battery_level": 100}))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        assert not press("button.tk_battery_replaced") and "auto:bat:tk" not in hd._persist["batwatch"]
+        assert any(e["title"] == "Batterie gewechselt: Türkontakt" and "schon eingetragen" in e["why"] for e in log.entries)
+        # ohne „schwach“ vorher: Ereignis ändert nichts
+        hd._on_bat_increased(types.SimpleNamespace(data={"device_id": "kt", "battery_level": 100}))
+        await asyncio.sleep(0)
+        assert not press("button.kt_battery_replaced")
+        # ausgeschaltet → nicht beobachten
+        await hd.async_save_settings({"hd_bat_auto": False}, by="Test")
+        hass.set("binary_sensor.kt_battery_plus_low", "on", {"device_class": "battery"}, "S_Klingeltaster fast leer")
+        await hd._async_bat_watch()
+        assert "auto:bat:kt" not in hd._persist["batwatch"]
+        await hd.async_stop()
+
+    asyncio.run(run())

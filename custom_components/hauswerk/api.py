@@ -503,6 +503,7 @@ SETTINGS_SCHEMA = vol.Schema(
                                             vol.Optional("wx"): _opt(vol.In(["before_rain", "dry_mild", "mild_moist", "dry_nofrost", "nofrost", "frost_soon", "dry"]))}], vol.Length(max=120)),
         vol.Optional("hd_calendar"): _opt(vol.All(str, vol.Match(r"^calendar\.[a-z0-9_]+$"))),
         vol.Optional("hd_dev"): bool,
+        vol.Optional("hd_bat_auto"): bool,
         vol.Optional("hd_dev_pct"): vol.All(vol.Coerce(int), vol.Range(min=1, max=50)),
         vol.Optional("hd_dev_hours"): vol.All(vol.Coerce(int), vol.Range(min=0, max=500)),
         vol.Optional("hd_dev_ignore"): vol.All([vol.All(str, vol.Length(max=120), vol.Match(r"^auto:(dev|bat):"))], vol.Length(max=300)),

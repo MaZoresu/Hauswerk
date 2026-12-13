@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.82 – 13. Dezember 2026
+
+- **Batteriewechsel selbst erkennen:** War eine Batterie schwach (Battery Notes) und ist danach deutlich voller, trägt Hauswerk „Batterie ersetzt“ in Battery Notes ein und schließt die Aufgabe – Quittieren unter Wartung ist nicht mehr nötig. Erkannt wird der Wechsel am Ereignis „Ladestand gestiegen“ von Battery Notes (sofort) bzw. wenn der Ladestand um mindestens 30 Prozentpunkte gestiegen ist und eine Stunde so bleibt; bei Geräten, die nur „fast leer“ melden, nach 6 Stunden ohne „fast leer“. Nur nach mindestens 30 Min. „Batterie schwach“ – kurzes Flattern zählt nicht. Hat Battery Notes den Wechsel schon selbst eingetragen, drückt Hauswerk nicht noch einmal. Jeder Wechsel steht im Protokoll; abschaltbar unter Wartung › Einstellungen.
+
 ## 2026.12.81 – 13. Dezember 2026
 
 - **Automationen aufräumen:** „Ausschalten“ und „Passt so“ gingen nicht („expected str at 'id'“) – das Feld hieß wie die Nachrichten-Nummer von Home Assistant. Behoben; die Vorschau prüft das jetzt bei jedem Aufruf.

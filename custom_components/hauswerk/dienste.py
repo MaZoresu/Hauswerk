@@ -13,7 +13,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -97,6 +97,7 @@ Fakten der letzten 7 Tage:
 HD_DEFAULTS: dict[str, Any] = {
     "hd_tasks": [],               # [{id, name, icon, days, last, months, use, person, pro, …}]
     "hd_calendar": None,          # Kalender, in den Termine beim Fachbetrieb eingetragen werden (calendar.…)
+    "hd_bat_auto": True,          # Batteriewechsel selbst erkennen und in Battery Notes eintragen (nur nach „Batterie schwach“)
     "hd_dev": True,               # Home Assistant nach Wartung in Geräten durchsuchen (Saugroboter, Mäher, Filter, Batterien …)
     "hd_dev_pct": 10,             # fällig ab so viel % Rest
     "hd_dev_hours": 10,           # fällig ab so vielen Stunden Rest
@@ -153,6 +154,8 @@ class Dienste:
         self._scan_devices(force=True)
         self.haus.action_handlers["hd_done"] = lambda d, by: self.async_task_done(str(d.get("id")), by=by)
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=1)))
+        # Battery Notes meldet selbst, wenn der Ladestand deutlich steigt (neue Batterie)
+        self._unsubs.append(self.hass.bus.async_listen("battery_notes_battery_increased", self._on_bat_increased))
 
     async def async_stop(self) -> None:
         for unsub in self._unsubs:
@@ -236,6 +239,7 @@ class Dienste:
         if snap != self._snap:
             self._snap = snap
             self._changed()
+        await self._async_bat_watch()
         await self._async_weekly()
         await self._async_brief()
         self._autos_scan()
@@ -1026,6 +1030,7 @@ class Dienste:
             group = [x for x in self._devcands if c is not None and x["type"] == "dev" and x.get("device") == c.get("device") and x.get("group") == c.get("group")]
             btn = (c or {}).get("button") or next((x["button"] for x in group if x.get("button")), None)
             if task_id.startswith("auto:bat:"):
+                (self._persist.get("batwatch") or {}).pop(task_id, None)  # von Hand quittiert – nicht noch einmal eintragen
                 from . import batnotes  # noqa: PLC0415
                 try:
                     pressed = await batnotes.async_replaced(self.hass, task_id[9:], btn, self._ctx)
@@ -1205,6 +1210,92 @@ class Dienste:
     async def async_year_review(self, year: int | None = None) -> dict[str, Any]:
         from .jahr import async_year_review  # noqa: PLC0415
         return await async_year_review(self, year)
+
+    # ------------------------------------------------------------ Batteriewechsel erkennen
+    BAT_MIN_LOW = 30 * 60      # so lange muss „schwach“ gemeldet gewesen sein (sonst Messfehler/Flattern)
+    BAT_OK_HOLD = 60 * 60      # so lange muss es danach wieder gut sein (ohne Battery-Notes-Ereignis; ohne Ladestand 6 Std.)
+    BAT_RISE = 30              # Ladestand muss um so viele Prozentpunkte gestiegen sein (falls es einen gibt)
+
+    def _bat_cands(self) -> list[dict[str, Any]]:
+        return [c for c in getattr(self, "_devcands", []) or [] if c.get("type") == "bat"]
+
+    async def _async_bat_watch(self) -> None:
+        """Jede Minute: Batterie war schwach und ist jetzt deutlich voller → Wechsel in Battery Notes eintragen."""
+        if not self.settings.get("hd_bat_auto", True):
+            return
+        bw = self._persist.setdefault("batwatch", {})
+        now = dt_util.utcnow().timestamp()
+        bat_pct = float(self.haus.settings.get("battery_low") or 20)
+        changed = False
+        for c in self._bat_cands():
+            ev = devmaint.evaluate(c, self.hass, 0, 0, bat_pct)
+            if not ev:
+                continue
+            w = bw.get(c["id"])
+            lvl = ev.get("value")
+            if ev["due"]:
+                if w is None:
+                    bw[c["id"]] = {"low_since": now, "min": lvl, "ok_since": None}
+                    changed = True
+                else:
+                    if w.get("ok_since") is not None:
+                        w["ok_since"] = None
+                        changed = True
+                    if lvl is not None and (w.get("min") is None or lvl < w["min"]):
+                        w["min"] = lvl
+                        changed = True
+                continue
+            if w is None:
+                continue
+            if now - w["low_since"] < self.BAT_MIN_LOW and w.get("ok_since") is None:
+                bw.pop(c["id"], None)  # nur kurz schwach → Flattern, nichts eintragen
+                changed = True
+                continue
+            if lvl is not None and w.get("min") is not None and lvl < min(100, w["min"] + self.BAT_RISE):
+                continue  # etwas erholt, aber nicht deutlich voller – weiter beobachten
+            if w.get("ok_since") is None:
+                w["ok_since"] = now
+                changed = True
+            elif now - w["ok_since"] >= (self.BAT_OK_HOLD if lvl is not None else 6 * 3600):  # ohne Ladestand nur „fast leer“ aus → länger abwarten
+                await self._async_bat_replaced(c, "Ladestand wieder gut" if lvl is None else f"Ladestand {round(w['min'] or 0)} → {round(lvl)} %")
+                changed = True
+        for k in [k for k, w in bw.items() if now - w["low_since"] > 90 * 86400]:
+            bw.pop(k, None)
+            changed = True
+        if changed:
+            self._save()
+
+    @callback
+    def _on_bat_increased(self, event) -> None:
+        dev = (event.data or {}).get("device_id")
+        c = next((c for c in self._bat_cands() if c.get("device_id") == dev), None)
+        w = (self._persist.get("batwatch") or {}).get(c["id"]) if c else None
+        if not self.settings.get("hd_bat_auto", True) or c is None or w is None:
+            return  # nur, wenn vorher „Batterie schwach“ gemeldet war
+        pct = (event.data or {}).get("battery_level")
+        self.hass.async_create_task(self._async_bat_replaced(c, f"Battery Notes: Ladestand gestiegen{f' auf {round(float(pct))} %' if pct is not None else ''}"))
+
+    async def _async_bat_replaced(self, c: dict[str, Any], why: str) -> None:
+        """Wechsel eintragen (Knopf „Batterie ersetzt“) – außer Battery Notes hat ihn seit „schwach“ schon selbst eingetragen."""
+        bw = self._persist.setdefault("batwatch", {})
+        w = bw.pop(c["id"], None)
+        if w is None:
+            return
+        from . import batnotes  # noqa: PLC0415
+        last_eid = next((e for e in c.get("entities") or [] if e.startswith("sensor.") and e.endswith("_battery_last_replaced")), None)
+        st = self.hass.states.get(last_eid) if last_eid else None
+        last = dt_util.parse_datetime(str(st.state)) if st is not None and st.state not in ("unknown", "unavailable", "") else None
+        if last is not None and last.timestamp() >= w["low_since"]:
+            self.log.add("settings", f"Batterie gewechselt: {c['device']}", f"{why} – in Battery Notes schon eingetragen", module="haus")
+        else:
+            try:
+                await batnotes.async_replaced(self.hass, c.get("device_id"), c.get("button"), self._ctx)
+                self.log.add("settings", f"Batterie gewechselt erkannt: {c['device']}", f"{why} – in Battery Notes eingetragen", module="haus")
+            except Exception as err:  # noqa: BLE001
+                self.log.add("settings", "Battery Notes: Wechsel nicht eingetragen", f"{c['device']}: {err}", module="haus")
+        self._tasks_memo = None
+        self._save()
+        self._changed()
 
     # ------------------------------------------------------------ Automationen aufräumen
     def _autos_scan(self, force: bool = False) -> list[dict[str, Any]]:

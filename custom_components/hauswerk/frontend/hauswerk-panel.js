@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.81";
+const VERSION = "2026.12.82";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4011,6 +4011,8 @@ class HauswerkPanel extends HTMLElement {
         ${p.hd_dev !== false ? `<label class="field narrow"><span>Fällig ab Rest</span><select data-set="hd_dev_pct">${[5, 10, 15, 20, 25].map((v) => `<option value="${v}" ${Number(p.hd_dev_pct ?? 10) === v ? "selected" : ""}>${v} %</option>`).join("")}</select></label>
           <label class="field narrow"><span>bzw. Restzeit</span><select data-set="hd_dev_hours">${[0, 5, 10, 20, 50].map((v) => `<option value="${v}" ${Number(p.hd_dev_hours ?? 10) === v ? "selected" : ""}>${v ? `${v} Std.` : "verbraucht"}</option>`).join("")}</select></label>
           <small class="muted">Batterien: ab der Grenze unter Einstellungen › Batterie bzw. „Batterie fast leer“ (Battery Notes – dann drückt „Gewechselt“ auch „Batterie ersetzt“).</small>
+          <label class="check"><span><b>Batteriewechsel selbst erkennen</b><small>War die Batterie schwach und ist danach deutlich voller (Battery Notes meldet „Ladestand gestiegen“ bzw. eine Stunde lang deutlich voller – bei Geräten ohne Ladestand 6 Std. ohne „fast leer“), trägt Hauswerk „Batterie ersetzt“ in Battery Notes ein und schließt die Aufgabe – Quittieren ist dann nicht nötig. Steht im Protokoll.</small>
+          <input type="checkbox" data-set="hd_bat_auto" ${p.hd_bat_auto !== false ? "checked" : ""}></label>
           ${(() => {
             const found = this._status?.dienste?.dev_found || [];
             const ign = p.hd_dev_ignore || [];
