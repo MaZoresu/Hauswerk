@@ -572,6 +572,19 @@ def test_tablet_sperren_und_groesse(tablet):
     p.js("localStorage.setItem('hauswerk.tablet.lock', '1')")
     p.view("start")
     assert p.js(f"{EL}._admin") is False, "gesperrt: nichts einstellen"
+    assert p.js(f"{EL}._sysAdmin") is False
+    # zentral gesperrt: auch ein Knopf, der (z. B. über eine alte Ansicht) noch da ist, löst nichts aus
+    p.js("window.hwSent = []")
+    p.js(f"""() => {{ const b = document.createElement('button'); b.dataset.action = 'net-do'; b.dataset.a = 'wake'; b.dataset.key = 'nas1'; b.id = 'fake-wake';
+      {EL}.shadowRoot.querySelector('#main').appendChild(b); b.click(); }}""")
+    p.wait(300)
+    assert not [m for m in p.js("window.hwSent") if m.get("type") == "hauswerk/wachwerk/network"], "NAS wecken trotz Sperre"
+    assert "Tablet ist gesperrt" in p.js(f"{EL}.shadowRoot.getElementById('toast').innerText")
+    # bedienen geht weiter (Anwesenheit)
+    p.js(f"""() => {{ const b = document.createElement('button'); b.dataset.action = 'presence'; b.dataset.mode = 'abwesend';
+      {EL}.shadowRoot.querySelector('#main').appendChild(b); b.click(); }}""")
+    p.wait(300)
+    assert any(m.get("type") == "hauswerk/heizen/settings/save" for m in p.js("window.hwSent")), "Bedienen gesperrt"
     # 3 Sekunden auf das Logo: entsperrt
     box = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.brand').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }})()")
     p.page.mouse.move(*box)
@@ -3771,3 +3784,16 @@ def test_aufraeumen_grundlast_draussen(panel):
     p.wait(300)
     p.js(f"""() => {{ const t = {EL}.shadowRoot.querySelector('#pop textarea[data-set="ww_wx_list"]'); t.value = 'Stühle rein\\n\\n  Grill abdecken '; t.dispatchEvent(new Event('input', {{ bubbles: true, composed: true }})); }}""")
     assert p.js(f"{EL}._settings.ww_wx_list") == ["Stühle rein", "Grill abdecken"]
+
+
+def test_alle_duerfen_aendern_ohne_admin_keine_systemknoepfe(panel):
+    """„Alle Benutzer dürfen ändern“ ohne Admin-Rechte: Einstellungen ja, System-Aktionen (NAS wecken, Updates, Automationen, Sicherung) nein."""
+    p = panel
+    p.js(f"() => {{ {EL}._data.user_admin = false; {EL}._data.is_admin = true; }}")
+    assert p.js(f"{EL}._admin") is True and p.js(f"{EL}._sysAdmin") is False
+    p.js(f"() => {EL}._openPop('autos')")
+    p.wait(400)
+    assert not p.has('#pop [data-action="autos"][data-do="off"]')
+    p.js(f"() => {EL}._openPop('backup')")
+    p.wait(200)
+    assert not p.has('#pop [data-action="backup-export"]')

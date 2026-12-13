@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.83";
+const VERSION = "2026.12.84";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -723,6 +723,22 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
   ["prevent_opening_after_ventilation_end", "Nach dem Lüften nicht öffnen"], ["prevent_opening_multiple_times", "Nur einmal am Tag öffnen"],
   ["prevent_closing_multiple_times", "Nur einmal am Tag schließen"], ["prevent_shading_multiple_times", "Nur einmal am Tag beschatten"]];
 // Pop-ups, die zu den zentralen Hauswerk-Einstellungen gehören (alle anderen gehören zu Heizwerk)
+/** Am gesperrten Tablet erlaubt: ansehen und blättern sowie bedienen (Anwesenheit/Urlaub, Licht, Rollläden, Raumtemperatur,
+ *  Saugroboter starten, Checklisten abhaken, „Garten belegt“). Alles andere – Einstellungen, Netzwerk/NAS, Updates,
+ *  Automationen, Alarmanlage, Wartung bearbeiten – erst nach dem Entsperren. */
+const LOCKED_OK = new Set([
+  // ansehen, blättern, suchen
+  "tab", "menu", "pop-open", "pop-close", "dialog-close", "dialog-tab", "help", "hints-info", "hints-open", "legend-open", "search-open", "gs-log",
+  "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
+  "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
+  "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
+  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "now-ack", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
+  "pw-map", "saver-test",
+  // bedienen
+  "presence", "lw-cmd", "lw-mood", "lw-color", "lw-bri-apply", "mc-scene", "mc-bri", "rw-cmd", "rwpos-go", "mc-temp", "rq-temp", "rq-boost", "rq-dur",
+  "rq-apply", "boost", "room-quick", "mc-resume", "ww-prep", "bw-busy", "pw-clean", "pw-room", "pw-room-clear",
+]);
+
 const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "brief", "weekly", "year", "updates", "autos"];
 // Kategorien des Protokolls (Filter-Chips); off = standardmäßig ausgeblendet
 const LOG_CATS = {
@@ -1174,7 +1190,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="lbl">Dieses Gerät · ${esc(me.device)}</div>${dev(me)}
         ${panels.map(([k, r]) => `<details class="mt-sec"><summary><ha-icon icon="mdi:monitor-cellphone"></ha-icon><b>${esc(k)}</b><span class="grow"></span><small class="muted">vor ${Math.max(0, Math.round((Date.now() / 1000 - r.at) / 60))} Min.</small><ha-icon icon="mdi:chevron-down"></ha-icon></summary><div class="mt-body">${dev(r)}</div></details>`).join("")}
         <small class="muted">Ø unter 50 ms ist unkritisch; Werte über 200 ms machen sich als Ruckeln bemerkbar. „Verzug der Ereignisschleife“ zeigt, wie sehr Home Assistant insgesamt ausgelastet ist. Jedes Gerät schickt seine Werte jede Minute; die Entität „Hauswerk Leistung“ zeigt die Rechenlast in %.</small>`,
-      foot: `${this._admin ? `<button class="link" data-action="perf-reset"><ha-icon icon="mdi:restart"></ha-icon>Zurücksetzen</button>` : ""}<span class="grow"></span>
+      foot: `${this._sysAdmin ? `<button class="link" data-action="perf-reset"><ha-icon icon="mdi:restart"></ha-icon>Zurücksetzen</button>` : ""}<span class="grow"></span>
         <button class="secondary" data-action="perf-copy"><ha-icon icon="mdi:content-copy"></ha-icon>Kopieren</button><button class="secondary" data-action="perf-refresh"><ha-icon icon="mdi:refresh"></ha-icon>Aktualisieren</button>` };
   }
 
@@ -1274,6 +1290,12 @@ class HauswerkPanel extends HTMLElement {
 
   get _admin() {
     return !!this._data?.is_admin && !this._tabletLocked();
+  }
+
+  /** System-Aktionen (Netzwerk/NAS, Updates, Automationen, Sicherung): nur echte Admins – „Alle Benutzer dürfen ändern“
+   *  gilt hier nicht – und nie am gesperrten Tablet. */
+  get _sysAdmin() {
+    return !!this._data?.user_admin && !this._tabletLocked();
   }
 
   /** Bedienen (Anwesenheit, Urlaub, Gäste, Party, Eco) dürfen alle angemeldeten Benutzer – auch am gesperrten Tablet. */
@@ -1831,7 +1853,7 @@ class HauswerkPanel extends HTMLElement {
     const el = this.shadowRoot.getElementById("toast");
     if (!el) return;
     if (!undo) this._undo = null;
-    const ok = !/fehl|nicht|kein|bitte|achtung|abgelehnt|fehler|ungültig|expected|error|invalid|failed|unknown|not found|unauthorized/i.test(String(text));
+    const ok = !/fehl|nicht|kein|bitte|achtung|abgelehnt|fehler|ungültig|gesperrt|expected|error|invalid|failed|unknown|not found|unauthorized/i.test(String(text));
     el.innerHTML = `${ok ? `<span class="tok" aria-hidden="true">✓</span>` : ""}${esc(text)}${undo ? ` <button class="toast-undo" data-action="set-undo">Rückgängig</button>` : ""}`;
     if (!REDUCED()) { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
     el.hidden = false;
@@ -2022,7 +2044,7 @@ class HauswerkPanel extends HTMLElement {
       : is(d.dev) && !d.u && !d.s ? "Nur auf diesem Gerät"
       : `Nein – Start ist ${other(d.u) || other(d.s) || "die Übersicht"}${(is(d.s) || is(d.dev)) && d.u ? " (dein Profil hat Vorrang)" : ""}`;
     const on = d && (is(d.u) || (is(d.s) && !d.u) || (is(d.dev) && !d.u && !d.s));
-    const btn = (scope, label, icon, active, admin) => (admin && !(this._hass?.user?.is_admin && this._dp?.sysOk !== false) ? "" : `<button class="seg ${active ? "on" : ""}" data-action="dp-set" data-scope="${scope}" data-on="${active ? "0" : "1"}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`);
+    const btn = (scope, label, icon, active, admin) => (admin && !(this._sysAdmin && this._dp?.sysOk !== false) ? "" : `<button class="seg ${active ? "on" : ""}" data-action="dp-set" data-scope="${scope}" data-on="${active ? "0" : "1"}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`);
     return `
       <div class="lbl" style="margin-top:18px"><ha-icon icon="mdi:home-import-outline"></ha-icon> Startseite von Home Assistant</div>
       <button class="xcard ${on ? "on" : ""}" data-action="dp-set" data-scope="${on ? (is(d?.u) ? "user" : is(d?.s) ? "system" : "device") : "user"}" data-on="${on ? "0" : "1"}" role="switch" aria-checked="${!!on}" ${d ? "" : "disabled"}><span class="xc-box" aria-hidden="true">${on ? "✓" : ""}</span>
@@ -2035,7 +2057,7 @@ class HauswerkPanel extends HTMLElement {
       <p class="muted small">Hauswerk ist ein eigenes Panel; hier lässt es sich direkt als Startseite festlegen. Reihenfolge: dein Profil, dann „für alle“, dann dieses Gerät. Nochmal tippen hebt es wieder auf.</p>
       <div class="lbl" style="margin-top:14px"><ha-icon icon="mdi:view-dashboard-outline"></ha-icon> Als Dashboard</div>
       ${d?.dash ? `<p class="note ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Dashboard „${esc(d.dash.title)}“ ist angelegt – unter Einstellungen › Dashboards wie jedes andere als Standard wählbar.</p>`
-        : this._hass?.user?.is_admin ? `<button class="secondary small" data-action="dash-create"><ha-icon icon="mdi:view-dashboard-edit-outline"></ha-icon>Hauswerk-Dashboard anlegen</button>` : ""}
+        : this._sysAdmin ? `<button class="secondary small" data-action="dash-create"><ha-icon icon="mdi:view-dashboard-edit-outline"></ha-icon>Hauswerk-Dashboard anlegen</button>` : ""}
       <p class="muted small">Oder selbst: Einstellungen › Dashboards › Dashboard hinzufügen › „Neu von Grund auf“ › ⋮ › Rohkonfigurations-Editor, dort eintragen:</p>
       <pre class="code">strategy:
   type: custom:hauswerk</pre>
@@ -6719,9 +6741,9 @@ class HauswerkPanel extends HTMLElement {
             ${list.length ? list.map((a) => `<div class="au-card">
               <div class="au-h"><ha-icon icon="mdi:robot-outline"></ha-icon><span class="grow"><b>${esc(a.name)}</b><small>${esc(when(a.last))}</small></span></div>
               ${a.hits.map((h) => `<p class="au-hit"><span class="au-logo">${MODULE_LOGOS[LOGO[h.module]] || ""}</span><span><b>${esc(h.module)}</b> ${esc(h.what)}<small>${esc(h.name)}</small></span></p>`).join("")}
-              ${this._admin ? `<div class="qrow"><button class="secondary" data-action="autos" data-do="off" data-id="${esc(a.id)}"><ha-icon icon="mdi:power"></ha-icon>Ausschalten</button><button class="link" data-action="autos" data-do="ignore" data-id="${esc(a.id)}">Passt so</button><span class="grow"></span><a class="link" href="/config/automation/edit/${esc(a.id.split(".")[1])}" target="_top">ansehen</a></div>` : ""}
+              ${this._sysAdmin ? `<div class="qrow"><button class="secondary" data-action="autos" data-do="off" data-id="${esc(a.id)}"><ha-icon icon="mdi:power"></ha-icon>Ausschalten</button><button class="link" data-action="autos" data-do="ignore" data-id="${esc(a.id)}">Passt so</button><span class="grow"></span><a class="link" href="/config/automation/edit/${esc(a.id.split(".")[1])}" target="_top">ansehen</a></div>` : ""}
             </div>`).join("") : this._okCard(true).replace("Nichts zu tun", "Keine Überschneidung")}
-            ${ign ? `<p class="muted small">${ign} als „Passt so“ ausgeblendet · <button class="link inline" data-action="autos" data-do="unignore">wieder zeigen</button></p>` : ""}
+            ${ign ? `<p class="muted small">${ign} als „Passt so“ ausgeblendet${this._sysAdmin ? ` · <button class="link inline" data-action="autos" data-do="unignore">wieder zeigen</button>` : ""}</p>` : ""}
             <p class="muted small">„Ausschalten“ deaktiviert die Automation nur (in Home Assistant jederzeit wieder einschaltbar). Der Link „ansehen“ öffnet sie im Editor.</p>`,
           foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
       }
@@ -9989,7 +10011,7 @@ class HauswerkPanel extends HTMLElement {
     const rows = [];
     const li = (icon, c, title, sub, act = "", btn = "") => rows.push(`<div class="mc-ww-li" ${act}><ha-icon icon="${icon}" style="color:${c}"></ha-icon><span class="grow"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${btn}</div>`);
     const E = "var(--mc-err)", W = "var(--mc-warn)";
-    const adm = this._admin;
+    const adm = this._sysAdmin;
     if (net?.online === false) li("mdi:web-off", E, "Internet weg", net.down ? `seit ${new Date(net.down * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "");
     const devs = D?.devices || [];
     for (const d of devs.filter((x) => x.watch && !x.on)) li("mdi:lan-disconnect", E, `${d.name} offline`, d.last ? `zuletzt ${this._wwAgo(new Date(d.last * 1000).toISOString())}` : "", `role="button" data-action="pop-open" data-pop="netdev:${esc(d.key)}"`);
@@ -10086,7 +10108,7 @@ class HauswerkPanel extends HTMLElement {
       const dis = (ns.disabled || []).length ? `<p class="muted small" style="color:var(--mc-warn)"><ha-icon icon="mdi:eye-off-outline"></ha-icon>${ns.disabled.length} Platten-Sensoren sind in Home Assistant abgeschaltet – unter Einstellungen › Geräte › ${esc(x.name)} einschalten.</p>` : "";
       const waking = ns.wake && ns.wake.id === x.id && Date.now() / 1000 - ns.wake.at < 330;
       const wake = !x.on && x.wol ? `<div class="mc-ww-li"><ha-icon icon="mdi:power" style="color:var(--mc-err)"></ha-icon><span class="grow"><b>${waking ? "Wird geweckt …" : "Aus bzw. nicht erreichbar"}</b><small>${waking ? `Weckruf ${this._wwAgo(new Date(ns.wake.at * 1000).toISOString())} – Hauswerk meldet sich, sobald er da ist` : "per Wake-on-LAN einschalten"}</small></span>
-        ${this._admin && !waking ? `<button class="mc-chip on" data-action="net-do" data-a="wake" data-key="${esc(x.id)}"><ha-icon icon="mdi:power"></ha-icon><span>Aufwecken</span></button>` : ""}</div>` : "";
+        ${this._sysAdmin && !waking ? `<button class="mc-chip on" data-action="net-do" data-a="wake" data-key="${esc(x.id)}"><ha-icon icon="mdi:power"></ha-icon><span>Aufwecken</span></button>` : ""}</div>` : "";
       if (compact) {
         const fv = [...(x.volumes || [])].filter((v) => v.pct != null).sort((a, b) => b.pct - a.pct)[0];
         const fvh = fv ? `<div class="mc-nas-v"><div class="mc-nas-vh"><b>${esc(fv.name)}</b><small>${Math.round(fv.pct)} %${fv.free != null ? ` · ${gb(fv.free, fv.unit)} frei` : ""}${(x.volumes || []).length > 1 ? ` · ${(x.volumes || []).length - 1} weitere` : ""}</small></div><div class="mc-nas-bar"><i style="width:${Math.min(100, fv.pct)}%;background:${C[fv.lvl]}"></i></div></div>` : "";
@@ -10184,7 +10206,7 @@ class HauswerkPanel extends HTMLElement {
     }
     const NETS = { heim: "Heimnetz", smart: "Smart-Home", gast: "Gastnetz" };
     const kv = (k, v) => (v ? `<div class="mc-dw-kv"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>` : "");
-    const adm = this._admin;
+    const adm = this._sysAdmin;
     const wantChip = (v, t) => `<button class="pchip ${(d.want || "") === v ? "on" : ""}" data-action="net-do" data-a="want" data-key="${esc(d.key)}" data-v="${v}" ${adm ? "" : "disabled"}>${t}</button>`;
     return { icon: d.conn === "LAN" ? "mdi:ethernet" : "mdi:wifi", c: "#6366f1", title: d.name, sub: `Netzwerk · ${d.on ? "online" : "offline"}`,
       body: `${kv("IP-Adresse", d.ip)}${kv("MAC-Adresse", d.mac)}${kv("Netz", NETS[d.net])}${kv("Verbindung", [d.conn, d.band, d.mbit ? `${d.mbit} Mbit/s` : ""].filter(Boolean).join(" · "))}${kv("Signal", d.signal)}${kv("Zugang über", d.node)}
@@ -11136,9 +11158,9 @@ class HauswerkPanel extends HTMLElement {
         ${u.notes ? `<div class="lbl rr-l"><ha-icon icon="mdi:text-box-outline"></ha-icon>Release-Notes</div>${notes === null || notes === undefined ? `<p class="muted small">werden geladen …</p>` : txt ? `<pre class="up-notes">${esc(txt.slice(0, 6000))}${txt.length > 6000 ? "\n…" : ""}</pre>` : `<p class="muted small">Keine Release-Notes in Home Assistant.</p>`}` : ""}
         <div class="qrow">${u.url ? `<a class="link" href="${esc(u.url)}" target="_blank" rel="noopener"><ha-icon icon="mdi:open-in-new"></ha-icon>Release-Notes öffnen</a>` : ""}<button class="link" data-action="more-info" data-entity="${esc(eid)}"><ha-icon icon="mdi:home-assistant"></ha-icon>In Home Assistant</button></div>
         ${!u.install ? `<p class="muted small">Dieses Update lässt sich nicht aus Home Assistant installieren – am Gerät bzw. in seiner App aktualisieren.</p>` : backup ? `<p class="muted small"><ha-icon icon="mdi:backup-restore"></ha-icon> Vor dem Installieren legt Home Assistant ein Backup an.</p>` : ""}`,
-      foot: `${this._hass?.user?.is_admin ? `${u.install ? `<button class="primary" data-action="upd-do" data-id="${esc(eid)}" data-act="install" ${busy ? "disabled" : ""}><ha-icon icon="mdi:download"></ha-icon>${busy ? "Wird installiert …" : backup ? "Mit Backup installieren" : "Installieren"}</button>` : ""}
+      foot: `${this._sysAdmin ? `${u.install ? `<button class="primary" data-action="upd-do" data-id="${esc(eid)}" data-act="install" ${busy ? "disabled" : ""}><ha-icon icon="mdi:download"></ha-icon>${busy ? "Wird installiert …" : backup ? "Mit Backup installieren" : "Installieren"}</button>` : ""}
         <button class="secondary" data-action="upd-do" data-id="${esc(eid)}" data-act="skip" ${busy ? "disabled" : ""}><ha-icon icon="mdi:debug-step-over"></ha-icon>Überspringen</button>` : ""}
-${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>`}` };
+${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>`}` };
   }
 
   /** Update installieren, überspringen bzw. wieder anzeigen. */
@@ -13374,7 +13396,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       const list = this._status?.dienste?.updates?.skipped || [];
       return { icon: "mdi:debug-step-over", c: "#14b8a6", title: "Übersprungene Updates", sub: "Wartung › Updates",
         body: `<p class="muted">Diese Versionen sind übersprungen. Kommt eine neuere, erscheint das Update wieder von selbst.</p>
-          ${list.map((d) => `<div class="hd-ent"><span><b>${esc(d.name)}</b><small>${esc(d.version || "")}</small></span>${this._hass?.user?.is_admin ? `<button class="secondary small" data-action="upd-do" data-id="${esc(d.id)}" data-act="clear">Wieder anzeigen</button>` : ""}</div>`).join("") || `<p class="muted small">Keine.</p>`}`,
+          ${list.map((d) => `<div class="hd-ent"><span><b>${esc(d.name)}</b><small>${esc(d.version || "")}</small></span>${this._sysAdmin ? `<button class="secondary small" data-action="upd-do" data-id="${esc(d.id)}" data-act="clear">Wieder anzeigen</button>` : ""}</div>`).join("") || `<p class="muted small">Keine.</p>`}`,
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
     }
     if (id === "hhidden") {
@@ -13478,7 +13500,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     if (id === "perf") return this._perfPop();
     if (id === "backup") return { icon: "mdi:content-save-move-outline", c: "#0ea5e9", title: "Sicherung", sub: "Hauswerk · Einstellungen sichern und wiederherstellen",
       body: `<p class="muted">Die Sicherung enthält alle Einstellungen und Gelerntes aller Module: Räume, Heizpläne, Rollwerk- und Lichtwerk-Profile, Geräte der Fertigerkennung, Wartungsaufgaben, Putzwerk-Räume, Benachrichtigungen. Nicht dabei: Protokoll und Wartungs-Fotos.</p>
-        ${this._admin ? `<button class="primary" data-action="backup-export"><ha-icon icon="mdi:download"></ha-icon>Sicherung herunterladen</button>
+        ${this._sysAdmin ? `<button class="primary" data-action="backup-export"><ha-icon icon="mdi:download"></ha-icon>Sicherung herunterladen</button>
         <div class="lbl rr-l"><ha-icon icon="mdi:upload"></ha-icon>Wiederherstellen</div>
         <p class="muted small">Ersetzt alle Einstellungen durch die der Datei. Hauswerk startet dafür kurz neu; die Geräte bleiben unberührt.</p>
         <label class="secondary filebtn"><ha-icon icon="mdi:file-upload-outline"></ha-icon>Datei wählen …<input type="file" accept="application/json,.json" data-backup-file hidden></label>
@@ -15640,6 +15662,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       if (bar) bar.hidden = !this._settingsDirty();
       return;
     }
+    if (t.dataset.set && this._settings && this._tabletLocked()) return; // gesperrtes Tablet: nichts einstellen
     if (t.dataset.set && this._settings) {
       const key = t.dataset.set;
       if (t.type === "checkbox") this._settings[key] = t.checked;
@@ -15715,6 +15738,11 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       return;
     }
     if (el.tagName === "BUTTON") e.preventDefault();
+    // Gesperrtes Tablet: nur ansehen und bedienen – alles andere sperrt hier zentral (nicht nur über ausgeblendete Knöpfe)
+    if (this._tabletLocked() && !LOCKED_OK.has(a)) {
+      this._toast("Tablet ist gesperrt – zum Entsperren 3 Sekunden auf das Hauswerk-Logo drücken");
+      return;
+    }
     // Sprung aus der Hinweis-Liste: Liste schließen, dann Ziel öffnen
     if (el.dataset.hint && this._pop) this._closePop();
     if (el.dataset.gs && this._pop?.id === "search") this._closePop();

@@ -978,7 +978,7 @@ async def ws_weekly(hass: HomeAssistant, connection, msg) -> None:
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/autos", vol.Required("action"): vol.In(["scan", "off", "ignore", "unignore"]),
                                   vol.Optional("automation"): vol.All(str, vol.Match(r"^automation\.[a-z0-9_]+$"))})
-@require_editor
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_autos(hass: HomeAssistant, connection, msg) -> None:
     """Automationen, die sich mit Hauswerk überschneiden: prüfen, ausschalten, „Passt so“ bzw. wieder einblenden."""

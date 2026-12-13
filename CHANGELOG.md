@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.84 – 13. Dezember 2026
+
+- **Gesperrtes Tablet sperrt jetzt zentral.** Bisher waren nur einzelne Knöpfe ausgeblendet; was übrig blieb, ließ sich auslösen (z. B. Updates installieren, wenn das Tablet als Admin angemeldet ist). Jetzt prüft Hauswerk jeden Tipp: Erlaubt sind ansehen, blättern und bedienen – Anwesenheit/Urlaub, Licht, Rollläden, Raumtemperatur, Saugroboter starten, Checklisten abhaken, „Garten belegt“. Alles andere (Einstellungen, Netzwerk/NAS wecken, Updates, Automationen, Alarmanlage, Wartung bearbeiten) erst nach dem Entsperren (3 Sek. aufs Hauswerk-Logo).
+- **System-Aktionen nur für echte Admins:** NAS wecken und Netzwerk-Geräte merken, Updates installieren, Automationen ausschalten, Sicherung, Leistung zurücksetzen und Start-Dashboard – auch wenn „Alle Benutzer dürfen ändern“ eingeschaltet ist, sind diese Knöpfe für Benutzer ohne Admin-Rechte ausgeblendet; „Automationen aufräumen“ prüft das jetzt auch auf dem Server.
+
 ## 2026.12.83 – 13. Dezember 2026
 
 - **Sicherheits-Check: „Kein Backup gefunden“, obwohl es Backups gibt.** Der Check kannte nur die englisch benannten Backup-Sensoren; in einem deutschen Home Assistant heißt der Sensor `sensor.backup_letztes_erfolgreiches_automatisches_backup`. Jetzt werden beide erkannt.
