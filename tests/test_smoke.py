@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -6075,6 +6075,106 @@ def test_wachwerk_klingel_weitere_gongs(hw):
             assert any(x["title"] == "Klingel-Test" for x in log.entries)
         finally:
             hev.async_call_later = orig
+        await ww.async_stop()
+
+    asyncio.run(run())
+
+
+def test_automationen_ueberschneidung(hw):
+    """Automationen aufräumen: eingeschaltete Automation, die eine von Hauswerk gesteuerte Entität bzw. ein Gerät davon benutzt."""
+    A = importlib.import_module("hw.automationen")
+    hass = Hass()
+    REG.clear()
+    REG["event.s_klingeltaster_ch1"] = types.SimpleNamespace(entity_id="event.s_klingeltaster_ch1", device_id="dev_bell", platform="homematicip_local")
+    hass.set("automation.heizung_wohnzimmer", "on", {}, "Heizung Wohnzimmer")
+    hass.set("automation.klingeltest", "on", {}, "Haustürklingel")
+    hass.set("automation.alt", "off", {}, "Alte Automation")
+    hass.set("automation.pool", "on", {}, "Poolpumpe")
+    hass.set("climate.wohnzimmer", "heat", {}, "Wohnzimmer Thermostat")
+    hass.set("event.s_klingeltaster_ch1", "unknown", {}, "Klingeltaster")
+    refs = {"automation.heizung_wohnzimmer": (["climate.wohnzimmer", "sensor.temp"], []), "automation.klingeltest": ([], ["dev_bell"]),
+            "automation.alt": (["climate.wohnzimmer"], []), "automation.pool": (["switch.pool"], [])}
+    _mod("homeassistant.components")
+    _mod("homeassistant.components.automation", entities_in_automation=lambda h, a: refs[a][0], devices_in_automation=lambda h, a: refs[a][1])
+    D = hw.const
+    hass.data[D.DOMAIN] = {
+        D.MODULE_HEATING: types.SimpleNamespace(rooms={"wz": {"name": "Wohnzimmer", "climates": ["climate.wohnzimmer"]}}),
+        D.MODULE_SECURITY: types.SimpleNamespace(settings={"ww_bell_sound": "siren.mp3"}, entities=lambda: {"bell": "event.s_klingeltaster_ch1"}),
+    }
+    res = A.scan(hass)
+    assert [a["id"] for a in res] == ["automation.klingeltest", "automation.heizung_wohnzimmer"], res
+    h = res[1]["hits"][0]
+    assert h["module"] == "Heizwerk" and "Wohnzimmer" in h["what"] and h["name"] == "Wohnzimmer Thermostat"
+    assert res[0]["hits"][0]["module"] == "Wachwerk"   # über das Gerät (Geräte-Auslöser)
+    assert [a["id"] for a in A.scan(hass, ["automation.klingeltest"])] == ["automation.heizung_wohnzimmer"]
+
+
+def test_grundlast_detektiv(hw):
+    """Grundlast nachts (Median 7 Nächte) in W, kWh und €/Jahr, Geräte nachts, Rest; Monatsprognose aus den letzten 7 Tagen."""
+    NOW[0] = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+    hass = Hass()
+    W = hw.kw_watch.KwWatch(hass, types.SimpleNamespace(add=lambda *a, **k: None), types.SimpleNamespace(settings={}), lambda: {})
+    start = datetime(2026, 12, 1, tzinfo=hw.kw_watch.dt_util.get_default_time_zone())
+
+    async def fake_stats(ids, s, period, types_):
+        out = {}
+        for sid in ids:
+            rows = []
+            for d in range(7):
+                for h in range(24):
+                    t = (datetime(2026, 12, 6 + d, h, tzinfo=TZ)).timestamp()
+                    rows.append({"start": t, "change": (0.012 if sid == "sensor.kuehl" else 0.004) if 1 <= h < 5 else 0.05})
+            out[sid] = rows
+        return out
+    W._stats = fake_stats
+    imp_rows = [{"start": datetime(2026, 12, d, h, tzinfo=TZ).timestamp(), "change": 0.5} for d in range(1, 13) for h in range(24)]
+    prefs = {"energy_sources": [{"type": "grid", "flow_from": [{"stat_energy_from": "sensor.bezug", "number_energy_price": 0.32}]}]}
+    rep = asyncio.run(W._base_report(prefs, {"imp": ["sensor.bezug"]}, {"sensor.bezug": imp_rows}, [150, 160, 155, 158, 152, 149, 151, 300], {"sensor.kuehl": "Kühlschrank", "sensor.tv": "Fernseher"}))
+    assert rep["night_w"] == 155 and rep["year_kwh"] == round(155 * 8.76) and rep["year_eur"] == round(155 * 8.76 * 0.32, 2), rep
+    assert [d["name"] for d in rep["devices"]] == ["Kühlschrank", "Fernseher"] and rep["devices"][0]["w"] == 12.0
+    assert rep["rest_w"] == 155 - 16
+    m = rep["month"]
+    assert m["so_far"] == 144.0 and m["per_day"] == 12.0 and m["forecast"] == round(144 + 12 * 19) and m["eur_forecast"] == round((144 + 12 * 19) * 0.32, 2)
+    assert m["name"] == "Dezember"
+
+
+def test_wachwerk_draussen_sichern(hw):
+    """Checkliste „Draußen sichern“: bei Sturmböen in der Vorhersage einmal am Tag, abhaken, alles erledigt → weg;
+    erster Frost der Saison → „winterfest machen“ (einmal je Saison)."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        now = NOW[0].timestamp()
+        haus.hourly = [{"ts": now + 3600, "gust": 95, "temp": 6}]
+        ww._prep_check(now)
+        pr = ww.status()["prep"]
+        assert pr and pr["kind"] == "storm" and "Sturmböen bis 95 km/h" in pr["title"] and "Trampolin sichern" in pr["items"], pr
+        for _ in range(3):
+            await asyncio.sleep(0)
+        assert any("Draußen sichern" in h["title"] for h in haus.notify_hist)
+        assert ww.prep_tick(0)["done"] == [0]
+        assert ww.prep_tick(0)["done"] == []
+        n = len(haus.notify_hist)
+        ww._prep_check(now + 600)
+        await asyncio.sleep(0)
+        assert len(haus.notify_hist) == n   # nicht doppelt am selben Tag
+        assert ww.prep_tick(all_=True) is None and ww.status()["prep"] is None
+        ww._prep_check(now + 1200)
+        assert ww.status()["prep"] is None   # erledigt bleibt erledigt (heute)
+        # erster Frost der Saison
+        haus.hourly = []
+        ww.outside = lambda: {"frost": {"min": -3.0, "at": now + 12 * 3600}}
+        ww._prep_check(now + 1800)
+        pr = ww.status()["prep"]
+        assert pr["kind"] == "frost" and "winterfest" in pr["title"] and "Bewässerung entleeren" in pr["items"]
+        ww.prep_tick(close=True)
+        ww._prep_check(now + 3600)
+        assert ww.status()["prep"] is None   # nur einmal je Saison
         await ww.async_stop()
 
     asyncio.run(run())

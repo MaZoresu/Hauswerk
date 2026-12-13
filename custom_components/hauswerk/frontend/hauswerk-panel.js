@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.79";
+const VERSION = "2026.12.80";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -723,7 +723,7 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
   ["prevent_opening_after_ventilation_end", "Nach dem Lüften nicht öffnen"], ["prevent_opening_multiple_times", "Nur einmal am Tag öffnen"],
   ["prevent_closing_multiple_times", "Nur einmal am Tag schließen"], ["prevent_shading_multiple_times", "Nur einmal am Tag beschatten"]];
 // Pop-ups, die zu den zentralen Hauswerk-Einstellungen gehören (alle anderen gehören zu Heizwerk)
-const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "brief", "weekly", "year", "updates"];
+const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "brief", "weekly", "year", "updates", "autos"];
 // Kategorien des Protokolls (Filter-Chips); off = standardmäßig ausgeblendet
 const LOG_CATS = {
   presence: { name: "Anwesenheit", icon: "mdi:home-account", c: "#8b5cf6" },
@@ -3169,7 +3169,22 @@ class HauswerkPanel extends HTMLElement {
       else for (const i of (x.issues || []).filter((i) => i.lvl === "bad" || i.id.startsWith("drive:"))) add("netzwerk", "mdi:harddisk", `${x.name}: ${i.text}`, "", "netsrv");
     }
     if (this._nwSt().nas?.backup?.failed) add("netzwerk", "mdi:backup-restore", "Backup fehlgeschlagen", this._nwSt().nas.backup.failed.why || "", "netsrv");
+    const pr = ws.prep;
+    if (pr) { const open = pr.items.length - (pr.done || []).length;
+      out.push({ mod: "wachwerk", lvl: "info", icon: pr.kind === "frost" ? "mdi:snowflake-alert" : "mdi:weather-windy", text: pr.kind === "frost" ? "Winterfest machen" : "Draußen sichern", sub: `${open} von ${pr.items.length} offen`, action: "tab", data: { tab: "security" } }); }
+    const au = this._status?.dienste?.autos || [];
+    if (au.length) out.push({ mod: "hauswerk", lvl: "info", icon: "mdi:robot-confused-outline", text: `${au.length} ${au.length === 1 ? "Automation macht" : "Automationen machen"}, was Hauswerk schon tut`, sub: au.slice(0, 2).map((a) => a.name).join(", "), action: "pop-open", data: { pop: "autos" } });
     return out;
+  }
+
+  /** Checkliste „Draußen sichern“ (Sturm bzw. erster Frost): abhaken, alles erledigt, ausblenden. */
+  _wwPrepCard(pr) {
+    if (!pr) return "";
+    const done = new Set(pr.done || []);
+    const frost = pr.kind === "frost";
+    return `<section class="card mc-card ww-prep ${frost ? "frost" : "storm"}" id="ww-prep"><div class="mc-ch"><span><ha-icon icon="${frost ? "mdi:snowflake-alert" : "mdi:weather-windy"}"></ha-icon> ${esc(pr.title)}</span><small>${done.size}/${pr.items.length}</small></div>
+      ${pr.items.map((x, i) => `<button class="ww-prep-i ${done.has(i) ? "on" : ""}" data-action="ww-prep" data-i="${i}"><ha-icon icon="${done.has(i) ? "mdi:checkbox-marked-circle" : "mdi:checkbox-blank-circle-outline"}"></ha-icon><span>${esc(x)}</span></button>`).join("")}
+      <div class="qrow"><button class="secondary" data-action="ww-prep" data-all="1"><ha-icon icon="mdi:check-all"></ha-icon>Alles erledigt</button><button class="link" data-action="ww-prep" data-close="1">Ausblenden</button></div></section>`;
   }
 
   /** Alle Störungen und Warnungen mit Modul – gemeinsame Quelle für „Zu tun“, Modul-Leisten und Bildschirmschoner. */
@@ -3179,7 +3194,7 @@ class HauswerkPanel extends HTMLElement {
 
   _todoCalc(withWarn) {
     const seen = new Set();
-    return [...this._hints().filter((h) => this._hintErr(h) || (withWarn && h.lvl === "warn")), ...this._extraTodos()]
+    return [...this._hints().filter((h) => this._hintErr(h) || (withWarn && h.lvl === "warn")), ...this._extraTodos().filter((h) => withWarn || h.lvl !== "info")]
       .map((h) => ({ ...h, mod: this._hintMod(h) }))
       .filter((h) => { const k = `${h.text}|${h.sub || ""}`; if (seen.has(k)) return false; seen.add(k); return true; });
   }
@@ -5853,6 +5868,7 @@ class HauswerkPanel extends HTMLElement {
         ${ws.wx?.threat && !ws.wx?.active ? `<div class="mc-ww-li"><ha-icon icon="mdi:weather-lightning"></ha-icon><span><b>${esc(ws.wx.threat.what)} ab ${hm(ws.wx.threat.ts)} Uhr</b><small>laut Vorhersage</small></span></div>` : ""}
         ${hasWarnSrc && !(ws.warnings || []).length && !ws.wx?.active ? `<div class="mc-ww-li ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span><b>Keine Warnung aktiv</b><small>${(ws.entities?.warn || []).length} Warnquelle${(ws.entities?.warn || []).length === 1 ? "" : "n"} (NINA, DWD)</small></span></div>` : ""}
         ${outRows}${pollB}</section>` : "";
+    const prepC = this._wwPrepCard(ws.prep);
     const alarmC = ws.alarm ? `<section class="card mc-card"><div class="mc-ch"><span>Alarmanlage</span></div>
         <div class="mc-ww-big" style="--c:${alarm[2]}"><ha-icon icon="${alarm[1]}"></ha-icon><span><b>${esc(alarm[0])}</b><small>${esc(this._entityName(ws.alarm.entity))}</small></span></div>
         <div class="mc-ww-btns">${ws.alarm.code ? `<p class="muted small">Braucht einen Code – bitte in der Alarmanlage selbst schalten.</p>` : this._wwAlarmBtns(ws.alarm, "mc-chip")}</div></section>` : "";
@@ -5891,7 +5907,7 @@ class HauswerkPanel extends HTMLElement {
     if (T) {
       // Wand-Tablet: feste Spalten – Schutz (Alarmanlage, Türen, Melder) · Draußen (Klingel, Wetter, Garten) · Haus & System; Auffälliges je Spalte nach oben
       const A = [alarmC, ...pick([doorCard, detCard])].filter(Boolean);
-      const B = pick([warnCard, [bell, false], guardCard]);
+      const B = [prepC, ...pick([warnCard, [bell, false], guardCard])].filter(Boolean);
       const Cc = pick([techCard, secCard]);
       const col = (l) => `<div class="mc-col">${l.join("")}</div>`;
       const n = (this.clientWidth || window.innerWidth) <= 1100 ? 2 : 3;
@@ -5899,7 +5915,7 @@ class HauswerkPanel extends HTMLElement {
       return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3 mc-cols mc-ww-fix">${grid}</div></div>`;
     }
     const order = pick([warnCard, techCard, secCard, detCard, doorCard, guardCard, [alarmC, false], [bell, false]]);
-    return `<div class="mc-page">${head}${order.join("")}${todayC}</div>`;
+    return `<div class="mc-page">${head}${prepC}${order.join("")}${todayC}</div>`;
   }
 
   // ------------------------------------------------------------ Putzwerk (Saugroboter)
@@ -6466,6 +6482,8 @@ class HauswerkPanel extends HTMLElement {
             ${this._setRow("wwxw", "Offene Fenster melden", `bei Warnung bzw. Gewitter oder Sturmböen in den nächsten ${hours} Std. laut Vorhersage`, sw("ww_wx_windows"), "Fenster aus Heizwerk – z. B. „Gewitter ab 18:00 Uhr – 2 Fenster offen“.")}`}</div>
             ${off ? "" : `<label class="field narrow"><span><ha-icon icon="mdi:clock-alert-outline"></ha-icon> Vorwarnzeit aus der Vorhersage</span><select data-set="ww_wx_hours">${[1, 2, 3, 4, 6].map((h) => `<option value="${h}" ${Number(hours) === h ? "selected" : ""}>${h} Std.</option>`).join("")}</select></label>
             <div class="field"><span><ha-icon icon="mdi:storefront-outline"></ha-icon> Markisen${lz("ww_awnings", "Geräteklasse „Markise“ bzw. „Markise“ im Namen")}</span>${this._picker("ww_awnings", p.ww_awnings || [])}</div>`}
+            ${off ? "" : `<label class="field"><span><ha-icon icon="mdi:format-list-checks"></ha-icon> Draußen sichern – Checkliste bei Sturm und Gewitter (eine Zeile je Punkt)</span><textarea rows="5" data-set="ww_wx_list" data-lines="1" ${this._admin ? "" : "disabled"}>${esc((p.ww_wx_list || []).join("\n"))}</textarea></label>
+              <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Kommt einmal am Tag mit der Warnung bzw. Vorhersage – als Nachricht und zum Abhaken unter Wachwerk. Leer = keine Checkliste.</p>`}
             ${wx.threat ? `<p class="muted small"><ha-icon icon="mdi:weather-lightning"></ha-icon>Vorhersage: ${esc(wx.threat.what)} ab ${new Date(wx.threat.ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr.</p>` : ""}` };
       }
       case "wwwater":
@@ -6535,6 +6553,7 @@ class HauswerkPanel extends HTMLElement {
       case "wwout":
         return { icon: "mdi:thermometer-alert", c: "#38bdf8", title: "Frost, UV & Hitze", sub: "Wachwerk · aus der Stunden-Vorhersage",
           body: `<div class="wxrows">${this._setRow("wwfr", "Frostschutz außen", "abends bei Frost in der Nacht (Okt–Apr)", sw("ww_frost"), "Erinnert an Außenwasserhahn, Gartenschlauch, Gartenleitung und Kübelpflanzen.")}</div>
+            <label class="field"><span><ha-icon icon="mdi:format-list-checks"></ha-icon> Winterfest – Checkliste beim ersten Frost der Saison</span><textarea rows="5" data-set="ww_frost_list" data-lines="1" ${this._admin ? "" : "disabled"}>${esc((p.ww_frost_list || []).join("\n"))}</textarea></label>
             <div class="row2"><label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Um</span><input type="time" data-set="ww_frost_time" value="${esc(p.ww_frost_time || "18:00")}"></label>
             <label class="field narrow"><span><ha-icon icon="mdi:thermometer"></ha-icon> Unter</span>${minutes("ww_frost_temp", 0, -10, 5, 1, "°C")}</label></div>
             <div class="wxrows">${this._setRow("wwuv", "UV & Hitze", "morgens, wenn es heute so weit kommt", sw("ww_uv"), "UV-Index aus der Vorhersage (nicht jeder Wetterdienst liefert ihn) und Höchsttemperatur.")}</div>
@@ -6686,6 +6705,24 @@ class HauswerkPanel extends HTMLElement {
             ${this._setRow("hdub", "Vorher Backup", "bei Updates, die es anbieten (Home Assistant, Add-ons)", sw("hd_updates_backup"), "Home Assistant legt vor der Installation ein Backup an.")}</div>
             <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Nachricht ab</span><input type="time" data-set="hd_updates_time" value="${esc(p.hd_updates_time || "18:00")}" ${dis}></label>
             <p class="muted small">Die Nachricht kommt einmal am Tag, nur wenn neue Versionen dazugekommen sind. Ob und wohin: Benachrichtigungen › Hauswerk › Updates warten (Standard: nur Protokoll).</p>` };
+      case "autos": {
+        const d = this._pop?.draft || {};
+        if (!d.autosLoaded) { this._pop.draft = { ...d, autosLoaded: true }; this._ws({ type: "hauswerk/dienste/autos", action: "scan" }).then((res) => { if (this._pop?.id === "autos") { this._pop.draft = { ...this._pop.draft, autos: res.autos, ignored: res.ignored }; this._renderPop(); } }).catch(() => {}); }
+        const list = d.autos ?? hd.autos ?? [];
+        const ign = d.ignored ?? hd.autos_ignored ?? 0;
+        const LOGO = { Heizwerk: "heizen", Rollwerk: "rollwerk", Lichtwerk: "lichtwerk", Wachwerk: "wachwerk", Putzwerk: "putzwerk", Beetwerk: "beetwerk", Kraftwerk: "kraftwerk", Druckwerk: "druckwerk" };
+        const when = (iso) => { if (!iso) return "noch nie gelaufen"; const t = new Date(iso); return `zuletzt ${t.toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })} ${t.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`; };
+        return { icon: "mdi:robot-confused-outline", c: "#f59e0b", title: "Automationen aufräumen", sub: "Hauswerk · Überschneidungen mit Home Assistant",
+          body: `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Diese eingeschalteten Automationen benutzen Geräte, um die sich Hauswerk schon kümmert. Dann schaltet womöglich beides – z. B. zwei Gongs, zwei Nachrichten oder ein Thermostat, das hin und her springt. Hauswerk schaltet nichts von selbst ab.</p>
+            ${list.length ? list.map((a) => `<div class="au-card">
+              <div class="au-h"><ha-icon icon="mdi:robot-outline"></ha-icon><span class="grow"><b>${esc(a.name)}</b><small>${esc(when(a.last))}</small></span></div>
+              ${a.hits.map((h) => `<p class="au-hit"><span class="au-logo">${MODULE_LOGOS[LOGO[h.module]] || ""}</span><span><b>${esc(h.module)}</b> ${esc(h.what)}<small>${esc(h.name)}</small></span></p>`).join("")}
+              ${this._admin ? `<div class="qrow"><button class="secondary" data-action="autos" data-do="off" data-id="${esc(a.id)}"><ha-icon icon="mdi:power"></ha-icon>Ausschalten</button><button class="link" data-action="autos" data-do="ignore" data-id="${esc(a.id)}">Passt so</button><span class="grow"></span><a class="link" href="/config/automation/edit/${esc(a.id.split(".")[1])}" target="_top">ansehen</a></div>` : ""}
+            </div>`).join("") : this._okCard(true).replace("Nichts zu tun", "Keine Überschneidung")}
+            ${ign ? `<p class="muted small">${ign} als „Passt so“ ausgeblendet · <button class="link inline" data-action="autos" data-do="unignore">wieder zeigen</button></p>` : ""}
+            <p class="muted small">„Ausschalten“ deaktiviert die Automation nur (in Home Assistant jederzeit wieder einschaltbar). Der Link „ansehen“ öffnet sie im Editor.</p>`,
+          foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+      }
       case "brief": {
         const BL = [["warn", "⚠️", "Warnungen & Nacht"], ["weather", "🌤️", "Wetter"], ["cal", "📅", "Termine"], ["heat", "🔥", "Heizung & Fenster"], ["energy", "⚡", "Strom & Geräte"],
           ["waste", "🗑️", "Müll & Wartung"], ["garden", "🌱", "Garten"], ["clean", "🧹", "Putzen"], ["tech", "🖥️", "Drucker & Netzwerk"]];
@@ -8331,8 +8368,29 @@ class HauswerkPanel extends HTMLElement {
     const today = `<div class="mc-sec">Heute <button class="link tiny" data-action="tab" data-tab="kwrep">Bericht</button></div>${kpis}`;
     const head = `<div id="kw-brief">${this._mcKwHead(fl, st)}</div>`;
     const fc = this._kwForecastCard(fl);
-    if (T) return `<div class="mc-page mc-kw-wall">${head}<div class="mc-kw2"><div>${flow}</div><div>${today}${fc}</div></div></div>`;
-    return `<div class="mc-page">${head}${flow}${today}${fc}</div>`;
+    const bm = this._kwBaseMonthCard();
+    if (T) return `<div class="mc-page mc-kw-wall">${head}<div class="mc-kw2"><div>${flow}${bm}</div><div>${today}${fc}</div></div></div>`;
+    return `<div class="mc-page">${head}${flow}${today}${fc}${bm}</div>`;
+  }
+
+  /** Grundlast-Detektiv (Kraftwerk-Wächter, täglich): Grundlast nachts in W und €/Jahr, Geräte, die nachts laufen,
+   *  und wo der Netzbezug am Monatsende landet. */
+  _kwBaseMonthCard() {
+    const b = this._status?.kw_watch?.base;
+    if (!b || (b.night_w == null && !b.month)) return "";
+    const m = b.month;
+    const k = (icon, c, val, cap, sub = "") => `<div class="kk" style="--c:${c}"><ha-icon icon="${icon}"></ha-icon><b>${val}</b><small>${esc(cap)}</small>${sub ? `<em>${esc(sub)}</em>` : ""}</div>`;
+    const devs = (b.devices || []).slice(0, 4);
+    const max = Math.max(1, b.night_w || 0, ...devs.map((d) => d.w));
+    return `<section class="card mc-card kw-bm"><div class="mc-ch"><span>Grundlast & Monat</span><button class="link tiny" data-action="tab" data-tab="kwrep">Bericht</button></div>
+      <div class="kks kw-bm-k">
+        ${b.night_w != null ? k("mdi:power-sleep", "#0ea5e9", this._kwFmt(b.night_w), "Grundlast nachts", b.year_eur != null ? `${this._kwEur(b.year_eur)} im Jahr` : `${fmt(b.year_kwh, 0)} kWh im Jahr`) : ""}
+        ${m ? k("mdi:calendar-month-outline", "var(--en-grid)", this._kwKwh(m.so_far), `${m.name} bisher`, m.eur_so_far != null ? this._kwEur(m.eur_so_far) : "") : ""}
+        ${m ? k("mdi:chart-timeline-variant-shimmer", "#a855f7", `≈ ${this._kwKwh(m.forecast)}`, "Monatsende", m.eur_forecast != null ? `ca. ${this._kwEur(m.eur_forecast)}` : `${fmt(m.per_day, 1)} kWh am Tag`) : ""}
+      </div>
+      ${devs.length ? `<div class="kw-bm-devs"><small class="muted">Nachts aktiv (1–5 Uhr, Median 7 Nächte)</small>${devs.map((d) => `<div class="kw-bm-row"><span class="grow">${esc(d.name)}</span><span class="kw-bm-bar"><i style="width:${Math.round(100 * d.w / max)}%"></i></span><b>${this._kwFmt(d.w)}</b><small>${d.year_eur != null ? this._kwEur(d.year_eur) : `${d.year_kwh} kWh`}/Jahr</small></div>`).join("")}
+        ${b.rest_w ? `<div class="kw-bm-row rest"><span class="grow">ohne eigene Messung</span><span class="kw-bm-bar"><i style="width:${Math.round(100 * b.rest_w / max)}%"></i></span><b>${this._kwFmt(b.rest_w)}</b><small>Router, Standby und alles ohne Messsteckdose</small></div>` : ""}</div>` : ""}
+      ${m ? `<p class="muted small">Prognose: bisher ${m.days} ${m.days === 1 ? "Tag" : "Tage"}, Rest mit dem Schnitt der letzten 7 Tage (${fmt(m.per_day, 1)} kWh am Tag).</p>` : ""}</section>`;
   }
 
   /** Auffälliges aus dem Kraftwerk-Wächter (Stromfresser, Grundlast, Störungen). */
@@ -12288,6 +12346,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
               : (rd.entities || []).length ? "Sensor gerade ohne Wert" : "Kein Duty-Cycle-Sensor gefunden",
             warn: !!rd.busy, words: "funk duty cycle homematic ccu auslastung befehle drosseln" };
         })(),
+        { g: "System", id: "autos", icon: "mdi:robot-confused-outline", c: ((this._status?.dienste?.autos) || []).length ? "#f59e0b" : "#64748b", title: "Automationen aufräumen", sum: ((this._status?.dienste?.autos) || []).length ? `${(this._status?.dienste?.autos).length} doppelt mit Hauswerk · ${(this._status?.dienste?.autos).slice(0, 2).map((a) => a.name).join(", ")}` : "keine Überschneidung mit Hauswerk", val: String(((this._status?.dienste?.autos) || []).length || ""), warn: !!((this._status?.dienste?.autos) || []).length, words: "automation automationen doppelt aufräumen überschneidung abschalten home assistant" },
         { g: "System", id: "backup", icon: "mdi:content-save-move-outline", c: "#0ea5e9", title: "Sicherung",
           sum: "Alle Einstellungen als Datei sichern und wiederherstellen", words: "sicherung backup export import wiederherstellen datei speichern übertragen" },
         { g: "System", id: "perf", icon: "mdi:speedometer", c: "#64748b", title: "Leistung",
@@ -13465,7 +13524,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
     const BWA = { bwzones: ["bwwater", "zones"], bwprice: ["bwwater", "plan"], bwtake: ["bwwater", "take"], bwheat: ["bwwatch", "heat"], bwseason: ["bwwatch", "season"], bwplanw: ["bwplan", "weather"], bwplanx: ["bwplan", "dev"] };
     if (BWA[id] && this._pop?.draft) { if (!this._pop.draft.t) this._pop.draft.t = BWA[id][1]; id = BWA[id][0]; }
     const bwTabs = (list) => { const t = this._pop?.draft?.t || list[0][0]; return `<nav class="segs small rwc-tabs">${list.map(([v, l, i]) => `<button class="seg ${t === v ? "on" : ""}" data-action="bw-tab" data-v="${v}"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</nav>`; };
-    if (["maint", "brief", "weekly", "year", "updates"].includes(id)) return this._hdPop(id, p, { sw, head, dis });
+    if (["maint", "brief", "weekly", "year", "updates", "autos"].includes(id)) return this._hdPop(id, p, { sw, head, dis });
     const rooms = this._rooms();
     const st = s.rooms || {};
     const date = (iso, time = false) =>
@@ -15584,7 +15643,8 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       if (t.type === "checkbox") this._settings[key] = t.checked;
       else if (t.type === "number") {
         if (t.value !== "") this._settings[key] = Number(t.value); // leer = alten Wert behalten
-      } else this._settings[key] = t.value || null;
+      } else if (t.dataset.lines) this._settings[key] = t.value.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 12);
+      else this._settings[key] = t.value || null;
       // Andere Wetterquelle oder Zone: Werte im Pop-up sofort aktualisieren
       if (isChange && ["weather_entity", "outside_sensor", "home_zone"].includes(key)) this._refreshSettings();
       // Schalter und Auswahllisten speichern sofort (Zahlen- und Textfelder mit „Speichern“)
@@ -16484,6 +16544,23 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         this._settings.hd_tasks = (this._settings.hd_tasks || []).filter((x) => x.id !== el.dataset.id);
         await this._instantSave("hd_tasks");
         await this._hdReload();
+        break;
+      }
+      case "ww-prep": {
+        const res = await this._ws({ type: "hauswerk/wachwerk/prep", ...(el.dataset.i != null ? { idx: Number(el.dataset.i) } : {}), all: el.dataset.all === "1", close: el.dataset.close === "1" });
+        if (this._status?.wachwerk) this._status.wachwerk.prep = res?.prep || null;
+        if (!res?.prep && el.dataset.close !== "1") this._toast("Draußen gesichert");
+        this._memoGen = (this._memoGen || 0) + 1;
+        this._renderMain();
+        break;
+      }
+      case "autos": {
+        const res = await this._ws({ type: "hauswerk/dienste/autos", action: el.dataset.do, ...(el.dataset.id ? { id: el.dataset.id } : {}) });
+        if (this._status?.dienste) { this._status.dienste.autos = res.autos; this._status.dienste.autos_ignored = res.ignored; }
+        if (this._pop) this._pop.draft = { ...(this._pop.draft || {}), autos: res.autos, ignored: res.ignored };
+        if (el.dataset.do === "off") this._toast("Automation ausgeschaltet");
+        this._memoGen = (this._memoGen || 0) + 1;
+        this._renderPop();
         break;
       }
       case "ww-gong-add":
@@ -20423,6 +20500,26 @@ button:active, .mc-tile:active, [role="button"]:active { transform:scale(.97); f
  
 .ws-l .now-box { margin:6px 0 0; flex:1; min-height:0; overflow:hidden; }
 .ws-l .now-t b { font-size:16px; } .ws-l .now-t small { font-size:13px; }
+/* Draußen sichern */
+.ww-prep .mc-ch span { display:flex; align-items:center; gap:6px; } .ww-prep .mc-ch ha-icon { --mdc-icon-size:18px; color:var(--mc-warn); } .ww-prep.frost .mc-ch ha-icon { color:#38bdf8; }
+.ww-prep-i { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; padding:8px 4px; border-bottom:1px solid var(--line); font-size:14.5px; }
+.ww-prep-i ha-icon { --mdc-icon-size:22px; color:var(--muted); flex:none; transition:color .2s, transform .2s; }
+.ww-prep-i.on ha-icon { color:var(--mc-on); transform:scale(1.08); } .ww-prep-i.on span { color:var(--muted); text-decoration:line-through; }
+.ww-prep .qrow { margin-top:10px; }
+/* Automationen aufräumen */
+.au-card { border:1px solid var(--line); border-radius:14px; padding:10px 12px; margin:10px 0; background:var(--card); }
+.au-h { display:flex; align-items:center; gap:10px; } .au-h ha-icon { --mdc-icon-size:20px; color:#f59e0b; } .au-h b { display:block; } .au-h small { color:var(--muted); font-size:12px; }
+.au-hit { display:flex; align-items:flex-start; gap:8px; margin:8px 0 0; font-size:13.5px; } .au-hit small { display:block; color:var(--muted); font-size:12px; }
+.au-logo svg { width:22px; height:22px; display:block; border-radius:6px; }
+.au-card .qrow { margin-top:10px; align-items:center; }
+/* Grundlast & Monat */
+.kw-bm-k { grid-template-columns:repeat(3, minmax(0, 1fr)) !important; } .kw-bm-k .kk b { font-size:18px; }
+.kw-bm-devs { margin-top:10px; display:grid; gap:6px; } .kw-bm-devs > small { font-size:12px; }
+.kw-bm-row { display:grid; grid-template-columns:minmax(0,1fr) 70px auto; align-items:center; column-gap:10px; font-size:13.5px; }
+.kw-bm-row small { grid-column:1 / -1; color:var(--muted); font-size:11.5px; margin-top:-2px; }
+.kw-bm-bar { height:6px; border-radius:99px; background:color-mix(in srgb, #0ea5e9 15%, transparent); overflow:hidden; } .kw-bm-bar i { display:block; height:100%; background:#0ea5e9; border-radius:inherit; }
+.kw-bm-row.rest .kw-bm-bar i { background:var(--muted); }
+
 /* Morgen-Briefing */
 .br-times { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 14px; }
 .br-blocks { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; }

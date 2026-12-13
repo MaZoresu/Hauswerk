@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.80 – 13. Dezember 2026
+
+- **Neu: Automationen aufräumen** (Einstellungen › Hauswerk › System). Hauswerk findet eingeschaltete Home-Assistant-Automationen, die Geräte benutzen, um die sich Hauswerk schon kümmert – Heizkörper (Heizwerk), Rollläden, Leuchten, Klingel, Gong und Klingel-Licht (Wachwerk), Saugroboter und Garage, Mähroboter und Bewässerungsventile, Überschuss-Steckdosen, Drucker-Steckdose – auch über Geräte-Auslöser. Je Automation steht, was Hauswerk damit macht; „Ausschalten“ deaktiviert sie, „Passt so“ blendet sie aus, „ansehen“ öffnet den Editor. Hauswerk schaltet nichts von selbst ab. Unter „Zu tun“ als Info.
+- **Grundlast & Monat** auf der Kraftwerk-Startseite: Grundlast nachts in W und €/Jahr, welche gemessenen Geräte nachts laufen (1–5 Uhr, Median 7 Nächte) und der Rest ohne Messung, Netzbezug des Monats bisher und hochgerechnet aufs Monatsende (Schnitt der letzten 7 Tage, mit Strompreis aus dem Energie-Dashboard). Täglich neu berechnet.
+- **Draußen sichern:** Bei Sturmböen oder Gewitter (Warnung oder Vorhersage) kommt einmal am Tag eine Checkliste – Gartenmöbel, Sonnenschirm, Trampolin, Pool, Mülltonnen; beim ersten Frost der Saison einmal „winterfest machen“ – Außenwasserhahn, Gartenleitung, Bewässerung, Kübelpflanzen, Pool. Als Nachricht (mit „Alles erledigt“) und als Karte unter Wachwerk zum Abhaken, unter „Zu tun“ als Info. Die Punkte sind frei einstellbar (Wetter-Schutz bzw. Frost, UV & Hitze).
+
 ## 2026.12.79 – 13. Dezember 2026
 
 - **Internet-Kachel:** zeigt jetzt „online“ bzw. „offline“ statt „da“/„weg“ (auch im Fenster „Internet“).

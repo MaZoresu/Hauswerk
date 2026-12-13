@@ -407,6 +407,8 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("ww_wx_windows"): bool,
         vol.Optional("ww_wx_hours"): vol.All(vol.Coerce(int), vol.Range(min=1, max=12)),
         vol.Optional("ww_wx_hail"): bool,
+        vol.Optional("ww_wx_list"): vol.All([vol.All(str, vol.Length(min=1, max=80))], vol.Length(max=12)),
+        vol.Optional("ww_frost_list"): vol.All([vol.All(str, vol.Length(min=1, max=80))], vol.Length(max=12)),
         vol.Optional("ww_pollen"): bool,
         vol.Optional("ww_guard"): bool,
         vol.Optional("ww_guard_when"): vol.In(["away_night", "away", "night", "always"]),
@@ -973,6 +975,19 @@ async def ws_weekly(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], rep)
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/autos", vol.Required("action"): vol.In(["scan", "off", "ignore", "unignore"]),
+                                  vol.Optional("id"): vol.All(str, vol.Match(r"^automation\.[a-z0-9_]+$"))})
+@require_editor
+@websocket_api.async_response
+async def ws_autos(hass: HomeAssistant, connection, msg) -> None:
+    """Automationen, die sich mit Hauswerk überschneiden: prüfen, ausschalten, „Passt so“ bzw. wieder einblenden."""
+    hd = _hd(hass)
+    if hd is None:
+        return _not_ready(connection, msg)
+    res = hd._autos_scan(force=True) if msg["action"] == "scan" else await hd.async_autos(msg["action"], msg.get("id"), by=_who(connection))
+    connection.send_result(msg["id"], {"autos": res, "ignored": len(hd._persist.get("auto_ignore") or [])})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/brief", vol.Optional("send", default=False): bool,
                                   vol.Optional("blocks"): vol.All([vol.In(["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"])], vol.Length(max=12))})
 @require_editor
@@ -1000,6 +1015,17 @@ async def ws_year(hass: HomeAssistant, connection, msg) -> None:
     if msg["send"] and connection.user and connection.user.is_admin:
         _haus(hass).send(_haus(hass).channels_for("weekly"), rep["title"], rep["text"], key="yearly:test", kind="weekly")
     connection.send_result(msg["id"], rep)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/wachwerk/prep", vol.Optional("idx"): vol.All(int, vol.Range(min=0, max=20)),
+                                  vol.Optional("all", default=False): bool, vol.Optional("close", default=False): bool})
+@websocket_api.async_response
+async def ws_ww_prep(hass: HomeAssistant, connection, msg) -> None:
+    """Checkliste „Draußen sichern“ abhaken."""
+    ww = _ww(hass)
+    if ww is None:
+        return _not_ready(connection, msg)
+    connection.send_result(msg["id"], {"prep": ww.prep_tick(msg.get("idx"), msg["all"], msg["close"], by=_who(connection))})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/wachwerk/bell_test"})
@@ -1967,9 +1993,11 @@ COMMANDS = (
     ws_task_photo,
     ws_weekly,
     ws_brief,
+    ws_autos,
     ws_year,
     ws_ww_alarm,
     ws_ww_bell_test,
+    ws_ww_prep,
     ws_rw_profile_save,
     ws_rw_profile_delete,
     ws_log_get,

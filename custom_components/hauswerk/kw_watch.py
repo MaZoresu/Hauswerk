@@ -6,6 +6,8 @@
 - Wechselrichter liefert bei Sonne nichts bzw. meldet sich nicht.
 - Akku wird nicht mehr voll: an Tagen mit Einspeisung (also Überschuss) erreicht der Ladestand keine 95 %.
 - Stromzähler sendet nicht.
+- Grundlast-Detektiv (Bericht, keine Meldung): Verbrauch nachts in W und €/Jahr, welche Geräte nachts laufen
+  (Einzelne Geräte), der unbekannte Rest, und wo der Netzbezug am Monatsende landet (Prognose aus den letzten 7 Tagen).
 
 Die Tageswerte kommen aus den Statistiken von Home Assistant (Energie-Dashboard), nichts wird doppelt erfasst.
 """
@@ -92,6 +94,7 @@ class KwWatch:
         self.live: list[dict[str, Any]] = []
         self._since: dict[str, float] = {}
         self.checked: str | None = None
+        self.base: dict[str, Any] | None = None  # Grundlast-Detektiv
 
     def async_setup(self) -> None:
         self._unsubs.append(async_track_time_interval(self.hass, self._async_live, timedelta(minutes=5)))
@@ -104,7 +107,7 @@ class KwWatch:
         self._unsubs.clear()
 
     def status(self) -> dict[str, Any]:
-        return {"findings": self.daily + self.live, "checked": self.checked}
+        return {"findings": self.daily + self.live, "checked": self.checked, "base": self.base}
 
     # ------------------------------------------------------------ Melden
     def _sync(self, prefix: str, items: list[dict[str, Any]]) -> None:
@@ -186,6 +189,72 @@ class KwWatch:
         # immer in kWh (Steckdosen melden oft Wh) – Ladestand (%) bleibt unverändert
         return await geraet.async_stats(self.hass, ids, start, dt_util.start_of_local_day(), period, types, {"energy": "kWh"})
 
+    def _price(self, prefs: dict) -> float | None:
+        """Strompreis €/kWh aus dem Energie-Dashboard (fester Preis bzw. Preis-Entität, ct → €)."""
+        flows = [f for s in prefs.get("energy_sources") or [] if s.get("type") == "grid" for f in s.get("flow_from") or []]
+        for f in flows:
+            if f.get("number_energy_price") is not None:
+                return _f(f["number_energy_price"])
+            if f.get("entity_energy_price"):
+                st = self.hass.states.get(f["entity_energy_price"])
+                v = _f(st.state) if st is not None else None
+                unit = str(st.attributes.get("unit_of_measurement") or "").lower() if st is not None else ""
+                if v is not None:
+                    return v / 100 if ("ct" in unit or "cent" in unit) else v
+        return None
+
+    async def _base_report(self, prefs: dict, groups: dict, st: dict, nights: list[float], devs: dict[str, str]) -> dict[str, Any] | None:
+        """Grundlast nachts (Median der letzten 7 Nächte), Geräte, die nachts laufen, und Monatsprognose des Netzbezugs."""
+        price = self._price(prefs)
+        eur = (lambda kwh: round(kwh * price, 2) if price is not None else None)  # noqa: E731
+        out: dict[str, Any] = {"price": price, "at": dt_util.utcnow().isoformat()}
+        if nights:
+            w = median(nights[-7:])
+            out["night_w"] = round(w)
+            out["year_kwh"] = round(w * 8.76)
+            out["year_eur"] = eur(w * 8.76)
+        # Geräte nachts (1–5 Uhr), letzte 7 Nächte
+        if devs:
+            dst = await self._stats(set(devs), dt_util.start_of_local_day() - timedelta(days=7), "hour", {"change"})
+            rows = []
+            for sid, name in devs.items():
+                per: dict[str, list[float]] = {}
+                for rr in dst.get(sid) or []:
+                    t = rr.get("start")
+                    t = dt_util.utc_from_timestamp(t) if isinstance(t, (int, float)) else t
+                    loc = dt_util.as_local(t)
+                    if 1 <= loc.hour < 5:
+                        per.setdefault(loc.date().isoformat(), []).append(max(0.0, rr.get("change") or 0) * 1000)
+                vals = [sum(v) / len(v) for v in per.values() if len(v) >= 3]
+                if vals:
+                    wv = median(vals)
+                    if wv >= 2:
+                        rows.append({"id": sid, "name": name, "w": round(wv, 1), "year_kwh": round(wv * 8.76), "year_eur": eur(wv * 8.76)})
+            rows.sort(key=lambda x: -x["w"])
+            out["devices"] = rows[:8]
+            if "night_w" in out:
+                out["rest_w"] = max(0, round(out["night_w"] - sum(x["w"] for x in rows)))
+        # Monat: Netzbezug je Tag (aus den Stundenwerten der letzten 35 Tage), heute nicht mitgezählt
+        day_kwh: dict[str, float] = {}
+        for sid in groups.get("imp") or []:
+            for rr in st.get(sid) or []:
+                t = rr.get("start")
+                t = dt_util.utc_from_timestamp(t) if isinstance(t, (int, float)) else t
+                d = dt_util.as_local(t).date().isoformat()
+                day_kwh[d] = day_kwh.get(d, 0.0) + max(0.0, rr.get("change") or 0)
+        today = dt_util.now().date()
+        first = today.replace(day=1)
+        nxt = (first + timedelta(days=32)).replace(day=1)
+        days_in = (nxt - first).days
+        so_far = sum(v for d, v in day_kwh.items() if d >= first.isoformat())
+        last7 = [day_kwh.get((today - timedelta(days=i)).isoformat(), 0.0) for i in range(1, 8)]
+        if any(last7):
+            per_day = sum(last7) / 7
+            fc = so_far + per_day * (days_in - (today.day - 1))
+            out["month"] = {"so_far": round(so_far, 1), "forecast": round(fc), "per_day": round(per_day, 1), "days": today.day - 1, "days_in": days_in,
+                            "eur_so_far": eur(so_far), "eur_forecast": eur(fc), "name": f"{['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'][today.month - 1]}"}
+        return out if len(out) > 2 else None
+
     async def _daily_items(self) -> list[dict[str, Any]]:
         from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
         prefs = (await async_get_manager(self.hass)).data or {}
@@ -235,6 +304,10 @@ class KwWatch:
                             if g == "imp":
                                 hours[d] = hours.get(d, 0) + 1
             nights = [night[d] / hours[d] * 1000 for d in sorted(night) if hours.get(d, 0) >= 3 and night[d] > 0]
+            try:
+                self.base = await self._base_report(prefs, groups, st, nights, devs)
+            except Exception as err:  # noqa: BLE001 - Bericht ist Zugabe
+                _LOGGER.debug("Grundlast-Detektiv: %s", err, exc_info=True)
             j = base_jump(nights)
             if j:
                 items.append({"key": "kw_base", "icon": "mdi:power-sleep", "level": "warn", "title": "Grundlast gestiegen",

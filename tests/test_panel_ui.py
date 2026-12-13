@@ -3732,3 +3732,42 @@ def test_klingel_weitere_gongs(panel):
     p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"ww-bell-test\"]').click()")
     p.wait(600)
     assert "Getestet: Funkgong Garten :2" in p.js(f"{EL}.shadowRoot.innerHTML")
+
+
+def test_aufraeumen_grundlast_draussen(panel):
+    """Automationen aufräumen (Pop, Ausschalten, Passt so, Zu tun), Grundlast & Monat (Kraftwerk), Checkliste „Draußen sichern“ (Wachwerk)."""
+    p = panel
+    # Zu tun: Automationen und Checkliste
+    texts = p.js(f"JSON.stringify({EL}._extraTodos().map((h) => h.text))")
+    assert "2 Automationen machen, was Hauswerk schon tut" in texts and "Draußen sichern" in texts, texts
+    assert "Draußen sichern" not in p.js(f"JSON.stringify({EL}._todoAll(false).map((h) => h.text))")   # Info, kein Fehler (Bildschirmschoner)
+    p.js(f"() => {EL}._openPop('autos')")
+    p.wait(500)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Heizung Wohnzimmer" in body and "Heizwerk regelt die Heizung in Wohnzimmer" in body and "spielt den Gong beim Klingeln" in body, body
+    p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"autos\"][data-do=\"off\"]').click()")
+    p.wait(400)
+    assert "Heizung Wohnzimmer" not in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"autos\"][data-do=\"ignore\"]').click()")
+    p.wait(400)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Keine Überschneidung" in body and "1 als „Passt so“ ausgeblendet" in body, body
+    p.js(f"() => {EL}._closePop ? {EL}._closePop() : null")
+    # Grundlast & Monat
+    html = p.js(f"{EL}._kwBaseMonthCard()")
+    assert "162 W" in html and "Dezember bisher" in html and "Monatsende" in html and "Kühlschrank" in html and "88 W" in html
+    # Draußen sichern
+    p.view("security")
+    p.wait(500)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('#ww-prep .ww-prep-i').length") == 5
+    p.js(f"() => {EL}.shadowRoot.querySelector('#ww-prep .ww-prep-i[data-i=\"0\"]').click()")
+    p.wait(400)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('#ww-prep .ww-prep-i.on').length") == 2
+    p.js(f"() => {EL}.shadowRoot.querySelector('#ww-prep [data-all=\"1\"]').click()")
+    p.wait(400)
+    assert not p.has("#ww-prep") and "Draußen gesichert" in p.js(f"{EL}.shadowRoot.innerHTML")
+    # Einstellungen: Checkliste als Zeilen
+    p.js(f"() => {EL}._openPop('wwwx')")
+    p.wait(300)
+    p.js(f"""() => {{ const t = {EL}.shadowRoot.querySelector('#pop textarea[data-set="ww_wx_list"]'); t.value = 'Stühle rein\\n\\n  Grill abdecken '; t.dispatchEvent(new Event('input', {{ bubbles: true, composed: true }})); }}""")
+    assert p.js(f"{EL}._settings.ww_wx_list") == ["Stühle rein", "Grill abdecken"]

@@ -70,7 +70,10 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_wx_mower": True,     # Mähroboter in die Station
     "ww_wx_windows": True,   # offene Fenster vor Gewitter/Sturm melden
     "ww_wx_hours": 3,        # so viele Stunden vorher aus der Vorhersage warnen
-    "ww_wx_hail": True,      # Hagelschutz: bei Hagelwarnung Rollläden herunter (nicht bei Sturm)
+    "ww_wx_hail": True,
+    # „Draußen sichern“: Checkliste bei Sturm/Gewitter (Warnung oder Vorhersage) bzw. einmal je Saison beim ersten Frost
+    "ww_wx_list": ["Gartenmöbel und Auflagen rein", "Sonnenschirm zu und festbinden", "Trampolin sichern", "Pool abdecken", "Mülltonnen sichern"],
+    "ww_frost_list": ["Außenwasserhahn zu und leer laufen lassen", "Gartenschlauch und Gartenleitung leer", "Bewässerung entleeren", "Kübelpflanzen rein", "Pool winterfest"],      # Hagelschutz: bei Hagelwarnung Rollläden herunter (nicht bei Sturm)
     "ww_water_valve": None,  # bei Wasser: Hauptwasser-Ventil schließen (valve bzw. Schalter: aus = zu)
     "ww_water_off": [],      # bei Wasser: diese Steckdosen ausschalten (z. B. Waschmaschine)
     "ww_silent_h": 24,       # Melder meldet sich so viele Stunden nicht -> Hinweis (0 = aus)
@@ -168,6 +171,9 @@ class Wachwerk:
         self._persist = stored.get("persist") or {}
         self._loaded_at = dt_util.utcnow().timestamp()
 
+    async def _act_prep_all(self, data: dict, by: str) -> None:
+        self.prep_tick(all_=True, by=by)
+
     async def _act_close(self, data: dict, by: str) -> None:
         """Knopf „Schließen“ (Garagentor u. Ä.): Abdeckung schließen, Knopf drücken bzw. Impuls-Schalter einschalten."""
         eid = data.get("eid")
@@ -198,6 +204,7 @@ class Wachwerk:
 
     async def async_start(self) -> None:
         self.haus.action_handlers["ww_close"] = self._act_close
+        self.haus.action_handlers["ww_prep_all"] = self._act_prep_all
         self.haus.action_handlers["ww_gate_keep"] = self._act_gate_keep
         self.haus.action_handlers["ww_siren"] = self._act_siren
         self._boot_check()
@@ -773,6 +780,7 @@ class Wachwerk:
         self._problem_check(x, now)
         self._fridge_check(x, now)
         self._frost_check(now)
+        self._prep_check(now)
         self._uv_check(now)
         await self._async_gate(now)
         await self._async_bell_quiet()
@@ -1482,6 +1490,72 @@ class Wachwerk:
                          actions=[{"title": "Erledigt", "do": "ack"}])
         self._event("warn", f"Frost heute Nacht ({t} °C)")
 
+    # ------------------------------------------------------------ Draußen sichern (Checklisten)
+    def _prep_check(self, now: float) -> None:
+        """Sturm/Gewitter in Sicht bzw. erster Frost der Saison: Checkliste „Draußen sichern“ (abhaken im Panel, Nachricht einmal)."""
+        prep = self._persist.get("prep")
+        local = dt_util.now()
+        # Sturm bzw. Gewitter: amtliche Warnung oder Vorhersage – einmal am Tag
+        sev = getattr(self.haus, "severe", None)
+        threat = self._forecast_threat(now) if self.settings.get("ww_wx", True) else None
+        stormy = (sev and sev.get("kind") in ("wind", "thunder")) or threat
+        items = [x for x in self.settings.get("ww_wx_list") or [] if x]
+        seen = self._persist.get("prep_seen") or []
+        if stormy and items:
+            key = f"storm:{local.date().isoformat()}"
+            if key not in seen:  # einmal am Tag – auch wenn die Liste schon abgehakt bzw. ausgeblendet ist
+                what = sev["title"] if sev else (f"{threat['what']} ab {dt_util.as_local(dt_util.utc_from_timestamp(threat['ts'])).strftime('%H:%M')} Uhr")
+                self._persist["prep_seen"] = [*seen, key][-10:]
+                self._prep_start(key, "storm", f"Draußen sichern: {what}", items, now)
+                return
+        if prep and prep["key"].startswith("storm:") and not stormy and now - prep.get("t", now) > 12 * 3600:
+            self._prep_end()
+        # Erster Frost der Saison (Okt–Apr): einmal „winterfest machen“
+        o = self.outside().get("frost") if self.settings.get("ww_frost", True) and local.month not in (5, 6, 7, 8, 9) else None
+        lim = float(self.settings.get("ww_frost_temp") or 0)
+        fitems = [x for x in self.settings.get("ww_frost_list") or [] if x]
+        season = local.year if local.month >= 7 else local.year - 1
+        if o and o["min"] < lim and fitems and season not in (self._persist.get("prep_frost_seasons") or []) and not (prep and prep["key"].startswith("storm:")):
+            self._persist["prep_frost_seasons"] = [*(self._persist.get("prep_frost_seasons") or []), season][-5:]
+            t = f"{o['min']:.0f}".replace("-", "−")
+            self._prep_start(f"frost:{season}", "frost", f"Erster Frost in Sicht ({t} °C) – winterfest machen", fitems, now)
+
+    def _prep_start(self, key: str, kind: str, title: str, items: list[str], now: float) -> None:
+        self._persist["prep"] = {"key": key, "kind": kind, "title": title, "items": list(items), "done": [], "t": now}
+        self._save()
+        self.haus.notify("ww_prep", "storm" if kind == "storm" else "frostout", title, " · ".join(items),
+                         actions=[{"title": "Alles erledigt", "do": "ww_prep_all"}, {"title": "Wachwerk öffnen", "uri": "/hauswerk/wachwerk/sicherheit"}])
+        self.log.add("security", title, ", ".join(items), module="wachwerk")
+        self._event("warn", title)
+
+    def _prep_end(self) -> None:
+        self._persist.pop("prep", None)
+        self.haus.clear("ww_prep")
+        self._save()
+
+    def prep_tick(self, idx: int | None = None, all_: bool = False, close: bool = False, by: str | None = None) -> dict[str, Any] | None:
+        """Checkliste abhaken (einen Punkt umschalten, alles erledigt oder ausblenden)."""
+        prep = self._persist.get("prep")
+        if not prep:
+            return None
+        if close or all_:
+            self.log.add("security", "Draußen gesichert" if all_ else "Checkliste ausgeblendet", f"{prep['title']}{f' · {by}' if by else ''}", module="wachwerk")
+            self._prep_end()
+            self.haus.push_status()
+            return None
+        if idx is not None and 0 <= idx < len(prep["items"]):
+            done = set(prep.get("done") or [])
+            done.symmetric_difference_update({idx})
+            prep["done"] = sorted(done)
+            if len(done) >= len(prep["items"]):
+                self.log.add("security", "Draußen gesichert", f"{prep['title']}{f' · {by}' if by else ''}", module="wachwerk")
+                self._prep_end()
+                self.haus.push_status()
+                return None
+            self._save()
+        self.haus.push_status()
+        return prep
+
     def _uv_check(self, now: float) -> None:
         if not self.settings.get("ww_uv", True):
             return
@@ -1692,6 +1766,7 @@ class Wachwerk:
             "bell": {"entity": e["bell"], "last": self._persist.get("bell_last"), "week": len(rings), "lat": self.bell_latency()} if e.get("bell") else None,
             "fire": "fire" in self._active, "water_alarm": "water" in self._active,
             "leave": self.leave_check() if getattr(self.haus, "away", False) else [],  # nur, wenn wirklich niemand zu Hause ist
+            "prep": self._persist.get("prep"),
             "wx": {"active": self._wx, "awnings": self.awnings(), "threat": self._forecast_threat(now) if self.settings.get("ww_wx", True) else None},
             "today": self.today(),
             "pollen": self.pollen() if self.settings.get("ww_pollen", True) else [],

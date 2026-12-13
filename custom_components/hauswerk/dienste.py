@@ -238,6 +238,7 @@ class Dienste:
             self._changed()
         await self._async_weekly()
         await self._async_brief()
+        self._autos_scan()
         await self._async_yearly()
         self._check_updates()
 
@@ -1205,6 +1206,39 @@ class Dienste:
         from .jahr import async_year_review  # noqa: PLC0415
         return await async_year_review(self, year)
 
+    # ------------------------------------------------------------ Automationen aufräumen
+    def _autos_scan(self, force: bool = False) -> list[dict[str, Any]]:
+        """Alle 10 Min.: Automationen, die Geräte benutzen, um die sich Hauswerk kümmert (siehe automationen.py)."""
+        now = dt_util.utcnow().timestamp()
+        if not force and now - getattr(self, "_autos_at", 0) < 600:
+            return getattr(self, "_autos", [])
+        from .automationen import scan  # noqa: PLC0415
+        try:
+            res = scan(self.hass, self._persist.get("auto_ignore") or [])
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Automationen prüfen: %s", err, exc_info=True)
+            res = []
+        self._autos_at = now
+        if [a["id"] for a in res] != [a["id"] for a in getattr(self, "_autos", [])]:
+            self._autos = res
+            self._changed()
+        self._autos = res
+        return res
+
+    async def async_autos(self, action: str, aid: str | None, by: str | None = None) -> list[dict[str, Any]]:
+        """Automation ausschalten, ausblenden („Passt so“) bzw. wieder einblenden; danach neu prüfen."""
+        ign = list(self._persist.get("auto_ignore") or [])
+        if action == "off" and aid:
+            await self.hass.services.async_call("automation", "turn_off", {"entity_id": aid}, blocking=True)
+            self.log.add("settings", "Automation ausgeschaltet", f"{aid} – macht jetzt Hauswerk{f' · {by}' if by else ''}", module="haus")
+        elif action == "ignore" and aid and aid not in ign:
+            self._persist["auto_ignore"] = [*ign, aid]
+            self._save()
+        elif action == "unignore":
+            self._persist["auto_ignore"] = [x for x in ign if x != aid] if aid else []
+            self._save()
+        return self._autos_scan(force=True)
+
     # ------------------------------------------------------------ Morgen-Briefing
     def briefing(self):
         from .briefing import Briefing  # noqa: PLC0415
@@ -1512,6 +1546,8 @@ class Dienste:
             "templates": TASK_TEMPLATES,
             "weekly_sent": self._persist.get("weekly_sent"),
             "brief_last": self._persist.get("brief_last"),
+            "autos": getattr(self, "_autos", []),
+            "autos_ignored": len(self._persist.get("auto_ignore") or []),
             "ai_entity": self.ai_entity(),
             "health": self._health_safe(),
             "updates": self.updates(),
