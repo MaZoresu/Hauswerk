@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.78";
+const VERSION = "2026.12.79";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -9916,7 +9916,7 @@ class HauswerkPanel extends HTMLElement {
     const devs = D?.devices || [];
     const on = devs.filter((d) => d.on).length;
     return `<div class="mc-net-tiles">
-      ${tile(net.online === false ? "bad" : net.online ? "ok" : "na", net.online === false ? "mdi:web-off" : "mdi:web", "Internet", net.online === false ? "weg" : net.online ? "da" : "–",
+      ${tile(net.online === false ? "bad" : net.online ? "ok" : "na", net.online === false ? "mdi:web-off" : "mdi:web", "Internet", net.online === false ? "offline" : net.online ? "online" : "–",
         net.online === false && net.down ? `seit ${new Date(net.down * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : tp?.down ? `↓ ${tp.down.v} ${tp.down.u}` : "", 'data-action="pop-open" data-pop="netinet"')}
       ${tile(D?.new?.length ? "warn" : "ok", "mdi:devices", "Geräte", D ? `${on} online` : "…", D ? `${D.wlan} WLAN · ${D.lan} LAN` : "", 'data-action="net-tab" data-v="dev"')}
       ${reps.length ? tile(repOff ? "bad" : "ok", "mdi:access-point-network", "Mesh", `${reps.length - repOff} von ${reps.length}`, repOff ? "Repeater offline" : "Repeater da", 'data-action="net-tab" data-v="dev"') : ""}
@@ -13302,7 +13302,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
       const tp = D?.throughput || {};
       const outs = [...(D?.outages || [])].reverse();
       const kv = (k, v) => (v ? `<div class="mc-dw-kv"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>` : "");
-      return { icon: "mdi:web", c: "#6366f1", title: "Internet", sub: net.online === false ? "weg" : "verbunden",
+      return { icon: "mdi:web", c: "#6366f1", title: "Internet", sub: net.online === false ? "offline" : "online",
         body: `${kv("Jetzt", [tp.down ? `↓ ${tp.down.v} ${tp.down.u}` : "", tp.up ? `↑ ${tp.up.v} ${tp.up.u}` : ""].filter(Boolean).join(" · "))}${kv("Leitung", tp.down_max ? `${fmt(tp.down_max, 0)}/${fmt(tp.up_max || 0, 0)} Mbit/s` : "")}
           ${kv("Online seit", tp.uptime_s ? `${fmt(tp.uptime_s / 86400, 1)} Tagen` : "")}${kv("Externe IP", tp.ip)}
           <div class="field"><span>Ausfälle in 30 Tagen: ${outs.length || "keine"}</span></div>

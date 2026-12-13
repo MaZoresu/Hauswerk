@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.79 – 13. Dezember 2026
+
+- **Internet-Kachel:** zeigt jetzt „online“ bzw. „offline“ statt „da“/„weg“ (auch im Fenster „Internet“).
+
 ## 2026.12.78 – 13. Dezember 2026
 
 - **Klingel: weitere Gongs.** Unter Wachwerk › Klingel › Gong lassen sich weitere Gongs wählen, die beim Klingeln mitklingeln – z. B. der Funkgong im Garten. Gefundene Gongs stehen als Vorschlag zum Antippen da. Schalter werden nach der eingestellten Dauer wieder ausgeschaltet; Sirenen, Knöpfe und Skripte gehen auch. Ruhezeit und „Gong aus, wenn …“ gelten für alle Gongs.
