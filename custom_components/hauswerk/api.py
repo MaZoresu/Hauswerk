@@ -467,6 +467,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("ww_bell_light"): _opt(vol.All(str, vol.Match(r"^light\.[a-z0-9_]+$"))),
         vol.Optional("ww_bell_color"): vol.In(["yellow", "red", "green", "blue", "purple", "white"]),
         vol.Optional("ww_bell_light_secs"): vol.All(vol.Coerce(int), vol.Range(min=1, max=300)),
+        vol.Optional("ww_bell_gongs"): vol.All([vol.All(str, vol.Match(r"^(switch|siren|light|input_boolean|button|input_button|script|scene)\.[a-z0-9_]+$"))], vol.Length(max=6)),
         vol.Optional("ww_bell_mute"): _opt(vol.All(str, vol.Match(r"^(binary_sensor|input_boolean|switch)\.[a-z0-9_]+$"))),
         vol.Optional("ww_chime"): _opt(vol.All(str, vol.Match(r"^(switch|input_boolean|light|number|input_number|media_player)\.[a-z0-9_]+$"))),
         # Hausdienste
@@ -999,6 +1000,17 @@ async def ws_year(hass: HomeAssistant, connection, msg) -> None:
     if msg["send"] and connection.user and connection.user.is_admin:
         _haus(hass).send(_haus(hass).channels_for("weekly"), rep["title"], rep["text"], key="yearly:test", kind="weekly")
     connection.send_result(msg["id"], rep)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/wachwerk/bell_test"})
+@require_editor
+@websocket_api.async_response
+async def ws_ww_bell_test(hass: HomeAssistant, connection, msg) -> None:
+    """Gong(s) und Klingel-Licht einmal auslösen – ohne Nachricht."""
+    ww = _ww(hass)
+    if ww is None:
+        return _not_ready(connection, msg)
+    connection.send_result(msg["id"], {"done": await ww.async_bell_test()})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/wachwerk/alarm", vol.Required("action"): vol.In(["away", "home", "night", "off"])})
@@ -1957,6 +1969,7 @@ COMMANDS = (
     ws_brief,
     ws_year,
     ws_ww_alarm,
+    ws_ww_bell_test,
     ws_rw_profile_save,
     ws_rw_profile_delete,
     ws_log_get,

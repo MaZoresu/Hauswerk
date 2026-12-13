@@ -6019,3 +6019,62 @@ def test_netzwerk_eigenes_modul_umzug(hw):
         assert set(haus.status()) >= {"netzwerk"} and set(haus.status()["netzwerk"]) == {"network", "nas"}
         assert nw2.settings is ww.settings      # Schalter bleiben bei den Wachwerk-Einstellungen
     asyncio.run(run())
+
+
+def test_wachwerk_klingel_weitere_gongs(hw):
+    """Weitere Gongs (z. B. Funkgong im Garten): klingeln mit, Schalter nach der Dauer wieder aus, bei Fokus/Ruhezeit leise;
+    „Klingel testen“ löst Gong und Licht ohne Nachricht und ohne Zeitmessung aus."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 13, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("event.s_klingeltaster_ch1", "unknown", {}, "Klingeltaster")
+        hass.set("switch.a_funkgong_garten_2", "off", {}, "Funkgong Garten :2")
+        hass.set("binary_sensor.mazors_iphone_focus", "off", {}, "Fokus")
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        await ww.async_save_settings({"ww_bell": "event.s_klingeltaster_ch1", "ww_bell_gongs": ["switch.a_funkgong_garten_2"],
+                                      "ww_bell_mute": "binary_sensor.mazors_iphone_focus", "ww_bell_secs": 4}, by="Test")
+        later = []
+        import homeassistant.helpers.event as hev
+        orig = getattr(hev, "async_call_later", None)
+        hev.async_call_later = lambda h, secs, cb: (later.append((secs, cb)), lambda: None)[1]
+        try:
+            hass.calls.clear()
+            old = hass.st["event.s_klingeltaster_ch1"]
+            hass.set("event.s_klingeltaster_ch1", "2026-12-13T10:00:00", {"event_type": "press_short"}, "Klingeltaster")
+            ww._on_state(types.SimpleNamespace(data={"old_state": old, "new_state": hass.st["event.s_klingeltaster_ch1"]}))
+            for _ in range(4):
+                await asyncio.sleep(0)
+            assert ("switch", "turn_on", {"entity_id": "switch.a_funkgong_garten_2"}) in hass.calls, hass.calls
+            off = [cb for secs, cb in later if secs == 4]
+            assert off
+            hass.set("switch.a_funkgong_garten_2", "on", {}, "Funkgong Garten :2")
+            await off[0](None)
+            assert ("switch", "turn_off", {"entity_id": "switch.a_funkgong_garten_2"}) in hass.calls
+            # Fokus an → Garten-Gong leise
+            hass.set("switch.a_funkgong_garten_2", "off", {}, "Funkgong Garten :2")
+            hass.set("binary_sensor.mazors_iphone_focus", "on", {}, "Fokus")
+            NOW[0] += timedelta(minutes=1)
+            hass.calls.clear()
+            old = hass.st["event.s_klingeltaster_ch1"]
+            hass.set("event.s_klingeltaster_ch1", "2026-12-13T10:01:00", {"event_type": "press_short"}, "Klingeltaster")
+            ww._on_state(types.SimpleNamespace(data={"old_state": old, "new_state": hass.st["event.s_klingeltaster_ch1"]}))
+            for _ in range(4):
+                await asyncio.sleep(0)
+            assert not [c for c in hass.calls if c[0] == "switch" and c[1] == "turn_on"]
+            # Test aus den Einstellungen: klingelt, aber keine Nachricht, keine Zählung, keine Zeitmessung
+            hass.set("binary_sensor.mazors_iphone_focus", "off", {}, "Fokus")
+            n_sent, week, lat = len(hass.sent()), ww.status()["bell"]["week"], len(ww._persist.get("bell_lat") or [])
+            hass.calls.clear()
+            done = await ww.async_bell_test()
+            assert done == ["Funkgong Garten :2"] and ("switch", "turn_on", {"entity_id": "switch.a_funkgong_garten_2"}) in hass.calls
+            assert len(hass.sent()) == n_sent and ww.status()["bell"]["week"] == week and len(ww._persist.get("bell_lat") or []) == lat
+            assert any(x["title"] == "Klingel-Test" for x in log.entries)
+        finally:
+            hev.async_call_later = orig
+        await ww.async_stop()
+
+    asyncio.run(run())

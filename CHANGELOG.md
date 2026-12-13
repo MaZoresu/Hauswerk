@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.78 – 13. Dezember 2026
+
+- **Klingel: weitere Gongs.** Unter Wachwerk › Klingel › Gong lassen sich weitere Gongs wählen, die beim Klingeln mitklingeln – z. B. der Funkgong im Garten. Gefundene Gongs stehen als Vorschlag zum Antippen da. Schalter werden nach der eingestellten Dauer wieder ausgeschaltet; Sirenen, Knöpfe und Skripte gehen auch. Ruhezeit und „Gong aus, wenn …“ gelten für alle Gongs.
+- **„Klingel testen“:** löst Gong, weitere Gongs und Licht einmal aus – ohne Nachricht, ohne Zählung und ohne Zeitmessung; vorher wird gespeichert. Praktisch, um beim Funkgong den richtigen Kanal (Ton bzw. LED) zu finden.
+
 ## 2026.12.77 – 13. Dezember 2026
 
 - **Neu: Morgen-Briefing.** Jeden Morgen eine Nachricht mit dem, was heute im Haus wichtig ist – aus allen Modulen: Warnungen und was nachts war (Klingel, Stromausfall, Melder), Wetter (Regen ab wann, Glätte, Sturm), Termine, offene Fenster und Lüften, Sonnenstrom und fertige Geräte, Müll und fällige Wartung, Garten, Putzen sowie Drucker, NAS-Backup und Updates.

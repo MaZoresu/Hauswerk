@@ -3716,3 +3716,19 @@ def test_morgen_briefing_fenster(panel):
     p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"brief-send\"]').click()")
     p.wait(800)
     assert "Probe gesendet" in p.js(f"{EL}.shadowRoot.innerHTML")
+
+
+def test_klingel_weitere_gongs(panel):
+    """Klingel: weitere Gongs (Funkgong Garten) als Vorschlag übernehmen, „Klingel testen“ speichert und meldet, was geklingelt hat."""
+    p = panel
+    p.js(f"() => {EL}._openPop('wwbell')")
+    p.wait(400)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Weitere Gongs" in body and "Funkgong Garten :2" in body, body
+    p.js(f"() => [...{EL}.shadowRoot.querySelectorAll('#pop [data-action=\"ww-gong-add\"]')].find((b) => b.dataset.e.endsWith('_2')).click()")
+    p.wait(300)
+    assert p.js(f"{EL}._settings.ww_bell_gongs") == ["switch.a_funkgong_garten_2"]
+    assert not p.js(f"!!{EL}.shadowRoot.querySelector('#pop [data-action=\"ww-gong-add\"][data-e=\"switch.a_funkgong_garten_2\"]')")
+    p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"ww-bell-test\"]').click()")
+    p.wait(600)
+    assert "Getestet: Funkgong Garten :2" in p.js(f"{EL}.shadowRoot.innerHTML")

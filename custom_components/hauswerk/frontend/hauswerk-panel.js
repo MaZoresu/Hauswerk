@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.77";
+const VERSION = "2026.12.78";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -259,6 +259,7 @@ const PICKERS = {
   ww_gate_close: { scope: "settings", multi: false, domains: ["cover", "button", "input_button", "switch", "input_boolean"] },
   ww_chime: { scope: "settings", multi: false, domains: ["switch", "input_boolean", "light", "number", "input_number", "media_player"] },
   ww_bell_sound: { scope: "settings", multi: false, domains: ["siren", "media_player"] },
+  ww_bell_gongs: { scope: "settings", multi: true, domains: ["switch", "siren", "light", "input_boolean", "button", "input_button", "script", "scene"] },
   ww_bell_light: { scope: "settings", multi: false, domains: ["light"] },
   ww_bell_mute: { scope: "settings", multi: false, domains: ["binary_sensor", "input_boolean", "switch"] },
   ww_awnings: { scope: "settings", multi: true, domains: ["cover"] },
@@ -6420,7 +6421,7 @@ class HauswerkPanel extends HTMLElement {
       { g: "Haus", id: "wwgate", icon: "mdi:garage-variant", c: "#f59e0b", title: "Garagentore", sum: !(ws.gates || []).length ? "kein Garagentor gefunden" : `${ws.gates.map((g) => g.name).join(", ")} · ` + (p.ww_gate_remind === false ? "Erinnerung aus" : `Erinnerung ab Dunkelheit, spätestens ${p.ww_gate_time || "22:00"} Uhr${p.ww_gate_auto ? " · schließt nach 15 Min. selbst" : ""}`), words: "garage garagentor tor abends nacht schließen erinnerung" },
       { g: "Haus", id: "wwdoors", t: "oft", icon: "mdi:door", c: "#0ea5e9", title: "Türen & Tore", sum: `${list("ww_doors", E.doors)} · Hinweis nach ${p.ww_door_min ?? 30} Min.${p.ww_leave_check !== false ? " · Check beim Gehen" : ""}`, words: "haustür garage tor terrasse offen verlassen" },
       { g: "Haus", id: "wwalarm", icon: "mdi:shield-home-outline", c: "#6366f1", title: "Alarmanlage", sum: E.alarm ? this._entityName(E.alarm) : "keine Alarmanlage", words: "alarmo alarmanlage scharf unscharf" },
-      { g: "Haus", id: "wwbell", icon: "mdi:doorbell", c: "#0ea5e9", title: "Klingel", sum: [E.bell ? this._entityName(E.bell) : "keine Klingel", p.ww_bell_sound ? `Gong ${p.ww_bell_vol ?? 40} %` : "",
+      { g: "Haus", id: "wwbell", icon: "mdi:doorbell", c: "#0ea5e9", title: "Klingel", sum: [E.bell ? this._entityName(E.bell) : "keine Klingel", p.ww_bell_sound ? `Gong ${p.ww_bell_vol ?? 40} %` : "", (p.ww_bell_gongs || []).length ? `+${p.ww_bell_gongs.length} ${p.ww_bell_gongs.length === 1 ? "Gong" : "Gongs"}` : "",
           p.ww_bell_light ? `Licht ${({ yellow: "gelb", red: "rot", green: "grün", blue: "blau", purple: "lila", white: "weiß" })[p.ww_bell_color || "yellow"]}` : "",
           p.ww_bell_mute ? `leise bei ${this._entityName(p.ww_bell_mute)}` : "", p.ww_bell_quiet ? `Ruhezeit ${p.ww_bell_from || "21:00"}–${p.ww_bell_to || "07:00"}` : ""].filter(Boolean).join(" · "),
         words: "klingel türklingel taster kamera bild gong mp3 mp3p sirene klingelton licht lampe farbe fokus leise ruhezeit nacht kinder schlafen" },
@@ -6574,6 +6575,12 @@ class HauswerkPanel extends HTMLElement {
             ${p.ww_bell_sound ? `<div class="row2"><label class="field narrow"><span>Klingelton</span><input type="text" data-set="ww_bell_tone" value="${esc(p.ww_bell_tone || "")}" placeholder="SOUNDFILE_001" maxlength="40" ${dis}></label>
               <label class="field narrow"><span>Lautstärke</span>${minutes("ww_bell_vol", 40, 0, 100, 5, "%")}</label>
               <label class="field narrow"><span>Dauer</span>${minutes("ww_bell_secs", 5, 1, 60, 1, "s")}</label></div>` : ""}
+            <div class="field"><span><ha-icon icon="mdi:bell-ring-outline"></ha-icon> Weitere Gongs, die mitklingeln (z. B. im Garten)</span>${this._picker("ww_bell_gongs", p.ww_bell_gongs || [])}</div>
+            ${(() => { const S = this._hass?.states || {}; const have = new Set([...(p.ww_bell_gongs || []), p.ww_bell_sound, p.ww_chime].filter(Boolean));
+              const sug = Object.keys(S).filter((e) => /^(switch|siren)\./.test(e) && !have.has(e) && /gong|chime/i.test(`${e} ${S[e].attributes?.friendly_name || ""}`)).slice(0, 4);
+              return sug.length && this._admin ? `<div class="rq-quick">${sug.map((e) => `<button class="pill" data-action="ww-gong-add" data-e="${esc(e)}"><ha-icon icon="mdi:plus"></ha-icon>${esc(this._entityName(e))}</button>`).join("")}</div>` : ""; })()}
+            ${(p.ww_bell_gongs || []).length ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Klingeln mit wie der Gong (gleiche Dauer, gleiche Ruhezeit). Schalter werden nach der Dauer wieder ausgeschaltet. Ein Funkgong hat oft zwei Kanäle (Ton und LED) – mit „Klingel testen“ prüfen, welcher klingelt.</p>` : ""}
+            ${this._admin && (p.ww_bell_sound || p.ww_bell_light || (p.ww_bell_gongs || []).length) ? `<button class="secondary" data-action="ww-bell-test"><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Klingel testen</button>` : ""}
             ${head("mdi:lightbulb-on-outline", "Licht")}
             <div class="field"><span><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon> Lampe beim Klingeln</span>${this._picker("ww_bell_light", p.ww_bell_light ? [p.ww_bell_light] : [])}</div>
             ${p.ww_bell_light ? `<div class="field"><span>Farbe</span><div class="pchips">${COL.map(([k, n, c]) => `<button class="pchip ${cur === k ? "on" : ""}" data-action="set-seg" data-key="ww_bell_color" data-v="${k}" ${dis}><i style="background:${c}"></i>${n}</button>`).join("")}</div></div>
@@ -16477,6 +16484,19 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         this._settings.hd_tasks = (this._settings.hd_tasks || []).filter((x) => x.id !== el.dataset.id);
         await this._instantSave("hd_tasks");
         await this._hdReload();
+        break;
+      }
+      case "ww-gong-add":
+        this._settings.ww_bell_gongs = [...new Set([...(this._settings.ww_bell_gongs || []), el.dataset.e])];
+        this._refreshSettings();
+        break;
+      case "ww-bell-test": {
+        // erst speichern, damit genau das klingelt, was eingestellt ist
+        const old = this._data.settings;
+        const diff = Object.fromEntries(Object.entries(this._settings).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(old[k] ?? null)));
+        if (Object.keys(diff).length) this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: diff });
+        const res = await this._ws({ type: "hauswerk/wachwerk/bell_test" });
+        this._toast(res?.done?.length ? `Getestet: ${res.done.join(", ")}` : "Nichts zum Testen eingestellt");
         break;
       }
       case "brief-block": {

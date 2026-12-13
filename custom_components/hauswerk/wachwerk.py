@@ -94,6 +94,7 @@ WW_DEFAULTS: dict[str, Any] = {
     "ww_bell_tone": "",      # Klingelton (MP3P: SOUNDFILE_001 …; leer = Standard des Geräts)
     "ww_bell_vol": 40,       # Lautstärke in %
     "ww_bell_secs": 5,       # Dauer in Sekunden
+    "ww_bell_gongs": [],     # weitere Gongs, die mitklingeln (z. B. Funkgong im Garten: Schalter, Sirene, Knopf, Skript)
     "ww_bell_light": None,   # Lampe, die beim Klingeln kurz leuchtet (danach wie vorher)
     "ww_bell_color": "yellow",  # Farbe: yellow · red · green · blue · purple · white
     "ww_bell_light_secs": 5,  # so lange
@@ -462,7 +463,7 @@ class Wachwerk:
         mute = self._bell_mute_why()
         self._event("bell", "Es hat geklingelt" + (f" ({mute} – Gong leise)" if mute else ""))
         self._save()
-        if self.settings.get("ww_bell_sound") or self.settings.get("ww_bell_light"):
+        if self.settings.get("ww_bell_sound") or self.settings.get("ww_bell_light") or self.settings.get("ww_bell_gongs"):
             self.hass.async_create_task(self._async_bell_signal(mute))
 
     # ------------------------------------------------------------ Klingel-Signal (Gong und Licht)
@@ -493,7 +494,7 @@ class Wachwerk:
                 bits.append(f"Gong-Sperre {'AN' if lst.state == 'on' else 'aus'}")
         return " · ".join(bits[:5])
 
-    async def _async_bell_signal(self, mute: str) -> None:
+    async def _async_bell_signal(self, mute: str) -> list[str]:
         s = self.settings
         done: list[str] = []
         meas = getattr(self, "_bell_meas", None) or {"t0": dt_util.utcnow().timestamp(), "seen": dt_util.utcnow().timestamp()}
@@ -530,6 +531,12 @@ class Wachwerk:
             done.append(f"Gong {tone or 'Standard'} {round(vol * 100)} %")
         elif snd:
             done.append(f"Gong leise ({mute})")
+        for g in [g for g in s.get("ww_bell_gongs") or [] if g and g != snd]:
+            if mute:
+                done.append(f"{self._name(g)} leise ({mute})")
+                continue
+            await self._async_gong(g, max(1, min(60, float(s.get("ww_bell_secs") or 5))))
+            done.append(self._name(g))
         lamp = s.get("ww_bell_light")
         if lamp and self.hass.states.get(lamp) is not None:
             name, hs = self.BELL_COLORS.get(s.get("ww_bell_color") or "yellow", self.BELL_COLORS["yellow"])
@@ -546,6 +553,31 @@ class Wachwerk:
         meas["diag"] = self._radio_diag()
         if not watch:
             self._bell_meas_done()
+        return done
+
+    async def _async_gong(self, eid: str, secs: float) -> None:
+        """Weiteren Gong auslösen: Schalter/Licht an und nach der Dauer wieder aus, Sirene mit Dauer, Knopf drücken, Skript starten."""
+        dom = eid.split(".", 1)[0]
+        if dom == "siren":
+            await self._call("siren", "turn_on", {"entity_id": eid, "duration": int(secs)})
+        elif dom in ("button", "input_button"):
+            await self._call(dom, "press", {"entity_id": eid})
+        elif dom in ("script", "scene"):
+            await self._call(dom, "turn_on", {"entity_id": eid})
+        elif dom in ("switch", "light", "input_boolean"):
+            await self._call(dom, "turn_on", {"entity_id": eid})
+            from homeassistant.helpers.event import async_call_later  # noqa: PLC0415
+
+            async def _off(_now=None) -> None:
+                st = self.hass.states.get(eid)
+                if st is not None and st.state == "on":
+                    await self._call(dom, "turn_off", {"entity_id": eid})
+            async_call_later(self.hass, secs, _off)
+
+    async def async_bell_test(self) -> list[str]:
+        """Gong und Licht wie beim Klingeln – ohne Nachricht, ohne Zählung (Test aus den Einstellungen)."""
+        self._bell_meas = {"t0": dt_util.utcnow().timestamp(), "seen": dt_util.utcnow().timestamp(), "test": True}
+        return await self._async_bell_signal("")
 
     @callback
     def _on_bell_confirm(self, event) -> None:
@@ -586,9 +618,10 @@ class Wachwerk:
             rec["light_miss"] = True
         if self.settings.get("ww_bell_sound") in want and rec["sound"] is None:
             rec["sound_miss"] = True
-        lat = (self._persist.get("bell_lat") or [])[-19:]
-        lat.append(rec)
-        self._persist["bell_lat"] = lat
+        if not meas.get("test"):  # Test aus den Einstellungen zählt nicht in die Zeitmessung
+            lat = (self._persist.get("bell_lat") or [])[-19:]
+            lat.append(rec)
+            self._persist["bell_lat"] = lat
         def sec(v):
             return f"{v} ms" if v < 1000 else f"{v / 1000:.1f} s".replace(".", ",")
         bits = [f"erkannt {dt_util.as_local(dt_util.utc_from_timestamp(meas['t0'])).strftime('%H:%M:%S')}", f"Befehl +{sec(rec['react'] or 0)}"]
@@ -596,7 +629,7 @@ class Wachwerk:
             bits.append(f"Licht bestätigt +{sec(rec['light'])}" if rec["light"] is not None else "Licht: keine Bestätigung")
         if self.settings.get("ww_bell_sound") in want:
             bits.append(f"Gong bestätigt +{sec(rec['sound'])}" if rec["sound"] is not None else "Gong: keine Rückmeldung")
-        self.log.add("security", "Klingel-Signal", " · ".join((meas.get("done") or []) + bits + ([f"Funk: {meas['diag']}"] if meas.get("diag") else [])),
+        self.log.add("security", "Klingel-Test" if meas.get("test") else "Klingel-Signal", " · ".join((meas.get("done") or []) + bits + ([f"Funk: {meas['diag']}"] if meas.get("diag") else [])),
                      module="wachwerk")
         self._save()
         self.haus.push_status()
