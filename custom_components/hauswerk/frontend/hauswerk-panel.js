@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.80";
+const VERSION = "2026.12.81";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1831,7 +1831,7 @@ class HauswerkPanel extends HTMLElement {
     const el = this.shadowRoot.getElementById("toast");
     if (!el) return;
     if (!undo) this._undo = null;
-    const ok = !/fehl|nicht|kein|bitte|achtung|abgelehnt|fehler|ungültig/i.test(String(text));
+    const ok = !/fehl|nicht|kein|bitte|achtung|abgelehnt|fehler|ungültig|expected|error|invalid|failed|unknown|not found|unauthorized/i.test(String(text));
     el.innerHTML = `${ok ? `<span class="tok" aria-hidden="true">✓</span>` : ""}${esc(text)}${undo ? ` <button class="toast-undo" data-action="set-undo">Rückgängig</button>` : ""}`;
     if (!REDUCED()) { el.style.animation = "none"; void el.offsetWidth; el.style.animation = ""; }
     el.hidden = false;
@@ -16555,7 +16555,7 @@ ${this._hass?.user?.is_admin ? "" : `<span class="grow"></span><button class="se
         break;
       }
       case "autos": {
-        const res = await this._ws({ type: "hauswerk/dienste/autos", action: el.dataset.do, ...(el.dataset.id ? { id: el.dataset.id } : {}) });
+        const res = await this._ws({ type: "hauswerk/dienste/autos", action: el.dataset.do, ...(el.dataset.id ? { automation: el.dataset.id } : {}) });
         if (this._status?.dienste) { this._status.dienste.autos = res.autos; this._status.dienste.autos_ignored = res.ignored; }
         if (this._pop) this._pop.draft = { ...(this._pop.draft || {}), autos: res.autos, ignored: res.ignored };
         if (el.dataset.do === "off") this._toast("Automation ausgeschaltet");

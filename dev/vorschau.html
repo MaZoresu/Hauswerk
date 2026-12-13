@@ -440,6 +440,8 @@ const hass = {
   services: { notify: { mobile_app_pixel_8: {}, mobile_app_jules_iphone: {}, mobile_app_ipad_kueche: {}, pushover: {}, telegram_familie: {}, persistent_notification: {}, notify: {}, send_message: {} }, tts: { speak: {} } },
   states, areas, devices, entities, themes: { darkMode: false }, user: { is_admin: true },
   callWS: async (msg) => {
+    // wie Home Assistant: „id“ ist die Nummer der Nachricht – ein eigenes Feld „id“ wird überschrieben (→ „expected str at 'id'“)
+    if (Object.prototype.hasOwnProperty.call(msg, "id")) throw new Error(`expected str at 'id'. Got ${msg.id} (${msg.type})`);
     wsLog.push(msg.type);
     (window.hwSent = window.hwSent || []).push(JSON.parse(JSON.stringify(msg)));  // für die Klicktests
     if (msg.type === "system_log/write") return null;
@@ -529,7 +531,7 @@ const hass = {
     if (msg.type === "hauswerk/wachwerk/prep") { const pr = status.wachwerk.prep; if (!pr) return { prep: null };
       if (msg.all || msg.close) { status.wachwerk.prep = null; return { prep: null }; }
       const d = new Set(pr.done); d.has(msg.idx) ? d.delete(msg.idx) : d.add(msg.idx); pr.done = [...d].sort(); if (pr.done.length >= pr.items.length) { status.wachwerk.prep = null; return { prep: null }; } return { prep: pr }; }
-    if (msg.type === "hauswerk/dienste/autos") { const d = status.dienste; if (msg.action === "off" || msg.action === "ignore") { d.autos = d.autos.filter((a) => a.id !== msg.id); if (msg.action === "ignore") d.autos_ignored++; } return { autos: d.autos, ignored: d.autos_ignored }; }
+    if (msg.type === "hauswerk/dienste/autos") { const d = status.dienste; if (msg.action === "off" || msg.action === "ignore") { d.autos = d.autos.filter((a) => a.id !== msg.automation); if (msg.action === "ignore") d.autos_ignored++; } return { autos: d.autos, ignored: d.autos_ignored }; }
     if (msg.type === "hauswerk/wachwerk/bell_test") return { done: [...(settings.ww_bell_gongs || []).map((e) => states[e]?.attributes?.friendly_name || e)] };
     if (msg.type === "hauswerk/wachwerk/alarm") { status.wachwerk.alarm.state = msg.action === "off" ? "disarmed" : `armed_${msg.action}`; return { ok: true }; }
     if (msg.type === "hauswerk/beetwerk/busy") { status.beetwerk.busy_until = msg.until || msg.hours ? new Date(Date.now() + 7200e3).toISOString() : null; return { status: status.beetwerk }; }

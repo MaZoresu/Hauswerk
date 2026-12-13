@@ -976,7 +976,7 @@ async def ws_weekly(hass: HomeAssistant, connection, msg) -> None:
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/autos", vol.Required("action"): vol.In(["scan", "off", "ignore", "unignore"]),
-                                  vol.Optional("id"): vol.All(str, vol.Match(r"^automation\.[a-z0-9_]+$"))})
+                                  vol.Optional("automation"): vol.All(str, vol.Match(r"^automation\.[a-z0-9_]+$"))})
 @require_editor
 @websocket_api.async_response
 async def ws_autos(hass: HomeAssistant, connection, msg) -> None:
@@ -984,7 +984,7 @@ async def ws_autos(hass: HomeAssistant, connection, msg) -> None:
     hd = _hd(hass)
     if hd is None:
         return _not_ready(connection, msg)
-    res = hd._autos_scan(force=True) if msg["action"] == "scan" else await hd.async_autos(msg["action"], msg.get("id"), by=_who(connection))
+    res = hd._autos_scan(force=True) if msg["action"] == "scan" else await hd.async_autos(msg["action"], msg.get("automation"), by=_who(connection))
     connection.send_result(msg["id"], {"autos": res, "ignored": len(hd._persist.get("auto_ignore") or [])})
 
 

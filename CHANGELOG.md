@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.81 – 13. Dezember 2026
+
+- **Automationen aufräumen:** „Ausschalten“ und „Passt so“ gingen nicht („expected str at 'id'“) – das Feld hieß wie die Nachrichten-Nummer von Home Assistant. Behoben; die Vorschau prüft das jetzt bei jedem Aufruf.
+- Fehlermeldungen von Home Assistant (englisch) erscheinen nicht mehr mit grünem Häkchen.
+
 ## 2026.12.80 – 13. Dezember 2026
 
 - **Neu: Automationen aufräumen** (Einstellungen › Hauswerk › System). Hauswerk findet eingeschaltete Home-Assistant-Automationen, die Geräte benutzen, um die sich Hauswerk schon kümmert – Heizkörper (Heizwerk), Rollläden, Leuchten, Klingel, Gong und Klingel-Licht (Wachwerk), Saugroboter und Garage, Mähroboter und Bewässerungsventile, Überschuss-Steckdosen, Drucker-Steckdose – auch über Geräte-Auslöser. Je Automation steht, was Hauswerk damit macht; „Ausschalten“ deaktiviert sie, „Passt so“ blendet sie aus, „ansehen“ öffnet den Editor. Hauswerk schaltet nichts von selbst ab. Unter „Zu tun“ als Info.
