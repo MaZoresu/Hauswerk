@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.85 – 13. Dezember 2026
+
+- **Rollwerk: Szenen für heute.** Ein Tipp hält ausgewählte Rollläden in einer Stellung bis zur Uhrzeit – liegt sie schon hinter uns, bis morgen: „Kino“ (Wohnzimmer zu bis 23:00), „Ausschlafen“ (Schlafzimmer zu bis 10:00), „Gäste“ oder eigene. Danach fährt Rollwerk wieder nach Plan; vorzeitig beenden mit einem zweiten Tipp. Sturm, Hagel, Erzwingen und eine offene Tür gehen vor. Knöpfe oben auf der Rollwerk-Seite (auch am gesperrten Tablet), anlegen unter Rollwerk › Einstellungen › Szenen für heute.
+- **Rollwerk lernt aus Handkorrekturen.** Öffnest du morgens an mindestens 4 Tagen in 3 Wochen von Hand mindestens 15 Minuten früher als geplant – bzw. schließt abends früher –, schlägt Rollwerk die frühere Zeit fürs Profil vor (werktags und Wochenende getrennt), z. B. „Öffnen frühestens 06:15 statt 07:00“. Übernommen wird nur auf Knopfdruck; „Nein“ = 30 Tage Ruhe. Abschaltbar unter Rollwerk › Einstellungen.
+- **Motor-Wächter:** Fährt ein Rollladen deutlich langsamer als anfangs (mind. 20 % und 3 s), steht er jetzt als Aufgabe in der Wartung („Rollladen prüfen: …“, mit Fahrtenzähler); „Erledigt“ misst die Fahrzeit neu. Die Kalibrier-Übersicht zeigt die Fahrten je Rollladen.
+
 ## 2026.12.84 – 13. Dezember 2026
 
 - **Gesperrtes Tablet sperrt jetzt zentral.** Bisher waren nur einzelne Knöpfe ausgeblendet; was übrig blieb, ließ sich auslösen (z. B. Updates installieren, wenn das Tablet als Admin angemeldet ist). Jetzt prüft Hauswerk jeden Tipp: Erlaubt sind ansehen, blättern und bedienen – Anwesenheit/Urlaub, Licht, Rollläden, Raumtemperatur, Saugroboter starten, Checklisten abhaken, „Garten belegt“. Alles andere (Einstellungen, Netzwerk/NAS wecken, Updates, Automationen, Alarmanlage, Wartung bearbeiten) erst nach dem Entsperren (3 Sek. aufs Hauswerk-Logo).

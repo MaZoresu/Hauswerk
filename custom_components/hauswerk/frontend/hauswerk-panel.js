@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.84";
+const VERSION = "2026.12.85";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -700,7 +700,7 @@ const RW_SHADE_SUGGEST = {
 };
 const RW_TIME_DEFAULTS = { up_early: "06:00", up_late: "08:00", up_early_we: "07:00", up_late_we: "08:00", down_early: "16:00", down_late: "22:00",
   down_early_we: "16:00", down_late_we: "22:00", stage1_time: "18:00", reset_time: "00:01" };
-const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery", "rwcal", "rwlock"];
+const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery", "rwcal", "rwlock", "rwscenes", "rwlearn"];
 const RW_SECTIONS = [
   ["tag", "Tagesablauf", "mdi:weather-sunset", "#f59e0b"], ["shade", "Sonnenschutz", "mdi:sun-thermometer-outline", "#f97316", "shading"],
   ["vent", "Fenster & Lüften", "mdi:window-open-variant", "#22c55e"], ["exc", "Ausnahmen", "mdi:account-clock-outline", "#a78bfa"],
@@ -736,7 +736,7 @@ const LOCKED_OK = new Set([
   "pw-map", "saver-test",
   // bedienen
   "presence", "lw-cmd", "lw-mood", "lw-color", "lw-bri-apply", "mc-scene", "mc-bri", "rw-cmd", "rwpos-go", "mc-temp", "rq-temp", "rq-boost", "rq-dur",
-  "rq-apply", "boost", "room-quick", "mc-resume", "ww-prep", "bw-busy", "pw-clean", "pw-room", "pw-room-clear",
+  "rq-apply", "boost", "room-quick", "mc-resume", "ww-prep", "bw-busy", "rw-scene", "pw-clean", "pw-room", "pw-room-clear",
 ]);
 
 const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "brief", "weekly", "year", "updates", "autos"];
@@ -3194,6 +3194,7 @@ class HauswerkPanel extends HTMLElement {
     const pr = ws.prep;
     if (pr) { const open = pr.items.length - (pr.done || []).length;
       out.push({ mod: "wachwerk", lvl: "info", icon: pr.kind === "frost" ? "mdi:snowflake-alert" : "mdi:weather-windy", text: pr.kind === "frost" ? "Winterfest machen" : "Draußen sichern", sub: `${open} von ${pr.items.length} offen`, action: "tab", data: { tab: "security" } }); }
+    for (const x of this._data?.rollwerk?.status?.learn || []) out.push({ mod: "rollwerk", lvl: "info", icon: "mdi:lightbulb-on-outline", text: `Rollwerk-Vorschlag: ${x.text}`, sub: x.why, action: "tab", data: { tab: "shutters" } });
     const au = this._status?.dienste?.autos || [];
     if (au.length) out.push({ mod: "hauswerk", lvl: "info", icon: "mdi:robot-confused-outline", text: `${au.length} ${au.length === 1 ? "Automation macht" : "Automationen machen"}, was Hauswerk schon tut`, sub: au.slice(0, 2).map((a) => a.name).join(", "), action: "pop-open", data: { pop: "autos" } });
     return out;
@@ -10286,7 +10287,7 @@ class HauswerkPanel extends HTMLElement {
         ${manual.length ? chip("mdi:hand-back-right-outline", `${manual.length} von Hand`, "", `data-action="rw-cmd" data-ids="${esc(manual.map((c) => c.id).join(","))}" data-a="resume" title="Automatik übernimmt"`) : ""}
         ${chip("mdi:arrow-up", "Alle hoch", "", `data-action="rw-cmd" data-ids="${esc(all)}" data-a="open"`)}
         ${chip("mdi:arrow-down", "Alle runter", "", `data-action="rw-cmd" data-ids="${esc(all)}" data-a="close"`)}
-      </div></section>`;
+      </div>${this._rwScenesRow()}</section>${this._rwLearnCards()}`;
     const tile = (c) => {
       const p = this._rwPos(c.st);
       const bad = !c.st || ["unavailable", "unknown"].includes(c.st.state);
@@ -10428,6 +10429,10 @@ class HauswerkPanel extends HTMLElement {
       { g: "Wartung", id: "rwcal", val: { off: "von Hand", away: "wenn niemand da", time: `um ${p.rw_cal_time || "11:00"}` }[p.rw_cal_auto || "off"], warn: covers.some((c) => c.rs.cal?.slow?.length), icon: "mdi:arrow-expand-vertical", c: "#0ea5e9", title: "Kalibrierung",
         sum: `${{ off: "nur von Hand", away: "automatisch, wenn niemand zu Hause ist", time: `automatisch um ${p.rw_cal_time || "11:00"} Uhr` }[p.rw_cal_auto || "off"]}${covers.some((c) => c.rs.cal?.slow?.length) ? " · ein Motor fährt langsamer" : ""}`,
         words: "kalibrieren kalibrierung endlage fahrzeit referenzfahrt laufzeit" },
+      { g: "Bedienen", id: "rwscenes", icon: "mdi:movie-open-outline", c: "#8b5cf6", title: "Szenen für heute", val: String((p.rw_scenes || []).length || ""),
+        sum: (p.rw_scenes || []).length ? (p.rw_scenes || []).map((x) => x.name).join(", ") : "z. B. Kino, Ausschlafen, Gäste – ein Tipp hält Rollläden bis zur Uhrzeit", words: "szene kino ausschlafen gäste heute halten" },
+      { g: "Bedienen", id: "rwlearn", icon: "mdi:school-outline", c: "#14b8a6", title: "Aus Handkorrekturen lernen", val: p.rw_learn !== false ? "an" : "aus",
+        sum: p.rw_learn !== false ? "Fährst du oft früher von Hand, schlägt Rollwerk eine frühere Zeit vor" : "aus", words: "lernen vorschlag handkorrektur früher zeit" },
       { g: "Wartung", id: "rwrecovery", val: { never: "nichts", outage: "verpasste", always: "immer" }[p.rw_recovery || "outage"], icon: "mdi:restart", c: "#64748b", title: "Nach Neustart",
         sum: { never: "nichts nachholen", outage: "verpasste Wechsel nachholen", always: "immer auf Sollstellung fahren" }[p.rw_recovery || "outage"], words: "neustart stromausfall nachholen recovery" },
       { g: "Allgemein", act: "rw-log", hidden: true, icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll",
@@ -10481,7 +10486,32 @@ class HauswerkPanel extends HTMLElement {
             <div class="lbl">Rollläden</div>
             <div class="evlist">${covers.map((c) => { const k = c.rs.cal || {}; const slow = (k.slow || []).length;
               return `<button class="ev" data-action="pop-open" data-pop="rwc:${esc(c.id)}"><ha-icon icon="mdi:window-shutter" style="color:${slow ? "#f59e0b" : k.busy ? "#0ea5e9" : "var(--muted)"}"></ha-icon>
-                <span class="grow"><b>${esc(this._entityName(c.id))}</b><small>${k.busy ? `kalibriert gerade · ${esc(k.busy)}` : `Endlage ${ago(k.full_at)} · ${k.partial || 0} Teilfahrten${k.down ? ` · ab ${fmt(k.down, 0)} s` : ""}${k.up ? ` · auf ${fmt(k.up, 0)} s` : ""}`}${slow ? " · fährt langsamer" : ""}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`; }).join("")}</div>` };
+                <span class="grow"><b>${esc(this._entityName(c.id))}</b><small>${k.busy ? `kalibriert gerade · ${esc(k.busy)}` : `Endlage ${ago(k.full_at)} · ${k.partial || 0} Teilfahrten${k.down ? ` · ab ${fmt(k.down, 0)} s` : ""}${k.up ? ` · auf ${fmt(k.up, 0)} s` : ""}${k.count ? ` · ${k.count} Fahrten` : ""}`}${slow ? " · fährt langsamer" : ""}</small></span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`; }).join("")}</div>` };
+      }
+      case "rwscenes": {
+        const { dis } = this._setHelpers(p);
+        const scenes = p.rw_scenes || [];
+        const covers = (p.rw_covers || []);
+        const TPL = [["kino", "Kino", "mdi:movie-open-outline", "23:00"], ["ausschlafen", "Ausschlafen", "mdi:sleep", "10:00"], ["gaeste", "Gäste", "mdi:account-multiple-outline", "10:00"]];
+        const row = (sc, i) => `<div class="rw-scf">
+            <div class="rw-sch"><ha-icon icon="${esc(sc.icon || "mdi:star-outline")}"></ha-icon><input type="text" maxlength="30" value="${esc(sc.name)}" data-rwsc="${i}" data-k="name" ${dis}>
+              ${this._admin ? `<button class="icon" data-action="rw-sc-del" data-i="${i}" title="Löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ""}</div>
+            <div class="rw-scg"><label class="field narrow"><span>Stellung % (0 = zu)</span><input type="number" min="0" max="100" step="5" value="${sc.pos ?? 0}" data-rwsc="${i}" data-k="pos" ${dis}></label>
+              <label class="field narrow"><span>bis</span><input type="time" value="${esc(sc.until || "23:00")}" data-rwsc="${i}" data-k="until" ${dis}></label></div>
+            <div class="pchips">${covers.map((e) => `<button class="pchip ${(sc.covers || []).includes(e) ? "on" : ""}" data-action="rw-sc-cover" data-i="${i}" data-e="${esc(e)}" ${dis}>${esc(this._entityName(e))}</button>`).join("")}</div>
+          </div>`;
+        return { icon: "mdi:movie-open-outline", c: "#8b5cf6", title: "Szenen für heute", sub: "Rollwerk · ein Tipp, dann übernimmt wieder der Plan",
+          body: `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Eine Szene hält die gewählten Rollläden in ihrer Stellung bis zur Uhrzeit – liegt sie schon hinter uns, bis morgen (z. B. „Ausschlafen bis 10:00“). Sturm, Hagel und eine offene Tür gehen vor. Danach fährt Rollwerk wieder nach Plan.</p>
+            ${scenes.map(row).join("")}
+            ${this._admin && scenes.length < 12 ? `<div class="rq-quick">${TPL.filter(([id]) => !scenes.some((x) => x.id === id)).map(([id, n, ic, u]) => `<button class="pill" data-action="rw-sc-add" data-id="${id}" data-n="${esc(n)}" data-ic="${ic}" data-u="${u}"><ha-icon icon="mdi:plus"></ha-icon>${esc(n)}</button>`).join("")}
+              <button class="pill" data-action="rw-sc-add" data-id="" data-n="Neue Szene" data-ic="mdi:star-outline" data-u="22:00"><ha-icon icon="mdi:plus"></ha-icon>Eigene</button></div>` : ""}` };
+      }
+      case "rwlearn": {
+        const { sw } = this._setHelpers(p);
+        const L = this._data?.rollwerk?.status?.learn || [];
+        return { icon: "mdi:school-outline", c: "#14b8a6", title: "Aus Handkorrekturen lernen", sub: "Rollwerk · alle Profile",
+          body: `<div class="wxrows">${this._setRow("rwl", "Vorschläge machen", "aus Handkorrekturen", sw("rw_learn"), "Öffnest du morgens an mindestens 4 Tagen in 3 Wochen von Hand mindestens 15 Minuten früher als geplant – bzw. schließt abends früher –, schlägt Rollwerk die frühere Zeit fürs Profil vor (werktags und Wochenende getrennt). Übernommen wird nur auf Knopfdruck; „Nein“ = 30 Tage Ruhe.")}</div>
+            ${L.length ? `<div class="lbl">Offene Vorschläge</div>${this._rwLearnCards()}` : `<p class="muted small">Gerade kein Vorschlag.</p>`}` };
       }
       case "rwrecovery": {
         const { segs } = this._setHelpers(p);
@@ -10491,6 +10521,23 @@ class HauswerkPanel extends HTMLElement {
       }
     }
     return { icon: "mdi:help", c: "#94a3b8", title: id, body: "" };
+  }
+
+  /** Szenen für heute als Knöpfe (an: „bis 23:00“); ohne Szenen ein Link zum Anlegen. */
+  _rwScenesRow() {
+    const S = this._data?.settings || {};
+    const scenes = S.rw_scenes || [];
+    const on = this._data?.rollwerk?.status?.scenes_on || {};
+    if (!scenes.length) return this._admin ? `<div class="rw-scenes"><button class="link" data-action="pop-open" data-pop="rwscenes"><ha-icon icon="mdi:plus"></ha-icon>Szene für heute anlegen (Kino, Ausschlafen, Gäste …)</button></div>` : "";
+    return `<div class="rw-scenes">${scenes.map((sc) => `<button class="rw-sc ${on[sc.id] ? "on" : ""}" data-action="rw-scene" data-id="${esc(sc.id)}" data-on="${on[sc.id] ? "0" : "1"}" title="${esc(`${(sc.covers || []).length} Rollläden auf ${sc.pos ?? 0} % bis ${sc.until || "23:00"}`)}"><ha-icon icon="${esc(sc.icon || "mdi:star-outline")}"></ha-icon><span>${esc(sc.name)}</span>${on[sc.id] ? `<small>bis ${esc(on[sc.id])}</small>` : ""}</button>`).join("")}</div>`;
+  }
+
+  /** Vorschläge aus Handkorrekturen: übernehmen oder 30 Tage Ruhe. */
+  _rwLearnCards() {
+    const L = this._data?.rollwerk?.status?.learn || [];
+    return L.map((x) => `<section class="card mc-card rw-learn"><div class="mc-ch"><span><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon> Vorschlag: ${esc(x.text)}</span></div>
+      <p class="muted small">${esc(x.why)} Profil „${esc(x.profile_name)}“.</p>
+      ${this._admin ? `<div class="qrow"><button class="primary" data-action="rw-learn" data-id="${esc(x.id)}" data-ok="1"><ha-icon icon="mdi:check"></ha-icon>${esc(x.new)} übernehmen</button><button class="link" data-action="rw-learn" data-id="${esc(x.id)}" data-ok="0">Nein, ${esc(x.cur)} bleibt</button></div>` : ""}</section>`).join("");
   }
 
   /** Empfohlene Werte für eine Fensterrichtung (auf 45° gerundet). */
@@ -15663,6 +15710,16 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       return;
     }
     if (t.dataset.set && this._settings && this._tabletLocked()) return; // gesperrtes Tablet: nichts einstellen
+    if (t.dataset.rwsc != null && this._settings && !this._tabletLocked()) {
+      const list = (this._settings.rw_scenes || []).map((x) => ({ ...x }));
+      const sc = list[Number(t.dataset.rwsc)];
+      if (sc) {
+        const k = t.dataset.k;
+        sc[k] = k === "pos" ? Math.max(0, Math.min(100, Math.round(Number(t.value) || 0))) : k === "name" ? (t.value || "Szene").slice(0, 30) : t.value;
+        this._settings.rw_scenes = list;
+      }
+      return;
+    }
     if (t.dataset.set && this._settings) {
       const key = t.dataset.set;
       if (t.type === "checkbox") this._settings[key] = t.checked;
@@ -16574,6 +16631,44 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._settings.hd_tasks = (this._settings.hd_tasks || []).filter((x) => x.id !== el.dataset.id);
         await this._instantSave("hd_tasks");
         await this._hdReload();
+        break;
+      }
+      case "rw-scene": {
+        const st = await this._ws({ type: "hauswerk/rollwerk/scene", scene: el.dataset.id, on: el.dataset.on === "1" });
+        if (st && this._data.rollwerk) this._data.rollwerk.status = st;
+        const sc = (this._data.settings.rw_scenes || []).find((x) => x.id === el.dataset.id);
+        this._toast(el.dataset.on === "1" ? `${sc?.name || "Szene"} bis ${st?.scenes_on?.[el.dataset.id] || ""}` : `${sc?.name || "Szene"} beendet – Plan übernimmt`);
+        this._renderMain();
+        break;
+      }
+      case "rw-learn": {
+        const st = await this._ws({ type: "hauswerk/rollwerk/learn", suggestion: el.dataset.id, accept: el.dataset.ok === "1" });
+        if (st && this._data.rollwerk) this._data.rollwerk.status = st;
+        this._toast(el.dataset.ok === "1" ? "Übernommen – gilt ab morgen" : "Ok – 30 Tage kein Vorschlag dazu");
+        this._renderMain();
+        if (this._pop) this._renderPop();
+        break;
+      }
+      case "rw-sc-add": {
+        const list = [...(this._settings.rw_scenes || [])];
+        const id = el.dataset.id || `s${Date.now().toString(36).slice(-6)}`;
+        list.push({ id, name: el.dataset.n, icon: el.dataset.ic, covers: [], pos: 0, until: el.dataset.u });
+        this._settings.rw_scenes = list;
+        this._refreshSettings();
+        break;
+      }
+      case "rw-sc-del":
+        this._settings.rw_scenes = (this._settings.rw_scenes || []).filter((_x, i) => i !== Number(el.dataset.i));
+        this._refreshSettings();
+        break;
+      case "rw-sc-cover": {
+        const list = (this._settings.rw_scenes || []).map((x) => ({ ...x }));
+        const sc = list[Number(el.dataset.i)];
+        const set = new Set(sc.covers || []);
+        set.has(el.dataset.e) ? set.delete(el.dataset.e) : set.add(el.dataset.e);
+        sc.covers = (this._settings.rw_covers || []).filter((e) => set.has(e));
+        this._settings.rw_scenes = list;
+        this._refreshSettings();
         break;
       }
       case "ww-prep": {
@@ -20530,6 +20625,18 @@ button:active, .mc-tile:active, [role="button"]:active { transform:scale(.97); f
  
 .ws-l .now-box { margin:6px 0 0; flex:1; min-height:0; overflow:hidden; }
 .ws-l .now-t b { font-size:16px; } .ws-l .now-t small { font-size:13px; }
+/* Rollwerk: Szenen, Vorschläge */
+.rw-scenes { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.rw-sc { all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:99px; border:1px solid var(--line); background:var(--card); font-size:13.5px; font-weight:600; transition:background .2s, border-color .2s; }
+.rw-sc ha-icon { --mdc-icon-size:18px; color:var(--mc-shutter); } .rw-sc small { font-weight:500; color:var(--muted); font-size:12px; }
+.rw-sc.on { background:color-mix(in srgb, var(--mc-shutter) 16%, var(--card)); border-color:var(--mc-shutter); }
+.rw-sc:focus-visible { outline:2px solid var(--mc-shutter); outline-offset:2px; }
+.rw-learn .mc-ch span { display:flex; align-items:center; gap:6px; } .rw-learn .mc-ch ha-icon { --mdc-icon-size:18px; color:#f59e0b; }
+.rw-scf { border:1px solid var(--line); border-radius:14px; padding:10px 12px; margin:10px 0; display:grid; gap:8px; }
+.rw-sch { display:flex; align-items:center; gap:8px; } .rw-sch input { flex:1; font-weight:600; } .rw-sch ha-icon { color:#8b5cf6; }
+.rw-scg { display:flex; gap:12px; flex-wrap:wrap; }
+.rw-scf .pchips { justify-content:flex-start; }
+
 /* Draußen sichern */
 .ww-prep .mc-ch span { display:flex; align-items:center; gap:6px; } .ww-prep .mc-ch ha-icon { --mdc-icon-size:18px; color:var(--mc-warn); } .ww-prep.frost .mc-ch ha-icon { color:#38bdf8; }
 .ww-prep-i { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:10px; width:100%; padding:8px 4px; border-bottom:1px solid var(--line); font-size:14.5px; }

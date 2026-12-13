@@ -3797,3 +3797,31 @@ def test_alle_duerfen_aendern_ohne_admin_keine_systemknoepfe(panel):
     p.js(f"() => {EL}._openPop('backup')")
     p.wait(200)
     assert not p.has('#pop [data-action="backup-export"]')
+
+
+def test_rollwerk_szenen_und_vorschlag(panel):
+    """Rollwerk: Szenen-Knöpfe (starten/beenden), Vorschlag aus Handkorrekturen übernehmen, Szenen bearbeiten (Rollläden wählen)."""
+    p = panel
+    p.view("shutters")
+    p.wait(500)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.rw-scenes .rw-sc').length") == 2
+    body = p.js(f"{EL}.shadowRoot.querySelector('.rw-learn').innerText")
+    assert "Öffnen frühestens 06:15 statt 07:00" in body and "An 5 Tagen" in body
+    p.js(f"() => {EL}.shadowRoot.querySelector('.rw-sc[data-id=\"kino\"]').click()")
+    p.wait(400)
+    assert "bis 23:00" in p.js(f"{EL}.shadowRoot.querySelector('.rw-sc[data-id=\"kino\"]').innerText")
+    p.js(f"() => {EL}.shadowRoot.querySelector('.rw-sc[data-id=\"kino\"]').click()")
+    p.wait(400)
+    assert not p.js(f"{EL}.shadowRoot.querySelector('.rw-sc[data-id=\"kino\"]').classList.contains('on')")
+    p.js(f"() => {EL}.shadowRoot.querySelector('.rw-learn [data-ok=\"1\"]').click()")
+    p.wait(400)
+    assert not p.has(".rw-learn")
+    # Szenen bearbeiten
+    p.js(f"() => {EL}._openPop('rwscenes')")
+    p.wait(300)
+    p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"rw-sc-cover\"][data-i=\"0\"]').click()")
+    p.wait(200)
+    assert len(p.js(f"{EL}._settings.rw_scenes[0].covers")) == 1
+    p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"rw-sc-add\"][data-id=\"gaeste\"]').click()")
+    p.wait(200)
+    assert [x["id"] for x in p.js(f"{EL}._settings.rw_scenes")] == ["kino", "ausschlafen", "gaeste"]

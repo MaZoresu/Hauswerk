@@ -47,6 +47,10 @@ RW_DEFAULTS: dict[str, Any] = {
     "rw_cal_time": "11:00",   # Uhrzeit bei rw_cal_auto = time
     "rw_cal_days": 7,         # fällig nach so vielen Tagen ohne Endlage
     "rw_cal_runs": 20,        # … oder nach so vielen Teilfahrten seit der Endlage (0 = nicht zählen)
+    # Szenen für heute: [{"id", "name", "icon", "covers": [...], "pos": 0, "until": "10:00"}] – halten die Rollläden in einer
+    # Stellung bis zur Uhrzeit (liegt sie schon hinter uns: morgen), danach übernimmt wieder der Plan
+    "rw_scenes": [],
+    "rw_learn": True,         # aus Handkorrekturen lernen: Zeiten vorschlagen (übernommen wird nur auf Knopfdruck)
 }
 RW_KEYS = frozenset(RW_DEFAULTS)
 
@@ -1102,6 +1106,7 @@ class Rollwerk:
         self._gust = gust
         self._wet_windows()
         recovery = self.settings.get("rw_recovery") or "outage"
+        self._scenes_expire(now)
         for entity_id in self.settings.get("rw_covers") or []:
             state = self.hass.states.get(entity_id)
             cfg = self.covers.get(entity_id) or {}
@@ -1136,12 +1141,18 @@ class Rollwerk:
             if last is not None and pos is not None and abs(pos - last) > max(tol, 1) and not ours and not initial:
                 rt["manual_at"] = now
                 rt["manual_pos"] = pos
+                self._learn_note(entity_id, prof, rt, last, pos, local, now_min)
                 self._note_move(entity_id, pos, "von Hand", "hand")
                 self._log("manual", f"{self._name(entity_id)} von Hand auf {pos:.0f} %",
                           "Taster, App oder Automation – Rollwerk merkt sich das als Übersteuerung", entity_id)
             rt["last_pos"] = pos
             self._manual_reset(entity_id, prof, rt, now, local, pos)
             target, reason, cat = self._decide(entity_id, cfg, prof, rt, now, now_min, azimuth, elevation, pos)
+            sc = self._scene_for(entity_id, now)
+            if sc and cat not in ("storm", "force") and cfg.get("auto") is not False:
+                feats = set(prof.get("features") or [])
+                target, reason, cat = self._door_floor(entity_id, prof, feats, pos, int(sc["pos"]),
+                                                       f"Szene „{sc['name']}“ bis {sc['until_hm']}", "scene")
             rt.update(target=target, reason=reason, cat=cat)
             if "sent" not in rt and (initial or entity_id in self._seed):
                 self._seed.discard(entity_id)
@@ -1232,6 +1243,165 @@ class Rollwerk:
         if weather is None or weather.state in ("unknown", "unavailable"):
             return None
         return weather.state in ("sunny", "partlycloudy", "clear")
+
+    # ------------------------------------------------------------ Szenen für heute
+    def _scenes_active(self) -> dict[str, float]:
+        return self._persist.setdefault("scenes_on", {})
+
+    def _scene_for(self, entity_id: str, now: float) -> dict[str, Any] | None:
+        """Aktive Szene, die diesen Rollladen hält (die zuletzt gestartete gewinnt)."""
+        on = self._scenes_active()
+        best = None
+        for sc in self.settings.get("rw_scenes") or []:
+            until = on.get(sc.get("id"))
+            if until and until > now and entity_id in (sc.get("covers") or []):
+                if best is None or float(on.get(f"{sc['id']}:t") or 0) >= float(on.get(f"{best['id']}:t") or 0):
+                    best = {**sc, "until_hm": dt_util.as_local(dt_util.utc_from_timestamp(until)).strftime("%H:%M")}
+        return best
+
+    def _scenes_expire(self, now: float) -> None:
+        on = self._scenes_active()
+        for sid in [k for k, v in on.items() if ":" not in k and v <= now]:
+            self._scene_end(sid, "Zeit abgelaufen")
+
+    def _scene_end(self, sid: str, why: str) -> None:
+        on = self._scenes_active()
+        on.pop(sid, None)
+        on.pop(f"{sid}:t", None)
+        sc = next((x for x in self.settings.get("rw_scenes") or [] if x.get("id") == sid), None)
+        for e in (sc or {}).get("covers") or []:
+            rt = self._rt.setdefault(e, {})
+            rt["sent"] = None        # zurück zur Sollstellung des Plans
+            rt["manual_at"] = None
+        self._log("shutter", f"Szene „{(sc or {}).get('name') or sid}“ beendet", f"{why} – der Plan übernimmt wieder")
+        self._save()
+
+    async def async_scene(self, sid: str, on: bool, by: str | None = None) -> None:
+        """Szene starten (hält die Rollläden bis zur Uhrzeit) bzw. vorzeitig beenden."""
+        sc = next((x for x in self.settings.get("rw_scenes") or [] if x.get("id") == sid), None)
+        if sc is None:
+            raise ValueError("Szene nicht gefunden")
+        if not on:
+            self._scene_end(sid, f"beendet{f' von {by}' if by else ''}")
+        else:
+            local = dt_util.now()
+            m = _hm(sc.get("until"), "23:00")
+            until = local.replace(hour=m // 60, minute=m % 60, second=0, microsecond=0)
+            if until <= local:
+                until += timedelta(days=1)
+            act = self._scenes_active()
+            act[sid] = until.timestamp()
+            act[f"{sid}:t"] = dt_util.utcnow().timestamp()
+            for e in sc.get("covers") or []:
+                self._rt.setdefault(e, {})["sent"] = None
+            self._log("shutter", f"Szene „{sc.get('name')}“ bis {until.strftime('%H:%M')}{' (morgen)' if until.date() != local.date() else ''}",
+                      f"{len(sc.get('covers') or [])} Rollläden auf {int(sc.get('pos') or 0)} %{f' · {by}' if by else ''}")
+            self._save()
+        await self.async_evaluate()
+
+    # ------------------------------------------------------------ Aus Handkorrekturen lernen
+    LEARN_DAYS = 21       # Rückblick in Tagen
+    LEARN_MIN_DAYS = 4    # so viele verschiedene Tage mit derselben Korrektur
+    LEARN_MIN_DIFF = 15   # mindestens so viele Minuten früher als geplant
+
+    def _learn_note(self, entity_id: str, prof: dict, rt: dict, last: float, pos: float, local, now_min: int) -> None:
+        """Von Hand morgens geöffnet, bevor Rollwerk öffnen wollte – bzw. abends geschlossen, bevor es schließen wollte."""
+        if not self.settings.get("rw_learn", True) or (self.covers.get(entity_id) or {}).get("auto") is False:
+            return
+        today = local.date().isoformat()
+        kind = None
+        if last <= 30 and pos >= 70 and 4 * 60 <= now_min <= 11 * 60 + 30 and rt.get("opened_on") != today:
+            kind, plan_key = "up", "open"
+        elif last >= 70 and pos <= 30 and 14 * 60 <= now_min <= 23 * 60 + 59 and rt.get("closed_on") != today:
+            kind, plan_key = "down", "close"
+        if kind is None:
+            return
+        plan = self.predict(prof, 0).get(plan_key)
+        if plan is None or plan - now_min < self.LEARN_MIN_DIFF:
+            return
+        pid = (self.covers.get(entity_id) or {}).get("profile") or "standard"
+        free = self._free_day() if kind == "up" else bool(self._free_day(prof.get("workday_tomorrow"), tomorrow=True))
+        logs = [x for x in self._persist.get("learn") or [] if x[0] >= (local.date() - timedelta(days=self.LEARN_DAYS)).isoformat()]
+        if not any(x[0] == today and x[1] == pid and x[2] == kind for x in logs):   # ein Eintrag je Tag, Profil und Richtung
+            logs.append([today, pid, kind, int(free), now_min, plan])
+        self._persist["learn"] = logs[-200:]
+
+    def learn_suggestions(self) -> list[dict[str, Any]]:
+        """Vorschläge: an mindestens 4 Tagen der letzten 3 Wochen von Hand mindestens 15 Min. früher → frühere Zeit."""
+        if not self.settings.get("rw_learn", True):
+            return []
+        cutoff = (dt_util.now().date() - timedelta(days=self.LEARN_DAYS)).isoformat()
+        dismissed = self._persist.get("learn_no") or {}
+        now = dt_util.utcnow().timestamp()
+        groups: dict[tuple, list] = {}
+        for d, pid, kind, free, m, plan in self._persist.get("learn") or []:
+            if d >= cutoff and pid in self.profiles:
+                groups.setdefault((pid, kind, int(free)), []).append(m)
+        out = []
+        for (pid, kind, free), mins in groups.items():
+            if len(mins) < self.LEARN_MIN_DAYS:
+                continue
+            prof = self.profiles[pid]
+            key = ("up_early" if kind == "up" else "down_early") + ("_we" if free else "")
+            cur = _hm(prof.get(key), "07:00" if kind == "up" else "16:00")
+            med = sorted(mins)[len(mins) // 2]
+            new = (med // 5) * 5
+            if cur - new < self.LEARN_MIN_DIFF:
+                continue
+            sid = f"{pid}:{key}"
+            if float(dismissed.get(sid) or 0) > now:
+                continue
+            hm = lambda x: f"{x // 60:02d}:{x % 60:02d}"  # noqa: E731
+            day = "am Wochenende" if free else "werktags"
+            what = "geöffnet" if kind == "up" else "geschlossen"
+            out.append({"id": sid, "profile": pid, "profile_name": prof.get("name") or pid, "key": key, "cur": hm(cur), "new": hm(new),
+                        "days": len(mins), "kind": kind, "free": bool(free),
+                        "text": f"{'Öffnen' if kind == 'up' else 'Schließen'} frühestens {hm(new)} statt {hm(cur)} ({day})",
+                        "why": f"An {len(mins)} Tagen der letzten 3 Wochen {day} von Hand {what}, meist gegen {hm(med)} – Rollwerk hätte später gefahren."})
+        return out
+
+    async def async_learn(self, sid: str, accept: bool, by: str | None = None) -> None:
+        sug = next((x for x in self.learn_suggestions() if x["id"] == sid), None)
+        if sug is None:
+            return
+        if accept:
+            prof = dict(self.profiles[sug["profile"]])
+            prof[sug["key"]] = sug["new"]
+            # späteste Zeit nie vor die früheste
+            late = sug["key"].replace("_early", "_late")
+            if _hm(prof.get(late), "08:00") < _hm(sug["new"], "07:00"):
+                prof[late] = sug["new"]
+            await self.async_save_profile(sug["profile"], prof, by=by)
+            self._log("settings", f"Rollwerk lernt: {sug['text']}", f"Profil „{sug['profile_name']}“ · {sug['why']}")
+            # Einträge dieser Gruppe verbrauchen
+            pid, kind = sug["profile"], sug["kind"]
+            self._persist["learn"] = [x for x in self._persist.get("learn") or [] if not (x[1] == pid and x[2] == kind and bool(x[3]) == sug["free"])]
+        else:
+            self._persist.setdefault("learn_no", {})[sid] = dt_util.utcnow().timestamp() + 30 * 86400
+        self._save()
+        for cb in list(self._subscribers):
+            cb(self.status())
+
+    def reset_runs(self, entity_id: str) -> None:
+        """Wartung erledigt (Gurt/Lager geprüft): Fahrzeiten neu messen, die heutige Fahrzeit wird die neue Grundlage."""
+        cal = self._calst(entity_id)
+        cal["runs"] = []
+        cal.pop("slow_note", None)
+        cal["serviced_at"] = dt_util.utcnow().timestamp()
+        self._save()
+
+    def slow_covers(self) -> list[dict[str, Any]]:
+        """Rollläden, die deutlich langsamer fahren als anfangs (für die Wartung)."""
+        out = []
+        for e in self.settings.get("rw_covers") or []:
+            cal = self._calst(e)
+            st = run_stats(cal.get("runs") or [])
+            slow = [d for d in ("down", "up") if st[d]["slow"]]
+            if slow:
+                d = st[slow[0]]
+                out.append({"entity": e, "name": self._name(e), "area": self._area(e), "count": int(cal.get("count") or 0),
+                            "text": f"{'Ab' if slow[0] == 'down' else 'Auf'}: jetzt {d['now']:.0f} s statt anfangs {d['base']:.0f} s – Gurt, Lager oder Behang prüfen"})
+        return out
 
     def _note_move(self, entity_id: str, pos: float | None, why: str, by: str) -> None:
         """Letzte Fahrt je Rollladen merken (für die Kachel: „07:15 ↑ Morgens öffnen“), übersteht Neustarts."""
@@ -1527,6 +1697,8 @@ class Rollwerk:
         if start is None and (old_pos is None or abs(old_pos - pos) < 1):
             return  # keine Fahrt (nur Attribut aktualisiert)
         cal = self._calst(entity_id)
+        cal["count"] = int(cal.get("count") or 0) + 1   # Fahrten gesamt (für die Wartung)
+        cal.setdefault("count_since", now)
         if pos <= 0.5 or pos >= 99.5:
             cal["full_at"] = now
             cal["partial"] = 0
@@ -1748,10 +1920,12 @@ class Rollwerk:
                 "shade_likely": self.shade_likely(entity_id),
                 "want": rt.get("blocked_target") if rt.get("blocked") else rt.get("target"),
                 "dev": self._device_health(entity_id),
+                "scene": (lambda sc: {"id": sc["id"], "name": sc["name"], "until": sc["until_hm"]} if sc else None)(self._scene_for(entity_id, dt_util.utcnow().timestamp())),
                 "cal": (lambda c, st: {"busy": (self._rt.get(entity_id) or {}).get("cal_busy"), "partial": int(c.get("partial") or 0),
                                        "full_at": c.get("full_at"), "cal_at": c.get("cal_at"),
                                        "down": st["down"]["now"], "up": st["up"]["now"],
-                                       "slow": [d for d in ("down", "up") if st[d]["slow"]], "base": {d: st[d]["base"] for d in ("down", "up")}})(
+                                       "slow": [d for d in ("down", "up") if st[d]["slow"]], "base": {d: st[d]["base"] for d in ("down", "up")},
+                                       "count": int(c.get("count") or 0), "count_since": c.get("count_since"), "n_runs": st["down"]["n"] + st["up"]["n"]})(
                     self._calst(entity_id), run_stats(self._calst(entity_id).get("runs") or [])),
                 # „Als Nächstes“: Beschattung nur, wenn sie heute wirklich zu erwarten ist
                 "next": self.next_event(
@@ -1767,4 +1941,7 @@ class Rollwerk:
             "forecast": self._fc,
             "timelines": {pid: {k: v for k, v in tl.items() if not k.endswith("_min")} for pid, tl in timelines.items()},
             "away": bool(getattr(self.haus, "away", False)), "vacation": bool(getattr(self.haus, "vacation", False)),
+            "scenes_on": {k: dt_util.as_local(dt_util.utc_from_timestamp(v)).strftime("%H:%M") for k, v in self._scenes_active().items()
+                          if ":" not in k and v > dt_util.utcnow().timestamp()},
+            "learn": self.learn_suggestions(),
         }

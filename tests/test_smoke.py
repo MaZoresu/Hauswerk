@@ -6287,3 +6287,87 @@ def test_backup_deutsch_und_von_hand(hw):
         assert info["count"] == 2 and info["last"] == round((NOW[0] - timedelta(hours=5)).timestamp())
 
     asyncio.run(run())
+
+
+def test_rollwerk_szenen_lernen_motor(hw):
+    """Szene für heute hält Rollläden bis zur Uhrzeit (Sturm geht vor), danach übernimmt der Plan; Handkorrekturen an 4 Tagen →
+    Vorschlag frühere Zeit (übernehmen ändert das Profil, ablehnen = 30 Tage Ruhe); langsamer Rollladen → Wartung, erledigt = neu messen."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 14, 19, 0, tzinfo=timezone.utc)  # Mo 20:00 lokal
+        hass = Hass()
+        feat = {"supported_features": 15}
+        hass.set("cover.wz", "closed", {"current_position": 0, **feat}, "Wohnzimmer")
+        hass.set("cover.sz", "closed", {"current_position": 0, **feat}, "Schlafzimmer")
+        hass.set("weather.home", "cloudy", {"temperature": 3, "wind_gust_speed": 10, "wind_speed_unit": "km/h"}, "Wetter")
+        hass.set("sun.sun", "below_horizon", {"azimuth": 300, "elevation": -20}, "Sonne")
+        log, haus, ctl = await _setup(hw, hass)
+        rw = hw.Rollwerk(hass, log, haus)
+        await rw.async_load()
+        await rw.async_start()
+        prof = dict(rw.profiles["standard"], features=["up", "down", "time"], up_early="07:00", up_late="07:00",
+                    up_early_we="08:00", up_late_we="08:00", down_early="17:00", down_late="17:00", delay_random=0)
+        await rw.async_save_profile("standard", prof)
+        await rw.async_save_settings({"rw_covers": ["cover.wz", "cover.sz"], "rw_scenes": [
+            {"id": "kino", "name": "Kino", "icon": "mdi:movie-open", "covers": ["cover.wz"], "pos": 0, "until": "23:00"},
+            {"id": "aus", "name": "Ausschlafen", "covers": ["cover.sz"], "pos": 0, "until": "10:00"}]})
+        await rw.async_evaluate()
+        # Ausschlafen: bis morgen 10:00 zu – um 7:00 öffnet nur das Wohnzimmer
+        await rw.async_scene("aus", True, by="Test")
+        assert rw.status()["scenes_on"]["aus"] == "10:00"
+        NOW[0] = datetime(2026, 12, 15, 6, 5, tzinfo=timezone.utc)   # Di 07:05
+        hass.calls.clear()
+        await rw.async_evaluate()
+        assert ("cover", "set_cover_position", {"entity_id": "cover.wz", "position": 100}) in hass.calls
+        assert not [c for c in hass.calls if c[2].get("entity_id") == "cover.sz"]
+        assert "Szene „Ausschlafen“ bis 10:00" in rw.status()["covers"]["cover.sz"]["reason"]
+        # 10:01: Szene vorbei, Plan übernimmt (auf)
+        NOW[0] = datetime(2026, 12, 15, 9, 1, tzinfo=timezone.utc)
+        hass.set("cover.wz", "open", {"current_position": 100, **feat}, "Wohnzimmer")
+        await rw.async_evaluate()
+        assert ("cover", "set_cover_position", {"entity_id": "cover.sz", "position": 100}) in hass.calls and "aus" not in rw.status()["scenes_on"]
+        assert any("Szene „Ausschlafen“ beendet" in e["title"] for e in log.entries)
+        # Kino jetzt: Wohnzimmer zu; Sturm geht vor
+        hass.set("cover.sz", "open", {"current_position": 100, **feat}, "Schlafzimmer")
+        await rw.async_scene("kino", True)
+        assert hass.calls[-1] == ("cover", "set_cover_position", {"entity_id": "cover.wz", "position": 0})
+        hass.set("cover.wz", "closed", {"current_position": 0, **feat}, "Wohnzimmer")
+        hass.set("weather.home", "cloudy", {"temperature": 3, "wind_gust_speed": 95, "wind_speed_unit": "km/h"}, "Wetter")
+        await rw.async_evaluate()
+        assert rw.status()["covers"]["cover.wz"]["target"] == 100
+        hass.set("weather.home", "cloudy", {"temperature": 3, "wind_gust_speed": 10, "wind_speed_unit": "km/h"}, "Wetter")
+        rw._storm = False
+        await rw.async_scene("kino", False)
+        # Lernen: Schlafzimmer werktags gegen 6:20 von Hand geöffnet (Plan 7:00) – an 4 Tagen
+        assert rw.status()["learn"] == []
+        for day in (16, 17, 18, 21):   # Mi, Do, Fr, Mo
+            NOW[0] = datetime(2026, 12, day, 5, 15 + day % 3, tzinfo=timezone.utc)   # 06:15–06:17
+            rw._rt["cover.sz"].update(opened_on=None, last_pos=0, sent=0)   # abends zu, Plan öffnet erst um 7:00
+            hass.set("cover.sz", "open", {"current_position": 100, **feat}, "Schlafzimmer")
+            await rw.async_evaluate()
+            hass.set("cover.sz", "closed", {"current_position": 0, **feat}, "Schlafzimmer")
+            rw._rt["cover.sz"]["last_pos"] = 0
+        sug = rw.status()["learn"]
+        assert len(sug) == 1 and sug[0]["key"] == "up_early" and sug[0]["new"] == "06:15" and sug[0]["cur"] == "07:00", sug
+        assert "An 4 Tagen" in sug[0]["why"]
+        await rw.async_learn(sug[0]["id"], True, by="Test")
+        assert rw.profiles["standard"]["up_early"] == "06:15" and rw.profiles["standard"]["up_late"] == "07:00"
+        assert rw.status()["learn"] == []
+        # Motor: deutlich langsamer → Wartung; erledigt → neu messen
+        cal = rw._calst("cover.wz")
+        cal["runs"] = [[i, "down", 20.0] for i in range(6)] + [[i, "down", 27.0] for i in range(6, 12)]
+        cal["count"] = 812
+        slow = rw.slow_covers()
+        assert slow and "jetzt 27 s statt anfangs 20 s" in slow[0]["text"] and slow[0]["count"] == 812
+        hass.data[hw.const.DOMAIN] = {hw.const.MODULE_SHUTTER: rw}
+        hd = hw.Dienste(hass, log, haus)
+        hd._mod = lambda m: hass.data[hw.const.DOMAIN].get(m)
+        await hd.async_load()
+        t = next(x for x in hd.tasks() if x["id"] == "auto:rw:cover.wz")
+        assert t["name"] == "Rollladen prüfen: Wohnzimmer" and "812 Fahrten" in t["note"]
+        await hd.async_task_done("auto:rw:cover.wz", by="Test")
+        assert rw._calst("cover.wz")["runs"] == [] and not any(x["id"] == "auto:rw:cover.wz" for x in hd.tasks())
+        await rw.async_stop()
+
+    asyncio.run(run())

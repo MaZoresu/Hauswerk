@@ -22,7 +22,7 @@ from homeassistant.util import dt as dt_util
 from . import perf
 from . import geraet
 from .const import (DOMAIN, MODULE_CLEAN, MODULE_PRINT, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY, MODULE_NETWORK,
-                    SERVICES_STORAGE_KEY)
+                    MODULE_SHUTTER, SERVICES_STORAGE_KEY)
 from . import devmaint
 from . import updates
 from .core import Haus
@@ -862,6 +862,16 @@ class Dienste:
             out.append({"id": c["id"], "name": name, "icon": c["icon"], "auto": True, "dev": True, "left": left, "room": c.get("area"),
                         "note": " · ".join([ev["text"], *extra]), "frac": frac, "reset": bool(btn), "info": bool(ev.get("info")) and not ev["due"],
                         "group": c["group"]})
+        # Rollwerk: Rollläden, die deutlich langsamer fahren als anfangs (Gurt, Lager, Behang)
+        rw = self._mod(MODULE_SHUTTER)
+        if rw is not None and hasattr(rw, "slow_covers"):
+            try:
+                for c in rw.slow_covers():
+                    out.append({"id": f"auto:rw:{c['entity']}", "name": f"Rollladen prüfen: {c['name']}", "icon": "mdi:window-shutter-alert",
+                                "auto": True, "dev": True, "left": 0, "room": c.get("area"),
+                                "note": c["text"] + (f" · {c['count']} Fahrten" if c.get("count") else "")})
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug("Wartung: Rollwerk", exc_info=True)
         return out, covered
 
     def dev_found(self) -> list[dict[str, Any]]:
@@ -1055,6 +1065,19 @@ class Dienste:
                        room=(item or {}).get("room"))
             self.log.add("settings", f"Wartung erledigt: {name}", (by or "") + (f" · {pressed} gedrückt" if pressed else ""), module="haus")
             self.haus.clear(f"maint:{task_id}")
+            self._save()
+            self._changed()
+            return
+        if task_id.startswith("auto:rw:"):
+            item = next((t for t in self.tasks() if t["id"] == task_id), None)
+            rw = self._mod(MODULE_SHUTTER)
+            if rw is not None:
+                rw.reset_runs(task_id[8:])  # Fahrzeiten neu messen – die jetzige wird die Grundlage
+            if item:
+                self._hist(item["name"], item.get("icon"), by, "geprüft – Fahrzeit wird neu gemessen" + (f" – {note}" if note else ""),
+                           task=task_id, cost=cost, photo=pid, room=item.get("room"))
+                self.log.add("settings", f"Wartung erledigt: {item['name']}", by or "", module="haus")
+            self._tasks_memo = None
             self._save()
             self._changed()
             return

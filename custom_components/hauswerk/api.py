@@ -548,6 +548,12 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("rw_cal_time"): _hm,
         vol.Optional("rw_cal_days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=60)),
         vol.Optional("rw_cal_runs"): vol.All(vol.Coerce(int), vol.Range(min=0, max=200)),
+        vol.Optional("rw_learn"): bool,
+        vol.Optional("rw_scenes"): vol.All([vol.Schema({
+            vol.Required("id"): vol.All(str, vol.Match(r"^[a-z0-9_-]{1,24}$")), vol.Required("name"): vol.All(str, vol.Length(min=1, max=30)),
+            vol.Optional("icon"): vol.All(str, vol.Match(r"^mdi:[a-z0-9-]+$")),
+            vol.Optional("covers"): vol.All([vol.All(str, vol.Match(r"^cover\.[a-z0-9_]+$"))], vol.Length(max=60)),
+            vol.Optional("pos"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)), vol.Optional("until"): _hm})], vol.Length(max=12)),
         # Kraftwerk
         vol.Optional("kw_solar"): vol.All([SENSOR], vol.Length(max=10)),
         vol.Optional("kw_grid"): _opt(SENSOR),
@@ -1647,6 +1653,33 @@ def ws_rw_subscribe(hass: HomeAssistant, connection, msg) -> None:
     forward(rw.status())
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/rollwerk/scene", vol.Required("scene"): str, vol.Required("on"): bool})
+@websocket_api.async_response
+async def ws_rw_scene(hass: HomeAssistant, connection, msg) -> None:
+    """Szene für heute starten bzw. beenden (bedienen – dürfen alle)."""
+    rw = _rw(hass)
+    if rw is None:
+        return _not_ready(connection, msg)
+    try:
+        await rw.async_scene(msg["scene"], msg["on"], by=_who(connection))
+    except ValueError as err:
+        connection.send_error(msg["id"], "not_found", str(err))
+        return
+    connection.send_result(msg["id"], rw.status())
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/rollwerk/learn", vol.Required("suggestion"): str, vol.Required("accept"): bool})
+@require_editor
+@websocket_api.async_response
+async def ws_rw_learn(hass: HomeAssistant, connection, msg) -> None:
+    """Vorschlag aus Handkorrekturen übernehmen bzw. ablehnen (30 Tage Ruhe)."""
+    rw = _rw(hass)
+    if rw is None:
+        return _not_ready(connection, msg)
+    await rw.async_learn(msg["suggestion"], msg["accept"], by=_who(connection))
+    connection.send_result(msg["id"], rw.status())
+
+
 @websocket_api.websocket_command(
     {vol.Required("type"): "hauswerk/rollwerk/cover/save", vol.Required("entity_id"): ENTITY, vol.Required("cover"): dict}
 )
@@ -1999,6 +2032,8 @@ COMMANDS = (
     ws_ww_alarm,
     ws_ww_bell_test,
     ws_ww_prep,
+    ws_rw_scene,
+    ws_rw_learn,
     ws_rw_profile_save,
     ws_rw_profile_delete,
     ws_log_get,
