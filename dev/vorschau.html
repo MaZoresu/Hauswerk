@@ -162,6 +162,11 @@ const hmLinksA1 = { walls: [{ entity: "climate.wohnzimmer", address: "WTHWZ", pe
     { address: "SWDOWZ", name: "Wohnzimmer Fenster links", model: "HMIP-SWDO", kind: "window", entity: null, in_room: false, channels: [1] }] }],
   linked_trvs: ["climate.wohnzimmer_heizkoerper"], unlinked_trvs: ["climate.wohnzimmer_heizkoerper2"], windows_ccu: [], fal: [] };
 const status = {
+  klima: { summary: "Hitzeschutz Wohnzimmer: ab 10 Uhr Rollläden zu (Sonne aufs Fenster)", rooms: {
+    a1: { name: "Wohnzimmer", mode: "hot", t_max: 31, heat: true, steps: [
+      { icon: "mdi:window-open-variant", t: "bis 9 Uhr lüften", kind: "vent" }, { icon: "mdi:blinds", t: "ab 10 Uhr Rollläden zu (Sonne aufs Fenster)", kind: "shade" },
+      { icon: "mdi:window-open-variant", t: "ab 21 Uhr wieder auf, draußen kühler", kind: "vent" }] },
+    a2: { name: "Schlafzimmer", mode: "hot", t_max: 31, heat: false, steps: [{ icon: "mdi:window-open-variant", t: "bis 9 Uhr lüften", kind: "vent" }] } } },
   vent_plan: { rh_in: 58, times: [{ at: new Date(Date.now() + 2 * 3600e3).toISOString(), hour: 0, temp: 6, minutes: 10, kwh: 0.05, gain: 4.1 },
     { at: new Date(Date.now() + 6 * 3600e3).toISOString(), hour: 0, temp: 8, minutes: 10, kwh: 0.04, gain: 3.8 }] },
   hm_links: { available: true, at: new Date(Date.now() - 2 * 3600e3).toISOString(), error: null, rooms: { a1: hmLinksA1 },
@@ -308,7 +313,8 @@ const status = {
     updates: { groups: { ha: { name: "Home Assistant", icon: "mdi:home-assistant" }, addon: { name: "Add-ons", icon: "mdi:puzzle-outline" }, hacs: { name: "HACS", icon: "mdi:store-outline" }, blueprint: { name: "Blueprints", icon: "mdi:file-document-outline" }, device: { name: "Geräte & Integrationen", icon: "mdi:chip" } },
       items: [{ id: "update.home_assistant_core_update", name: "Home Assistant Core", group: "ha", installed: "2026.11.3", latest: "2026.12.0", url: "https://www.home-assistant.io/blog/", install: true, backup: true, notes: true, hint: "Neue Monatsversion – Abschnitt „Backward-incompatible changes“ in den Release-Notes prüfen", breaking: true, security: false, prio: true },
         { id: "update.zeitarchiv_update", name: "Zeitarchiv", group: "hacs", installed: "v1.10.1", latest: "v1.11.0", url: "https://github.com/bertel2020/HA-Zeitarchiv/releases/tag/v1.11.0", install: true, backup: false, notes: true, hint: null, breaking: false, security: false, prio: false }],
-      skipped: [{ id: "update.bambu_lab", name: "Bambu Lab", group: "hacs", version: "2.2.0" }] },
+      skipped: [{ id: "update.bambu_lab", name: "Bambu Lab", group: "hacs", version: "2.2.0" }],
+      backup: { last: Math.round(Date.now() / 1000) - 9 * 86400, failed: false, missing: [] } },
     health: { devices: 64, bat_low: 20, offline: [{ id: "d1", name: "Fensterkontakt Bad", area: "Großes Badezimmer", since: Date.now() / 1000 - 3 * 86400 }],
       low: [{ id: "d2", name: "Smart-Kerze", area: "Wohnzimmer", bat: 9 }, { id: "d3", name: "S_Klingeltaster", area: "Windfang", bat: null, low: true }],
       weak: [{ id: "d4", name: "Rauchmelder Garage", area: "Garage", rssi: -93 }],

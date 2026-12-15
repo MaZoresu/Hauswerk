@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from . import perf
 from . import geraet
+from . import raumklima
 from .const import (
     CALENDAR_REFRESH,
     DOMAIN,
@@ -229,7 +230,9 @@ class Heizen:
         self.outside_hours: dict[str, list] = stored.get("outside_hours") or {}
         # Lüftungen je Raum (14 Tage): Beginn, Dauer, Feuchte und Temperatur vorher/nachher, Wärmeverlust
         self.vent_log: dict[str, list] = stored.get("vent_log") or {}
-        self.rh_morning: dict[str, dict[str, float]] = stored.get("rh_morning") or {}  # Raum → Tag → höchste Feuchte 5–9 Uhr
+        self.rh_morning: dict[str, dict[str, float]] = stored.get("rh_morning") or {}
+        # Raumklima: je Tag und Raum Hitzeschutz ja/nein, Höchstwert innen/außen (14 Tage) – für den Wochenbericht
+        self.rk_days: list[dict] = stored.get("rk_days") or []  # Raum → Tag → höchste Feuchte 5–9 Uhr
         # gelernter Luftwechsel je Raum: Zeitkonstante τ (Min.) aus den letzten Lüftungen
         self.vent_tau: dict[str, list[float]] = stored.get("vent_tau") or {}
         # „Kamin in Betrieb“ von Hand: Raum → gilt bis (Zeitstempel); übersteht Neustarts
@@ -298,6 +301,7 @@ class Heizen:
             "outside_hours": self.outside_hours,
             "vent_log": self.vent_log,
             "rh_morning": self.rh_morning,
+            "rk_days": self.rk_days[-200:],
             "vent_tau": self.vent_tau,
             "fire_manual": self.fire_manual,
             "win_open": self.win_open,
@@ -1032,6 +1036,7 @@ class Heizen:
             "rooms": out,
             "hm_links": self.links_status(),
             "vent_plan": self._vent_plan(),
+            "klima": self.climate_advice(),
             "outside_mean": None if self._outside_mean is None else round(self._outside_mean, 1),
             "plan_events": {
                 pid: [
@@ -1953,6 +1958,79 @@ class Heizen:
         self.log.add("manual", f"Nach dem Duschen: {self._t(rt['override']['temp'])} °C für {minutes} Min.",
                      f"Luftfeuchte um {rise:.0f} Prozentpunkte gestiegen", room_id, room.get("name"))
         return rt["override"]
+
+    def _cover_rooms(self) -> set[str]:
+        """Räume mit Rollläden in Rollwerk (für den Hitzeschutz)."""
+        rw = (self.hass.data.get(DOMAIN) or {}).get(MODULE_SHUTTER)
+        out: set[str] = set()
+        for eid in (getattr(rw, "covers", None) or {}):
+            try:
+                rid, _r, _auto = rw.room_of(eid)
+            except Exception:  # noqa: BLE001
+                continue
+            if rid:
+                out.add(rid)
+        return out
+
+    def climate_advice(self, force: bool = False) -> dict[str, Any] | None:
+        """Raumklima-Empfehlung je Raum für heute (alle 5 Min. neu): Lüften, Sonne aufs Fenster, Rollläden, Hitzeschutz."""
+        if self.settings.get("rk_on") is False:
+            return None
+        now = dt_util.utcnow().timestamp()
+        cache = getattr(self, "_rk_cache", None)
+        if cache and not force and now - cache[0] < 300:
+            return cache[1]
+        hours = getattr(self.haus, "hourly", None) or []
+        if not hours:
+            self._rk_cache = (now, None)
+            return None
+        lat, lon = getattr(self.hass.config, "latitude", None), getattr(self.hass.config, "longitude", None)
+        tz = dt_util.get_default_time_zone() if hasattr(dt_util, "get_default_time_zone") else dt_util.DEFAULT_TIME_ZONE
+        today = dt_util.now().date().isoformat()
+        day = next((d for d in getattr(self.haus, "daily", None) or [] if d.get("date") == today), None) or {}
+        covers = self._cover_rooms()
+        heat_temp = float(self.settings.get("rk_heat_temp") or raumklima.HEAT_TEMP)
+        rooms: dict[str, dict] = {}
+        for rid, room in self.rooms.items():
+            if room.get("enabled") is False:
+                continue
+            res = self._rt(rid).get("result") or {}
+            facing, _src = self.room_facing(rid, room)
+            try:
+                adv = raumklima.advise(t_in=res.get("room_temp"), rh_in=res.get("humidity"), hours=hours, now=now, tz=tz,
+                                       lat=lat, lon=lon, facing=facing, covers=rid in covers, t_max=day.get("hi"), cond=day.get("cond"),
+                                       heat_temp=heat_temp, summer=True if self._summer else None)
+            except Exception:  # noqa: BLE001 - eine Empfehlung darf den Status nie stören
+                _LOGGER.debug("Raumklima für %s nicht berechenbar", rid, exc_info=True)
+                adv = None
+            if adv:
+                rooms[rid] = {**adv, "name": room.get("name") or rid}
+            self._rk_track(rid, room, res.get("room_temp"), bool(adv and adv.get("heat")), today)
+        out = {"rooms": rooms, "summary": raumklima.summary(rooms)} if rooms else None
+        self._rk_cache = (now, out)
+        return out
+
+    def _rk_track(self, rid: str, room: dict, t_in: float | None, heat: bool, today: str) -> None:
+        """Höchstwerte je Tag mitschreiben (innen je Raum, außen) – Grundlage für „hat es gewirkt?“."""
+        out_t = self.haus.outside_temp() if hasattr(self.haus, "outside_temp") else None
+        rec = next((d for d in reversed(self.rk_days[-60:]) if d["date"] == today and d["room"] == rid), None)
+        if rec is None:
+            if t_in is None and not heat:
+                return
+            rec = {"date": today, "room": rid, "name": room.get("name") or rid, "heat": False, "in_max": None, "out_max": None}
+            self.rk_days.append(rec)
+            cutoff = (dt_util.now().date() - timedelta(days=14)).isoformat()
+            self.rk_days = [d for d in self.rk_days if d["date"] >= cutoff]
+        rec["heat"] = rec["heat"] or heat
+        if t_in is not None:
+            rec["in_max"] = t_in if rec["in_max"] is None else max(rec["in_max"], t_in)
+        if out_t is not None:
+            rec["out_max"] = out_t if rec["out_max"] is None else max(rec["out_max"], out_t)
+
+    def climate_effect(self, days: int = 7) -> str | None:
+        """Für den Wochenbericht: Hitzeschutz der letzten Tage."""
+        cutoff = (dt_util.now().date() - timedelta(days=days)).isoformat()
+        return raumklima.effect([d for d in self.rk_days if d["date"] >= cutoff])
 
     def _vent_plan(self) -> dict[str, Any] | None:
         """Beste Lüftzeiten der nächsten 24 h für das ganze Haus (Mittel der Räume mit Feuchtesensor)."""

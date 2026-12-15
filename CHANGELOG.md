@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.86 – 15. Dezember 2026
+
+- **Raumklima-Empfehlung.** Heizwerk bewertet Lüften, Sonne und Rollläden jetzt gemeinsam: je Raum ein Satz für heute aus Stunden-Vorhersage, Sonnenstand auf die Fensterseite, Innen- und Außentemperatur und Feuchte. Im Sommer z. B. „Bis 9 Uhr lüften, ab 10 Uhr Rollläden zu (Sonne aufs Fenster), ab 21 Uhr wieder auf“, im Winter „Sonne 11–15 Uhr: Rollläden offen lassen, wärmt mit · Lüften am besten um 14 Uhr (wärmste trockene Stunde)“. Steht als Karte „Raumklima heute“ in Heizwerk und als Hinweis auf der Startseite; einstellbar unter Heizwerk › Lüften › Raumklima (Hitzeschutz ab Tageshöchstwert, Standard 26 °C).
+- **Hitzeschutz durch Rollwerk (optional).** Unter Rollwerk › Einstellungen › Hitzeschutz: An heißen Tagen fährt Rollwerk die Rollläden eine halbe Stunde, bevor die Sonne aufs Fenster kommt, auf die Beschattungs-Stellung und danach wieder auf. Von Hand gefahren, Szene, Sturm und offene Tür gehen vor. Der Wochenbericht zeigt, ob es gewirkt hat (Höchstwert innen gegen außen).
+- **Backup-Wächter:** In der Update-Übersicht und vor dem Installieren steht, wie alt das letzte Backup ist (Warnung ab 7 Tagen, bei Fehlschlag oder fehlendem Ziel). Die Backup-Karte zeigt je Ziel, ob das neueste automatische Backup angekommen ist (z. B. auf dem NAS); fehlt es, kommt ein Hinweis im Sicherheits-Check und im Wochenbericht.
+
 ## 2026.12.85 – 13. Dezember 2026
 
 - **Rollwerk: Szenen für heute.** Ein Tipp hält ausgewählte Rollläden in einer Stellung bis zur Uhrzeit – liegt sie schon hinter uns, bis morgen: „Kino“ (Wohnzimmer zu bis 23:00), „Ausschlafen“ (Schlafzimmer zu bis 10:00), „Gäste“ oder eigene. Danach fährt Rollwerk wieder nach Plan; vorzeitig beenden mit einem zweiten Tipp. Sturm, Hagel, Erzwingen und eine offene Tür gehen vor. Knöpfe oben auf der Rollwerk-Seite (auch am gesperrten Tablet), anlegen unter Rollwerk › Einstellungen › Szenen für heute.

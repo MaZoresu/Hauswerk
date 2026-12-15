@@ -549,6 +549,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("rw_cal_days"): vol.All(vol.Coerce(int), vol.Range(min=0, max=60)),
         vol.Optional("rw_cal_runs"): vol.All(vol.Coerce(int), vol.Range(min=0, max=200)),
         vol.Optional("rw_learn"): bool,
+        vol.Optional("rw_heat_protect"): bool,
         vol.Optional("rw_scenes"): vol.All([vol.Schema({
             vol.Required("id"): vol.All(str, vol.Match(r"^[a-z0-9_-]{1,24}$")), vol.Required("name"): vol.All(str, vol.Length(min=1, max=30)),
             vol.Optional("icon"): vol.All(str, vol.Match(r"^mdi:[a-z0-9-]+$")),
@@ -643,6 +644,8 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("vent_morning"): vol.Any(None, _hm),
         vol.Optional("vent_co2"): vol.All(vol.Coerce(int), vol.Range(min=0, max=5000)),
         vol.Optional("vent_cool"): bool,
+        vol.Optional("rk_on"): bool,
+        vol.Optional("rk_heat_temp"): vol.All(vol.Coerce(float), vol.Range(min=20, max=40)),
         vol.Optional("vent_long_min"): vol.All(vol.Coerce(int), vol.Range(min=5, max=240)),
         vol.Optional("vent_night_from"): _hm,
         vol.Optional("vent_night_to"): _hm,

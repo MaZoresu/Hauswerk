@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -6369,5 +6369,138 @@ def test_rollwerk_szenen_lernen_motor(hw):
         await hd.async_task_done("auto:rw:cover.wz", by="Test")
         assert rw._calst("cover.wz")["runs"] == [] and not any(x["id"] == "auto:rw:cover.wz" for x in hd.tasks())
         await rw.async_stop()
+
+    asyncio.run(run())
+
+
+def test_raumklima_empfehlung(hw):
+    """Raumklima: heißer Tag, Fenster nach Süden mit Rollläden → morgens lüften, vor der Sonne zu, abends wieder auf (Hitzeschutz);
+    Winter, sonnig → Sonne mitheizen lassen, Lüften in der wärmsten trockenen Stunde; Wochenbericht „hat es gewirkt?“."""
+    R = importlib.import_module("hw.raumklima")
+    tz = timezone(timedelta(hours=2))
+    day = datetime(2026, 7, 15, 0, 0, tzinfo=tz)
+    curve = {5: 15, 6: 16, 7: 18, 8: 20, 9: 22, 10: 25, 11: 27, 12: 29, 13: 30, 14: 31, 15: 31, 16: 30, 17: 28, 18: 26, 19: 24, 20: 22, 21: 21, 22: 20, 23: 19}
+    hours = [{"ts": (day + timedelta(hours=h)).timestamp(), "hour": h, "temp": t, "rh": 50, "rain": False, "cond": "sunny"} for h, t in curve.items()]
+    now = (day + timedelta(hours=6, minutes=30)).timestamp()
+    a = R.advise(t_in=25.0, rh_in=50, hours=hours, now=now, tz=tz, lat=51.36, lon=12.74, facing=180.0, covers=True, t_max=31, cond="sunny")
+    kinds = [s["kind"] for s in a["steps"]]
+    assert a["mode"] == "hot" and a["heat"] and kinds == ["vent", "shade", "vent"], a
+    assert a["steps"][0]["t"].startswith("bis 10 Uhr"), a["steps"][0]
+    assert "Rollläden zu" in a["steps"][1]["t"] and a["shade_from"] < a["shade_to"]
+    sun_from = datetime.fromtimestamp(a["sun_from"], tz)
+    assert 8 <= sun_from.hour <= 11, sun_from  # Südfenster: Sonne ab dem Vormittag
+    assert "ab 20 Uhr" in a["steps"][2]["t"], a["steps"][2]
+    assert a["text"].startswith("Bis 10 Uhr lüften")
+    # Nordfenster ohne Rollläden: keine Beschattung, kein Hitzeschutz
+    n = R.advise(t_in=25.0, rh_in=50, hours=hours, now=now, tz=tz, lat=51.36, lon=12.74, facing=0.0, covers=False, t_max=31, cond="sunny")
+    assert not n["heat"] and "shade" not in [s["kind"] for s in n["steps"]]
+    # Winter: sonnig, Fenster nach Süden
+    wday = datetime(2026, 1, 15, 0, 0, tzinfo=timezone(timedelta(hours=1)))
+    wc = {8: -2, 9: -1, 10: 1, 11: 2, 12: 3, 13: 4, 14: 5, 15: 4, 16: 2, 17: 1, 18: 0}
+    wh = [{"ts": (wday + timedelta(hours=h)).timestamp(), "hour": h, "temp": t, "rh": 70, "rain": False, "cond": "sunny"} for h, t in wc.items()]
+    w = R.advise(t_in=21.0, rh_in=62, hours=wh, now=(wday + timedelta(hours=8)).timestamp(), tz=wday.tzinfo, lat=51.36, lon=12.74, facing=180.0,
+                 covers=True, t_max=5, cond="sunny")
+    assert w["mode"] == "winter" and not w["heat"]
+    assert [s["kind"] for s in w["steps"]] == ["gain", "vent"], w
+    assert "wärmt mit" in w["steps"][0]["t"] and "um 14 Uhr" in w["steps"][1]["t"] and w["steps"][1]["t"].startswith("feucht (62 %)")
+    # mild, trocken: nichts zu empfehlen
+    mild = [{**h, "temp": 18} for h in wh]
+    assert R.advise(t_in=21.0, rh_in=50, hours=mild, now=(wday + timedelta(hours=8)).timestamp(), tz=wday.tzinfo, lat=51.36, lon=12.74,
+                    facing=180.0, covers=True, t_max=18, summer=None) is None
+    assert R.summary({"wz": {**a, "name": "Wohnzimmer"}}).startswith("Hitzeschutz Wohnzimmer: ab ")
+    eff = R.effect([{"date": "2026-07-15", "room": "wz", "name": "Wohnzimmer", "heat": True, "in_max": 25.0, "out_max": 31.0},
+                    {"date": "2026-07-16", "room": "wz", "name": "Wohnzimmer", "heat": True, "in_max": 26.0, "out_max": 33.0},
+                    {"date": "2026-07-16", "room": "sz", "name": "Schlafzimmer", "heat": False, "in_max": 24.0, "out_max": 33.0}])
+    assert eff == "Hitzeschutz an 2 heißen Tagen: Wohnzimmer höchstens 26 °C, im Schnitt 6 °C kühler als draußen", eff
+
+
+def test_rollwerk_hitzeschutz_und_backup_je_ziel(hw):
+    """Hitzeschutz an: Rollwerk beschattet im Zeitfenster der Raumklima-Empfehlung (danach wieder auf); Backup je Ziel:
+    neuestes automatisches Backup fehlt auf dem NAS → Hinweis im Sicherheits-Check, in der Update-Übersicht das Backup-Alter."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 7, 15, 8, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        feat = {"supported_features": 15}
+        hass.set("cover.wz", "open", {"current_position": 100, **feat}, "Wohnzimmer")
+        hass.set("weather.home", "sunny", {"temperature": 25, "wind_gust_speed": 10, "wind_speed_unit": "km/h"}, "Wetter")
+        hass.set("sun.sun", "above_horizon", {"azimuth": 120, "elevation": 40}, "Sonne")
+        log, haus, ctl = await _setup(hw, hass)
+        rw = hw.Rollwerk(hass, log, haus)
+        await rw.async_load()
+        await rw.async_start()
+        prof = dict(rw.profiles["standard"], features=["up", "down", "time"], up_early="06:00", up_late="06:00",
+                    up_early_we="06:00", up_late_we="06:00", down_early="22:00", down_late="22:00", delay_random=0)
+        await rw.async_save_profile("standard", prof)
+        await rw.async_save_settings({"rw_covers": ["cover.wz"]})
+        rw.covers["cover.wz"]["room"] = "wz"
+        t = NOW[0].timestamp()
+        adv = {"rooms": {"wz": {"heat": True, "shade_from": t - 600, "shade_to": t + 3 * 3600, "t_max": 31.0}}}
+        fake = types.SimpleNamespace(rooms={"wz": {"name": "Wohnzimmer"}}, climate_advice=lambda force=False: adv)
+        hass.data[hw.const.DOMAIN] = {hw.const.MODULE_SHUTTER: rw, hw.const.MODULE_HEATING: fake}
+        await rw.async_evaluate()
+        assert rw._rt["cover.wz"].get("cat") != "heat"  # aus: nur Hinweis
+        await rw.async_save_settings({"rw_heat_protect": True})
+        await rw.async_evaluate()
+        rt = rw._rt["cover.wz"]
+        assert rt["cat"] == "heat" and rt["target"] == int(rw.profile("cover.wz")["pos_shading"]) and "Hitzeschutz bis" in rt["reason"], rt
+        # nach dem Sonnenfenster: wieder Plan
+        adv["rooms"]["wz"]["shade_to"] = t - 60
+        await rw.async_evaluate()
+        assert rw._rt["cover.wz"]["cat"] != "heat"
+
+        # Backup je Ziel
+        N = importlib.import_module("hw.nas")
+        N._BK.update({"at": 0.0, "last": None, "n": None, "per_agent": {}, "newest": None})
+
+        async def get_backups():
+            mk = lambda d, ok, bad, auto=True: types.SimpleNamespace(date=(NOW[0] - d).isoformat(), agents={a: {} for a in ok},  # noqa: E731
+                                                                    failed_agent_ids=bad, with_automatic_settings=auto)
+            return ({"a": mk(timedelta(days=3), ["backup.local", "hassio.nas"], []),
+                     "b": mk(timedelta(hours=6), ["backup.local"], ["hassio.nas"]),
+                     "c": mk(timedelta(hours=1), ["backup.local"], [], auto=False)}, {})
+        cfg = types.SimpleNamespace(data=types.SimpleNamespace(create_backup=types.SimpleNamespace(agent_ids=["backup.local", "hassio.nas"])))
+        hass.data["backup"] = types.SimpleNamespace(async_get_backups=get_backups, config=cfg,
+                                                    backup_agents={"hassio.nas": types.SimpleNamespace(name="MazorNAS")})
+        await N.async_refresh_list(hass)
+        info = N.backup_info(hass, ["MazorNAS"], NOW[0].timestamp())
+        ag = {a["id"]: a for a in info["agents"]}
+        assert ag["backup.local"]["ok"] is True and ag["hassio.nas"]["ok"] is False, ag
+        assert ag["hassio.nas"]["last"] == round((NOW[0] - timedelta(days=3)).timestamp()) and info["missing"] == ["MazorNAS"]
+        S = importlib.import_module("hw.sicherheit")
+        hass.config = types.SimpleNamespace(external_url=None, latitude=None, longitude=None)
+        hass.config_entries = types.SimpleNamespace(async_entries=lambda d=None: [])
+        res = await S.async_check(hass, haus, {})
+        z = next(i for i in res["items"] if i["id"] == "backup_ziel")
+        assert z["title"] == "Backup nicht angekommen: MazorNAS", z
+
+    asyncio.run(run())
+
+
+def test_raumklima_in_heizwerk(hw):
+    """Heizwerk rechnet die Empfehlung je Raum aus Stunden-Vorhersage, Raumtemperatur und Fensterrichtung; schreibt Höchstwerte mit."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 7, 15, 5, 0, tzinfo=timezone.utc)  # 7:00 lokal
+        hass = Hass()
+        hass.config = types.SimpleNamespace(latitude=51.36, longitude=12.74, external_url=None)
+        log, haus, ctl = await _setup(hw, hass)
+        ctl.rooms["wz"] = {"name": "Wohnzimmer", "climates": [], "sun_dir": 180}
+        ctl.rooms["aus"] = {"name": "Gast", "climates": [], "enabled": False}
+        ctl._rt("wz")["result"] = {"room_temp": 25.5, "humidity": 50}
+        day0 = datetime(2026, 7, 15, 0, 0, tzinfo=timezone.utc) - timedelta(hours=2)
+        temps = {h: 16 + max(0, 15 - abs(14 - h) * 2) for h in range(5, 24)}
+        haus.hourly = [{"ts": (day0 + timedelta(hours=h)).timestamp(), "hour": h, "temp": float(t), "rh": 50, "rain": False, "cond": "sunny"}
+                       for h, t in temps.items()]
+        haus.daily = [{"date": "2026-07-15", "hi": 31.0, "lo": 16.0, "cond": "sunny"}]
+        k = ctl.climate_advice(force=True)
+        assert list(k["rooms"]) == ["wz"] and k["rooms"]["wz"]["mode"] == "hot", k
+        assert not k["rooms"]["wz"]["heat"]  # ohne Rollläden kein Hitzeschutz, nur Hinweis
+        assert any(s["kind"] == "sun" for s in k["rooms"]["wz"]["steps"])
+        assert ctl.rk_days and ctl.rk_days[-1]["in_max"] == 25.5
+        ctl.settings["rk_on"] = False
+        assert ctl.climate_advice(force=True) is None
 
     asyncio.run(run())

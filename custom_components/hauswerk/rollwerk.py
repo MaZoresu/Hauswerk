@@ -50,6 +50,7 @@ RW_DEFAULTS: dict[str, Any] = {
     # Szenen für heute: [{"id", "name", "icon", "covers": [...], "pos": 0, "until": "10:00"}] – halten die Rollläden in einer
     # Stellung bis zur Uhrzeit (liegt sie schon hinter uns: morgen), danach übernimmt wieder der Plan
     "rw_scenes": [],
+    "rw_heat_protect": False,  # Hitzeschutz: an heißen Tagen vor der Sonne beschatten (Raumklima-Empfehlung aus Heizwerk)
     "rw_learn": True,         # aus Handkorrekturen lernen: Zeiten vorschlagen (übernommen wird nur auf Knopfdruck)
 }
 RW_KEYS = frozenset(RW_DEFAULTS)
@@ -1153,6 +1154,12 @@ class Rollwerk:
                 feats = set(prof.get("features") or [])
                 target, reason, cat = self._door_floor(entity_id, prof, feats, pos, int(sc["pos"]),
                                                        f"Szene „{sc['name']}“ bis {sc['until_hm']}", "scene")
+            hp = self._heat_protect(entity_id, now)
+            if hp and cat in ("open", "none") and cfg.get("auto") is not False and rt.get("manual_at") is None:
+                feats = set(prof.get("features") or [])
+                pshade = int(prof.get("pos_shading") if prof.get("pos_shading") is not None else 25)
+                if pos is None or pos > pshade or (rt.get("cat") == "heat"):
+                    target, reason, cat = self._door_floor(entity_id, prof, feats, pos, pshade, hp, "heat")
             rt.update(target=target, reason=reason, cat=cat)
             if "sent" not in rt and (initial or entity_id in self._seed):
                 self._seed.discard(entity_id)
@@ -1247,6 +1254,25 @@ class Rollwerk:
     # ------------------------------------------------------------ Szenen für heute
     def _scenes_active(self) -> dict[str, float]:
         return self._persist.setdefault("scenes_on", {})
+
+    def _heat_protect(self, entity_id: str, now: float) -> str | None:
+        """Hitzeschutz aus der Raumklima-Empfehlung: heißer Tag, Sonne kommt gleich aufs Fenster dieses Raums → Grund, sonst None."""
+        if not self.settings.get("rw_heat_protect"):
+            return None
+        ctl = self._heizwerk()
+        rid, _room, _auto = self.room_of(entity_id)
+        if not rid or ctl is None or not hasattr(ctl, "climate_advice"):
+            return None
+        try:
+            adv = ((ctl.climate_advice() or {}).get("rooms") or {}).get(rid)
+        except Exception:  # noqa: BLE001
+            return None
+        if not adv or not adv.get("heat") or not adv.get("shade_from"):
+            return None
+        if not adv["shade_from"] <= now <= adv["shade_to"]:
+            return None
+        end = dt_util.as_local(dt_util.utc_from_timestamp(adv["shade_to"])).strftime("%H:%M")
+        return f"Hitzeschutz bis {end} (heute bis {adv['t_max']:.0f} °C)"
 
     def _scene_for(self, entity_id: str, now: float) -> dict[str, Any] | None:
         """Aktive Szene, die diesen Rollladen hält (die zuletzt gestartete gewinnt)."""

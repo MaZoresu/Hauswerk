@@ -246,13 +246,28 @@ async def async_refresh_list(hass: HomeAssistant, max_age: float = 600) -> dict[
         res = await mgr.async_get_backups()
         backups = res[0] if isinstance(res, tuple) else res
         dates = []
+        per: dict[str, float] = {}
+        newest: tuple[float, list[str], list[str]] | None = None
         for b in (backups or {}).values():
-            d = getattr(b, "date", None) if not isinstance(b, dict) else b.get("date")
+            g = (lambda k, b=b: b.get(k) if isinstance(b, dict) else getattr(b, k, None))
+            d = g("date")
             t = dt_util.parse_datetime(str(d)) if d else None
-            if t is not None:
-                dates.append(t.timestamp())
+            if t is None:
+                continue
+            ts = t.timestamp()
+            dates.append(ts)
+            ok = [str(a) for a in (g("agents") or {})]
+            bad = [str(a) for a in (g("failed_agent_ids") or [])]
+            for a in ok:
+                per[a] = max(per.get(a, 0.0), ts)
+            # Maßstab ist das neueste automatische Backup (ein von Hand nur lokal erstelltes zählt nicht als Fehler)
+            auto = g("with_automatic_settings")
+            if auto is not False and (newest is None or ts > newest[0]):
+                newest = (ts, ok, bad)
         _BK["last"] = max(dates) if dates else None
         _BK["n"] = len(backups or {})
+        _BK["per_agent"] = per  # Ziel → wann zuletzt ein Backup dort angekommen ist
+        _BK["newest"] = {"at": newest[0], "ok": newest[1], "failed": newest[2]} if newest else None
     except Exception:  # noqa: BLE001 - ohne Backup-Manager bleiben die Sensoren
         _BK["n"] = None
     return _BK
@@ -299,6 +314,22 @@ def backup_info(hass: HomeAssistant, nas_names: list[str] | None = None, now: fl
             agents.append({"id": aid, "name": name, "kind": kind})
     except Exception:  # noqa: BLE001
         agents = []
+    # Ergebnis je Ziel: ist das neueste Backup dort angekommen?
+    per = _BK.get("per_agent") or {}
+    newest = _BK.get("newest")
+    for a in agents:
+        got = per.get(a["id"])
+        a["last"] = round(got) if got else None
+        if newest is None:
+            a["ok"] = None
+        elif a["id"] in newest["failed"]:
+            a["ok"] = False
+        elif a["id"] in newest["ok"]:
+            a["ok"] = True
+        else:
+            # neuestes Backup fehlt hier: nur ein Fehler, wenn das Ziel schon vorher eingerichtet war
+            a["ok"] = False if got else None
+    missing = [a["name"] for a in agents if a.get("ok") is False]
     any_last = _BK.get("last")
     if any_last and (last is None or any_last > last):
         last = any_last  # auch ein von Hand erstelltes Backup zählt
@@ -308,7 +339,7 @@ def backup_info(hass: HomeAssistant, nas_names: list[str] | None = None, now: fl
         return None
     return {"count": _BK.get("n"), "last": round(last) if last else None, "attempted": round(attempted) if attempted else None, "next": round(nxt) if nxt else None,
             "size_mb": round(size) if size is not None else None, "failed": failed, "agents": agents,
-            "known": bool(agents), "external": any(a["kind"] != "local" for a in agents), "on_nas": any(a["kind"] == "nas" for a in agents)}
+            "missing": missing, "known": bool(agents), "external": any(a["kind"] != "local" for a in agents), "on_nas": any(a["kind"] == "nas" for a in agents)}
 
 
 # ---------------------------------------------------------------- Wake-on-LAN

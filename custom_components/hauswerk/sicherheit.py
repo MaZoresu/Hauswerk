@@ -174,6 +174,10 @@ async def async_check(hass: HomeAssistant, haus: Any, done: dict[str, float], na
             items.append({"id": "backup_fail", "grp": "Backup", "lvl": "bad", "title": "Letztes Backup fehlgeschlagen",
                           "text": " · ".join(x for x in (dt_util.as_local(dt_util.utc_from_timestamp(f["at"])).strftime("%d.%m.%Y %H:%M"), f.get("why") or "") if x),
                           "fix": "Einstellungen › System › Backups: Fehler ansehen, Ziel erreichbar?"})
+        if b and b.get("missing") and not b.get("failed"):
+            items.append({"id": "backup_ziel", "grp": "Backup", "lvl": "warn", "title": f"Backup nicht angekommen: {', '.join(b['missing'])}",
+                          "text": "das neueste automatische Backup fehlt an diesem Ziel",
+                          "fix": "Einstellungen › System › Backups: Ziel erreichbar (NAS wach, Freigabe, Passwort)?"})
         if b and b.get("known") and not b.get("external"):
             items.append({"id": "backup_ext", "grp": "Backup", "lvl": "warn", "title": "Backups nur auf Home Assistant",
                           "text": "fällt der Rechner aus, sind auch die Backups weg",

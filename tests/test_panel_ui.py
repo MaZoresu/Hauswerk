@@ -3825,3 +3825,40 @@ def test_rollwerk_szenen_und_vorschlag(panel):
     p.js(f"() => {EL}.shadowRoot.querySelector('#pop [data-action=\"rw-sc-add\"][data-id=\"gaeste\"]').click()")
     p.wait(200)
     assert [x["id"] for x in p.js(f"{EL}._settings.rw_scenes")] == ["kino", "ausschlafen", "gaeste"]
+
+
+def test_raumklima_und_backup_je_ziel(panel):
+    """Heizwerk: Karte „Raumklima heute“ (Hitzeschutz zuerst), Startseiten-Hinweis; Updates: Alter des letzten Backups;
+    Backup-Karte: Ergebnis je Ziel; Rollwerk: Hitzeschutz einschalten."""
+    p = panel
+    p.view("overview")
+    p.wait(400)
+    card = p.js(f"{EL}.shadowRoot.querySelector('.rk-card').innerText")
+    assert "Raumklima heute" in card and "Hitzeschutz Wohnzimmer" in card and "ab 10 Uhr Rollläden zu" in card, card
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.rk-card .rk-r').length") == 2
+    assert "Hitzeschutz in Rollwerk: aus" in card
+    assert any("Raumklima:" in (t.get("text") or "") for t in p.js(f"{EL}._extraTodos()"))
+    p.view("maint")
+    p.wait(400)
+    line = p.js(f"{EL}.shadowRoot.querySelector('.mc-upd .upd-bk').innerText")
+    assert "Letztes Backup: vor 9 Tagen" in line and "vorher eins anlegen" in line, line
+    p.js(f"() => {EL}._openPop('upd:update.home_assistant_core_update')")
+    p.wait(300)
+    assert "Letztes Backup: vor 9 Tagen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"() => {EL}._closePop ? {EL}._closePop() : null")
+    p.js(f"""() => {{ const b = {EL}._wwNasData ? null : null; const find = (o, d = 0) => {{ if (!o || typeof o !== "object" || d > 6) return null;
+      if (o.backup && o.backup.agents) return o.backup; for (const v of Object.values(o)) {{ const r = find(v, d + 1); if (r) return r; }} return null; }};
+      const bk = find({EL}._status) || find({EL}._data); const t = Math.round(Date.now() / 1000);
+      Object.assign(bk, {{ known: true, external: true, on_nas: true, missing: ["MazorNAS"], agents: [
+        {{ id: "hassio.local", name: "Home Assistant", kind: "local", ok: true, last: t - 3600 }},
+        {{ id: "hassio.mazornas", name: "MazorNAS", kind: "nas", ok: false, last: t - 4 * 86400 }}] }}); }}""")
+    p.view("netsrv")
+    p.wait(500)
+    ag = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.bk-a')].map((e) => e.className + '|' + e.innerText)")
+    assert len(ag) == 2 and "bad" in ag[1] and "MazorNAS" in ag[1] and "zuletzt vor 4 Tagen" in ag[1], ag
+    p.view("shutters")
+    p.wait(300)
+    p.js(f"() => {EL}._openPop('rwheat')")
+    p.wait(300)
+    body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Selbst beschatten" in body and "Heute: Wohnzimmer" in body, body

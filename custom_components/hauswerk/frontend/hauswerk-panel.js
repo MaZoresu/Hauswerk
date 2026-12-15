@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.85";
+const VERSION = "2026.12.86";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -700,7 +700,7 @@ const RW_SHADE_SUGGEST = {
 };
 const RW_TIME_DEFAULTS = { up_early: "06:00", up_late: "08:00", up_early_we: "07:00", up_late_we: "08:00", down_early: "16:00", down_late: "22:00",
   down_early_we: "16:00", down_late_we: "22:00", stage1_time: "18:00", reset_time: "00:01" };
-const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery", "rwcal", "rwlock", "rwscenes", "rwlearn"];
+const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery", "rwcal", "rwlock", "rwscenes", "rwlearn", "rwheat"];
 const RW_SECTIONS = [
   ["tag", "Tagesablauf", "mdi:weather-sunset", "#f59e0b"], ["shade", "Sonnenschutz", "mdi:sun-thermometer-outline", "#f97316", "shading"],
   ["vent", "Fenster & Lüften", "mdi:window-open-variant", "#22c55e"], ["exc", "Ausnahmen", "mdi:account-clock-outline", "#a78bfa"],
@@ -732,7 +732,7 @@ const LOCKED_OK = new Set([
   "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
   "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
   "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
-  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "now-ack", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
+  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "now-ack", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
   "pw-map", "saver-test",
   // bedienen
   "presence", "lw-cmd", "lw-mood", "lw-color", "lw-bri-apply", "mc-scene", "mc-bri", "rw-cmd", "rwpos-go", "mc-temp", "rq-temp", "rq-boost", "rq-dur",
@@ -3176,6 +3176,23 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Störungen, die nicht als Hinweis kommen: Haus-Technik (Wachwerk), Netz und NAS (Netzwerk). */
+  /** Heizwerk: Raumklima-Empfehlung für heute – je Raum ein Satz (Lüften, Sonne aufs Fenster, Rollläden). */
+  _rkCard() {
+    const k = this._status?.klima;
+    const rooms = Object.entries(k?.rooms || {}).sort((a, b) => (b[1].heat ? 1 : 0) - (a[1].heat ? 1 : 0) || a[1].name.localeCompare(b[1].name, "de"));
+    if (!rooms.length) return "";
+    const open = this._rkOpen ?? rooms.length <= 3;
+    const MODE = { hot: ["mdi:thermometer-high", "#f97316", "heiß"], warm: ["mdi:white-balance-sunny", "#eab308", "warm"], winter: ["mdi:snowflake-thermometer", "#38bdf8", "Heizzeit"], mild: ["mdi:weather-partly-cloudy", "#14b8a6", "mild"] };
+    const m0 = MODE[rooms[0][1].mode] || MODE.mild;
+    const hp = this._data?.rollwerk?.settings?.rw_heat_protect;
+    const row = ([id, r]) => { const m = MODE[r.mode] || MODE.mild; return `<div class="rk-r"><b><ha-icon icon="${m[0]}" style="color:${m[1]}"></ha-icon>${esc(r.name)}</b>
+      <div class="rk-steps">${(r.steps || []).map((x) => `<span class="rk-s ${x.kind}"><ha-icon icon="${x.icon}"></ha-icon>${esc(x.t)}</span>`).join("")}</div></div>`; };
+    return `<section class="card mc-card rk-card"><div class="mc-ch"><span class="mc-heart"><ha-icon icon="${m0[0]}" style="color:${m0[1]}"></ha-icon>Raumklima heute</span><small>${rooms.length} ${rooms.length === 1 ? "Raum" : "Räume"}${rooms[0][1].t_max != null ? ` · bis ${fmt(rooms[0][1].t_max, 0)} °C` : ""}</small></div>
+      ${k.summary ? `<p class="rk-sum">${esc(k.summary)}</p>` : ""}
+      ${open ? rooms.map(row).join("") : ""}
+      <div class="mc-chips">${rooms.length > 3 ? `<button class="mc-chip" data-action="rk-open"><span>${open ? "Zuklappen" : `Alle ${rooms.length} Räume`}</span></button>` : ""}${rooms.some(([, r]) => r.heat) ? `<button class="mc-chip ${hp ? "on" : ""}" data-action="pop-open" data-pop="rwheat"><ha-icon icon="mdi:blinds"></ha-icon><span>${hp ? "Rollwerk beschattet selbst" : "Hitzeschutz in Rollwerk: aus"}</span></button>` : ""}</div></section>`;
+  }
+
   _extraTodos() {
     const out = [];
     const ws = this._status?.wachwerk || {};
@@ -3194,6 +3211,7 @@ class HauswerkPanel extends HTMLElement {
     const pr = ws.prep;
     if (pr) { const open = pr.items.length - (pr.done || []).length;
       out.push({ mod: "wachwerk", lvl: "info", icon: pr.kind === "frost" ? "mdi:snowflake-alert" : "mdi:weather-windy", text: pr.kind === "frost" ? "Winterfest machen" : "Draußen sichern", sub: `${open} von ${pr.items.length} offen`, action: "tab", data: { tab: "security" } }); }
+    if (this._status?.klima?.summary) out.push({ mod: "heizen", lvl: "info", icon: "mdi:home-thermometer-outline", text: `Raumklima: ${this._status.klima.summary}`, sub: "Empfehlung für heute", action: "tab", data: { tab: "overview" } });
     for (const x of this._data?.rollwerk?.status?.learn || []) out.push({ mod: "rollwerk", lvl: "info", icon: "mdi:lightbulb-on-outline", text: `Rollwerk-Vorschlag: ${x.text}`, sub: x.why, action: "tab", data: { tab: "shutters" } });
     const au = this._status?.dienste?.autos || [];
     if (au.length) out.push({ mod: "hauswerk", lvl: "info", icon: "mdi:robot-confused-outline", text: `${au.length} ${au.length === 1 ? "Automation macht" : "Automationen machen"}, was Hauswerk schon tut`, sub: au.slice(0, 2).map((a) => a.name).join(", "), action: "pop-open", data: { pop: "autos" } });
@@ -4306,7 +4324,7 @@ class HauswerkPanel extends HTMLElement {
       </button>`;
     };
     const add = this._admin && !T ? `<button class="mc-tile mc-add" data-action="room-new"><ha-icon icon="mdi:plus"></ha-icon><span>Raum anlegen</span></button>` : "";
-    return `<div class="mc-page ${T ? "mc-heat-wall" : ""}">${head}
+    return `<div class="mc-page ${T ? "mc-heat-wall" : ""}">${head}${this._rkCard()}
       ${rooms.length ? `<div class="mc-grid mc-heat-g" style="${T ? `--cols:${rooms.length >= 7 ? 4 : 3}` : ""}">${rooms.map(tile).join("")}${add}</div>` : `<section class="card empty"><ha-icon icon="mdi:home-plus-outline"></ha-icon><h2>Noch keine Räume</h2>${add}</section>`}</div>`;
   }
 
@@ -10126,7 +10144,8 @@ class HauswerkPanel extends HTMLElement {
         <div class="mc-dw-kv"><span>Letztes erfolgreich</span><b>${b.last ? esc(day(b.last)) : "–"}</b></div>
         ${b.next ? `<div class="mc-dw-kv"><span>Nächstes</span><b>${esc(day(b.next))}</b></div>` : ""}
         ${b.size_mb ? `<div class="mc-dw-kv"><span>Größe</span><b>${b.size_mb >= 1024 ? `${fmt(b.size_mb / 1024, 1)} GB` : `${b.size_mb} MB`}</b></div>` : ""}
-        ${b.known ? `<div class="mc-dw-kv"><span>Ziele</span><b>${esc(b.agents.map((a) => `${a.name}${a.kind !== "other" && a.kind !== "nas" ? ` (${kind[a.kind]})` : a.kind === "nas" ? " (NAS)" : ""}`).join(", "))}</b></div>` : ""}
+        ${b.known ? `<div class="mc-dw-kv"><span>Ziele</span><b>${esc(b.agents.map((a) => `${a.name}${a.kind !== "other" && a.kind !== "nas" ? ` (${kind[a.kind]})` : a.kind === "nas" ? " (NAS)" : ""}`).join(", "))}</b></div>
+          ${b.agents.some((a) => a.ok !== undefined && a.ok !== null) ? `<div class="bk-ag">${b.agents.map((a) => `<span class="bk-a ${a.ok === false ? "bad" : a.ok ? "ok" : ""}"><ha-icon icon="${a.ok === false ? "mdi:close-circle" : a.ok ? "mdi:check-circle" : "mdi:help-circle-outline"}"></ha-icon>${esc(a.name)}<small>${a.ok === false ? (a.last ? `zuletzt ${this._bkAgo(a.last)}` : "noch nie") : a.last ? this._bkAgo(a.last) : "noch kein Backup"}</small></span>`).join("")}</div>` : ""}` : ""}
         ${b.known && !b.on_nas && (ns.list || []).length ? `<p class="muted small" style="color:${b.external ? "var(--muted)" : "var(--mc-warn)"}"><ha-icon icon="mdi:information-outline"></ha-icon>${b.external ? "Backups liegen außer Haus, aber nicht auf dem NAS." : "Backups liegen nur auf Home Assistant."} So kommen sie auf den NAS: im QNAP eine Freigabe „HA-Backup“ anlegen, dann in Home Assistant unter Einstellungen › System › Speicher › „Netzwerkspeicher hinzufügen“ (Zweck „Backup“) und unter Einstellungen › System › Backups als Ziel anhaken.</p>` : ""}</section>`);
     }
     return out.join("");
@@ -10431,6 +10450,8 @@ class HauswerkPanel extends HTMLElement {
         words: "kalibrieren kalibrierung endlage fahrzeit referenzfahrt laufzeit" },
       { g: "Bedienen", id: "rwscenes", icon: "mdi:movie-open-outline", c: "#8b5cf6", title: "Szenen für heute", val: String((p.rw_scenes || []).length || ""),
         sum: (p.rw_scenes || []).length ? (p.rw_scenes || []).map((x) => x.name).join(", ") : "z. B. Kino, Ausschlafen, Gäste – ein Tipp hält Rollläden bis zur Uhrzeit", words: "szene kino ausschlafen gäste heute halten" },
+      { g: "Bedienen", id: "rwheat", icon: "mdi:sun-thermometer-outline", c: "#f97316", title: "Hitzeschutz", val: p.rw_heat_protect ? "an" : "aus",
+        sum: p.rw_heat_protect ? "an heißen Tagen vor der Sonne beschatten" : "aus – Empfehlung nur als Hinweis in Heizwerk", words: "hitze hitzeschutz sommer sonne beschatten raumklima kühl" },
       { g: "Bedienen", id: "rwlearn", icon: "mdi:school-outline", c: "#14b8a6", title: "Aus Handkorrekturen lernen", val: p.rw_learn !== false ? "an" : "aus",
         sum: p.rw_learn !== false ? "Fährst du oft früher von Hand, schlägt Rollwerk eine frühere Zeit vor" : "aus", words: "lernen vorschlag handkorrektur früher zeit" },
       { g: "Wartung", id: "rwrecovery", val: { never: "nichts", outage: "verpasste", always: "immer" }[p.rw_recovery || "outage"], icon: "mdi:restart", c: "#64748b", title: "Nach Neustart",
@@ -10505,6 +10526,13 @@ class HauswerkPanel extends HTMLElement {
             ${scenes.map(row).join("")}
             ${this._admin && scenes.length < 12 ? `<div class="rq-quick">${TPL.filter(([id]) => !scenes.some((x) => x.id === id)).map(([id, n, ic, u]) => `<button class="pill" data-action="rw-sc-add" data-id="${id}" data-n="${esc(n)}" data-ic="${ic}" data-u="${u}"><ha-icon icon="mdi:plus"></ha-icon>${esc(n)}</button>`).join("")}
               <button class="pill" data-action="rw-sc-add" data-id="" data-n="Neue Szene" data-ic="mdi:star-outline" data-u="22:00"><ha-icon icon="mdi:plus"></ha-icon>Eigene</button></div>` : ""}` };
+      }
+      case "rwheat": {
+        const { sw } = this._setHelpers(p);
+        const hot = Object.values(this._status?.klima?.rooms || {}).filter((r) => r.heat);
+        return { icon: "mdi:sun-thermometer-outline", c: "#f97316", title: "Hitzeschutz", sub: "Rollwerk · Raumklima-Empfehlung",
+          body: `<div class="wxrows">${this._setRow("rwhp", "Selbst beschatten", "an heißen Tagen, bevor die Sonne aufs Fenster kommt", sw("rw_heat_protect"), "Heizwerk sagt je Raum, ob heute ein heißer Tag ist (Grenze in Heizwerk › Lüften › Raumklima) und wann die Sonne aufs Fenster scheint. Rollwerk fährt dann eine halbe Stunde vorher auf die Beschattungs-Stellung des Profils und danach wieder auf. Von Hand gefahren, Szene, Sturm und offene Tür gehen vor.")}</div>
+            ${hot.length ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Heute: ${esc(hot.map((r) => r.name).join(", "))}</p>` : `<p class="muted small">Heute ist kein heißer Tag.</p>`}` };
       }
       case "rwlearn": {
         const { sw } = this._setHelpers(p);
@@ -11160,6 +11188,25 @@ class HauswerkPanel extends HTMLElement {
       <div class="mc-chips">${list.length ? `<button class="mc-chip" data-action="mh-open"><span>${open ? "Liste zuklappen" : "Auffällige zeigen"}</span></button>` : ""}${(h.buy || []).length || (h.installed || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hbuy"><ha-icon icon="mdi:cart-outline"></ha-icon><span>${(h.buy || []).length ? `Batterien kaufen · ${h.buy.map(([t, n]) => `${n}× ${t}`).slice(0, 2).join(", ")}` : "Batterien im Haus"}</span></button>` : ""}${(h.radio || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hradio"><ha-icon icon="mdi:wifi"></ha-icon><span>Funk je Raum</span></button>` : ""}<button class="mc-chip" data-action="mh-all"><ha-icon icon="mdi:battery-outline"></ha-icon><span>${this._mhAll ? "Batterien ausblenden" : "Alle Batterien"}</span></button>${(h.hidden || []).length ? `<button class="mc-chip" data-action="pop-open" data-pop="hhidden"><ha-icon icon="mdi:eye-off-outline"></ha-icon><span>${h.hidden.length} nicht bewertet</span></button>` : ""}</div></section>`;
   }
 
+  /** „heute 03:12“, „gestern“, „vor 4 Tagen“ für einen Unix-Zeitpunkt. */
+  _bkAgo(t) {
+    const at = new Date(t * 1000), day = new Date(); day.setHours(0, 0, 0, 0);
+    const hm = at.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const days = Math.round((day - new Date(at).setHours(0, 0, 0, 0)) / 86400000);
+    return days <= 0 ? `heute ${hm}` : days === 1 ? `gestern ${hm}` : `vor ${days} Tagen`;
+  }
+
+  /** Vor dem Installieren: wie alt ist das letzte Backup (warnt ab 7 Tagen, bei Fehlschlag oder fehlendem Ziel)? */
+  _updBackupLine(up) {
+    const b = up?.backup;
+    if (!b) return "";
+    const days = b.last ? (Date.now() / 1000 - b.last) / 86400 : null;
+    const warn = days == null || days > 7 || b.failed || (b.missing || []).length;
+    const when = days == null ? "kein Backup gefunden" : this._bkAgo(b.last);
+    const extra = b.failed ? " · das letzte ist fehlgeschlagen" : (b.missing || []).length ? ` · fehlt auf ${b.missing.join(", ")}` : "";
+    return `<p class="muted small upd-bk${warn ? " warn" : ""}" style="${warn ? "color:var(--mc-warn)" : ""}"><ha-icon icon="${warn ? "mdi:backup-restore" : "mdi:check-circle-outline"}"></ha-icon>Letztes Backup: ${esc(when + extra)}${warn && days != null && days > 7 ? " – vorher eins anlegen" : ""}</p>`;
+  }
+
   /** Wartung › Updates: alle wartenden Updates aus Home Assistant, wichtige zuerst. */
   _mcUpdates(up) {
     if (!up) return "";
@@ -11176,6 +11223,7 @@ class HauswerkPanel extends HTMLElement {
     return `<section class="card mc-card mc-health mc-upd"><div class="mc-ch"><span class="mc-heart"><ha-icon icon="mdi:update" style="color:${prio ? "var(--mc-warn)" : items.length ? "#14b8a6" : "var(--mc-on)"}"></ha-icon>Updates</span><small>${items.length ? `${items.length} ${items.length === 1 ? "wartet" : "warten"}` : "alles aktuell"}</small></div>
       ${items.length ? `<div class="mc-health-k"><div><b style="color:${prio ? "var(--mc-warn)" : "var(--mc-on)"}">${prio}</b><small>wichtig</small></div><div><b style="color:${brk ? "var(--mc-warn)" : "var(--mc-on)"}">${brk}</b><small>Breaking möglich</small></div><div><b>${items.filter((u) => u.group === "hacs").length}</b><small>HACS</small></div><div><b>${items.filter((u) => u.group === "device").length}</b><small>Geräte</small></div></div>`
         : `<p class="muted small">Home Assistant, Add-ons, HACS und Geräte sind auf dem neuesten Stand.</p>`}
+      ${items.length ? this._updBackupLine(up) : ""}
       ${open ? items.map(row).join("") : ""}
       <div class="mc-chips">${items.length > 6 ? `<button class="mc-chip" data-action="up-open"><span>${open ? "Liste zuklappen" : `Alle ${items.length} zeigen`}</span></button>` : ""}${skipped.length ? `<button class="mc-chip" data-action="pop-open" data-pop="updskip"><ha-icon icon="mdi:debug-step-over"></ha-icon><span>${skipped.length} übersprungen</span></button>` : ""}${this._admin ? `<button class="mc-chip" data-action="pop-open" data-pop="updates"><ha-icon icon="mdi:tune-variant"></ha-icon><span>Einstellen</span></button>` : ""}</div></section>`;
   }
@@ -11204,6 +11252,7 @@ class HauswerkPanel extends HTMLElement {
         ${u.summary ? `<p>${esc(u.summary)}</p>` : ""}
         ${u.notes ? `<div class="lbl rr-l"><ha-icon icon="mdi:text-box-outline"></ha-icon>Release-Notes</div>${notes === null || notes === undefined ? `<p class="muted small">werden geladen …</p>` : txt ? `<pre class="up-notes">${esc(txt.slice(0, 6000))}${txt.length > 6000 ? "\n…" : ""}</pre>` : `<p class="muted small">Keine Release-Notes in Home Assistant.</p>`}` : ""}
         <div class="qrow">${u.url ? `<a class="link" href="${esc(u.url)}" target="_blank" rel="noopener"><ha-icon icon="mdi:open-in-new"></ha-icon>Release-Notes öffnen</a>` : ""}<button class="link" data-action="more-info" data-entity="${esc(eid)}"><ha-icon icon="mdi:home-assistant"></ha-icon>In Home Assistant</button></div>
+        ${u.install ? this._updBackupLine(up) : ""}
         ${!u.install ? `<p class="muted small">Dieses Update lässt sich nicht aus Home Assistant installieren – am Gerät bzw. in seiner App aktualisieren.</p>` : backup ? `<p class="muted small"><ha-icon icon="mdi:backup-restore"></ha-icon> Vor dem Installieren legt Home Assistant ein Backup an.</p>` : ""}`,
       foot: `${this._sysAdmin ? `${u.install ? `<button class="primary" data-action="upd-do" data-id="${esc(eid)}" data-act="install" ${busy ? "disabled" : ""}><ha-icon icon="mdi:download"></ha-icon>${busy ? "Wird installiert …" : backup ? "Mit Backup installieren" : "Installieren"}</button>` : ""}
         <button class="secondary" data-action="upd-do" data-id="${esc(eid)}" data-act="skip" ${busy ? "disabled" : ""}><ha-icon icon="mdi:debug-step-over"></ha-icon>Überspringen</button>` : ""}
@@ -13990,6 +14039,9 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             <div class="field"><span><ha-icon icon="mdi:weather-sunset-up"></ha-icon> Morgens lüften (Schlaf- und Kinderzimmer) ab</span>${segs("vent_morning", [["null", "Aus"], ["06:30", "6:30"], ["07:00", "7:00"], ["07:30", "7:30"], ["08:00", "8:00"]], "null")}</div>
             <label class="field narrow"><span><ha-icon icon="mdi:molecule-co2"></ha-icon> Lüften ab CO₂ (0 = aus)</span>${minutes("vent_co2", 1000, 0, 5000, 100, "ppm")}</label>
             <div class="wxrows">${this._setRow("vcool", "Sommer: kühlen", "„Fenster auf“, wenn draußen kühler – „zu“, wenn wärmer", sw("vent_cool"), "In der Sommerpause: Ist es drinnen ab 23 °C und draußen mindestens 2 °C kühler, empfiehlt Heizwerk das Fenster zu öffnen. Wird es draußen wärmer als drinnen, kommt „Fenster schließen“. Zusammen mit dem Sonnenschutz von Rollwerk bleibt es so tagsüber kühler.")}</div>
+            <div class="lbl">Raumklima-Empfehlung</div>
+            <div class="wxrows">${this._setRow("rkon", "Raumklima heute", "je Raum: lüften, Sonne aufs Fenster, Rollläden", sw("rk_on"), "Aus Stunden-Vorhersage, Sonnenstand auf die Fensterseite (Raum › Sonne bzw. Rollwerk-Profil), Innen- und Außentemperatur und Feuchte: im Sommer wann lüften und wann die Rollläden zu, im Winter wann die Sonne mitheizt und wann lüften am wenigsten Wärme kostet. Steht als Karte in Heizwerk und auf der Startseite.")}</div>
+            <label class="field narrow"><span><ha-icon icon="mdi:thermometer-high"></ha-icon> Hitzeschutz ab Tageshöchstwert</span>${minutes("rk_heat_temp", 26, 20, 40, 1, "°C")}</label>
             <p class="muted small"><ha-icon icon="mdi:water-alert-outline"></ha-icon>Steigt die Feuchte schnell (Duschen, Kochen), kommt „Jetzt lüften“ für eine halbe Stunde. Die Schimmel-Ampel schätzt die Feuchte an der kühlsten Stelle der Außenwand (Temperaturfaktor 0,7): ab 70 % gelb, ab 80 % rot.</p>
             <div class="lbl">Nachrichten aufs Handy</div>
             <div class="field"><span>Lüften empfohlen</span>${segs("notify_vent", [["off", "Aus"], ["log", "Protokoll"], ["normal", "Normal"], ["important", "Wichtig"]], "off")}</div>
@@ -17966,6 +18018,10 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       case "upd-do":
         this._updDo(el.dataset.id, el.dataset.act);
         break;
+      case "rk-open":
+        this._rkOpen = !(this._rkOpen ?? Object.keys(this._status?.klima?.rooms || {}).length <= 3);
+        this._renderMain();
+        break;
       case "up-open":
         this._upOpen = !(this._upOpen ?? (this._status?.dienste?.updates?.items || []).length <= 6);
         this._renderMain();
@@ -18810,6 +18866,10 @@ span.mc-chip { cursor:default; }
 .mc-nas-t1 { font-size:13px; font-weight:600; fill:var(--primary-text-color); } .mc-nas-t2 { font-size:11px; fill:var(--secondary-text-color); } .mc-nas-f { margin:2px 0 6px; }
 .mc-nas-v { margin:6px 0 8px; } .mc-nas-vh { display:flex; justify-content:space-between; gap:8px; font-size:13.5px; } .mc-nas-vh small { color:var(--muted); text-align:right; }
 .mc-nas-bar { height:6px; border-radius:3px; background:var(--divider,rgba(127,127,127,.2)); overflow:hidden; margin-top:3px; } .mc-nas-bar i { display:block; height:100%; border-radius:3px; }
+.rk-card .rk-sum { margin:2px 0 6px; font-weight:600; } .rk-r { padding:6px 0; border-top:1px solid var(--divider,rgba(127,127,127,.15)); } .rk-r > b { display:flex; align-items:center; gap:6px; font-size:14px; } .rk-r > b ha-icon { --mdc-icon-size:18px; }
+.rk-steps { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; } .rk-s { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12.5px; background:var(--mc-chip-bg,rgba(127,127,127,.1)); } .rk-s ha-icon { --mdc-icon-size:15px; color:var(--muted); } .rk-s.shade ha-icon { color:#f97316; } .rk-s.vent ha-icon { color:#14b8a6; } .rk-s.gain ha-icon { color:#eab308; }
+.bk-ag { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 2px; } .bk-a { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12.5px; background:var(--mc-chip-bg,rgba(127,127,127,.1)); } .bk-a ha-icon { --mdc-icon-size:15px; color:var(--muted); } .bk-a.ok ha-icon { color:var(--mc-on); } .bk-a.bad ha-icon { color:var(--mc-err); } .bk-a small { color:var(--muted); margin-left:2px; }
+.upd-bk ha-icon { --mdc-icon-size:15px; vertical-align:-2px; margin-right:4px; }
 .mc-dw-kv { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:13.5px; } .mc-dw-kv span { color:var(--muted); } .mc-dw-kv b { text-align:right; }
 .mc-dw-pic { margin-top:10px; border-radius:12px; overflow:hidden; background:var(--line); cursor:pointer; } .mc-dw-jr .mc-dw-pic { margin:0; width:110px; height:110px; flex:none; }
 .mc-dw-pic img { display:block; width:100%; height:100%; object-fit:contain; max-height:260px; }

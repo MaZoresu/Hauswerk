@@ -251,10 +251,18 @@ class Dienste:
         if self.settings.get("hd_updates") is False:
             return None
         try:
-            return updates.collect(self.hass)
+            up = updates.collect(self.hass)
         except Exception:  # noqa: BLE001 - die Übersicht darf den Status nicht stören
             _LOGGER.debug("Update-Übersicht nicht berechenbar", exc_info=True)
             return None
+        if up is not None and up.get("items"):
+            try:  # vor dem Installieren: wie alt ist das letzte Backup?
+                from . import nas  # noqa: PLC0415
+                b = nas.backup_info(self.hass) or {}
+                up["backup"] = {"last": b.get("last"), "failed": bool(b.get("failed")), "missing": b.get("missing") or []}
+            except Exception:  # noqa: BLE001
+                pass
+        return up
 
     def _check_updates(self) -> None:
         """Einmal am Tag ab der Uhrzeit: Nachricht, wenn neue Versionen warten (dieselben nicht noch einmal)."""
@@ -1507,6 +1515,12 @@ class Dienste:
                              if temps else f"🔥 Heizwerk: {heat:.0f} Std. geheizt, {opens}× Fenster geöffnet")
             except Exception:  # noqa: BLE001
                 pass
+            try:
+                eff = ctl.climate_effect(7) if hasattr(ctl, "climate_effect") else None
+                if eff:
+                    lines.append(f"🌡️ Raumklima: {eff}")
+            except Exception:  # noqa: BLE001
+                pass
         energy = await self._async_energy_week()
         if energy:
             lines.append(energy)
@@ -1601,8 +1615,9 @@ class Dienste:
                 bits += [i["text"] for i in n["issues"] if not i["id"].startswith("vol:")]
                 lines.append(f"🗄️ {n['name']}: " + (" · ".join(bits) or "alles in Ordnung"))
             b = (ns or {}).get("backup")
-            if b and (b.get("failed") or (b.get("known") and not b.get("external"))):
-                lines.append("💾 Backup: " + ("letztes fehlgeschlagen" if b.get("failed") else "liegt nur auf Home Assistant – Ziel auf dem NAS einrichten"))
+            if b and (b.get("failed") or b.get("missing") or (b.get("known") and not b.get("external"))):
+                lines.append("💾 Backup: " + ("letztes fehlgeschlagen" if b.get("failed") else f"nicht angekommen auf {', '.join(b['missing'])}" if b.get("missing")
+                                               else "liegt nur auf Home Assistant – Ziel auf dem NAS einrichten"))
         except Exception:  # noqa: BLE001
             pass
         sec = (ww._persist.get("sec") if ww is not None and ww.settings.get("ww_sec", True) else None) or {}
