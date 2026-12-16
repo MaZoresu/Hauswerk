@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.88";
+const VERSION = "2026.12.89";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -10239,7 +10239,10 @@ class HauswerkPanel extends HTMLElement {
     const off = reps.filter((n) => !n.online).length;
     return `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Mesh</span><span class="mc-nm-h"><small style="${off ? "color:var(--mc-err);font-weight:600" : ""}">${off ? `${off} Repeater offline` : `${reps.length} Repeater verbunden`}</small><span class="kw-live"><i></i>live</span></span></div>
       <div class="mc-net-mesh kwd nm" style="aspect-ratio:${W} / ${H}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${html}</div>
-      <p class="muted small">Punkte zeigen, was gerade läuft – oben Internet (↓ Download, ↑ Upload), darunter je Repeater nach Verbindung und Zahl der Geräte. Knoten antippen zeigt seine Geräte.</p></section>`;
+      <div class="nm-leg">
+        <span><i class="d" style="--c:#6366f1"></i>Download</span><span><i class="d" style="--c:#a855f7"></i>Upload</span>
+        <span><i class="l" style="--c:#0ea5e9"></i>LAN</span><span><i class="l w" style="--c:#14b8a6"></i>WLAN</span>
+        <span><i class="l w" style="--c:var(--mc-warn)"></i>schwach</span><span><i class="l" style="--c:var(--mc-err)"></i>offline</span></div></section>`;
   }
 
   /** NAS von vorn: Schächte mit Platte (Zustands-LED, Typ, Temperatur) bzw. leer. */
@@ -18960,7 +18963,10 @@ span.mc-chip { cursor:default; }
 .nm-c { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 14%, var(--card-background-color, #fff)); border:2px solid var(--c); box-shadow:0 0 0 4px color-mix(in srgb, var(--c) 10%, transparent); }
 .nm-c ha-icon { --mdc-icon-size:21px; color:var(--c); } .nm-n b { font-size:12px; line-height:1.15; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96px; } .nm-n small { font-size:10.5px; color:var(--muted); white-space:nowrap; }
 .nm-n.off .nm-c { border-style:dashed; animation:kwpulse 1.6s ease-in-out infinite; } .nm-n.off small { color:var(--mc-err); font-weight:600; }
-.nm-n.inet .nm-c { width:46px; height:46px; } .mc-nm-h { display:inline-flex; align-items:center; gap:10px; }
+.nm-n.inet .nm-c { width:46px; height:46px; } .nm-leg { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; margin-top:6px; font-size:11.5px; color:var(--muted); }
+.nm-leg span { display:inline-flex; align-items:center; gap:5px; } .nm-leg i.d { width:8px; height:8px; border-radius:50%; background:var(--c); box-shadow:0 0 4px var(--c); }
+.nm-leg i.l { width:16px; height:0; border-top:2.5px solid var(--c); } .nm-leg i.l.w { border-top-style:dashed; }
+.mc-nm-h { display:inline-flex; align-items:center; gap:10px; }
 .bk-ag { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 2px; } .bk-a { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12.5px; background:var(--mc-chip-bg,rgba(127,127,127,.1)); } .bk-a ha-icon { --mdc-icon-size:15px; color:var(--muted); } .bk-a.ok ha-icon { color:var(--mc-on); } .bk-a.bad ha-icon { color:var(--mc-err); } .bk-a small { color:var(--muted); margin-left:2px; }
 .upd-bk ha-icon { --mdc-icon-size:15px; vertical-align:-2px; margin-right:4px; }
 .mc-dw-kv { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:13.5px; } .mc-dw-kv span { color:var(--muted); } .mc-dw-kv b { text-align:right; }

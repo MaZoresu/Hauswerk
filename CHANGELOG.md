@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.89 – 16. Dezember 2026
+
+- Mesh-Karte: Erklärtext unter der Grafik ersetzt durch eine kurze Legende (Download, Upload, LAN, WLAN, schwach, offline).
+
 ## 2026.12.88 – 16. Dezember 2026
 
 - **Mesh live wie der Energiefluss in Kraftwerk.** Die Mesh-Karte unter Netzwerk zeigt jetzt Internet → FRITZ!Box → Repeater als runde Knoten mit Leuchtpunkten auf den Leitungen: oben Download (hinunter) und Upload (hinauf), Tempo und Zahl der Punkte nach dem aktuellen Durchsatz; zu den Repeatern Tempo nach Verbindungsrate, Punkte nach Zahl der Geräte. WLAN-Strecken gestrichelt, schwache gelb, offline rot und ohne Punkte. Die Werte laufen live mit (alle paar Sekunden, ohne die Seite neu aufzubauen). Internet antippen öffnet den Durchsatz-Verlauf, ein Repeater seine Geräte.
