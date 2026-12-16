@@ -1606,6 +1606,15 @@ class Dienste:
                 pass
         ww = self._mod(MODULE_SECURITY)
         try:
+            nm = (self.hass.data.get(DOMAIN) or {}).get(MODULE_NETWORK)
+            if nm is not None:
+                from . import netzwerk  # noqa: PLC0415
+                nl = netzwerk.week_line({**nm._ww_persist(), **nm._persist}, dt_util.utcnow().timestamp())
+                if nl:
+                    lines.append(f"📶 Netzwerk: {nl}")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             nw = self._mod(MODULE_NETWORK)
             ns = nw.nas_status() if nw is not None else None
             for n in (ns or {}).get("list") or []:

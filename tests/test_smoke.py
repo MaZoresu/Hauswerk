@@ -6504,3 +6504,70 @@ def test_raumklima_in_heizwerk(hw):
         assert ctl.climate_advice(force=True) is None
 
     asyncio.run(run())
+
+
+def test_netzwerk_ausbau(hw):
+    """Netzwerk-Ausbau: Internetzugang je Gerät über die Schalter von FRITZ!Box Tools (nach MAC), verschwundene Geräte,
+    Durchsatz-Verlauf (Stundenwerte, 7 Tage), neue Geräte und Ausfälle im Wochenbericht."""
+    nz = importlib.import_module("hw.netzwerk")
+    # Stundenwerte
+    h = []
+    for i, v in enumerate((10.0, 20.0, 30.0)):
+        h = nz.tp_record(h, 1_800_000_000 + i * 60, (v, 1.0))
+    assert len(h) == 1 and h[0][1] == 20.0 and h[0][3] == 30.0 and h[0][4] == 3
+    h = nz.tp_record(h, 1_800_000_000 + 3600, (5.0, 1.0))
+    assert len(h) == 2
+    h = nz.tp_record(h, 1_800_000_000 + 8 * 86400, (5.0, 1.0))
+    assert len(h) == 1  # älter als 7 Tage fällt raus
+    assert nz.tp_sample({"down": {"v": "1,5", "u": "kB/s"}, "up": {"v": 0.4}}) == (1.5, 0.4) and nz.tp_sample({"down": {"v": "?"}}) is None
+    t = 1_800_000_000
+    wl = nz.week_line({"net_newlog": [{"name": "iPad", "t": t - 86400}, {"name": "Alt", "t": t - 9 * 86400}],
+                       "net_outages": [{"at": t - 3600, "min": 12}, {"at": t - 2 * 86400, "min": 3}]}, t)
+    assert wl == "1 neues Gerät (iPad) · 2× Internet weg, zusammen 15 Min.", wl
+    assert nz.week_line({}, t) is None
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hosts = [{"index": 1, "name": "Tablet-Kind", "mac": "AA:BB:CC:00:00:01", "ip": "192.168.178.30", "active": True, "connection": "wlan",
+                  "band": "5", "guest": False, "wan_access": "granted"},
+                 {"index": 2, "name": "Altes Handy", "mac": "AA:BB:CC:00:00:02", "ip": "192.168.178.31", "active": False, "connection": "wlan",
+                  "guest": False, "lost": True, "lost_days": 45, "last_seen": "2026-11-01T10:00:00+00:00"}]
+        hass.set("sensor.fritz_box_7590_netzwerk_gerate", "2", {"hosts": hosts, "connection": {"down_rate": 120.5, "up_rate": 8.2}})
+        hass.set("switch.tablet_kind_internet_access", "on", {}, "Tablet-Kind Internet")
+        REG["switch.tablet_kind_internet_access"] = types.SimpleNamespace(entity_id="switch.tablet_kind_internet_access", domain="switch",
+                                                                         platform="fritz", unique_id="AA:BB:CC:00:00:01_internet_access",
+                                                                         disabled_by=None, device_id="d1")
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        nw = hw.Netzwerk(hass, log, haus, ww)
+        await nw.async_load()
+        res = nw._net_scan()
+        d = {x["name"]: x for x in res["devices"]}
+        assert d["Tablet-Kind"]["inet_sw"] == "switch.tablet_kind_internet_access" and d["Tablet-Kind"]["inet"] is True
+        assert d["Altes Handy"]["lost"] and d["Altes Handy"]["lost_days"] == 45 and not d["Altes Handy"].get("inet_sw")
+        assert nw._persist["net_tp"][-1][1] == 120.5
+        full = nw.network_full()
+        assert full["tp_hist"] and nw.network_summary()["lost"] == 1
+        key = d["Tablet-Kind"]["key"]
+        await nw.async_network("inet", key, False, by="Jens")
+        assert ("switch", "turn_off", {"entity_id": "switch.tablet_kind_internet_access"}) in hass.calls
+        hass.set("switch.tablet_kind_internet_access", "off", {}, "Tablet-Kind Internet")
+        res = nw._net_scan()
+        tab = next(x for x in res["devices"] if x["key"] == key)
+        assert tab["inet"] is False and nw.network_summary()["blocked"] == 1
+        try:
+            await nw.async_network("inet", d["Altes Handy"]["key"], False)
+            raise AssertionError("ohne Schalter muss es einen Fehler geben")
+        except ValueError:
+            pass
+        # neues Gerät landet im Protokoll für den Wochenbericht
+        nw._persist["net_init"] = 1
+        hosts.append({"index": 3, "name": "iPad", "mac": "AA:BB:CC:00:00:03", "ip": "192.168.178.40", "active": True, "connection": "wlan", "guest": False})
+        hass.set("sensor.fritz_box_7590_netzwerk_gerate", "3", {"hosts": hosts, "connection": {"down_rate": 100, "up_rate": 8}})
+        nw._net_scan()
+        assert [n["name"] for n in nw._persist["net_newlog"]] == ["iPad"]
+    asyncio.run(run())

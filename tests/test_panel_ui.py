@@ -3862,3 +3862,42 @@ def test_raumklima_und_backup_je_ziel(panel):
     p.wait(300)
     body = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert "Selbst beschatten" in body and "Heute: Wohnzimmer" in body, body
+
+
+def test_netzwerk_ausbau(panel):
+    """Netzwerk: Internet je Gerät sperren/erlauben (FRITZ!Box Tools), verschwundene Geräte (Hinweis + Filter), Durchsatz-Verlauf 24 Std./7 Tage."""
+    p = panel
+    p.view("network")
+    p.wait(300)
+    p.js("""() => { const now = Math.round(Date.now() / 1000); const N = window.hwNet; if (N && !N.devices.some((d) => d.key === "aa:05"))
+      N.devices.push({ key: "aa:05", name: "Altes Tablet", ip: "192.168.178.55", mac: "aa:05", on: false, net: "heim", conn: "WLAN", last: now - 50 * 86400,
+                       want: null, wrong: false, watch: false, known: true, new: false, lost: true, lost_days: 50 }); }""")
+    p.js(f"() => {EL}._netLoad && {EL}._netLoad(true)")
+    p.wait(500)
+    p.click('[data-action="net-todo"]')
+    p.wait(300)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    assert "1 Gerät verschwunden" in txt, txt
+    p.view("netdev")
+    p.wait(400)
+    p.click('[data-action="net-f"][data-v="lost"]')
+    p.wait(400)
+    lst = p.js(f"{EL}.shadowRoot.getElementById('net-list').innerText")
+    assert "Altes Tablet" in lst and "iPhone Jens" not in lst, lst
+    p.click('[data-action="net-f"][data-v="all"]')
+    p.wait()
+    p.js(f"() => {EL}._openPop('netdev:aa:01')")
+    p.wait(300)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Internetzugang" in pop and "gesperrt" in pop and "Kindersicherung" in pop, pop
+    p.click('#pop [data-action="net-do"][data-a="inet"][data-v="0"]')
+    p.wait(400)
+    assert any(m.get("action") == "inet" and m.get("key") == "aa:01" and m.get("value") is False for m in p.sent())
+    p.js(f"{EL}._closePop()")
+    p.js(f"() => {EL}._openPop('netinet')")
+    p.wait(300)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Durchsatz ↓ 24 Std." in pop and p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .nw-tp-b').length") >= 20, pop
+    p.click('#pop [data-action="net-tp"][data-v="1"]')
+    p.wait(300)
+    assert "Durchsatz ↓ 7 Tage" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")

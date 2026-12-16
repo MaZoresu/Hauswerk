@@ -273,6 +273,9 @@ class Netzwerk:
                                  actions=[{"title": "Kenne ich", "do": "ww_net_known", "data": {"key": d["key"]}},
                                           {"title": "Ansehen", "uri": "/hauswerk/netzwerk/uebersicht"}])
                 self._event("net", f"Neues Gerät: {d['name']}")
+                nl = p.setdefault("net_newlog", [])
+                nl.append({"key": d["key"], "name": d["name"], "t": round(now)})
+                p["net_newlog"] = nl[-50:]
                 self.log.add("security", "Neues Gerät im Netz", f"{d['name']} · {what}", module="netzwerk")
                 self._save()
             if d["watch"]:
@@ -283,6 +286,9 @@ class Netzwerk:
                     self.haus.clear(key)
         p["net_told"] = told[-200:]
         self._net = res
+        smp = netzwerk.tp_sample(netzwerk.throughput(self.hass))
+        if smp is not None:
+            p["net_tp"] = netzwerk.tp_record(p.get("net_tp") or [], now, smp)
         return res
 
     async def async_network(self, action: str, key: str = "", value: Any = None, by: str | None = None) -> dict[str, Any]:
@@ -304,6 +310,13 @@ class Netzwerk:
                 w[key] = value
             else:
                 w.pop(key, None)
+        elif action == "inet" and key:
+            sw = (dev or {}).get("inet_sw")
+            if not sw:
+                raise ValueError("Für dieses Gerät gibt es keinen Schalter „Internetzugang“ (FRITZ!Box Tools).")
+            await self.hass.services.async_call("switch", "turn_on" if value else "turn_off", {"entity_id": sw}, blocking=True)
+            self.log.add("security", f"Netzwerk: Internet für {name} {'erlaubt' if value else 'gesperrt'}", by or "", module="netzwerk")
+            self._event("net", f"Internet {'erlaubt' if value else 'gesperrt'}: {name}")
         elif action == "watch" and key:
             ws = set(p.get("net_watch") or [])
             ws.add(key) if value else ws.discard(key)
@@ -320,7 +333,8 @@ class Netzwerk:
         res = res or getattr(self, "_net", None) or self._net_scan()
         now = dt_util.utcnow().timestamp()
         return {**res, "outages": [o for o in self._ww_persist().get("net_outages") or [] if now - o["at"] < 30 * 86400],
-                "throughput": netzwerk.throughput(self.hass), "mesh": netzwerk.mesh(self.hass)}
+                "throughput": netzwerk.throughput(self.hass), "mesh": netzwerk.mesh(self.hass), "tp_hist": self._persist.get("net_tp") or [],
+                "newlog": [n for n in self._persist.get("net_newlog") or [] if now - n["t"] < 30 * 86400][-20:]}
 
     def network_summary(self) -> dict[str, Any] | None:
         res = getattr(self, "_net", None)
@@ -330,5 +344,6 @@ class Netzwerk:
         return {"n": res["n"], "online": res["online"], "guest": res["guest"], "wlan": res["wlan"], "lan": res["lan"], "source": res["source"],
                 "new": [{"key": k, "name": by[k]["name"], "ip": by[k]["ip"]} for k in res["new"]][:10],
                 "wrong": len(res["wrong"]), "watch_off": [by[k]["name"] for k in res["watch_off"]],
+                "lost": sum(1 for d in res["devices"] if d.get("lost")), "blocked": sum(1 for d in res["devices"] if d.get("inet") is False),
                 "outages30": len([o for o in self._ww_persist().get("net_outages") or [] if dt_util.utcnow().timestamp() - o["at"] < 30 * 86400])}
 

@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.87 – 16. Dezember 2026
+
+- **Netzwerk: Internet je Gerät.** Im Gerätefenster gibt es „Internetzugang: erlaubt / gesperrt“ – schaltet die Kindersicherung der FRITZ!Box über die Schalter der Integration FRITZ!Box Tools (nach MAC zugeordnet). Im Heimnetz bleibt das Gerät erreichbar. Neuer Filter „Kein Internet“, Eintrag im Protokoll.
+- **Verschwundene Geräte:** Geräte, die die FRITZ!Box seit Wochen nicht mehr gesehen hat, stehen als Hinweis unter „Zu tun“ und im neuen Filter „Verschwunden“ – mit Tipp, sie in der FRITZ!Box zu löschen.
+- **Durchsatz-Verlauf:** Hauswerk sammelt jetzt Stundenwerte (Mittel und Spitze, 7 Tage). Im Fenster „Internet“ als Balken für 24 Stunden oder 7 Tage.
+- **Wochenbericht:** neue Zeile „📶 Netzwerk“ mit neuen Geräten und Internet-Ausfällen der Woche.
+- Backup nicht auf dem NAS angekommen steht jetzt auch unter Netzwerk › Zu tun.
+
 ## 2026.12.86 – 15. Dezember 2026
 
 - **Raumklima-Empfehlung.** Heizwerk bewertet Lüften, Sonne und Rollläden jetzt gemeinsam: je Raum ein Satz für heute aus Stunden-Vorhersage, Sonnenstand auf die Fensterseite, Innen- und Außentemperatur und Feuchte. Im Sommer z. B. „Bis 9 Uhr lüften, ab 10 Uhr Rollläden zu (Sonne aufs Fenster), ab 21 Uhr wieder auf“, im Winter „Sonne 11–15 Uhr: Rollläden offen lassen, wärmt mit · Lüften am besten um 14 Uhr (wärmste trockene Stunde)“. Steht als Karte „Raumklima heute“ in Heizwerk und als Hinweis auf der Startseite; einstellbar unter Heizwerk › Lüften › Raumklima (Hitzeschutz ab Tageshöchstwert, Standard 26 °C).

@@ -136,6 +136,22 @@ def guest_by_ip(ip: str | None, home_prefix: str | None) -> bool | None:
     return not str(ip).startswith(home_prefix)
 
 
+def inet_switches(hass: HomeAssistant) -> dict[str, str]:
+    """Internetzugang je Gerät: Schalter der Integration FRITZ!Box Tools (`switch.*_internet_access`) nach MAC."""
+    out: dict[str, str] = {}
+    try:
+        from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+        for e in er.async_get(hass).entities.values():
+            if e.domain != "switch" or e.platform != "fritz" or not str(e.unique_id).endswith("_internet_access") or e.disabled_by:
+                continue
+            mac = norm_mac(str(e.unique_id)[: -len("_internet_access")])
+            if mac:
+                out[mac] = e.entity_id
+    except Exception:  # noqa: BLE001 - ohne Register (Tests) einfach keine Schalter
+        return out
+    return out
+
+
 def collect(hass: HomeAssistant, persist: dict[str, Any], now: float | None = None) -> dict[str, Any]:
     """Alle Netzgeräte mit Netz, Verbindung, Smart-Home-Gerät, Soll-Netz und Hinweisen."""
     now = now or dt_util.utcnow().timestamp()
@@ -152,6 +168,7 @@ def collect(hass: HomeAssistant, persist: dict[str, Any], now: float | None = No
     except Exception:  # noqa: BLE001
         home_prefix = None
     devs = []
+    sws = inet_switches(hass)
     hs = hosts_sensor(hass)
     if hs is not None:
         ids = []
@@ -194,8 +211,11 @@ def collect(hass: HomeAssistant, persist: dict[str, Any], now: float | None = No
                 "node": str(node) if node else None, "last": round(last_ts) if last_ts else None,
                 "ha": {"id": ha["id"], "name": ha["name"], "n": len(ha["entities"]), "bad": bad_ents[:5]} if ha else None,
                 "vendor": h.get("vendor") or None, "model": h.get("model") or None, "repeater": bool(h.get("repeater")),
-                "inet": False if (h.get("blocked") or wan in ("denied", "blocked", "gesperrt")) else True,
-                "lost": bool(h.get("lost")), "first": round(t) if (t := _ts(h.get("first_seen"))) else None,
+                "inet": False if (h.get("blocked") or wan in ("denied", "blocked", "gesperrt")
+                                  or ((sw := sws.get(mac or "")) and (st := hass.states.get(sw)) is not None and st.state == "off")) else True,
+                "inet_sw": sws.get(mac or ""),
+                "lost": bool(h.get("lost")) and not h.get("lost_ignore"), "lost_days": h.get("lost_days"),
+                "first": round(t) if (t := _ts(h.get("first_seen"))) else None,
                 "want": w, "wrong": bool(w) and ((w == "gast") != (net == "gast")), "watch": key in watch,
                 "known": key in known, "new": key not in known and bool(persist.get("net_init")),
             })
@@ -278,6 +298,48 @@ def throughput(hass: HomeAssistant) -> dict[str, Any] | None:
         elif re.search(r"(uptime|verbindungsdauer|connection_uptime|online_seit)", eid):
             out["uptime"] = st.state
     return out or None
+
+
+def tp_sample(tp: dict[str, Any] | None) -> tuple[float, float] | None:
+    """Aktueller Durchsatz als Zahlen (↓, ↑) in der Einheit der Integration – None, wenn nicht lesbar."""
+    if not tp:
+        return None
+    try:
+        dn = float(str((tp.get("down") or {}).get("v")).replace(",", "."))
+        up = float(str((tp.get("up") or {}).get("v", 0)).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+    return (dn, up)
+
+
+def tp_record(hist: list[list[float]], now: float, sample: tuple[float, float], keep_h: int = 168) -> list[list[float]]:
+    """Stundenwerte fortschreiben: [Stunde, ↓ Mittel, ↑ Mittel, ↓ Spitze, Anzahl] – 7 Tage."""
+    hour = float(int(now // 3600) * 3600)
+    if hist and hist[-1][0] == hour:
+        h = hist[-1]
+        n = h[4] + 1
+        h[1] = round((h[1] * h[4] + sample[0]) / n, 1)
+        h[2] = round((h[2] * h[4] + sample[1]) / n, 1)
+        h[3] = round(max(h[3], sample[0]), 1)
+        h[4] = n
+    else:
+        hist.append([hour, round(sample[0], 1), round(sample[1], 1), round(sample[0], 1), 1])
+    cut = hour - keep_h * 3600
+    return [h for h in hist if h[0] > cut]
+
+
+def week_line(persist: dict[str, Any], now: float) -> str | None:
+    """Wochenbericht: neue Geräte und Internet-Ausfälle der letzten 7 Tage."""
+    wk = now - 7 * 86400
+    new = [n["name"] for n in persist.get("net_newlog") or [] if n.get("t", 0) >= wk]
+    outs = [o for o in persist.get("net_outages") or [] if o.get("at", 0) >= wk]
+    parts = []
+    if new:
+        parts.append(f"{len(new)} neue{'s' if len(new) == 1 else ''} Gerät{'e' if len(new) != 1 else ''} ({', '.join(new[:3])}{' …' if len(new) > 3 else ''})")
+    if outs:
+        mins = sum(o.get("min") or 0 for o in outs)
+        parts.append(f"{len(outs)}× Internet weg, zusammen {mins} Min." if mins < 120 else f"{len(outs)}× Internet weg, zusammen {mins / 60:.1f} Std.")
+    return " · ".join(parts) if parts else None
 
 
 # ---------------------------------------------------------------- Mesh und schwache Verbindungen
