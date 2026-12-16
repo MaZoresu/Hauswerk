@@ -3515,10 +3515,19 @@ def test_netzwerk_mesh_schwach_aufwecken(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     for w in ("Mesh", "4 Repeater verbunden", "Funkstrecke", "Schwach: SBS50-99CA0B", "23 Mbit/s", "nur 2,4 GHz"):
         assert w in txt, (w, txt)
-    mesh = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mc-net-mesh text')].map((t) => t.textContent).join('|')")
-    for w in ("FRITZ!Box", "Garten", "Kueche", "WLAN 526 M", "LAN 1 G", "18 Geräte", "15 Geräte"):
+    mesh = p.js(f"{EL}.shadowRoot.querySelector('.mc-net-mesh').innerText + '|' + [...{EL}.shadowRoot.querySelectorAll('.mc-net-mesh text')].map((t) => t.textContent).join('|')")
+    for w in ("Internet", "FRITZ!Box", "Garten", "Kueche", "WLAN 526 M", "LAN 1 G", "18 Geräte", "15 Geräte", "↓ 412 · ↑ 38 kB/s"):
         assert w in mesh, (w, mesh)
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-net-mesh path[stroke-dasharray]').length") == 1
+    # live: Leuchtpunkte laufen (Internet ↓ und ↑, Repeater nach Geräten), Live-Marke
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-net-mesh .kdot.on').length") >= 6
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-net-mesh animateMotion[keyPoints]').length") == 3
+    assert "live" in p.js(f"{EL}.shadowRoot.querySelector('.mc-net-mesh').closest('section').innerText")
+    # neue Werte der FRITZ!Box tauschen nur die Mesh-Karte aus
+    p.js(f"""() => {{ const e = {EL}; const h = {{ ...e._hass, states: {{ ...e._hass.states, "sensor.fritz_box_7590_netzwerk_gerate": {{ entity_id: "sensor.fritz_box_7590_netzwerk_gerate", state: "60",
+      attributes: {{ connection: {{ down_rate: 2048, up_rate: 120 }} }} }} }} }}; e._nmAt = 0; e._nmEid = undefined; e.hass = h; }}""")
+    p.wait(300)
+    assert "↓ 2.048 · ↑ 120 kB/s" in p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mc-net-mesh text')].map((t) => t.textContent).join('|')")
     # Knoten antippen → Geräte dieses Knotens
     p.js(f"{EL}.shadowRoot.querySelector('.mc-net-mesh [data-action=net-node][data-v=\\'Repeater-Kueche\\']').dispatchEvent(new MouseEvent('click', {{ bubbles: true, composed: true }}))")
     p.wait(300)

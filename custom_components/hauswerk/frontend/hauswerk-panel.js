@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.87";
+const VERSION = "2026.12.88";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -815,6 +815,11 @@ class HauswerkPanel extends HTMLElement {
     else if (this._tab === "kwflow" && this._data && Date.now() - (this._kwAt || 0) > 1000) {
       this._kwAt = Date.now();
       this._kwLive();
+    }
+    // Netzwerk: Mesh live – Durchsatz aus der Geräteliste der FRITZ!Box (höchstens alle 5 s, nur die Mesh-Karte)
+    else if (this._tab === "network" && this._netData?.mesh && !this._pop && Date.now() - (this._nmAt || 0) > 5000) {
+      this._nmAt = Date.now();
+      this._nmLive(hass);
     }
     // Kraftwerk › Geräte: Restzeit, Leistung und Verbraucher live (höchstens alle 5 s)
     else if (this._tab === "kwdev" && this._data && !this._busy && !this._pop && Date.now() - (this._kwDevAt || 0) > 5000) {
@@ -10155,43 +10160,86 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Mesh: FRITZ!Box und Repeater als Baum – Linie durchgezogen = LAN, gestrichelt = WLAN, mit Mbit/s; je Knoten Geräte. */
+  /** Mesh-Karte mit neuem Durchsatz austauschen, wenn die FRITZ!Box neue Werte meldet (Rest der Seite bleibt stehen). */
+  _nmLive(hass) {
+    const eid = this._nmEid ?? (this._nmEid = Object.keys(hass?.states || {}).find((e) => /^sensor\.fritz.*netzwerk_ger(a|ae|ä)te$/.test(e)) || "");
+    const c = eid ? hass.states[eid]?.attributes?.connection : null;
+    if (!c || c === this._nmConn) return;
+    this._nmConn = c;
+    const tp = (this._netData.throughput = { ...(this._netData.throughput || {}) });
+    const u = tp.down?.u || "kB/s";
+    if (c.down_rate != null) tp.down = { v: c.down_rate, u };
+    if (c.up_rate != null) tp.up = { v: c.up_rate, u };
+    const sec = this.shadowRoot?.querySelector(".mc-net-mesh.nm")?.closest("section");
+    if (sec) sec.outerHTML = this._netMesh(this._netData.mesh);
+  }
+
+  /** Mesh live (wie der Energiefluss in Kraftwerk): Internet → FRITZ!Box → Repeater, Leuchtpunkte wandern die Leitungen entlang.
+   *  Internet: Tempo und Punkte nach aktuellem Durchsatz (↓ hinunter, ↑ hinauf); Repeater: Tempo nach Verbindungsrate, Punkte nach Zahl der Geräte. */
   _netMesh(M) {
-    const nodes = M?.nodes || [];
-    if (nodes.length < 2) return "";
+    const raw = M?.nodes || [];
+    if (raw.length < 2) return "";
+    const D = this._netData || {};
+    const tp = D.throughput || {};
+    const inetOn = this._status?.wachwerk?.more?.net?.online !== false;
+    const num = (v) => { const x = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(x) ? x : 0; };
+    const down = num(tp.down?.v), up = num(tp.up?.v), unit = tp.down?.u || "kB/s";
+    const box = raw.find((n) => n.role === "box") || raw[0];
+    const nodes = [{ id: "__inet", short: "Internet", role: "inet", online: inetOn, parent: null }, ...raw.map((n) => (n === box ? { ...n, parent: "__inet" } : n))];
     const by = new Map(nodes.map((n) => [n.id, n]));
     const depth = (n, k = 0) => (!n.parent || k > 6 || !by.has(n.parent) ? 0 : 1 + depth(by.get(n.parent), k + 1));
     const layers = [];
     for (const n of nodes) (layers[depth(n)] = layers[depth(n)] || []).push(n);
-    // Kinder unter ihren Eltern ordnen
     for (let i = 1; i < layers.length; i++) layers[i].sort((a, b) => (layers[i - 1].indexOf(by.get(a.parent)) - layers[i - 1].indexOf(by.get(b.parent))) || a.short.localeCompare(b.short));
-    const W = 340, nh = 46, gy = 50, top = 6;
-    const nw = Math.min(100, Math.max(76, Math.floor(W / Math.max(...layers.map((l) => l.length))) - 10));
+    const W = 340, row = 116, top = 30, H = top + (layers.length - 1) * row + 58;
     const pos = new Map();
-    layers.forEach((l, d) => l.forEach((n, i) => {
-      const step = W / l.length;
-      pos.set(n.id, { x: step * i + step / 2, y: top + d * (nh + gy) });
-    }));
-    const H = top + layers.length * (nh + gy) - gy + 6;
-    const C = (n) => (!n.online ? "var(--mc-err)" : n.link === "WLAN" && n.mbit && n.mbit < 200 ? "var(--mc-warn)" : "var(--mc-on)");
+    layers.forEach((l, d) => l.forEach((n, i) => pos.set(n.id, { x: (W / l.length) * (i + 0.5), y: top + d * row })));
+    const weak = (n) => n.link === "WLAN" && n.mbit && n.mbit < 200;
+    const col = (n) => (!n.online ? "var(--mc-err)" : n.role === "inet" ? "#6366f1" : weak(n) ? "var(--mc-warn)" : n.link === "WLAN" ? "#14b8a6" : n.role === "box" ? "#6366f1" : "#0ea5e9");
+    const now = Date.now() / 1000;
+    const dots = (d, c, n, dur, rev = false) => {
+      let out = "";
+      for (let i = 0; i < 3; i++) {
+        const begin = -((now % dur) + (dur / 3) * i);
+        out += `<circle r="3.2" class="kdot ${i < n ? "on" : ""}" style="--c:${c}"><animateMotion dur="${dur.toFixed(2)}s" begin="${begin.toFixed(2)}s" repeatCount="indefinite" path="${d}"${rev ? ' keyPoints="1;0" keyTimes="0;1" calcMode="linear"' : ""}/></circle>`;
+      }
+      return out;
+    };
+    const durRate = (v) => Math.max(0.6, 3.4 - Math.log10(v + 1) * 0.85);   // kB/s → Sekunden pro Durchlauf
+    const durMbit = (m) => (!m ? 3 : m >= 1000 ? 1.1 : m >= 500 ? 1.6 : m >= 200 ? 2.3 : 3.2);
+    const R = 21;
     const lines = nodes.filter((n) => n.parent && pos.has(n.parent)).map((n) => {
       const a = pos.get(n.parent), b = pos.get(n.id);
-      const y1 = a.y + nh, y2 = b.y, my = (y1 + y2) / 2;
-      const lbl = [n.link, n.mbit ? `${n.mbit >= 1000 ? `${n.mbit / 1000} G` : `${n.mbit} M`}` : ""].filter(Boolean).join(" ");
-      return `<path d="M${a.x} ${y1} C${a.x} ${my} ${b.x} ${my} ${b.x} ${y2}" fill="none" style="stroke:${C(n)}" stroke-width="1.6" ${n.link === "WLAN" ? 'stroke-dasharray="5 4"' : ""}/>
-        ${lbl ? `<text x="${b.x < a.x - 4 ? b.x - 6 : b.x + 6}" y="${y2 - 8}" text-anchor="${b.x < a.x - 4 ? "end" : "start"}" class="mc-nas-t2">${esc(lbl)}</text>` : ""}`;
+      const y1 = a.y + R + 34, y2 = b.y - R - 4, my = (y1 + y2) / 2;   // unter dem Namen los, kurz vor dem Kreis an
+      const d = `M${a.x.toFixed(1)} ${y1} C${a.x.toFixed(1)} ${my} ${b.x.toFixed(1)} ${my} ${b.x.toFixed(1)} ${y2}`;
+      const c = col(n.role === "box" ? { ...n, online: inetOn && n.online, role: "inet" } : n);
+      let flow = "", lbl = "";
+      if (n.role === "box") {
+        const on = inetOn;
+        flow = on ? dots(d, "#6366f1", down > 200 ? 3 : down > 20 ? 2 : down > 0.5 ? 1 : 0, durRate(down)) + dots(d, "#a855f7", up > 50 ? 2 : up > 0.5 ? 1 : 0, durRate(up) * 1.2, true) : "";
+        lbl = on ? `↓ ${fmt(down, down < 10 ? 1 : 0)} · ↑ ${fmt(up, up < 10 ? 1 : 0)} ${unit}` : "offline";
+      } else {
+        const cl = n.clients || 0;
+        flow = n.online ? dots(d, c, cl > 10 ? 3 : cl > 3 ? 2 : cl > 0 ? 1 : 0, durMbit(n.mbit)) : "";
+        lbl = [n.link, n.mbit ? `${n.mbit >= 1000 ? `${n.mbit / 1000} G` : `${n.mbit} M`}` : ""].filter(Boolean).join(" ");
+      }
+      const left = b.x < a.x - 4;
+      return `<path d="${d}" class="kl-base" ${n.link === "WLAN" ? 'stroke-dasharray="5 4"' : ""} style="stroke:${n.online ? "var(--line2)" : "var(--mc-err)"}"/>${flow}
+        ${lbl ? `<text x="${left ? b.x - 8 : b.x + 8}" y="${(my + 4).toFixed(1)}" text-anchor="${left ? "end" : "start"}" class="nm-l" data-nml="${esc(n.id)}">${esc(lbl)}</text>` : ""}`;
     }).join("");
-    const boxes = nodes.map((n) => {
+    const icon = (n) => (n.role === "inet" ? (n.online ? "mdi:web" : "mdi:web-off") : n.role === "box" ? "mdi:router-wireless" : n.online ? "mdi:access-point-network" : "mdi:access-point-network-off");
+    const html = nodes.map((n) => {
       const p = pos.get(n.id);
-      return `<g role="button" data-action="net-node" data-v="${esc(n.id)}" style="cursor:pointer"><title>${esc(`${n.name}${n.model ? ` · ${n.model}` : ""}${n.band ? ` · ${n.band}` : ""} · ${n.clients || 0} Geräte`)}</title>
-        <rect x="${p.x - nw / 2}" y="${p.y}" width="${nw}" height="${nh}" rx="8" class="mc-nas-bay" style="stroke:${C(n)};stroke-width:${n.online ? 0.9 : 1.6}"/>
-        <text x="${p.x}" y="${p.y + 19}" text-anchor="middle" class="mc-nas-t1" style="font-size:12px">${esc(n.short.length > Math.floor(nw / 7.5) ? n.short.slice(0, Math.floor(nw / 7.5) - 1) + "…" : n.short)}</text>
-        <text x="${p.x}" y="${p.y + 35}" text-anchor="middle" class="mc-nas-t2">${n.online ? `${n.clients || 0} Geräte` : "offline"}</text></g>`;
+      const sub = n.role === "inet" ? (n.online ? (tp.down_max ? `${fmt(tp.down_max, 0)} Mbit/s Leitung` : "online") : "offline") : n.online ? `${n.clients || 0} Geräte` : "offline";
+      const act = n.role === "inet" ? 'data-action="pop-open" data-pop="netinet"' : `data-action="net-node" data-v="${esc(n.id)}"`;
+      return `<div class="nm-n ${n.online ? "" : "off"} ${n.role === "inet" ? "inet" : ""}" role="button" ${act} style="left:${((p.x / W) * 100).toFixed(2)}%;top:${((p.y / H) * 100).toFixed(2)}%;--c:${col(n)}" title="${esc(`${n.name || n.short}${n.model ? ` · ${n.model}` : ""}${n.band ? ` · ${n.band}` : ""}`)}">
+        <span class="nm-c"><ha-icon icon="${icon(n)}"></ha-icon></span><b>${esc(n.short)}</b><small>${esc(sub)}</small></div>`;
     }).join("");
-    const reps = nodes.filter((n) => n.role === "repeater");
+    const reps = raw.filter((n) => n.role === "repeater");
     const off = reps.filter((n) => !n.online).length;
-    return `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Mesh</span><small style="${off ? "color:var(--mc-err);font-weight:600" : ""}">${off ? `${off} Repeater offline` : `${reps.length} Repeater verbunden`}</small></div>
-      <svg class="mc-net-mesh" viewBox="0 0 ${W} ${H}" role="img" aria-label="Mesh">${lines}${boxes}</svg>
-      <p class="muted small">Knoten antippen zeigt seine Geräte.</p></section>`;
+    return `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Mesh</span><span class="mc-nm-h"><small style="${off ? "color:var(--mc-err);font-weight:600" : ""}">${off ? `${off} Repeater offline` : `${reps.length} Repeater verbunden`}</small><span class="kw-live"><i></i>live</span></span></div>
+      <div class="mc-net-mesh kwd nm" style="aspect-ratio:${W} / ${H}"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${html}</div>
+      <p class="muted small">Punkte zeigen, was gerade läuft – oben Internet (↓ Download, ↑ Upload), darunter je Repeater nach Verbindung und Zahl der Geräte. Knoten antippen zeigt seine Geräte.</p></section>`;
   }
 
   /** NAS von vorn: Schächte mit Platte (Zustands-LED, Typ, Temperatur) bzw. leer. */
@@ -18906,6 +18954,13 @@ span.mc-chip { cursor:default; }
 .rk-card .rk-sum { margin:2px 0 6px; font-weight:600; } .rk-r { padding:6px 0; border-top:1px solid var(--divider,rgba(127,127,127,.15)); } .rk-r > b { display:flex; align-items:center; gap:6px; font-size:14px; } .rk-r > b ha-icon { --mdc-icon-size:18px; }
 .rk-steps { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; } .rk-s { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12.5px; background:var(--mc-chip-bg,rgba(127,127,127,.1)); } .rk-s ha-icon { --mdc-icon-size:15px; color:var(--muted); } .rk-s.shade ha-icon { color:#f97316; } .rk-s.vent ha-icon { color:#14b8a6; } .rk-s.gain ha-icon { color:#eab308; }
 .nw-tp-svg { width:100%; height:auto; display:block; margin:4px 0; } .nw-tp-b { fill:#6366f1; opacity:.75; } .nw-tp-p { fill:#6366f1; } .nw-tp-t { font-size:9px; fill:var(--muted); }
+.mc-net-mesh.nm { position:relative; width:100%; max-width:380px; margin:4px auto 2px; } .mc-net-mesh.nm svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.nm .kl-base { fill:none; stroke-width:2; } .nm-l { font-size:10px; fill:var(--muted); font-weight:600; }
+.nm-n { position:absolute; transform:translate(-50%, -21px); display:flex; flex-direction:column; align-items:center; gap:1px; cursor:pointer; text-align:center; width:96px; }
+.nm-c { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 14%, var(--card-background-color, #fff)); border:2px solid var(--c); box-shadow:0 0 0 4px color-mix(in srgb, var(--c) 10%, transparent); }
+.nm-c ha-icon { --mdc-icon-size:21px; color:var(--c); } .nm-n b { font-size:12px; line-height:1.15; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96px; } .nm-n small { font-size:10.5px; color:var(--muted); white-space:nowrap; }
+.nm-n.off .nm-c { border-style:dashed; animation:kwpulse 1.6s ease-in-out infinite; } .nm-n.off small { color:var(--mc-err); font-weight:600; }
+.nm-n.inet .nm-c { width:46px; height:46px; } .mc-nm-h { display:inline-flex; align-items:center; gap:10px; }
 .bk-ag { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 2px; } .bk-a { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12.5px; background:var(--mc-chip-bg,rgba(127,127,127,.1)); } .bk-a ha-icon { --mdc-icon-size:15px; color:var(--muted); } .bk-a.ok ha-icon { color:var(--mc-on); } .bk-a.bad ha-icon { color:var(--mc-err); } .bk-a small { color:var(--muted); margin-left:2px; }
 .upd-bk ha-icon { --mdc-icon-size:15px; vertical-align:-2px; margin-right:4px; }
 .mc-dw-kv { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:13.5px; } .mc-dw-kv span { color:var(--muted); } .mc-dw-kv b { text-align:right; }
