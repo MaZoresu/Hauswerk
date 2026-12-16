@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.89";
+const VERSION = "2026.12.90";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -160,6 +160,7 @@ const NK_KINDS = [
   { k: "bell", g: "Wachwerk", icon: "mdi:doorbell", c: "#0ea5e9", title: "Es klingelt", def: "log", ex: ["Es hat geklingelt", "Haustür – mit Kamerabild"], text: "Jemand klingelt – mit Kamerabild in der App, wenn eine Kamera da ist." },
   { k: "maint", g: "Hauswerk", icon: "mdi:wrench-clock", c: "#14b8a6", title: "Wartung fällig", def: "log", ex: ["Wartung fällig", "Rauchmelder testen"], text: "Eine Aufgabe unter Hauswerk › Wartung ist fällig – steht immer unter der Glocke." },
   { k: "weekly", g: "Hauswerk", icon: "mdi:newspaper-variant-outline", c: "#14b8a6", title: "Wochenbericht", def: "normal", ex: ["Wochenbericht", "🔥 Heizwerk: 84 Std. geheizt · 💡 Lichtwerk: 46 Std. Licht"], text: "Einmal pro Woche das Wichtigste aus allen Modulen (Hauswerk › Wochenbericht)." },
+  { k: "radio", g: "Netzwerk", icon: "mdi:access-point-network", c: "#64748b", title: "Funk-Wächter", def: "normal", ex: ["Funk fast am Limit: HmIP-CCU3 85 %", "Befehle können verloren gehen. Am meisten funkt: Heizung Bad"], text: "Homematic: Zentrale fast voll oder voll, Funkstörung, Gerät am Funk-Limit, Funk-Gerät antwortet nicht (Netzwerk › Funk-Wächter)." },
   { k: "brief", g: "Hauswerk", icon: "mdi:weather-sunset-up", c: "#14b8a6", title: "Morgen-Briefing", def: "normal", ex: ["Guten Morgen – Sonntag, 13. Dez.", "🌤️ Bewölkt, 1 bis 5 °C · 🗑️ Heute Müllabfuhr: Papier"], text: "Einmal am Morgen das, was heute im Haus wichtig ist – aus allen Modulen (Hauswerk › Morgen-Briefing). Kommt zur gewählten Uhrzeit auch in der Ruhezeit." },
   { k: "updates", g: "Hauswerk", icon: "mdi:update", c: "#14b8a6", title: "Updates warten", def: "log", ex: ["3 Updates warten", "Home Assistant Core 2026.12.1, Zeitarchiv v1.11.0, Bambu Lab 2.2.0"], text: "Einmal am Tag ab der Uhrzeit unter Hauswerk › Wartung › Updates – nur, wenn neue Versionen dazugekommen sind." },
   { k: "waste", g: "Hauswerk", icon: "mdi:trash-can-outline", c: "#64748b", title: "Müllabfuhr morgen", def: "off", ex: ["Morgen Müllabfuhr", "Restabfall, Papier – Tonne heute Abend rausstellen."], text: "Am Vorabend ab der Uhrzeit unter Hauswerk › Kalender › Müllabholung, einmal je Abholtag." },
@@ -560,7 +561,7 @@ const NW_VIEWS = [
   { id: "netset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const NW_LIVE = ["network", "netdev", "netsrv"];
-const NW_POPS = ["wwlan", "wwnet"];
+const NW_POPS = ["wwlan", "wwnet", "nwscreen"];
 const DW_POPS = ["dwprinter", "dwplug", "dwcost", "dwams", "dwmt"];
 const DW_LIVE = ["print", "printams", "printhist"];
 // Arten von Live-Kacheln (wie core.Haus.LIVE_KINDS)
@@ -574,7 +575,7 @@ const PW_STATUS = { charging: "lädt", charging_complete: "voll geladen", cleani
   sleeping: "schläft", zoned_cleaning: "saugt Zone", segment_cleaning: "saugt Räume", spot_cleaning: "Punktreinigung", emptying_the_bin: "entleert den Behälter",
   washing_the_mop: "wäscht den Mopp", going_to_wash_the_mop: "fährt zum Mopp-Waschen", charger_disconnected: "nicht in der Station", locked: "gesperrt",
   manual_mode: "von Hand", remote_control_active: "Fernsteuerung", shutting_down: "schaltet ab", updating: "Update", docking: "dockt an", air_drying_stopping: "trocknet" };
-const WW_POPS = ["wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbell", "wwbellq", "wwsig", "wwsec", "wwlan", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
+const WW_POPS = ["nwscreen", "wwdetect", "wwfire", "wwwarn", "wwwx", "wwdoors", "wwalarm", "wwwater", "wwgate", "wwbell", "wwbellq", "wwsig", "wwsec", "wwlan", "wwpollen", "wwguard", "wwnet", "wwprob", "wwfridge", "wwout"];
 const POLLEN = { hasel: "Hasel", erle: "Erle", esche: "Esche", birke: "Birke", graeser: "Gräser", roggen: "Roggen", beifuss: "Beifuß", ambrosia: "Ambrosia" };
 const POLLEN_LVL = { 0.5: "keine–gering", 1: "gering", 1.5: "gering–mittel", 2: "mittel", 2.5: "mittel–hoch", 3: "hoch" };
 const BW_POPS = ["bwmower", "bwplan", "bwwater", "bwpause", "bwcare", "bwguard", "bwwatch", "bwzones", "bwprice", "bwtake", "bwheat", "bwseason", "bwplanw", "bwplanx"];
@@ -732,7 +733,7 @@ const LOCKED_OK = new Set([
   "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
   "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
   "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
-  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "net-tp", "now-ack", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
+  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "net-tp", "scr-more", "now-ack", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
   "pw-map", "saver-test",
   // bedienen
   "presence", "lw-cmd", "lw-mood", "lw-color", "lw-bri-apply", "mc-scene", "mc-bri", "rw-cmd", "rwpos-go", "mc-temp", "rq-temp", "rq-boost", "rq-dur",
@@ -6572,6 +6573,23 @@ class HauswerkPanel extends HTMLElement {
             <div class="field"><span><ha-icon icon="mdi:motion-sensor"></ha-icon> Melder${lz("ww_guard_sensors", "„Person“ und „Fahrzeug“")}</span>${this._picker("ww_guard_sensors", p.ww_guard_sensors || [])}</div>
             <div class="field"><span><ha-icon icon="mdi:cctv"></ha-icon> Kamera für das Bild</span>${this._picker("ww_camera", p.ww_camera ? [p.ww_camera] : [])}</div>` };
       }
+      case "nwscreen": {
+        const rules = p.ww_screen || [];
+        const dis = this._sysAdmin ? "" : "disabled";
+        const devs = (this._netData?.devices || []).filter((d) => d.inet_sw).sort((a, b) => a.name.localeCompare(b.name, "de"));
+        if (!this._netData && !this._netBusy) this._netLoad();
+        const t = (i, k, v, def) => `<label class="field narrow"><span>${v}</span><input type="time" value="${esc(rules[i][k] || def)}" data-scr="${i}" data-k="${k}" ${dis}></label>`;
+        const card = (r, i) => `<div class="scr-ed">
+            <div class="rw-sch"><ha-icon icon="mdi:timer-lock-outline"></ha-icon><input type="text" maxlength="30" value="${esc(r.name || "")}" placeholder="z. B. Kinder" data-scr="${i}" data-k="name" ${dis}>
+              <button class="pill ${r.enabled !== false ? "on" : ""}" data-action="scr-on" data-i="${i}" ${dis}>${r.enabled !== false ? "an" : "aus"}</button>
+              ${this._sysAdmin ? `<button class="icon" data-action="scr-del" data-i="${i}" title="Löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ""}</div>
+            <div class="rw-scg">${t(i, "off", "Sperren ab (So–Do)", "19:30")}${t(i, "on", "Frei ab (Mo–Fr)", "07:00")}${t(i, "off_we", "Sperren ab (Fr, Sa)", "20:30")}${t(i, "on_we", "Frei ab (Sa, So)", "08:30")}</div>
+            <div class="pchips">${devs.map((d) => `<button class="pchip ${(r.keys || []).includes(d.key) ? "on" : ""}" data-action="scr-dev" data-i="${i}" data-e="${esc(d.key)}" ${dis}>${esc(d.name)}</button>`).join("") || `<small class="muted">Keine Geräte mit Schalter „Internetzugang“ gefunden (Integration FRITZ!Box Tools).</small>`}</div></div>`;
+        return { icon: "mdi:timer-lock-outline", c: "#8b5cf6", title: "Bildschirmzeit", sub: "Netzwerk · Internet für Kinder-Geräte nach Zeitplan",
+          body: `${rules.map(card).join("") || `<p class="muted">Noch keine Bildschirmzeit.</p>`}
+            ${this._sysAdmin && rules.length < 12 ? `<div class="rq-quick"><button class="pill" data-action="scr-add"><ha-icon icon="mdi:plus"></ha-icon>Bildschirmzeit anlegen</button></div>` : ""}
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Schaltet die Kindersicherung der FRITZ!Box (FRITZ!Box Tools) nur beim Wechsel – wer dazwischen von Hand freigibt oder sperrt, bleibt so bis zum nächsten Wechsel. Auf der Netzwerk-Seite gibt es „+30 Min.“: ohne Admin-Rechte einmal am Tag.</p>` };
+      }
       case "wwnet": {
         const mo = this._status?.wachwerk?.more || {};
         return { icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sub: "Wachwerk · Haus-Technik",
@@ -9956,7 +9974,9 @@ class HauswerkPanel extends HTMLElement {
       { g: "Netzwerk", id: "wwlan", icon: "mdi:lan", c: "#2563eb", title: "Netzwerk & NAS", sum: [p.ww_network === false ? "" : `Geräte aus FRITZ!Box Netzwerk${p.ww_net_new === false ? "" : " · neue Geräte melden"}`, p.ww_nas === false ? "" : "NAS & Backups"].filter(Boolean).join(" · ") || "aus", words: "netzwerk fritzbox geräte wlan lan gast neue geräte internet nas qnap server festplatte speicher backup sicherung" },
       { g: "Netzwerk", id: "wwnet", icon: "mdi:web", c: "#64748b", title: "Internet, WLAN & Strom", sum: [p.ww_net === false ? "" : mo.net?.internet ? "Internet" : "", p.ww_net === false ? "" : mo.net?.devices?.length ? `${mo.net.devices.length} Repeater` : "", p.ww_hm_ap === false ? "" : mo.net?.aps?.length ? `${mo.net.aps.length} Access Point${mo.net.aps.length > 1 ? "s" : ""}` : "", p.ww_power === false ? "" : "Stromausfall"].filter(Boolean).join(" · ") || "aus", words: "internet wlan repeater fritz router strom stromausfall homematic access point hap drap funk" },
       ...(ns?.list || []).map((x) => ({ g: "Server", go: "netsrv", icon: "mdi:nas", c: "#2563eb", title: x.name, sum: `${x.drives?.length || 0} Platten · ${(x.volumes || []).length} Bereiche${x.wol ? " · Wake-on-LAN" : ""}`, words: "nas qnap server platte" })),
-      { g: "Allgemein", id: "notify", icon: "mdi:bell-outline", c: "#64748b", title: "Benachrichtigungen", sum: "Internet & WLAN · NAS & Backups · neue Geräte", words: "benachrichtigung nachricht" },
+      { g: "Netzwerk", id: "nwscreen", icon: "mdi:timer-lock-outline", c: "#8b5cf6", title: "Bildschirmzeit", sum: (p.ww_screen || []).length ? (p.ww_screen || []).map((r) => r.name).join(" · ") : "aus – Internet für Kinder-Geräte nach Zeitplan", words: "bildschirmzeit kinder internet sperren zeitplan abend nacht kindersicherung" },
+      { g: "Netzwerk", id: "radio", icon: "mdi:access-point-network", c: "#64748b", title: "Funk-Wächter", sum: this._settings?.radio_watch === false || this._status?.settings?.radio_watch === false ? "aus" : `warnt ab ${this._status?.radio?.watch?.warn_at || 80} %`, words: "funk homematic duty cycle ccu störung carrier" },
+      { g: "Allgemein", id: "notify", icon: "mdi:bell-outline", c: "#64748b", title: "Benachrichtigungen", sum: "Internet & WLAN · NAS & Backups · neue Geräte · Funk", words: "benachrichtigung nachricht" },
       { g: "Allgemein", go: "log", icon: "mdi:text-box-search-outline", c: "#64748b", title: "Protokoll", sum: "neue Geräte, Ausfälle, NAS", words: "protokoll" },
     ];
   }
@@ -9973,7 +9993,7 @@ class HauswerkPanel extends HTMLElement {
     this._netBusy = true;
     this._ws({ type: "hauswerk/wachwerk/network" }).then((r) => { this._netData = r?.network || null; this._netAt = Date.now(); })
       .catch(() => { this._netAt = Date.now(); })
-      .finally(() => { this._netBusy = false; if (NW_LIVE.includes(this._tab)) this._renderMain(); if (this._pop?.id?.startsWith?.("netdev:")) this._renderPop(); });
+      .finally(() => { this._netBusy = false; if (NW_LIVE.includes(this._tab)) this._renderMain(); if (this._pop?.id?.startsWith?.("netdev:") || this._pop?.id === "nwscreen") this._renderPop(); });
   }
 
   _netSub(d, noNode = false) {
@@ -10003,11 +10023,46 @@ class HauswerkPanel extends HTMLElement {
     else {
       const meshC = this._netMesh(D?.mesh);
       const nasC = this._wwNasCard(nas, true);
+      const scrC = this._netScreenCard(D?.screen);
+      const funkC = this._funkCard();
       const wide = T || (this.clientWidth || window.innerWidth) >= 900;
-      body = wide ? `<div class="mc-ww3 mc-cols mc-pw2"><div class="mc-col">${todo.html}${meshC}</div><div class="mc-col">${nasC}</div></div>` : `${todo.html}${meshC}${nasC}`;
+      body = wide ? `<div class="mc-ww3 mc-cols mc-pw2"><div class="mc-col">${todo.html}${scrC}${meshC}</div><div class="mc-col">${funkC}${nasC}</div></div>` : `${todo.html}${scrC}${meshC}${funkC}${nasC}`;
       body = this._netTiles(D, nas, net) + body;
     }
     return `<div class="mc-page">${segs}${body}</div>`;
+  }
+
+  /** Bildschirmzeit: je Regel Zustand („gesperrt bis 07:00“), Geräte, „+30 Min.“ (ohne Admin einmal am Tag). */
+  _netScreenCard(list) {
+    const rules = (list || []).filter((r) => r.enabled);
+    if (!rules.length) return this._sysAdmin ? `<section class="card mc-card mc-scr-empty"><button class="link" data-action="pop-open" data-pop="nwscreen"><ha-icon icon="mdi:timer-lock-outline"></ha-icon>Bildschirmzeit einrichten – Internet für Kinder-Geräte nach Zeitplan</button></section>` : "";
+    const hm = (t) => (t ? new Date(t * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "");
+    const row = (r) => `<div class="scr-r ${r.blocked ? "blk" : ""}">
+      <span class="scr-i"><ha-icon icon="${r.blocked ? "mdi:web-off" : r.extra_until ? "mdi:timer-plus-outline" : "mdi:web"}"></ha-icon></span>
+      <span class="grow"><b>${esc(r.name)}</b><small>${r.blocked ? `gesperrt${r.next ? ` bis ${hm(r.next)}` : ""}` : r.extra_until ? `verlängert bis ${hm(r.extra_until)}` : `frei${r.next ? ` bis ${hm(r.next)}` : ""}`} · ${esc((r.devices || []).join(", ") || "keine Geräte")}</small></span>
+      ${(r.blocked || r.extra_until || (r.next && r.next - Date.now() / 1000 < 3600)) && (this._sysAdmin || !r.more_used) ? `<button class="pill" data-action="scr-more" data-v="${esc(r.id)}"><ha-icon icon="mdi:plus"></ha-icon>30 Min.</button>` : r.more_used && !this._sysAdmin ? `<small class="muted">heute verlängert</small>` : ""}</div>`;
+    return `<section class="card mc-card mc-scr"><div class="mc-ch"><span>Bildschirmzeit</span>${this._sysAdmin ? `<button class="icon-btn" data-action="pop-open" data-pop="nwscreen" title="Einstellen" aria-label="Einstellen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}</div>${rules.map(row).join("")}</section>`;
+  }
+
+  /** Funk-Wächter (Homematic): Auslastung je Zentrale/Router, Störung, Geräte am Limit, stumme Geräte, Verlauf 24 Std. */
+  _funkCard() {
+    const rd = this._status?.radio || {};
+    const w = rd.watch;
+    if (!w || !(w.duty || []).length) return "";
+    const C = { ok: "var(--mc-on)", warn: "var(--mc-warn)", full: "var(--mc-err)" };
+    const bar = (x, warnAt) => { const v = x.v ?? 0; const c = x.v == null ? "var(--muted)" : v >= 98 ? "var(--mc-err)" : v >= warnAt ? "var(--mc-warn)" : "var(--mc-on)";
+      return `<div class="fk-b"><span>${esc(x.name)}</span><span class="fk-t"><i style="width:${Math.min(100, v)}%;background:${c}"></i><u style="left:${warnAt}%"></u></span><b style="color:${c}">${x.v == null ? "–" : `${fmt(v, 0)} %`}</b></div>`; };
+    const cs = (w.carrier_list || []).filter((x) => x.v != null);
+    const ago = (t) => { const h = (Date.now() / 1000 - t) / 3600; return h < 48 ? `seit ${Math.round(h)} Std.` : `seit ${Math.round(h / 24)} Tagen`; };
+    const lst = (arr, icon, col, sub) => arr.map((d) => `<div class="wrow"><ha-icon icon="${icon}" style="color:${col}"></ha-icon><span class="grow"><b>${esc(d.name)}</b><small>${esc([d.area, sub(d)].filter(Boolean).join(" · "))}</small></span></div>`).join("");
+    const st = w.state || "ok";
+    return `<section class="card mc-card mc-funk"><div class="mc-ch"><span>Funk (Homematic)</span><small style="color:${C[st]};font-weight:600">${st === "full" ? "voll – Befehle gehen verloren" : st === "warn" ? "fast am Limit" : rd.busy ? "gedrosselt" : "alles frei"}</small></div>
+      <div class="fk-bars">${w.duty.map((x) => bar(x, w.warn_at || 80)).join("")}</div>
+      ${cs.length ? `<p class="muted small"><ha-icon icon="mdi:sine-wave"></ha-icon>Kanal von anderen belegt (Carrier Sense): ${cs.map((x) => `${esc(x.name)} ${fmt(x.v, 0)} %`).join(" · ")}${cs.some((x) => x.v >= 20) ? " – <b>Störung</b>" : ""}</p>` : ""}
+      ${this._radioTrend(rd)}
+      ${(w.limit || []).length ? `<div class="lbl">Am eigenen Funk-Limit</div><div class="evlist">${lst(w.limit, "mdi:speedometer-slow", "var(--mc-warn)", (d) => ago(d.since))}</div>` : ""}
+      ${(w.silent || []).length ? `<div class="lbl">Antwortet nicht</div><div class="evlist">${lst(w.silent, "mdi:access-point-off", "var(--mc-err)", (d) => ago(d.since))}</div>` : ""}
+      <div class="mc-chips"><button class="mc-chip" data-action="pop-open" data-pop="radio"><ha-icon icon="mdi:radio-tower"></ha-icon><span>Wer funkt am meisten</span></button></div></section>`;
   }
 
   /** Vier Kacheln: Internet · Geräte · Mesh · NAS – antippen führt in den Bereich. */
@@ -10057,6 +10112,8 @@ class HauswerkPanel extends HTMLElement {
     for (const n of (D?.mesh?.nodes || []).filter((x) => x.hint)) li("mdi:lan-pending", W, `Repeater ${n.short}`, n.hint, `role="button" data-action="net-node" data-v="${esc(n.id)}"`);
     for (const w of (D?.mesh?.weak || []).slice(0, 3)) li("mdi:wifi-strength-1-alert", W, `Schwach: ${w.name}`, [w.mbit != null ? `${w.mbit} Mbit/s` : "", w.score != null ? `${w.score} %` : "", w.band, w.tip].filter(Boolean).join(" · "), `role="button" data-action="pop-open" data-pop="netdev:${esc(w.key)}"`);
     if ((D?.mesh?.weak_n || 0) > 3) li("mdi:wifi-strength-1", W, `${D.mesh.weak_n - 3} weitere schwache Verbindungen`, "", 'role="button" data-action="net-f" data-v="weak"');
+    for (const i of this._status?.radio?.watch?.issues || []) li(i.id === "silent" ? "mdi:access-point-off" : i.id === "carrier" ? "mdi:sine-wave" : "mdi:speedometer-slow",
+      i.lvl === "err" ? E : W, i.text, i.sub || "", 'role="button" data-action="pop-open" data-pop="radio"');
     const lostN = (D?.devices || []).filter((d) => d.lost).length;
     if (lostN) li("mdi:ghost-outline", W, `${lostN} ${lostN === 1 ? "Gerät" : "Geräte"} verschwunden`, "seit Wochen nicht mehr gesehen – in der FRITZ!Box aufräumen", 'role="button" data-action="net-f" data-v="lost"');
     if (!rows.length) return { n: 0, html: "" };
@@ -14093,6 +14150,9 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
               : `<p class="muted small">Noch keine Befehle an Homematic-Geräte gezählt (seit dem letzten Neustart).</p>`}
             <p class="muted">Funkzentralen wie die Homematic-CCU dürfen nur begrenzt senden (Duty Cycle, 1 % der Zeit). Bei 100 % nimmt sie keine Befehle mehr an – Thermostate bleiben dann auf dem alten Wert. Ab der Grenze schickt Hauswerk nur noch Wechsel der Betriebsart (z. B. Fenster auf, Komfort beginnt) und Änderungen ab 1 °C, höchstens alle 15 Minuten je Thermostat, und lässt Ventil- und Kalibrier-Befehle weg. Meldet ein einzelnes Gerät „Duty Cycle erreicht“, bekommt es solange keine Befehle.</p>
             <label class="field narrow"><span><ha-icon icon="mdi:speedometer"></ha-icon> Drosseln ab</span>${minutes("radio_limit", 70, 30, 95, 5, "%")}</label>
+            <div class="lbl">Funk-Wächter</div>
+            <div class="wxrows">${this._setRow("rdw", "Funk-Wächter", "warnt, bevor Rollläden oder Heizung nicht mehr reagieren", sw("radio_watch"), "Auf der Netzwerk-Seite, unter „Zu tun“ und als Nachricht (Benachrichtigungen › Funk): Auslastung über der Grenze (ab 5 Min.), Zentrale voll, Funkstörung (Kanal von anderen belegt), Gerät am eigenen Funk-Limit, Funk-Gerät antwortet seit 3 Std. nicht.")}</div>
+            <label class="field narrow"><span><ha-icon icon="mdi:alert-outline"></ha-icon> Warnen ab</span>${minutes("radio_warn", 80, 40, 99, 5, "%")}</label>
             <div class="lbl">${(p.radio_entities || []).length ? "Gewählte Sensoren" : "Automatisch gefunden"} (höchster Wert zählt)</div>
             <div class="evlist">${ids.map((id) => `<div class="wrow"><ha-icon icon="mdi:access-point"></ha-icon><span class="grow"><b>${esc(this._entityName(id))}</b><small>${esc(id)}</small></span><em class="${id === rd.entity && rd.busy ? "bad" : ""}">${val(id)}</em></div>`).join("") || `<p class="muted small">Kein Sensor mit „duty_cycle“ gefunden – ohne Sensor drosselt Hauswerk nicht.</p>`}</div>
             ${blocked.length ? `<p class="muted small"><ha-icon icon="mdi:alert-outline"></ha-icon>Gerade gesperrt: ${blocked.map((x) => esc(this._entityName(x))).join(", ")}</p>` : ""}
@@ -15846,6 +15906,16 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       return;
     }
     if (t.dataset.set && this._settings && this._tabletLocked()) return; // gesperrtes Tablet: nichts einstellen
+    if (t.dataset.scr != null && this._settings && !this._tabletLocked()) {
+      const list = (this._settings.ww_screen || []).map((x) => ({ ...x }));
+      const r = list[Number(t.dataset.scr)];
+      if (r) {
+        const k = t.dataset.k;
+        r[k] = k === "name" ? (t.value || "").slice(0, 30) : (t.value || "").slice(0, 5);
+        this._settings.ww_screen = list;
+      }
+      return;
+    }
     if (t.dataset.rwsc != null && this._settings && !this._tabletLocked()) {
       const list = (this._settings.rw_scenes || []).map((x) => ({ ...x }));
       const sc = list[Number(t.dataset.rwsc)];
@@ -16787,6 +16857,32 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._toast(el.dataset.ok === "1" ? "Übernommen – gilt ab morgen" : "Ok – 30 Tage kein Vorschlag dazu");
         this._renderMain();
         if (this._pop) this._renderPop();
+        break;
+      }
+      case "scr-add": {
+        const list = [...(this._settings.ww_screen || [])];
+        list.push({ id: `b${Date.now().toString(36).slice(-6)}`, name: list.length ? "" : "Kinder", enabled: true, keys: [], off: "19:30", on: "07:00", off_we: "20:30", on_we: "08:30" });
+        this._settings.ww_screen = list;
+        this._refreshSettings();
+        break;
+      }
+      case "scr-del":
+        this._settings.ww_screen = (this._settings.ww_screen || []).filter((_x, i) => i !== Number(el.dataset.i));
+        this._refreshSettings();
+        break;
+      case "scr-on":
+      case "scr-dev": {
+        const list = (this._settings.ww_screen || []).map((x) => ({ ...x }));
+        const r = list[Number(el.dataset.i)];
+        if (a === "scr-on") r.enabled = r.enabled === false;
+        else { const set = new Set(r.keys || []); set.has(el.dataset.e) ? set.delete(el.dataset.e) : set.add(el.dataset.e); r.keys = [...set]; }
+        this._settings.ww_screen = list;
+        this._refreshSettings();
+        break;
+      }
+      case "scr-more": {
+        const res = await this._ws({ type: "hauswerk/wachwerk/network", action: "screen_more", key: el.dataset.v, value: 30 });
+        if (res?.network) { this._netData = res.network; this._toast("Internet 30 Min. länger frei"); this._renderMain(); }
         break;
       }
       case "rw-sc-add": {
@@ -18967,6 +19063,14 @@ span.mc-chip { cursor:default; }
 .nm-leg span { display:inline-flex; align-items:center; gap:5px; } .nm-leg i.d { width:8px; height:8px; border-radius:50%; background:var(--c); box-shadow:0 0 4px var(--c); }
 .nm-leg i.l { width:16px; height:0; border-top:2.5px solid var(--c); } .nm-leg i.l.w { border-top-style:dashed; }
 .mc-nm-h { display:inline-flex; align-items:center; gap:10px; }
+.scr-r { display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid var(--divider,rgba(127,127,127,.15)); } .scr-r:first-of-type { border-top:0; }
+.scr-r .grow { display:flex; flex-direction:column; min-width:0; } .scr-r small { color:var(--muted); } .scr-i { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--mc-on) 14%, transparent); }
+.scr-i ha-icon { --mdc-icon-size:19px; color:var(--mc-on); } .scr-r.blk .scr-i { background:color-mix(in srgb, #8b5cf6 16%, transparent); } .scr-r.blk .scr-i ha-icon { color:#8b5cf6; } .scr-r.blk small { color:#8b5cf6; }
+.scr-ed { padding:8px 0 10px; border-bottom:1px solid var(--divider,rgba(127,127,127,.15)); } .mc-scr-empty { padding:10px 14px; }
+.fk-bars { display:flex; flex-direction:column; gap:6px; margin:4px 0 8px; } .fk-b { display:grid; grid-template-columns:minmax(90px, 34%) 1fr 44px; align-items:center; gap:8px; font-size:12.5px; }
+.fk-b > span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fk-t { position:relative; height:8px; border-radius:4px; background:var(--mc-chip-bg,rgba(127,127,127,.14)); overflow:visible; }
+.fk-t i { position:absolute; left:0; top:0; bottom:0; border-radius:4px; } .fk-t u { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--mc-warn); opacity:.7; } .fk-b b { text-align:right; }
+.mc-funk .mc-ch small { font-size:12px; }
 .bk-ag { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 2px; } .bk-a { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12.5px; background:var(--mc-chip-bg,rgba(127,127,127,.1)); } .bk-a ha-icon { --mdc-icon-size:15px; color:var(--muted); } .bk-a.ok ha-icon { color:var(--mc-on); } .bk-a.bad ha-icon { color:var(--mc-err); } .bk-a small { color:var(--muted); margin-left:2px; }
 .upd-bk ha-icon { --mdc-icon-size:15px; vertical-align:-2px; margin-right:4px; }
 .mc-dw-kv { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:13.5px; } .mc-dw-kv span { color:var(--muted); } .mc-dw-kv b { text-align:right; }

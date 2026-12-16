@@ -382,7 +382,12 @@ const status = {
       history: [{ start: Date.now() / 1000 - 90000, end: Date.now() / 1000 - 83000, dur: 7000, wh: 910, max_pause: 900, why: "Ruhe", self_pct: 20 }] },
   },
   waste_types: ["Bioabfall", "Gelbe Tonne", "Papier", "Restabfall", "Sperrmüll"],
-  radio: { level: 22, entity: "sensor.ccu3_duty_cycle_level", busy: false, limit: 70, entities: ["sensor.ccu3_duty_cycle_level", "sensor.hmip_router_duty_cycle_level"], calls_hour: 31,
+  radio: { watch: { level: 22, state: "ok", carrier: 0, warn_at: 80,
+      duty: [{ id: "sensor.ccu3_duty_cycle_level", name: "HmIP-CCU3", v: 22 }, { id: "sensor.hmip_router_duty_cycle_level", name: "HmIP-Router", v: 10 }],
+      carrier_list: [{ id: "sensor.ccu3_carrier_sense_level", name: "HmIP-CCU3", v: 0 }], limit: [],
+      silent: [{ device: "dP", name: "A_Poolpumpe:Garten", area: "Garten", since: Math.round(Date.now() / 1000) - 26 * 3600 }],
+      issues: [{ id: "silent", lvl: "warn", text: "1 Funk-Gerät antwortet nicht", sub: "A_Poolpumpe:Garten" }] },
+    level: 22, entity: "sensor.ccu3_duty_cycle_level", busy: false, limit: 70, entities: ["sensor.ccu3_duty_cycle_level", "sensor.hmip_router_duty_cycle_level"], calls_hour: 31,
     trend: Array.from({ length: 60 }, (_, i) => [new Date(Date.now() - (59 - i) * 300e3).toISOString(), i > 45 ? 20 + (i - 45) * 5.5 : 18 + (i % 7)]),
     top: [{ entity: "climate.heizkorper_bad", name: "Heizkörper Kleines Bad", hour: 24, day: 61, sources: [{ name: "Heizwerk", count: 58 }, { name: "Automation „Bad warm“", count: 3 }], retry: { fails: 3 } },
           { entity: "cover.wohnzimmer", name: "Rollladen Wohnzimmer", hour: 2, day: 9, sources: [{ name: "Rollwerk", count: 8 }, { name: "von Hand", count: 1 }] }],
@@ -497,6 +502,7 @@ const hass = {
         { key: "aa:03", entity: "device_tracker.tuya", name: "ANTELA Kaffeemaschine", ip: "192.168.178.41", mac: "aa:03", on: true, net: "heim", conn: "WLAN", band: "2,4 GHz", signal: null, node: null, last: now, ha: { id: "d3", name: "Kaffeemaschine", n: 6, bad: ["sensor.antela_kaffeemaschine_leistung"] }, want: "gast", wrong: true, watch: false, known: true, new: false },
         { key: "aa:04", entity: "device_tracker.nas", name: "NAS", ip: "192.168.178.10", mac: "aa:04", on: false, net: "heim", conn: "LAN", band: null, signal: null, node: null, last: now - 7200, ha: null, want: null, wrong: false, watch: false, known: true, new: false },
         { key: "aa:99", entity: "device_tracker.unbekannt", name: "Galaxy-A52", ip: "192.168.179.23", mac: "aa:99", on: true, net: "gast", conn: "WLAN", band: "2,4 GHz", signal: null, node: null, last: now, ha: null, want: null, wrong: false, watch: false, known: false, new: true }],
+        screen: [{ id: "kinder", name: "Kinder", enabled: true, blocked: false, next: Math.floor(now / 3600) * 3600 + 1800, extra_until: null, devices: ["Alexa Jonte", "Kamera Jonte"], more_used: false }],
         tp_hist: Array.from({ length: 30 }, (_, i) => { const h = Math.floor(now / 3600) * 3600 - (29 - i) * 3600; const v = 150 + 250 * Math.abs(Math.sin(i / 4)); return [h, Math.round(v), 30, Math.round(v * 1.8), 60]; }),
         outages: [{ at: now - 5 * 86400, min: 12 }], throughput: { down: { v: "412", u: "kB/s" }, up: { v: "38", u: "kB/s" } },
         mesh: { complete: true, weak_n: 2, nodes: [
@@ -508,6 +514,7 @@ const hass = {
           weak: [{ key: "1c:69", name: "SBS50-99CA0B", mbit: 23, score: 31, node: "Garten", band: "2,4 GHz", tip: "nur 2,4 GHz – Standort näher an Garten" },
                  { key: "1c:70", name: "Shelly Garage", mbit: 39, score: null, node: "Kueche", band: "2,4 GHz", tip: "nur 2,4 GHz – Standort näher an Kueche" }] } });
       if (msg.action === "wake") { status.wachwerk.nas.wake = { id: msg.key, at: now }; return { ok: true, nas: status.wachwerk.nas }; }
+      if (msg.action === "screen_more") { const r = N.screen.find((x) => x.id === msg.key); r.more_used = true; r.blocked = false; r.extra_until = Math.round(Date.now() / 1000) + 1800; }
       if (msg.action === "inet") { const d = N.devices.find((x) => x.key === msg.key); d.inet = msg.value; }
       if (msg.action === "known") { const d = N.devices.find((x) => x.key === msg.key); d.known = true; d.new = false; N.new = []; }
       return { network: N };

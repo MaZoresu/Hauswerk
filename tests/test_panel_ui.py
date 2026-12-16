@@ -3910,3 +3910,38 @@ def test_netzwerk_ausbau(panel):
     p.click('#pop [data-action="net-tp"][data-v="1"]')
     p.wait(300)
     assert "Durchsatz ↓ 7 Tage" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+
+
+def test_bildschirmzeit_und_funk(panel):
+    """Netzwerk: Karte Bildschirmzeit mit „+30 Min.“ (auch am gesperrten Tablet), Funk-Wächter-Karte mit Balken und stummem Gerät,
+    Hinweis unter Zu tun; Einstellungen: Bildschirmzeit anlegen und Geräte wählen."""
+    p = panel
+    p.view("network")
+    p.wait(500)
+    scr = p.js(f"{EL}.shadowRoot.querySelector('.mc-scr').innerText")
+    assert "Bildschirmzeit" in scr and "Kinder" in scr and "frei bis" in scr and "Alexa Jonte" in scr, scr
+    p.click('.mc-scr [data-action="scr-more"]')
+    p.wait(400)
+    assert any(m.get("action") == "screen_more" and m.get("key") == "kinder" for m in p.sent())
+    assert "verlängert bis" in p.js(f"{EL}.shadowRoot.querySelector('.mc-scr').innerText")
+    funk = p.js(f"{EL}.shadowRoot.querySelector('.mc-funk').innerText")
+    assert "Funk (Homematic)" in funk and "HmIP-CCU3" in funk and "22 %" in funk and "Antwortet nicht" in funk and "A_Poolpumpe:Garten" in funk, funk
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-funk .fk-b').length") == 2
+    p.click('[data-action="net-todo"]')
+    p.wait(300)
+    assert "1 Funk-Gerät antwortet nicht" in p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    # Einstellungen
+    p.js(f"() => {EL}._openPop('nwscreen')")
+    p.wait(400)
+    p.click('#pop [data-action="scr-add"]')
+    p.wait(300)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Sperren ab (So–Do)" in pop and "iPhone Jens" in pop, pop
+    p.click('#pop [data-action="scr-dev"]')
+    p.wait(200)
+    r = p.js(f"{EL}._settings.ww_screen[0]")
+    assert r["name"] == "Kinder" and r["keys"] == ["aa:01"] and r["off"] == "19:30", r
+    p.js(f"{EL}._closePop()")
+    p.js(f"() => {EL}._openPop('radio')")
+    p.wait(300)
+    assert "Funk-Wächter" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")

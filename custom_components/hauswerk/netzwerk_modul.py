@@ -6,6 +6,7 @@ Beim ersten Start werden die Merkdaten aus dem Wachwerk-Speicher übernommen.
 """
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from typing import Any
 
@@ -18,6 +19,8 @@ from . import perf
 from .const import NETWORK_STORAGE_KEY
 from .core import Haus
 from .log import Protokoll
+
+_LOGGER = logging.getLogger(__name__)
 
 MOVED = ("net_known", "net_want", "net_watch", "net_told", "net_init", "net_auto", "nas_hist", "nas_down", "nas_told", "nas_wake", "backup_fail_told")
 
@@ -88,6 +91,99 @@ class Netzwerk:
             self._nas_scan()
         if self.settings.get("ww_network", True):
             self._net_scan()
+        if self.settings.get("ww_screen"):
+            await self._async_screen()
+
+    # ------------------------------------------------------------ Bildschirmzeit (Internet je Gerät nach Zeitplan)
+    def _screen_rules(self) -> list[dict[str, Any]]:
+        return [r for r in self.settings.get("ww_screen") or [] if isinstance(r, dict) and r.get("id")]
+
+    async def _async_screen(self, now: float | None = None) -> None:
+        """Nur bei einem Wechsel schalten (sperren ab / frei ab / „+30 Min.“ vorbei) – dazwischen bleibt Handarbeit stehen."""
+        from . import netzwerk  # noqa: PLC0415
+        now = now or dt_util.utcnow().timestamp()
+        local = dt_util.as_local(dt_util.utc_from_timestamp(now))
+        p = self._persist
+        state = p.setdefault("screen_state", {})
+        extra = p.setdefault("screen_extra", {})
+        sws = netzwerk.inet_switches(self.hass)
+        rules = self._screen_rules()
+        changed = False
+        for k in [k for k in list(state) if k not in {r["id"] for r in rules}]:
+            state.pop(k, None)
+            changed = True
+        for r in rules:
+            ex = extra.get(r["id"])
+            if ex and ex <= now:
+                extra.pop(r["id"], None)
+                ex = None
+                changed = True
+            want = "block" if netzwerk.screen_blocked(r, local, ex) else "free"
+            if state.get(r["id"]) == want:
+                continue
+            state[r["id"]] = want
+            changed = True
+            names = []
+            for key in r.get("keys") or []:
+                sw = sws.get(key)
+                if not sw:
+                    continue
+                st = self.hass.states.get(sw)
+                target = "off" if want == "block" else "on"
+                if st is not None and st.state == target:
+                    continue
+                try:
+                    await self.hass.services.async_call("switch", "turn_off" if want == "block" else "turn_on", {"entity_id": sw}, blocking=True)
+                    names.append(self._dev_name(key))
+                except Exception:  # noqa: BLE001 - ein Gerät darf die anderen nicht aufhalten
+                    _LOGGER.warning("Bildschirmzeit: %s nicht schaltbar", sw, exc_info=True)
+            if names:
+                txt = f"Bildschirmzeit {r.get('name') or ''}: Internet {'gesperrt' if want == 'block' else 'wieder frei'} – {', '.join(names)}"
+                self.log.add("security", txt.replace("  ", " "), None, module="netzwerk")
+        if changed:
+            self._save()
+
+    def _dev_name(self, key: str) -> str:
+        d = next((x for x in (getattr(self, "_net", None) or {}).get("devices") or [] if x["key"] == key), None)
+        return d["name"] if d else key
+
+    def screen_status(self, now: float | None = None) -> list[dict[str, Any]]:
+        from . import netzwerk  # noqa: PLC0415
+        now = now or dt_util.utcnow().timestamp()
+        local = dt_util.as_local(dt_util.utc_from_timestamp(now))
+        extra = self._persist.get("screen_extra") or {}
+        used = self._persist.get("screen_more_day") or {}
+        out = []
+        for r in self._screen_rules():
+            ex = extra.get(r["id"]) if (extra.get(r["id"]) or 0) > now else None
+            out.append({"id": r["id"], "name": r.get("name") or "Bildschirmzeit", "enabled": r.get("enabled") is not False,
+                        "blocked": netzwerk.screen_blocked(r, local, ex), "next": netzwerk.screen_next(r, local, ex), "extra_until": ex,
+                        "devices": [self._dev_name(k) for k in r.get("keys") or []], "more_used": used.get(r["id"]) == local.date().isoformat()})
+        return out
+
+    async def async_screen_more(self, rid: str, minutes: int = 30, admin: bool = False, by: str = "") -> list[dict[str, Any]]:
+        """„+30 Min.“: Internet für diese Regel länger frei – ohne Admin einmal am Tag."""
+        now = dt_util.utcnow().timestamp()
+        local = dt_util.as_local(dt_util.utc_from_timestamp(now))
+        r = next((x for x in self._screen_rules() if x["id"] == rid), None)
+        if r is None:
+            raise ValueError("Unbekannte Bildschirmzeit")
+        used = self._persist.setdefault("screen_more_day", {})
+        if not admin:
+            minutes = 30  # ohne Admin: genau „+30 Min.“
+        if not admin and used.get(rid) == local.date().isoformat():
+            raise ValueError("Heute schon verlängert – weitere Minuten nur mit Admin-Rechten")
+        extra = self._persist.setdefault("screen_extra", {})
+        if minutes <= 0:
+            extra.pop(rid, None)
+        else:
+            base = max(now, extra.get(rid) or 0)
+            extra[rid] = round(base + minutes * 60)
+            used[rid] = local.date().isoformat()
+        self.log.add("security", f"Bildschirmzeit {r.get('name') or ''}: {'+' + str(minutes) + ' Min.' if minutes > 0 else 'Verlängerung beendet'}"
+                     + (f" ({by})" if by else ""), None, module="netzwerk")
+        await self._async_screen(now)
+        return self.screen_status(now)
 
     def nas_cache(self) -> tuple[list[dict[str, Any]], dict[str, Any] | None] | None:
         """Für den Sicherheits-Check: zuletzt gelesener NAS und Backup-Stand (kein zweites Einlesen)."""
@@ -334,7 +430,7 @@ class Netzwerk:
         now = dt_util.utcnow().timestamp()
         return {**res, "outages": [o for o in self._ww_persist().get("net_outages") or [] if now - o["at"] < 30 * 86400],
                 "throughput": netzwerk.throughput(self.hass), "mesh": netzwerk.mesh(self.hass), "tp_hist": self._persist.get("net_tp") or [],
-                "newlog": [n for n in self._persist.get("net_newlog") or [] if now - n["t"] < 30 * 86400][-20:]}
+                "newlog": [n for n in self._persist.get("net_newlog") or [] if now - n["t"] < 30 * 86400][-20:], "screen": self.screen_status(now)}
 
     def network_summary(self) -> dict[str, Any] | None:
         res = getattr(self, "_net", None)
@@ -345,5 +441,6 @@ class Netzwerk:
                 "new": [{"key": k, "name": by[k]["name"], "ip": by[k]["ip"]} for k in res["new"]][:10],
                 "wrong": len(res["wrong"]), "watch_off": [by[k]["name"] for k in res["watch_off"]],
                 "lost": sum(1 for d in res["devices"] if d.get("lost")), "blocked": sum(1 for d in res["devices"] if d.get("inet") is False),
+                "screen": self.screen_status(),
                 "outages30": len([o for o in self._ww_persist().get("net_outages") or [] if dt_util.utcnow().timestamp() - o["at"] < 30 * 86400])}
 

@@ -85,7 +85,7 @@ SETTING_LABELS = {
     "kw_home": "Kraftwerk: Hausverbrauch", "kw_consumers": "Kraftwerk: Verbraucher", "kw_names": "Kraftwerk: Verbraucher", "kw_invest": "Kraftwerk: Anschaffung der Solaranlage", "kw_bill_amount": "Kraftwerk: Abschlag", "kw_bill_start": "Kraftwerk: Abrechnungsjahr ab", "kw_bill_base": "Kraftwerk: Grundpreis", "lw_house": "Lichtwerk: Räume im Haus", "ww_wx": "Wachwerk: Wetter-Schutz", "ww_wx_awnings": "Wachwerk: Markisen einfahren", "ww_awnings": "Wachwerk: Markisen",
     "ww_wx_covers": "Wachwerk: Rollläden bei Sturmwarnung", "ww_wx_mower": "Wachwerk: Mäher bei Unwetter", "ww_wx_windows": "Wachwerk: offene Fenster vor Unwetter",
     "ww_wx_hours": "Wachwerk: Vorwarnzeit",
-    "radio_entities": "Funk-Auslastung", "radio_limit": "Funk-Grenze", "pair_mode": "Kopplung",
+    "radio_entities": "Funk-Auslastung", "radio_limit": "Funk-Grenze", "radio_watch": "Funk-Wächter", "radio_warn": "Funk-Warnung ab", "notify_radio": "Benachrichtigungen", "ww_screen": "Bildschirmzeit", "pair_mode": "Kopplung",
 }
 
 PANEL_URL = "hauswerk"
@@ -184,6 +184,7 @@ HOUSE_DEFAULTS = {
     "notify_pollen": "normal",      # Wachwerk: Pollenflug
     "notify_intruder": "important", # Wachwerk: Person/Fahrzeug im Garten (Wache)
     "notify_net": "normal",         # Wachwerk: Internet bzw. Repeater weg
+    "notify_radio": "normal",       # Netzwerk: Funk-Wächter (Homematic voll, Störung, Gerät antwortet nicht)
     "notify_nas": "normal",         # Wachwerk: NAS (Platte, Speicher, Temperatur, nicht erreichbar) und Backup fehlgeschlagen
     "notify_outage": "important",   # Wachwerk: Stromausfall
     "notify_problem": "normal",     # Wachwerk: Gerät meldet ein Problem
@@ -219,6 +220,8 @@ HOUSE_DEFAULTS = {
     # Funk (z. B. Homematic Duty Cycle): Sensoren (leer = automatisch) und Grenze, ab der gedrosselt wird
     "radio_entities": [],
     "radio_limit": 70,
+    "radio_watch": True,     # Funk-Wächter (Netzwerk-Seite, Zu tun, Nachrichten)
+    "radio_warn": 80,        # Funk-Wächter warnt ab dieser Auslastung (%)
 }
 HOUSE_KEYS = frozenset(HOUSE_DEFAULTS)
 

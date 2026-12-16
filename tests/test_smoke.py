@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -6570,4 +6570,136 @@ def test_netzwerk_ausbau(hw):
         hass.set("sensor.fritz_box_7590_netzwerk_gerate", "3", {"hosts": hosts, "connection": {"down_rate": 100, "up_rate": 8}})
         nw._net_scan()
         assert [n["name"] for n in nw._persist["net_newlog"]] == ["iPad"]
+    asyncio.run(run())
+
+
+def test_bildschirmzeit(hw):
+    """Bildschirmzeit: Internet der gewählten Geräte nach Zeitplan sperren/freigeben (nur beim Wechsel), Wochenende eigene Zeiten,
+    „+30 Min.“ ohne Admin einmal am Tag."""
+    nz = importlib.import_module("hw.netzwerk")
+    rule = {"id": "kinder", "name": "Kinder", "keys": ["AA:BB:CC:00:00:01"], "off": "19:30", "on": "07:00", "off_we": "20:30", "on_we": "08:30"}
+    d = lambda y, m, dd, h, mi: datetime(y, m, dd, h, mi, tzinfo=TZ)  # noqa: E731
+    assert nz.screen_blocked(rule, d(2026, 12, 16, 19, 29)) is False      # Mittwoch
+    assert nz.screen_blocked(rule, d(2026, 12, 16, 19, 30)) is True
+    assert nz.screen_blocked(rule, d(2026, 12, 17, 6, 59)) is True
+    assert nz.screen_blocked(rule, d(2026, 12, 17, 7, 0)) is False
+    assert nz.screen_blocked(rule, d(2026, 12, 18, 20, 0)) is False      # Freitagabend: erst ab 20:30
+    assert nz.screen_blocked(rule, d(2026, 12, 19, 8, 0)) is True        # Samstagmorgen: frei ab 8:30
+    assert nz.screen_blocked({**rule, "enabled": False}, d(2026, 12, 16, 22, 0)) is False
+    assert nz.screen_blocked({**rule, "off": "13:00", "on": "15:00"}, d(2026, 12, 16, 14, 0)) is True   # Mittagspause
+    assert nz.screen_blocked(rule, d(2026, 12, 16, 20, 0), extra_until=d(2026, 12, 16, 20, 15).timestamp()) is False
+    nxt = nz.screen_next(rule, d(2026, 12, 16, 21, 0))
+    assert datetime.fromtimestamp(nxt, TZ) == d(2026, 12, 17, 7, 0), datetime.fromtimestamp(nxt, TZ)
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc)  # 19:00 lokal
+        hass = Hass()
+        hosts = [{"index": 1, "name": "Tablet-Kind", "mac": "AA:BB:CC:00:00:01", "ip": "192.168.178.30", "active": True, "connection": "wlan", "guest": False}]
+        hass.set("sensor.fritz_box_7590_netzwerk_gerate", "1", {"hosts": hosts})
+        hass.set("switch.tablet_kind_internet_access", "on", {}, "Tablet-Kind Internet")
+        REG["switch.tablet_kind_internet_access"] = types.SimpleNamespace(entity_id="switch.tablet_kind_internet_access", domain="switch",
+                                                                         platform="fritz", unique_id="AA:BB:CC:00:00:01_internet_access",
+                                                                         disabled_by=None, device_id="d1")
+        log, haus, ctl = await _setup(hw, hass)
+        ww = hw.Wachwerk(hass, log, haus)
+        await ww.async_load()
+        nw = hw.Netzwerk(hass, log, haus, ww)
+        await nw.async_load()
+        nw._net_scan()
+        key = nw._net["devices"][0]["key"]
+        ww.settings["ww_screen"] = [{**rule, "keys": [key]}]
+        await nw._async_tick()
+        assert not [c for c in hass.calls if c[0] == "switch"]  # 19:00 frei, schon an
+        NOW[0] = datetime(2026, 12, 16, 18, 31, tzinfo=timezone.utc)  # 19:31
+        await nw._async_tick()
+        assert ("switch", "turn_off", {"entity_id": "switch.tablet_kind_internet_access"}) in hass.calls
+        hass.set("switch.tablet_kind_internet_access", "off", {}, "Tablet-Kind Internet")
+        st = nw.screen_status()[0]
+        assert st["blocked"] and st["devices"] == ["Tablet-Kind"] and datetime.fromtimestamp(st["next"], TZ).hour == 7
+        # Hand dazwischen: Eltern geben frei – Bildschirmzeit schaltet erst beim nächsten Wechsel wieder
+        hass.set("switch.tablet_kind_internet_access", "on", {}, "Tablet-Kind Internet")
+        n = len(hass.calls)
+        await nw._async_tick()
+        assert len(hass.calls) == n
+        hass.set("switch.tablet_kind_internet_access", "off", {}, "Tablet-Kind Internet")
+        # +30 Min. ohne Admin: einmal am Tag
+        await nw.async_screen_more("kinder", 30, admin=False, by="Tablet")
+        assert ("switch", "turn_on", {"entity_id": "switch.tablet_kind_internet_access"}) in hass.calls
+        assert nw.screen_status()[0]["blocked"] is False and nw.screen_status()[0]["more_used"]
+        try:
+            await nw.async_screen_more("kinder", 30, admin=False)
+            raise AssertionError("zweites Mal ohne Admin muss scheitern")
+        except ValueError:
+            pass
+        await nw.async_screen_more("kinder", 30, admin=True)
+        assert nw._persist["screen_extra"]["kinder"] == round(NOW[0].timestamp() + 60 * 60)
+        hass.set("switch.tablet_kind_internet_access", "on", {}, "Tablet-Kind Internet")
+        hass.calls.clear()
+        NOW[0] = datetime(2026, 12, 16, 19, 32, tzinfo=timezone.utc)  # Verlängerung vorbei
+        await nw._async_tick()
+        assert ("switch", "turn_off", {"entity_id": "switch.tablet_kind_internet_access"}) in hass.calls
+        assert "kinder" not in nw._persist["screen_extra"]
+        assert nw.network_summary()["screen"][0]["name"] == "Kinder"
+
+    asyncio.run(run())
+
+
+def test_funk_waechter(hw):
+    """Funk-Wächter: Duty Cycle ab 80 % (nach 5 Min.) → Nachricht, voll ab 98 %; Funkstörung; Gerät am Limit; Gerät stumm seit 3 Std."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        DEVS.clear()
+        NOW[0] = datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("sensor.ccu3_duty_cycle_level", "22", {"unit_of_measurement": "%", "friendly_name": "HmIP-CCU3 Duty Cycle Level"}, "HmIP-CCU3 Duty Cycle Level")
+        hass.set("sensor.ccu3_carrier_sense_level", "0", {"unit_of_measurement": "%", "friendly_name": "HmIP-CCU3 Carrier Sense Level"}, "CCU3 Carrier")
+        hass.set("binary_sensor.fenster_duty_cycle", "off", {}, "Fenster Duty")
+        hass.set("binary_sensor.fenster", "off", {}, "Fenster")
+        hass.set("sensor.wth_bad_temperatur", "unavailable", {}, "WTH Bad")
+        hass.set("update.wth_bad_update", "unavailable", {}, "WTH Bad Update")
+        hass.st["sensor.wth_bad_temperatur"].last_changed = NOW[0] - timedelta(hours=5)
+        for eid, dev in (("binary_sensor.fenster_duty_cycle", "dF"), ("binary_sensor.fenster", "dF"), ("sensor.wth_bad_temperatur", "dB"),
+                         ("update.wth_bad_update", "dB")):
+            REG[eid] = types.SimpleNamespace(entity_id=eid, platform="homematicip_local", disabled_by=None, device_id=dev, domain=eid.split(".")[0])
+        DEVS["dF"] = types.SimpleNamespace(name="Fenster Küche", name_by_user=None, area_id=None)
+        DEVS["dB"] = types.SimpleNamespace(name="WTH Bad", name_by_user=None, area_id=None)
+        log, haus, ctl = await _setup(hw, hass)
+        sent = []
+        haus.notify = lambda key, kind, title, msg, **kw: sent.append((key, kind, title, msg))
+        haus.update_radio()
+        w = haus.radio_watch
+        assert w["state"] == "ok" and w["level"] == 22 and [d["name"] for d in w["silent"]] == ["WTH Bad"], w
+        assert [k for k, *_ in sent] == ["radio:silent"] and "seit 5 Std." in sent[0][3]
+        # Auslastung 85 %: erst nach 5 Min. Nachricht
+        hass.set("sensor.ccu3_duty_cycle_level", "85", {"unit_of_measurement": "%", "friendly_name": "HmIP-CCU3 Duty Cycle Level"}, "x")
+        NOW[0] += timedelta(minutes=1)
+        haus.update_radio()
+        assert haus.radio_watch["state"] == "warn" and not [s for s in sent if s[0] == "radio:duty"]
+        NOW[0] += timedelta(minutes=6)
+        haus.update_radio()
+        duty = [s for s in sent if s[0] == "radio:duty"]
+        assert duty and duty[0][2] == "Funk fast am Limit: HmIP-CCU3 85 %", duty
+        # Gerät am Limit, Störung
+        hass.set("binary_sensor.fenster_duty_cycle", "on", {}, "Fenster Duty")
+        hass.set("sensor.ccu3_carrier_sense_level", "35", {"unit_of_measurement": "%", "friendly_name": "HmIP-CCU3 Carrier Sense Level"}, "x")
+        haus._rw_dev = (0.0, [], [])
+        NOW[0] += timedelta(minutes=1)
+        haus.update_radio()
+        ids = {i["id"] for i in haus.radio_watch["issues"]}
+        assert {"duty", "carrier", "lim:dF", "silent"} <= ids, ids
+        assert any(s[0] == "radio:lim:dF" and "Fenster Küche" in s[2] for s in sent)
+        # voll
+        hass.set("sensor.ccu3_duty_cycle_level", "100", {"unit_of_measurement": "%", "friendly_name": "HmIP-CCU3 Duty Cycle Level"}, "x")
+        NOW[0] += timedelta(minutes=1)
+        haus.update_radio()
+        assert haus.radio_watch["state"] == "full" and haus.status()["radio"]["watch"]["state"] == "full"
+        # abschaltbar
+        haus.settings["radio_watch"] = False
+        NOW[0] += timedelta(minutes=1)
+        haus.update_radio()
+        assert haus.radio_watch == {}
+
     asyncio.run(run())

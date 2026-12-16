@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.90 – 16. Dezember 2026
+
+- **Bildschirmzeit.** Netzwerk › Einstellungen › Bildschirmzeit: Geräte (z. B. Alexa, Kamera oder Tablet im Kinderzimmer) bekommen abends kein Internet mehr und morgens wieder – mit eigenen Zeiten fürs Wochenende (Freitag-/Samstagabend und Samstag-/Sonntagmorgen). Hauswerk schaltet die Kindersicherung der FRITZ!Box (FRITZ!Box Tools) nur beim Wechsel; wer dazwischen von Hand freigibt, bleibt so bis zum nächsten Wechsel. Karte auf der Netzwerk-Seite mit „gesperrt bis 07:00“ bzw. „frei bis 19:30“ und Knopf „+30 Min.“ – ohne Admin-Rechte einmal am Tag, auch am gesperrten Wand-Tablet.
+- **Funk-Wächter (Homematic).** Neue Karte auf der Netzwerk-Seite: Auslastung (Duty Cycle) von Zentrale und Router als Balken mit Warngrenze, Funkstörung (Carrier Sense), Verlauf 24 Std., Geräte am eigenen Funk-Limit und Funk-Geräte, die seit 3 Std. nicht antworten. Dazu Hinweise unter „Zu tun“ und Nachrichten (neue Art „Funk-Wächter“): ab 80 % für 5 Min. „fast am Limit“ (mit dem, der am meisten funkt), ab 98 % „voll“, Störung ab 20 %. Einstellbar unter Funk-Auslastung (Warnen ab, Wächter an/aus).
+
 ## 2026.12.89 – 16. Dezember 2026
 
 - Mesh-Karte: Erklärtext unter der Grafik ersetzt durch eine kurze Legende (Download, Upload, LAN, WLAN, schwach, offline).

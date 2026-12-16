@@ -96,7 +96,7 @@ KIND_MODULE = {
     "vent_done": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
     "mower": "beetwerk", "mower_guard": "beetwerk", "mower_care": "beetwerk", "irrigation": "beetwerk", "irrigation_alarm": "beetwerk", "smoke": "wachwerk", "water": "wachwerk",
     "warn": "wachwerk", "door": "wachwerk", "detector": "wachwerk", "pollen": "wachwerk", "intruder": "wachwerk", "net": "netzwerk", "nas": "netzwerk", "outage": "wachwerk", "problem": "wachwerk", "fridge": "wachwerk", "frostout": "wachwerk", "uv": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "vacuum": "putzwerk", "vacuum_alarm": "putzwerk", "print": "druckwerk", "print_alarm": "druckwerk", "appliance": "kraftwerk", "power": "kraftwerk",
-    "maint": "hauswerk", "weekly": "hauswerk", "brief": "hauswerk", "waste": "hauswerk", "updates": "hauswerk",
+    "radio": "netzwerk", "maint": "hauswerk", "weekly": "hauswerk", "brief": "hauswerk", "waste": "hauswerk", "updates": "hauswerk",
 }
 MODULE_NAMES = {"heizwerk": "Heizwerk", "rollwerk": "Rollwerk", "kraftwerk": "Kraftwerk", "lichtwerk": "Lichtwerk",
                 "beetwerk": "Beetwerk", "wachwerk": "Wachwerk", "putzwerk": "Putzwerk", "druckwerk": "Druckwerk", "netzwerk": "Netzwerk", "hauswerk": "Hauswerk"}
@@ -168,6 +168,11 @@ class Haus:
         self._radio_calls: list[tuple[float, str, str]] = []
         self._radio_platform: dict[str, bool] = {}
         self._radio_trend: list[tuple[float, float]] = []
+        # Funk-Wächter: Ergebnis, seit wann ein Hinweis besteht, Geräte-Scan (alle 5 Min.)
+        self.radio_watch: dict[str, Any] = {}
+        self._rw_since: dict[str, float] = {}
+        self._rw_dev: tuple[float, list, list] = (0.0, [], [])
+        self._rw_at = 0.0
         self._own_ctx: dict[str, tuple[float, str]] = {}
         self._parent_label: dict[str, str] = {}
         self.radio_retry: dict[str, dict[str, Any]] = {}
@@ -1593,8 +1598,47 @@ class Haus:
                          f"{name}: {_de(level)} % (Grenze {limit:.0f} %)" if level is not None else None)
         self.radio_level, self.radio_entity, self.radio_busy = level, entity, busy
         now = dt_util.utcnow().timestamp()
+        if now - self._rw_at >= 55:
+            self._rw_at = now
+            try:
+                self._radio_watch(now)
+            except Exception:  # noqa: BLE001 - der Wächter darf die Drossel nie stören
+                _LOGGER.debug("Funk-Wächter nicht berechenbar", exc_info=True)
         if level is not None and (not self._radio_trend or now - self._radio_trend[-1][0] >= 290):
             self._radio_trend = [x for x in self._radio_trend if now - x[0] < 86400] + [(now, level)]
+
+    def _radio_watch(self, now: float) -> None:
+        """Funk-Wächter: Auslastung, Störung, Geräte am Limit, stumme Funk-Geräte → Zu tun und Nachricht (Art „radio“)."""
+        from . import funk  # noqa: PLC0415
+        if self.settings.get("radio_watch") is False:
+            self.radio_watch = {}
+            return
+        if now - self._rw_dev[0] >= 300:
+            lim, sil = funk.scan_devices(self.hass, now)
+            self._rw_dev = (now, lim, sil)
+        _t, lim, sil = self._rw_dev
+        duty, carrier = funk.levels(self.hass, "duty"), funk.levels(self.hass, "carrier")
+        warn = float(self.settings.get("radio_warn") or funk.WARN)
+        res = funk.assess(duty, carrier, lim, sil, warn)
+        res.update(duty=duty, carrier_list=carrier, limit=lim, silent=sil, warn_at=warn)
+        seen = {i["id"] for i in res["issues"]}
+        for k in [k for k in self._rw_since if k not in seen]:
+            self._rw_since.pop(k, None)
+            self.clear(f"radio:{k}")
+        for i in res["issues"]:
+            first = self._rw_since.setdefault(i["id"], now)
+            hold = funk.HOLD_S if i["id"] in ("duty", "carrier") else 0
+            if now - first >= hold:
+                if i["id"] == "silent":
+                    body = "; ".join(d["name"] + (f" ({d['area']})" if d.get("area") else "") + " " + funk.ago(d["since"], now) for d in sil[:5])
+                    body += " – Batterie, Reichweite oder Gerät prüfen."
+                elif i["id"] == "duty":
+                    who = (self.radio_top(now) or [{}])[0]
+                    body = i["sub"] + (f". Am meisten funkt: {who.get('name')} ({who.get('hour', 0)}/Std.)" if who.get("name") else "") + "."
+                else:
+                    body = i["sub"] + "."
+                self.notify(f"radio:{i['id']}", "radio", i["text"], body)
+        self.radio_watch = res
 
     def _lag_probe(self) -> None:
         """Verzug der Ereignisschleife von Home Assistant messen (alle 5 s): wie spät ein geplanter Aufruf drankommt."""
@@ -1641,5 +1685,6 @@ class Haus:
                       "top": self.radio_top(),
                       "calls_hour": len([c for c in self._radio_calls if dt_util.utcnow().timestamp() - c[0] < 3600]),
                       "trend": [[dt_util.utc_from_timestamp(t).isoformat(), round(v, 1)] for t, v in self._radio_trend],
-                      "retry": [{"entity": k, "name": self._name(k), **v} for k, v in self.radio_retry.items()]},
+                      "retry": [{"entity": k, "name": self._name(k), **v} for k, v in self.radio_retry.items()],
+                      "watch": self.radio_watch},
         }

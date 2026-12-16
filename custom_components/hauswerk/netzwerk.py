@@ -9,6 +9,7 @@ gelesen (deutsch/englisch, verschiedene Namen).
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -340,6 +341,55 @@ def week_line(persist: dict[str, Any], now: float) -> str | None:
         mins = sum(o.get("min") or 0 for o in outs)
         parts.append(f"{len(outs)}× Internet weg, zusammen {mins} Min." if mins < 120 else f"{len(outs)}× Internet weg, zusammen {mins / 60:.1f} Std.")
     return " · ".join(parts) if parts else None
+
+
+def _hm(v: str | None, default: str) -> int:
+    try:
+        h, m = str(v or default).split(":")[:2]
+        return int(h) * 60 + int(m)
+    except (TypeError, ValueError):
+        h, m = default.split(":")
+        return int(h) * 60 + int(m)
+
+
+def screen_times(rule: dict[str, Any], local: datetime) -> tuple[int, int]:
+    """(sperren ab, frei ab) in Minuten für diesen Tag: Freitag- und Samstagabend zählen als Wochenende,
+    Samstag- und Sonntagmorgen ebenso."""
+    wd = local.weekday()
+    off = _hm(rule.get("off_we") if wd in (4, 5) else rule.get("off"), "19:30")
+    on = _hm(rule.get("on_we") if wd in (5, 6) else rule.get("on"), "07:00")
+    return off, on
+
+
+def screen_blocked(rule: dict[str, Any], local: datetime, extra_until: float | None = None) -> bool:
+    """Soll das Internet jetzt gesperrt sein? Nacht über Mitternacht (sperren 19:30, frei 07:00) oder Tag (13:00–15:00)."""
+    if rule.get("enabled") is False:
+        return False
+    if extra_until and local.timestamp() < extra_until:
+        return False
+    off, on = screen_times(rule, local)
+    t = local.hour * 60 + local.minute
+    if off == on:
+        return False
+    return (t >= off or t < on) if off > on else (off <= t < on)
+
+
+def screen_next(rule: dict[str, Any], local: datetime, extra_until: float | None = None) -> float | None:
+    """Nächster Wechsel (Unix-Zeit) – für „gesperrt bis 07:00“ / „frei bis 19:30“."""
+    if rule.get("enabled") is False:
+        return None
+    now = screen_blocked(rule, local, extra_until)
+    t = local.replace(second=0, microsecond=0)
+    for step in range(1, 2 * 24 * 60, 5):
+        x = t + timedelta(minutes=step)
+        if screen_blocked(rule, x, extra_until) != now:
+            # auf die Minute genau
+            for back in range(5):
+                y = x - timedelta(minutes=back + 1)
+                if screen_blocked(rule, y, extra_until) == now:
+                    return (y + timedelta(minutes=1)).timestamp()
+            return x.timestamp()
+    return None
 
 
 # ---------------------------------------------------------------- Mesh und schwache Verbindungen

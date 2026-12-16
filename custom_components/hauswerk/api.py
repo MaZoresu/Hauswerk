@@ -271,6 +271,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_intruder"): NOTIFY_MODE,
         vol.Optional("notify_net"): NOTIFY_MODE,
         vol.Optional("notify_nas"): NOTIFY_MODE,
+        vol.Optional("notify_radio"): NOTIFY_MODE,
         vol.Optional("notify_outage"): NOTIFY_MODE,
         vol.Optional("notify_problem"): NOTIFY_MODE,
         vol.Optional("notify_fridge"): NOTIFY_MODE,
@@ -635,6 +636,16 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("battery_low"): vol.All(vol.Coerce(int), vol.Range(min=5, max=60)),
         vol.Optional("radio_entities"): ENTITY_LIST,
         vol.Optional("radio_limit"): vol.All(vol.Coerce(int), vol.Range(min=30, max=95)),
+        vol.Optional("radio_watch"): bool,
+        vol.Optional("ww_screen"): vol.All([vol.Schema({
+            vol.Required("id"): vol.All(str, vol.Match(r"^[a-z0-9_-]{1,24}$")),
+            vol.Optional("name"): vol.All(str, vol.Length(max=30)),
+            vol.Optional("enabled"): bool,
+            vol.Optional("keys"): vol.All([vol.All(str, vol.Length(max=40))], vol.Length(max=40)),
+            vol.Optional("off"): vol.Match(r"^\d{2}:\d{2}$"), vol.Optional("on"): vol.Match(r"^\d{2}:\d{2}$"),
+            vol.Optional("off_we"): vol.Match(r"^\d{2}:\d{2}$"), vol.Optional("on_we"): vol.Match(r"^\d{2}:\d{2}$"),
+        })], vol.Length(max=12)),
+        vol.Optional("radio_warn"): vol.All(vol.Coerce(int), vol.Range(min=40, max=99)),
         # Vorheizen nach Wetter, Feiertage, Lüften
         vol.Optional("preheat_weather"): bool,
         vol.Optional("workday_entity"): _opt(vol.All(str, vol.Match(r"^binary_sensor\.[a-z0-9_]+$"))),
@@ -765,15 +776,25 @@ async def ws_ww_security(hass: HomeAssistant, connection, msg) -> None:
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/wachwerk/network",
-                                  vol.Optional("action", default="scan"): vol.In(["scan", "known", "forget", "want", "watch", "wake", "inet"]),
+                                  vol.Optional("action", default="scan"): vol.In(["scan", "known", "forget", "want", "watch", "wake", "inet", "screen_more"]),
                                   vol.Optional("key"): vol.All(str, vol.Length(max=80)),
-                                  vol.Optional("value"): vol.Any(None, bool, vol.All(str, vol.Length(max=60)))})
+                                  vol.Optional("value"): vol.Any(None, bool, vol.All(vol.Coerce(int), vol.Range(min=0, max=240)), vol.All(str, vol.Length(max=60)))})
 @websocket_api.async_response
 async def ws_ww_network(hass: HomeAssistant, connection, msg) -> None:
     """Netzwerk-Seite: alle Geräte; Admins merken Geräte als bekannt, setzen Soll-Netz und „wichtig“."""
     ww = (hass.data.get(DOMAIN) or {}).get(MODULE_NETWORK)
     if ww is None:
         return _not_ready(connection, msg)
+    if msg["action"] == "screen_more":  # „+30 Min.“ geht auch ohne Admin (einmal am Tag), z. B. am Wand-Tablet
+        val = msg.get("value")
+        minutes = val if isinstance(val, int) and not isinstance(val, bool) else 30
+        try:
+            await ww.async_screen_more(msg.get("key") or "", minutes, admin=bool(connection.user.is_admin), by=_who(connection) or "")
+        except ValueError as err:
+            connection.send_error(msg["id"], "invalid", str(err))
+            return
+        connection.send_result(msg["id"], {"network": ww.network_full()})
+        return
     if msg["action"] != "scan" and not connection.user.is_admin:
         connection.send_error(msg["id"], "unauthorized", "Nur für Admins")
         return
