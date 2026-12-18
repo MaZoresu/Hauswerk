@@ -6703,3 +6703,40 @@ def test_funk_waechter(hw):
         assert haus.radio_watch == {}
 
     asyncio.run(run())
+
+
+def test_quittieren_fuer_alle_geraete(hw):
+    """Quittieren gilt zentral bis Mitternacht: passende Nachricht wird auf den Handys zurückgezogen (tag) und nicht wiederholt."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 18, 7, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        haus.notify("radio:silent", "radio", "1 Funk-Gerät antwortet nicht", "WTH Bad seit 5 Std.")
+        await asyncio.sleep(0)
+        msg = [d for dom, sv, d in hass.calls if dom == "notify" and sv == "mobile_app_pixel" and d.get("message") != "clear_notification"]
+        tag = msg[-1]["data"]["tag"]
+        assert tag  # jede Nachricht mit Schlüssel trägt ein tag
+        pulled = haus.board_ack_set("1 Funk-Gerät antwortet nicht|WTH Bad", True, "1 Funk-Gerät antwortet nicht", "Jens", "Tablet Flur")
+        await asyncio.sleep(0)
+        assert pulled == ["radio:silent"]
+        assert any(d.get("message") == "clear_notification" and d["data"]["tag"] == tag for dom, sv, d in hass.calls if dom == "notify" and sv == "mobile_app_pixel")
+        acks = haus.board_acks()
+        assert acks["1 Funk-Gerät antwortet nicht|WTH Bad"]["dev"] == "Tablet Flur" and haus.status()["acks"] == acks
+        n = len(hass.sent())
+        haus.notify("radio:silent", "radio", "1 Funk-Gerät antwortet nicht", "WTH Bad seit 6 Std.")
+        await asyncio.sleep(0)
+        assert len(hass.sent()) == n  # quittiert: keine Wiederholung
+        # kurz ausblenden zieht nichts zurück
+        assert haus.board_ack_set("Sturm|x", True, "Sturm", minutes=15) == [] and haus.board_acks()["Sturm|x"]["until"]
+        # wieder anzeigen
+        haus.board_ack_set("1 Funk-Gerät antwortet nicht|WTH Bad", False)
+        assert "1 Funk-Gerät antwortet nicht|WTH Bad" not in haus.board_acks()
+        # Mitternacht: leer
+        haus.board_ack_set("x|y", True, "x")
+        NOW[0] = datetime(2026, 12, 18, 23, 30, tzinfo=timezone.utc)  # 00:30 lokal
+        assert haus.board_acks() == {}
+
+    asyncio.run(run())

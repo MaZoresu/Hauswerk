@@ -1376,8 +1376,9 @@ def test_jetzt_wichtig_und_quittieren(panel):
         if key:
             p.js(f"{EL}.shadowRoot.querySelector('#main .now-box [data-action=now-ack]').click()")
             p.wait()
-            assert key in p.js("JSON.parse(localStorage.getItem('hauswerk.ack')).keys")
-            assert any(f"{h['text']}|{h.get('sub') or ''}" == key for h in p.js(f"{EL}._hints()"))  # Glocke behält es
+            assert any(m.get("type") == "hauswerk/ack" and m.get("key") == key for m in p.sent())  # zentral, für alle Geräte
+            assert key in p.js(f"{EL}._status.acks")
+            assert any(p.js(f"(h) => {EL}._ackKey(h)", h) == key for h in p.js(f"{EL}._hints()"))  # Glocke behält es
     # Bildschirmschoner: nur Warnungen, keine normalen Hinweise – Müll steht als Termin
     p.js(f"() => {{ {EL}._status.waste_due = {{ when: 'heute', types: ['Biotonne'] }}; {EL}._cal = [{{ title: 'Biotonne', allDay: true, start: new Date().toISOString().slice(0, 10) }}]; {EL}._calLoad = () => {{}}; {EL}._saverShow(); }}")
     p.wait(200)
@@ -3945,3 +3946,48 @@ def test_bildschirmzeit_und_funk(panel):
     p.js(f"() => {EL}._openPop('radio')")
     p.wait(300)
     assert "Funk-Wächter" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+
+
+def test_unter_der_uhr_und_quittieren_fuer_alle(panel):
+    """Tablet: „Unter der Uhr“ für alle Tablets (Bereiche, Zu tun, Infos, Anzahl, Nacht) mit Vorschau; Quittieren zentral –
+    in „Zu tun“ ausgegraut mit wer/wo und „wieder anzeigen“; Akutes nur 15 Min."""
+    p = panel
+    p.js(f"""() => {{ const e = {EL}; e._status.acks = {{}}; e._status.klima = e._status.klima || {{ summary: "Hitzeschutz Wohnzimmer: ab 10 Uhr Rollläden zu", rooms: {{}} }}; }}""")
+    p.js(f"() => {EL}._openPop('tablet')")
+    p.wait(300)
+    if not p.has("#pop .tc-prev"):
+        p.js(f"() => {{ {EL}._tablet = true; {EL}._renderPop(); }}")
+        p.wait(200)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Unter der Uhr · alle Tablets" in pop and "Jetzt unter der Uhr" in pop, pop
+    p.click('#pop [data-action="tc-set"][data-k="info"][data-v="raumklima"]')
+    p.wait(300)
+    saved = [m for m in p.sent() if m.get("type") == "hauswerk/heizen/settings/save" and "tab_clock" in (m.get("settings") or {})]
+    assert saved and saved[-1]["settings"]["tab_clock"]["info"] == ["raumklima"], saved
+    p.js(f"() => {{ {EL}._data.settings.tab_clock = saved_tc; }}".replace("saved_tc", "{ mods: null, todo: false, info: ['raumklima'], max: 4, night: 'same' }"))
+    items = p.js(f"{EL}._clockItems().map((h) => h.text)")
+    assert "Raumklima" in items, items
+    p.click('#pop [data-action="tc-set"][data-k="max"][data-v="1"]')
+    p.wait(300)
+    assert [m for m in p.sent() if m.get("type") == "hauswerk/heizen/settings/save"][-1]["settings"]["tab_clock"]["max"] == 1
+    p.js(f"{EL}._closePop()")
+    # Quittieren: zentral, in der Liste ausgegraut, wieder anzeigen
+    h = {"text": "Raumklima", "sub": "Hitzeschutz Wohnzimmer: ab 10 Uhr Rollläden zu", "key": "info:klima", "icon": "mdi:home-thermometer-outline"}
+    p.js(f"() => {EL}._ack('info:klima', 'Raumklima')")
+    p.wait(300)
+    assert p.js(f"(h) => {EL}._acked(h)", h) is True
+    assert any(m.get("type") == "hauswerk/ack" and m.get("key") == "info:klima" and m.get("title") == "Raumklima" for m in p.sent())
+    rows = p.js(f"(h) => {EL}._ackedRows([h])", h)
+    assert "Heute quittiert" in rows and "von Jens" in rows and "wieder anzeigen" in rows, rows
+    p.js(f"() => {EL}._ack('info:klima', '', 0, false)")
+    p.wait(300)
+    assert p.js(f"(h) => {EL}._acked(h)", h) is False
+    # Akutes: nur kurz
+    p.js(f"() => {EL}._ack('Sturm|Rollläden fahren hoch', 'Sturm', 15)")
+    p.wait(300)
+    a = p.js(f"{EL}._status.acks['Sturm|Rollläden fahren hoch']")
+    assert a["until"] - a["at"] == 900
+    # Zahlen im Untertitel zählen nicht
+    k1 = p.js(f"{EL}._ackKey({{ text: 'Gerät antwortet nicht', sub: 'seit 2 Std.' }})")
+    k2 = p.js(f"{EL}._ackKey({{ text: 'Gerät antwortet nicht', sub: 'seit 13 Std.' }})")
+    assert k1 == k2

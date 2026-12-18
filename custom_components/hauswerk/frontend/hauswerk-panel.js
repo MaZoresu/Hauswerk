@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.90";
+const VERSION = "2026.12.91";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -733,7 +733,7 @@ const LOCKED_OK = new Set([
   "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
   "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
   "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
-  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "net-tp", "scr-more", "now-ack", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
+  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "net-tp", "scr-more", "now-unack", "now-ack", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
   "pw-map", "saver-test",
   // bedienen
   "presence", "lw-cmd", "lw-mood", "lw-color", "lw-bri-apply", "mc-scene", "mc-bri", "rw-cmd", "rwpos-go", "mc-temp", "rq-temp", "rq-boost", "rq-dur",
@@ -2127,6 +2127,25 @@ class HauswerkPanel extends HTMLElement {
     await this._dpLoad();
   }
 
+  /** Einstellung „Unter der Uhr“ (gilt für alle Tablets): Bereiche, Zu tun, Infos, Anzahl, Nacht – mit Vorschau. */
+  _tabClockBox() {
+    const tc = this._tabClock();
+    const ed = this._admin;
+    const dis = ed ? "" : "disabled";
+    const mods = MODULES.filter((m) => m.id !== "hauswerk" || true);
+    const modOn = (id) => !Array.isArray(tc.mods) || tc.mods.includes(id);
+    const chip = (k, v, l, on) => `<button class="pchip ${on ? "on" : ""}" data-action="tc-set" data-k="${k}" data-v="${esc(v)}" ${dis}>${esc(l)}</button>`;
+    const seg = (k, v, l) => `<button class="seg ${String(tc[k]) === String(v) ? "on" : ""}" data-action="tc-set" data-k="${k}" data-v="${v}" ${dis}>${l}</button>`;
+    const prev = this._clockItems().filter((h) => !this._acked(h)).slice(0, tc.max);
+    return `<div class="lbl" style="margin-top:16px"><ha-icon icon="mdi:clock-outline"></ha-icon> Unter der Uhr · alle Tablets</div>
+      <p class="muted small">Akutes (Sturm, Regen bei offenem Fenster, Rauch, Wasser, Alarm) steht immer da. Quittieren (lange drücken) gilt auf allen Tablets und Handys bis Mitternacht; Akutes nur 15 Min.</p>
+      <div class="field"><span>Warnungen aus</span><div class="pchips">${mods.map((m) => chip("mods", m.id, m.name, modOn(m.id))).join("")}</div></div>
+      <div class="field"><span>Außerdem</span><div class="pchips">${chip("todo", "1", "Zu tun (Fehler, Wartung)", tc.todo)}${chip("info", "raumklima", "Raumklima", (tc.info || []).includes("raumklima"))}${chip("info", "screen", "Bildschirmzeit", (tc.info || []).includes("screen"))}${chip("info", "hints", "Weitere Hinweise", (tc.info || []).includes("hints"))}</div></div>
+      <div class="field"><span>Höchstens</span><div class="segs small">${[1, 2, 3, 4].map((n) => seg("max", n, `${n} Zeile${n > 1 ? "n" : ""}`)).join("")}</div></div>
+      <div class="field"><span>Nachts</span><div class="segs small">${seg("night", "urgent", "Akutes und Neues")}${seg("night", "same", "wie tagsüber")}${seg("night", "none", "nur Akutes")}</div></div>
+      <div class="tc-prev"><small class="muted">Jetzt unter der Uhr:</small>${prev.length ? prev.map((h) => `<div class="tc-pr"><ha-icon icon="${h.icon || "mdi:alert-circle-outline"}"></ha-icon><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</div>`).join("") : `<div class="tc-pr"><small class="muted">nichts – alles in Ordnung</small></div>`}</div>`;
+  }
+
   _tabletBox() {
     const on = !!this._tablet;
     const saver = this._tabletOpt("saver", "2");
@@ -2161,6 +2180,7 @@ class HauswerkPanel extends HTMLElement {
         <button class="seg ${this._tabletOpt("sidebar", "1") === "1" ? "on" : ""}" data-action="tablet-opt" data-k="sidebar" data-v="${this._tabletOpt("sidebar", "1") === "1" ? "0" : "1"}">${this._tabletOpt("sidebar", "1") === "1" ? "An" : "Aus"}</button></label>
       ${window.fully ? `<label class="check"><span><b>Fully: Display mit abdunkeln</b><small>Senkt die Helligkeit über Fully, solange der Bildschirmschoner läuft.</small></span>
         <button class="seg ${fully ? "on" : ""}" data-action="tablet-opt" data-k="fully" data-v="${fully ? "0" : "1"}">${fully ? "An" : "Aus"}</button></label>` : ""}
+      ${this._tabClockBox()}
       <button class="secondary" data-action="saver-test"><ha-icon icon="mdi:clock-outline"></ha-icon>Bildschirmschoner jetzt zeigen</button>` : ""}
       <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Für Fully als Start-Adresse <code>…/hauswerk?tablet</code> eintragen – dann startet das Tablet immer im Tabletmodus. In Fully „Bildschirm anlassen“ und für das Abdunkeln die JavaScript-Schnittstelle einschalten.</p>`;
   }
@@ -2639,7 +2659,7 @@ class HauswerkPanel extends HTMLElement {
     if (!el) return;
     const key = el.dataset.ack;
     const t = setTimeout(() => {
-      this._ack(key);
+      this._ack(key, el.dataset.ackt || "", el.dataset.crit ? 15 : 0);
       this._svPressed = Date.now();
       el.classList.add("acked");
       setTimeout(() => this._saverRender(), 350);
@@ -2649,40 +2669,69 @@ class HauswerkPanel extends HTMLElement {
     window.addEventListener("pointercancel", stop);
   }
 
-  _ackStore() {
-    const day = new Date().toLocaleDateString("sv");
-    try {
-      const d = JSON.parse(localStorage.getItem("hauswerk.ack") || "{}");
-      return d.day === day ? d : { day, keys: [] };
-    } catch (e) {
-      return { day, keys: [] };
-    }
+  /** Quittiert: zentral in Hauswerk (gilt für alle Tablets, Handys und das Panel bis Mitternacht) – solange die Antwort
+   *  unterwegs ist, gilt die eigene Eingabe schon (pending). Eintrag mit „until“ = nur kurz ausgeblendet (Akutes). */
+  _ackMap() {
+    const srv = this._status?.acks || {};
+    const now = Date.now() / 1000;
+    const pend = this._ackPend || {};
+    for (const [k, v] of Object.entries(pend)) if (now - v.at > 30 || (v.on && srv[k]) || (!v.on && !srv[k])) delete pend[k];
+    const out = { ...srv };
+    for (const [k, v] of Object.entries(pend)) { if (v.on) out[k] = v; else delete out[k]; }
+    return out;
   }
 
   _ackKey(h) {
-    return `${h.text}|${h.sub || ""}`;
+    // Zahlen und Uhrzeiten zählen nicht – „seit 2 Std.“ und „seit 3 Std.“ sind derselbe Hinweis
+    return h.key || `${h.text}|${String(h.sub || "").replace(/\d+([.,:]\d+)*/g, "#")}`;
   }
 
   _acked(h) {
-    return this._ackStore().keys.includes(this._ackKey(h));
+    const a = this._ackMap()[typeof h === "string" ? h : this._ackKey(h)];
+    return !!a && (!a.until || a.until > Date.now() / 1000);
   }
 
-  _ack(key) {
-    const d = this._ackStore();
-    if (!d.keys.includes(key)) d.keys.push(key);
-    try {
-      localStorage.setItem("hauswerk.ack", JSON.stringify(d));
-    } catch (e) {
-      /* ohne Speicher */
-    }
+  _ackDev() {
+    return this._tablet ? (this._tabletOpt("name", "") || "Tablet") : /Mobi|Android|iPhone/.test(navigator.userAgent || "") ? "Handy" : "Panel";
+  }
+
+  _ack(key, title = "", minutes = 0, on = true) {
+    this._ackPend = this._ackPend || {};
+    const now = Date.now() / 1000;
+    this._ackPend[key] = { on, at: now, by: this._data?.user_name || "", dev: this._ackDev(), title, until: minutes ? now + minutes * 60 : undefined };
+    this._memoGen = (this._memoGen || 0) + 1;
+    this._ws({ type: "hauswerk/ack", key, on, title: String(title || "").slice(0, 200), dev: this._ackDev(), ...(minutes ? { minutes } : {}) })
+      .then((r) => { if (r?.acks && this._status) { this._status.acks = r.acks; this._memoGen = (this._memoGen || 0) + 1; } })
+      .catch(() => {});
   }
 
   _urgent() {
-    const out = this._hints().filter((h) => h.lvl === "warn").map((h) => ({ ...h }));
-    if (this._rwStatus?.storm) out.unshift({ lvl: "warn", live: true, icon: "mdi:weather-windy-variant", text: "Sturm", sub: "Rollläden fahren hoch" });
+    const out = this._hints().filter((h) => h.lvl === "warn").map((h) => ({ ...h, crit: /^(Rauchalarm|Wasser erkannt|Alarmanlage ausgelöst)/.test(h.text) }));
+    if (this._rwStatus?.storm) out.unshift({ lvl: "warn", live: true, crit: true, icon: "mdi:weather-windy-variant", text: "Sturm", sub: "Rollläden fahren hoch" });
     const wid = this._data.settings.weather_entity || Object.keys(this._hass.states).find((e) => e.startsWith("weather."));
     const rain = ["rainy", "pouring", "lightning-rainy", "snowy-rainy", "hail", "snowy"].includes(this._hass.states[wid]?.state);
-    if (rain) for (const o of this._openWindows()) out.unshift({ lvl: "warn", live: true, icon: "mdi:weather-pouring", text: "Fenster offen – es regnet", sub: this._entityName(o.id) === o.room.name ? o.room.name : `${o.room.name} · ${this._entityName(o.id)}` });
+    if (rain) for (const o of this._openWindows()) out.unshift({ lvl: "warn", live: true, crit: true, icon: "mdi:weather-pouring", text: "Fenster offen – es regnet", sub: this._entityName(o.id) === o.room.name ? o.room.name : `${o.room.name} · ${this._entityName(o.id)}` });
+    return out;
+  }
+
+  _tabClock() {
+    return { mods: null, todo: false, info: [], max: 2, night: "urgent", ...(this._data?.settings?.tab_clock || {}) };
+  }
+
+  /** Unter der Uhr: Akutes immer, dann Warnungen der gewählten Bereiche, auf Wunsch „Zu tun“ und Infos für heute. */
+  _clockItems() {
+    const tc = this._tabClock();
+    const seen = new Set();
+    const out = [];
+    const push = (h) => { const k = this._ackKey(h); if (seen.has(k)) return; seen.add(k); out.push(h); };
+    const okMod = (h) => !Array.isArray(tc.mods) || tc.mods.includes(h.mod || this._hintMod(h));
+    for (const h of this._urgent()) if (h.crit || h.live || okMod(h)) push(h);
+    if (tc.todo) for (const h of this._todoAll(false)) if (okMod(h)) push(h);
+    const info = tc.info || [];
+    if (info.includes("raumklima") && this._status?.klima?.summary) push({ lvl: "info", icon: "mdi:home-thermometer-outline", text: "Raumklima", sub: this._status.klima.summary, key: "info:klima" });
+    if (info.includes("screen")) for (const r of this._netData?.screen || this._status?.wachwerk?.more?.net?.screen || []) if (r.enabled && r.blocked)
+      push({ lvl: "info", icon: "mdi:timer-lock-outline", text: `Bildschirmzeit ${r.name}`, sub: `Internet gesperrt${r.next ? ` bis ${new Date(r.next * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : ""}`, key: `info:screen:${r.id}` });
+    if (info.includes("hints")) for (const h of this._hints()) if (h.lvl === "info" && okMod({ ...h, mod: this._hintMod(h) })) push(h);
     return out;
   }
 
@@ -3276,8 +3325,8 @@ class HauswerkPanel extends HTMLElement {
     const night = this._saverNight();
     const mode = this._tabletOpt("night", "dim");
     const w = this._weather();
-    // neue Hinweise merken (5 Minuten hervorgehoben)
-    const urgent = this._urgent().filter((h) => !this._acked(h));
+    // Was unter der Uhr steht: Hauswerk › Tablet › „Unter der Uhr“ (gilt für alle Tablets); Akutes immer
+    const urgent = this._clockItems().filter((h) => !this._acked(h));
     // nur Wichtiges (Warnungen); normale Hinweise stehen unter der Glocke
     for (const h of urgent) {
       const k = `${h.text}|${h.sub}`;
@@ -3299,9 +3348,11 @@ class HauswerkPanel extends HTMLElement {
     el.classList.toggle("alert", alert);
     const dark = night && mode !== "dim";
     // nachts nur Akutes (Sturm, Regen bei offenem Fenster) und Neues
-    const shownUrgent = dark ? urgent.filter((h) => h.live || fresh(h)) : urgent;
+    const tcN = this._tabClock().night;
+    const shownUrgent = night && tcN !== "same" ? urgent.filter((h) => h.crit || (tcN === "urgent" && (h.live || fresh(h)))) : urgent;
+    const maxN = this._tabClock().max;
     const more = (n, one, many) => `<button class="sv-more" data-sv="hints">und ${n} ${n === 1 ? one : many} <ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
-    const urgentHtml = shownUrgent.length ? `<div class="sv-urgent">${shownUrgent.slice(0, 2).map((h) => `<div class="sv-u ${fresh(h) ? "new" : ""}" data-ack="${esc(this._ackKey(h))}"><ha-icon icon="${h.icon}"></ha-icon><span><b>${esc(h.text)}</b>${h.sub && h.sub.length <= 80 ? `<small>${esc(h.sub)}</small>` : ""}</span></div>`).join("")}${shownUrgent.length > 2 ? more(shownUrgent.length - 2, "weitere Warnung", "weitere Warnungen") : ""}</div>` : "";
+    const urgentHtml = shownUrgent.length ? `<div class="sv-urgent">${shownUrgent.slice(0, maxN).map((h) => `<div class="sv-u ${fresh(h) ? "new" : ""} ${h.lvl === "info" ? "info" : ""}" data-ack="${esc(this._ackKey(h))}" data-ackt="${esc(h.text)}" ${h.crit ? 'data-crit="1"' : ""}><ha-icon icon="${h.icon}"></ha-icon><span><b>${esc(h.text)}</b>${h.sub && h.sub.length <= 80 ? `<small>${esc(h.sub)}</small>` : ""}</span></div>`).join("")}${shownUrgent.length > maxN ? more(shownUrgent.length - maxN, "weiterer Hinweis", "weitere Hinweise") : ""}</div>` : "";
     // Nacht „schwarz“ bzw. „Display aus“: nur kleine Uhr und Warnungen
     if (dark) {
       el.innerHTML = `<div class="sv-in" style="transform:translate(${dx}vw, ${dy}vh)"><div class="sv-time small">${time}</div>${urgentHtml}</div>`;
@@ -3370,17 +3421,28 @@ class HauswerkPanel extends HTMLElement {
     return `<div class="ok-card${compact ? " compact" : ""}">${svg}<div><b>Nichts zu tun</b><small>${line}</small></div></div>`;
   }
 
+  /** Heute quittiert: ausgegraut mit wer/wo/wann und „wieder anzeigen“. */
+  _ackedRows(list) {
+    const A = this._ackMap();
+    const done = list.filter((h) => this._acked(h));
+    if (!done.length) return "";
+    return `<div class="lbl now-ack-l">Heute quittiert</div>${done.map((h) => { const a = A[this._ackKey(h)] || {};
+      const t = a.at ? new Date(a.at * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+      return `<div class="now-r acked"><span class="sr-ic"><ha-icon icon="${h.icon || "mdi:check"}"></ha-icon></span><span class="now-t"><b>${esc(h.text)}</b><small>${esc([a.until ? "kurz ausgeblendet" : "quittiert", a.by && `von ${a.by}`, a.dev, t].filter(Boolean).join(" · "))}</small></span>
+        <button class="link small" data-action="now-unack" data-key="${esc(this._ackKey(h))}">wieder anzeigen</button></div>`; }).join("")}`;
+  }
+
   _nowBox(warn, full = false, opt = {}) {
     const open = warn.filter((h) => !this._acked(h));
     const title = opt.title ?? "Zu tun";
-    if (!open.length) return "";
+    if (!open.length) return opt.all ? this._ackedRows(warn) : "";
     if (this._tablet && !full) {
       // Tablet: eine Zeile, damit die Seite ohne Scrollen passt
       const h = open[0];
       const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
       return `<div class="hstrip now-strip"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>
         <button class="now-t grow" data-action="${h.action}" data-hint="1" ${data}><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
-        ${h.data?.app ? `<button class="primary small" data-action="app-act" data-id="${esc(h.data.app)}" data-a="ack">Gesehen</button>` : `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}">Erledigt</button>`}
+        ${h.data?.app ? `<button class="primary small" data-action="app-act" data-id="${esc(h.data.app)}" data-a="ack">Gesehen</button>` : `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}">Erledigt</button>`}
         ${open.length > 1 ? `<button class="link tiny" data-action="hints-open">+${open.length - 1}</button>` : ""}</div>`;
     }
     const row = (h) => {
@@ -3388,12 +3450,12 @@ class HauswerkPanel extends HTMLElement {
       const can = this._admin || !["room-edit", "plan-open", "plan-sel"].includes(h.action);
       const done = h.data?.app
         ? `<button class="primary small" data-action="app-act" data-id="${esc(h.data.app)}" data-a="ack"><ha-icon icon="mdi:check"></ha-icon>Gesehen</button>`
-        : `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" title="Für heute ausblenden"><ha-icon icon="mdi:check"></ha-icon>Erledigt</button>`;
+        : `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}" title="Für heute auf allen Geräten ausblenden"><ha-icon icon="mdi:check"></ha-icon>Erledigt</button>`;
       const logo = opt.mods && h.mod && h.mod !== "hauswerk" ? MODULE_LOGOS[MODULES.find((m) => m.id === h.mod)?.logo || h.mod] : "";
       return `<div class="now-r"><span class="sr-ic ${logo ? "logo" : ""}" ${logo ? `title="${esc(MODULES.find((m) => m.id === h.mod)?.name || "")}"` : ""}>${logo || `<ha-icon icon="${h.icon}"></ha-icon>`}</span>
         <button class="now-t" ${can ? `data-action="${h.action}" data-hint="1" ${data}` : "disabled"}><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</button>${done}</div>`;
     };
-    if (opt.all) return open.map(row).join("");
+    if (opt.all) return open.map(row).join("") + this._ackedRows(warn);
     const max = opt.max || 3;
     return `<section class="card now-box">
       ${title ? `<div class="now-h"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><b>${esc(title)}</b><span class="count">${open.length}</span><span class="grow"></span>
@@ -16262,9 +16324,35 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         break;
       }
       case "now-ack":
-        this._ack(el.dataset.key);
+        this._ack(el.dataset.key, el.dataset.t || "");
         this._renderMain();
-        this._toast("Für heute ausgeblendet – unter der Glocke steht es weiter");
+        if (this._pop) this._renderPop();
+        this._toast("Quittiert – auf allen Geräten bis Mitternacht");
+        break;
+      case "tc-set": {
+        const tc = { ...this._tabClock() };
+        const k = el.dataset.k, v = el.dataset.v;
+        if (k === "mods") {
+          const all = MODULES.map((m) => m.id);
+          const set = new Set(Array.isArray(tc.mods) ? tc.mods : all);
+          set.has(v) ? set.delete(v) : set.add(v);
+          tc.mods = set.size === all.length ? null : [...set];
+        } else if (k === "info") {
+          const set = new Set(tc.info || []);
+          set.has(v) ? set.delete(v) : set.add(v);
+          tc.info = [...set];
+        } else if (k === "todo") tc.todo = !tc.todo;
+        else if (k === "max") tc.max = Number(v);
+        else tc[k] = v;
+        this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { tab_clock: tc } });
+        if (this._pop) this._renderPop();
+        this._saverRender?.();
+        break;
+      }
+      case "now-unack":
+        this._ack(el.dataset.key, "", 0, false);
+        this._renderMain();
+        if (this._pop) this._renderPop();
         break;
       case "hints-info":
         this._hintsInfo = !this._hintsInfo;
@@ -19071,6 +19159,8 @@ span.mc-chip { cursor:default; }
 .fk-b > span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .fk-t { position:relative; height:8px; border-radius:4px; background:var(--mc-chip-bg,rgba(127,127,127,.14)); overflow:visible; }
 .fk-t i { position:absolute; left:0; top:0; bottom:0; border-radius:4px; } .fk-t u { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--mc-warn); opacity:.7; } .fk-b b { text-align:right; }
 .mc-funk .mc-ch small { font-size:12px; }
+.now-r.acked { opacity:.6; } .now-r.acked .now-t { cursor:default; } .now-ack-l { margin-top:10px; } .sv-u.info { opacity:.85; } .sv-u.info ha-icon { color:#94a3b8; }
+.tc-prev { margin:8px 0 12px; padding:8px 10px; border-radius:10px; background:var(--mc-chip-bg,rgba(127,127,127,.08)); } .tc-pr { display:flex; align-items:baseline; gap:6px; padding:3px 0; flex-wrap:wrap; } .tc-pr ha-icon { --mdc-icon-size:16px; color:var(--mc-warn); align-self:center; } .tc-pr small { color:var(--muted); }
 .bk-ag { display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 2px; } .bk-a { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12.5px; background:var(--mc-chip-bg,rgba(127,127,127,.1)); } .bk-a ha-icon { --mdc-icon-size:15px; color:var(--muted); } .bk-a.ok ha-icon { color:var(--mc-on); } .bk-a.bad ha-icon { color:var(--mc-err); } .bk-a small { color:var(--muted); margin-left:2px; }
 .upd-bk ha-icon { --mdc-icon-size:15px; vertical-align:-2px; margin-right:4px; }
 .mc-dw-kv { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:13.5px; } .mc-dw-kv span { color:var(--muted); } .mc-dw-kv b { text-align:right; }

@@ -637,6 +637,13 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("radio_entities"): ENTITY_LIST,
         vol.Optional("radio_limit"): vol.All(vol.Coerce(int), vol.Range(min=30, max=95)),
         vol.Optional("radio_watch"): bool,
+        vol.Optional("tab_clock"): vol.Schema({
+            vol.Optional("mods"): vol.Any(None, vol.All([vol.All(str, vol.Length(max=20))], vol.Length(max=20))),
+            vol.Optional("todo"): bool,
+            vol.Optional("info"): vol.All([vol.In(["raumklima", "screen", "hints"])], vol.Length(max=5)),
+            vol.Optional("max"): vol.All(vol.Coerce(int), vol.Range(min=1, max=4)),
+            vol.Optional("night"): vol.In(["urgent", "same", "none"]),
+        }),
         vol.Optional("ww_screen"): vol.All([vol.Schema({
             vol.Required("id"): vol.All(str, vol.Match(r"^[a-z0-9_-]{1,24}$")),
             vol.Optional("name"): vol.All(str, vol.Length(max=30)),
@@ -1021,6 +1028,21 @@ async def ws_autos(hass: HomeAssistant, connection, msg) -> None:
         return _not_ready(connection, msg)
     res = hd._autos_scan(force=True) if msg["action"] == "scan" else await hd.async_autos(msg["action"], msg.get("automation"), by=_who(connection))
     connection.send_result(msg["id"], {"autos": res, "ignored": len(hd._persist.get("auto_ignore") or [])})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/ack", vol.Required("key"): vol.All(str, vol.Length(min=1, max=200)),
+                                  vol.Optional("on", default=True): bool, vol.Optional("title", default=""): vol.All(str, vol.Length(max=200)),
+                                  vol.Optional("dev", default=""): vol.All(str, vol.Length(max=40)),
+                                  vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=240))})
+@websocket_api.async_response
+async def ws_ack(hass: HomeAssistant, connection, msg) -> None:
+    """Hinweis quittieren bzw. wieder zeigen – gilt für alle Geräte bis Mitternacht, auch am gesperrten Tablet."""
+    haus = _haus(hass)
+    if haus is None:
+        connection.send_error(msg["id"], "not_ready", "Hauswerk startet noch")
+        return
+    pulled = haus.board_ack_set(msg["key"], msg["on"], msg.get("title") or "", _who(connection) or "", msg.get("dev") or "", msg.get("minutes"))
+    connection.send_result(msg["id"], {"acks": haus.board_acks(), "pulled": len(pulled)})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/brief", vol.Optional("send", default=False): bool,
@@ -2071,6 +2093,7 @@ COMMANDS = (
     ws_perf_report,
     ws_perf_reset,
     ws_appliance_action,
+    ws_ack,
 )
 
 

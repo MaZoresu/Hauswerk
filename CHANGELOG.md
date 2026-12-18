@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.91 – 18. Dezember 2026
+
+- **Unter der Uhr festlegen.** Hauswerk › Tablet › „Unter der Uhr · alle Tablets“: Warnungen aus welchen Bereichen, dazu auf Wunsch „Zu tun“ (Fehler, Wartung), Raumklima, Bildschirmzeit und weitere Hinweise; höchstens 1–4 Zeilen; nachts „Akutes und Neues“, „wie tagsüber“ oder „nur Akutes“ – mit Vorschau, was gerade dort stünde. Akutes (Sturm, Regen bei offenem Fenster, Rauch, Wasser, Alarm) steht immer da.
+- **Quittieren gilt für alle Geräte.** Was am Tablet (lange drücken) oder im Panel („Erledigt“) quittiert wird, speichert Hauswerk zentral – alle Tablets, Handys und das Panel blenden es bis Mitternacht aus. Die passende Nachricht wird auf den Handys zurückgezogen und bis zur Erledigung nicht wiederholt. In „Zu tun“ steht es ausgegraut mit „quittiert von …, Gerät, Uhrzeit“ und „wieder anzeigen“. Akutes lässt sich nur 15 Min. ausblenden. Zahlen im Untertitel („seit 2 Std.“ → „seit 3 Std.“) heben das Quittieren nicht mehr auf.
+- Nachrichten an die Home-Assistant-App tragen jetzt immer eine Kennung (tag): eine neue Fassung ersetzt die alte, statt sich zu stapeln.
+
 ## 2026.12.90 – 16. Dezember 2026
 
 - **Bildschirmzeit.** Netzwerk › Einstellungen › Bildschirmzeit: Geräte (z. B. Alexa, Kamera oder Tablet im Kinderzimmer) bekommen abends kein Internet mehr und morgens wieder – mit eigenen Zeiten fürs Wochenende (Freitag-/Samstagabend und Samstag-/Sonntagmorgen). Hauswerk schaltet die Kindersicherung der FRITZ!Box (FRITZ!Box Tools) nur beim Wechsel; wer dazwischen von Hand freigibt, bleibt so bis zum nächsten Wechsel. Karte auf der Netzwerk-Seite mit „gesperrt bis 07:00“ bzw. „frei bis 19:30“ und Knopf „+30 Min.“ – ohne Admin-Rechte einmal am Tag, auch am gesperrten Wand-Tablet.

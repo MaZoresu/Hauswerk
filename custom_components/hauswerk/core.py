@@ -215,6 +215,9 @@ class Haus:
         now = dt_util.utcnow().timestamp()
         self._actions = {k: v for k, v in (stored.get("notify_actions") or {}).items() if v.get("exp", 0) > now}
         self._acked = dict(stored.get("notify_acked") or {})
+        # Quittiert (Tablet, Handy, Panel): gilt für alle Geräte bis Mitternacht {day, keys: {key: {by, dev, at, title}}}
+        self.board_ack: dict[str, Any] = stored.get("board_ack") or {"day": "", "keys": {}}
+        self._sent_title: dict[str, str] = dict(stored.get("notify_titles") or {})
         # Wiederholsperre übersteht den Neustart – sonst kommt z. B. „nicht erreichbar“ nach jedem Neustart erneut
         self._sent = {k: v for k, v in (stored.get("notify_sent") or {}).items() if now - v < NOTIFY_REPEAT}
         self._snooze = {k: v for k, v in (stored.get("notify_snooze") or {}).items() if v > now}
@@ -226,7 +229,7 @@ class Haus:
 
     def _data(self) -> dict:
         return {"settings": self.settings, "notify_health": self.notify_health, "notify_hist": self.notify_hist[-40:],
-                "notify_actions": self._actions, "notify_acked": self._acked, "notify_sent": self._sent, "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
+                "notify_actions": self._actions, "notify_acked": self._acked, "notify_sent": self._sent, "board_ack": getattr(self, "board_ack", {}), "notify_titles": getattr(self, "_sent_title", {}), "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
                 "live": getattr(self, "_live", {}), "pushes": getattr(self, "_pushes", {})}
 
     def _save(self) -> None:
@@ -971,11 +974,12 @@ class Haus:
                 data.setdefault("data", {})["actions"] = [
                     {"action": "URI", "title": a["title"], "uri": a["uri"]} if a.get("uri") else {"action": f"HW_{a['token']}", "title": a["title"]}
                     for a in actions[:3]]
-                if key:
-                    data["data"]["tag"] = self._ha_id(key)  # gleiche Meldung ersetzt die alte
+
             domain, service = "notify", rest
             if rest.startswith("mobile_app_"):
                 self._push_count(rest)
+                if key:  # gleiche Meldung ersetzt die alte; Quittieren am Tablet kann sie zurückziehen
+                    data.setdefault("data", {})["tag"] = self._ha_id(key)
         elif kind == "ent":
             domain, service, data = "notify", "send_message", {"entity_id": rest, "title": title, "message": message}
         elif kind == "tts":
@@ -1026,6 +1030,9 @@ class Haus:
         if key in self._queued or now - self._sent.get(key, 0) < NOTIFY_REPEAT:
             return
         self._sent[key] = now
+        self._sent_title[key] = title
+        if len(self._sent_title) > 300:
+            self._sent_title = {k: v for k, v in self._sent_title.items() if k in self._sent}
         self._save()
         important = mode == "important"
         chosen = list(channels) if channels else self.channels_for(kind)  # z. B. nur an die zuständige Person
@@ -1077,6 +1084,51 @@ class Haus:
         return until if until > dt_util.utcnow().timestamp() else 0
 
     @callback
+    # ------------------------------------------------------------ Quittieren für alle Geräte
+    def board_acks(self) -> dict[str, dict]:
+        """Heute quittierte Hinweise (für alle Tablets, Handys und das Panel); um Mitternacht leer."""
+        day = dt_util.now().date().isoformat()
+        if self.board_ack.get("day") != day:
+            self.board_ack = {"day": day, "keys": {}}
+        return self.board_ack["keys"]
+
+    def board_ack_set(self, key: str, on: bool, title: str = "", by: str = "", dev: str = "", minutes: int | None = None) -> list[str]:
+        """Hinweis quittieren bzw. wieder zeigen. Beim Quittieren passende Nachrichten auf den Handys zurückziehen
+        (gleicher Titel) und bis zur Erledigung nicht wiederholen. Rückgabe: zurückgezogene Nachrichten."""
+        keys = self.board_acks()
+        now = dt_util.utcnow().timestamp()
+        pulled: list[str] = []
+        if on:
+            keys[key] = {"by": by[:40], "dev": dev[:40], "at": round(now), "title": title[:120]}
+            if minutes:  # Akutes nur kurz ausblenden, nicht zurückziehen
+                keys[key]["until"] = round(now + minutes * 60)
+                self._save()
+                return pulled
+            if title:
+                for nk, t in list(self._sent_title.items()):
+                    if nk in self._sent and (t == title or t.startswith(title) or title.startswith(t)):
+                        self._acked[nk] = now
+                        self._pull(nk)
+                        pulled.append(nk)
+        else:
+            keys.pop(key, None)
+        self._save()
+        return pulled
+
+    def _pull(self, key: str) -> None:
+        """Nachricht überall zurückziehen: Handys (clear_notification per tag) und Mitteilung in Home Assistant."""
+        tag = self._ha_id(key)
+        chans = set(self.channels_for()) | {c for r in (self.settings.get("notify_routes") or {}).values() for c in r}
+        for ch in chans:
+            if ch == "ha":
+                self.hass.async_create_task(self._async_call("persistent_notification", "dismiss", {"notification_id": tag}))
+                continue
+            rest = ch.split(":", 1)[1] if ":" in ch else ch
+            if ch.startswith("ent:") and (svc := self.app_service(ch)):
+                rest = svc
+            if str(rest).startswith("mobile_app_"):
+                self.hass.async_create_task(self._async_send(rest, {"message": "clear_notification", "data": {"tag": tag}}))
+
     def clear(self, key: str) -> None:
         """Anlass erledigt (z. B. Fenster zu): Nachricht darf beim nächsten Mal wieder kommen."""
         if key in self._sent and any(c == "ha" for c in self.channels_for() + [c for r in (self.settings.get("notify_routes") or {}).values() for c in r]):
@@ -1664,6 +1716,7 @@ class Haus:
             **{k: self._timed_status(k, fn) for k, fn in self.extra_status.items()},
             "away": self.away,
             "notify": self.notify_summary(),
+            "acks": self.board_acks(),
             "approaching": self.approaching,
             "presence_force": self.settings.get("presence_force"),
             "vacation": self.vacation,
