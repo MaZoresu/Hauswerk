@@ -3991,3 +3991,26 @@ def test_unter_der_uhr_und_quittieren_fuer_alle(panel):
     k1 = p.js(f"{EL}._ackKey({{ text: 'Gerät antwortet nicht', sub: 'seit 2 Std.' }})")
     k2 = p.js(f"{EL}._ackKey({{ text: 'Gerät antwortet nicht', sub: 'seit 13 Std.' }})")
     assert k1 == k2
+
+
+def test_heizkoerper_kalt_abwaehlen(panel):
+    """Raum › Regelung: „Melden, wenn der Heizkörper kalt bleibt“ abwählbar (wird mit gespeichert); Wartung: „gar nicht mehr melden“."""
+    p = panel
+    p.js(f"(id) => {EL}._openRoom({EL}._data.rooms[id])", "a1")
+    p.wait(200)
+    p.js(f"() => {{ {EL}._dialog.tab = 'control'; {EL}._renderDialog(); }}")
+    p.wait(200)
+    assert p.has('[data-room="cold_watch"]'), "Schalter fehlt"
+    assert p.js(f"{EL}.shadowRoot.querySelector('[data-room=\"cold_watch\"]').checked") is True
+    p.js(f"() => {{ const c = {EL}.shadowRoot.querySelector('[data-room=\"cold_watch\"]'); c.checked = false; c.dispatchEvent(new Event('change', {{ bubbles: true }})); }}")
+    p.wait(100)
+    assert p.js(f"{EL}._dialog.room.cold_watch") is False
+    p.js(f"{EL}._dialog = null")
+    # Wartung: Aufgabe „entlüften“ mit Abwahl
+    p.js(f"() => {{ const e = {EL}; e._status.dienste = e._status.dienste || {{}}; e._status.dienste.tasks = [...(e._status.dienste.tasks || []), {{ id: 'auto:bleed:a1', name: 'Heizkörper entlüften: Wohnzimmer' }}]; e._openPop('msnooze:auto:bleed:a1'); }}")
+    p.wait(300)
+    assert p.has('#pop [data-action="cold-off"][data-id="a1"]')
+    p.click('#pop [data-action="cold-off"]')
+    p.wait(400)
+    saved = [m for m in p.sent() if m.get("type") == "hauswerk/heizen/room/save"]
+    assert saved and saved[-1]["room"]["cold_watch"] is False and saved[-1]["room"]["id"] == "a1"

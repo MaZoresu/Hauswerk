@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.91";
+const VERSION = "2026.12.92";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -13714,7 +13714,8 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       const t = (this._status?.dienste?.tasks || []).find((x) => x.id === tid);
       return { icon: "mdi:clock-plus-outline", c: "#14b8a6", title: "Später erinnern", sub: t?.name || "",
         body: `<div class="mc-mt-snz">${[[1, "Morgen"], [3, "In 3 Tagen"], [7, "In 1 Woche"], [14, "In 2 Wochen"]].map(([d, l]) => `<button class="secondary" data-action="maint-snooze" data-id="${esc(tid)}" data-days="${d}"><ha-icon icon="mdi:clock-outline"></ha-icon>${l}</button>`).join("")}</div>
-          ${tid.startsWith("auto:bleed:") ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Solange kommt auch keine Meldung „Heizkörper bleibt kalt“ für diesen Raum.</p>` : ""}`,
+          ${tid.startsWith("auto:bleed:") ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Solange kommt auch keine Meldung „Heizkörper bleibt kalt“ für diesen Raum.</p>
+            ${this._admin ? `<button class="link small" data-action="cold-off" data-id="${esc(tid.slice(11))}"><ha-icon icon="mdi:bell-off-outline"></ha-icon>Für diesen Raum gar nicht mehr melden</button>` : ""}` : ""}`,
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Abbrechen</button>` };
     }
     if (id.startsWith("vent:")) return this._ventPop(id.slice(5)) || { title: "Raum nicht gefunden", body: "", foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
@@ -15090,6 +15091,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         `,
 
       control: () => `
+        ${r.type !== "flaeche" ? check("cold_watch", "mdi:radiator-off", "Melden, wenn der Heizkörper kalt bleibt", "Ventil eine Stunde offen, Raum wird nicht wärmer → Hinweis, Nachricht und Aufgabe „entlüften“. Aus, wenn sich daran nichts ändern lässt.", { on: r.cold_watch !== false }) : ""}
         ${check("manual_device", "mdi:hand-back-right-outline", "Am Gerät gedreht übernehmen", "Dreht jemand am Thermostat selbst, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_device !== false })}
         ${check("manual_ui", "mdi:cellphone-cog", "In Home Assistant geändert übernehmen", "Ändert jemand das Thermostat in Home Assistant oder der App, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_ui !== false })}
         ${r.type === "heizkoerper" ? check("compensation", "mdi:thermometer-plus", "Nach Raumsensor nachführen", "Misst das Thermostat am Heizkörper zu warm, wird der Sollwert um die Differenz (max. 4 °C) angehoben.", { disabled: !r.temp_sensor }) : ""}
@@ -16347,6 +16349,15 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { tab_clock: tc } });
         if (this._pop) this._renderPop();
         this._saverRender?.();
+        break;
+      }
+      case "cold-off": {
+        const room = this._data?.rooms?.[el.dataset.id];
+        if (!room) break;
+        if (await this._saveRoom({ ...room, cold_watch: false })) {
+          this._toast(`„Heizkörper bleibt kalt“ für ${room.name} abgewählt – wieder einschalten unter Raum › Regelung`);
+          this._closePop?.();
+        }
         break;
       }
       case "now-unack":

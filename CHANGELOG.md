@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.92 – 18. Dezember 2026
+
+- **Heizwerk: „Heizkörper bleibt kalt“ je Raum abwählbar.** Unter Raum › Regelung „Melden, wenn der Heizkörper kalt bleibt“ ausschalten – dann gibt es für diesen Raum keinen Hinweis unter „Zu tun“, keine Nachricht und keine Aufgabe „Heizkörper entlüften“ mehr. Schneller Weg: in der Wartungs-Aufgabe „Heizkörper entlüften“ › „Für diesen Raum gar nicht mehr melden“. Die anderen Räume werden weiter überwacht.
+
 ## 2026.12.91 – 18. Dezember 2026
 
 - **Unter der Uhr festlegen.** Hauswerk › Tablet › „Unter der Uhr · alle Tablets“: Warnungen aus welchen Bereichen, dazu auf Wunsch „Zu tun“ (Fehler, Wartung), Raumklima, Bildschirmzeit und weitere Hinweise; höchstens 1–4 Zeilen; nachts „Akutes und Neues“, „wie tagsüber“ oder „nur Akutes“ – mit Vorschau, was gerade dort stünde. Akutes (Sturm, Regen bei offenem Fenster, Rauch, Wasser, Alarm) steht immer da.

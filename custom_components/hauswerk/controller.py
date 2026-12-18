@@ -2595,6 +2595,10 @@ class Heizen:
     def _cold_notice(self, room_id: str, room: dict, result: dict) -> None:
         cold = result.get("cold_radiator")
         key = f"cold:{room_id}"
+        if cold and room.get("cold_watch") is False:
+            cold = None  # für diesen Raum abgewählt: weder Meldung noch Hinweis noch Aufgabe „entlüften“
+            result["cold_radiator"] = None
+            result["cold_off"] = True
         if cold and getattr(self.haus, "held", lambda k: 0)(key):
             cold = None  # „Entlüftet“ bzw. „Später“ – ruht bis dahin, auch wenn der Raum zwischendurch warm war
             result["cold_radiator"] = None  # auch kein Hinweis unter „Jetzt wichtig“, an der Kachel und unter der Glocke

@@ -802,6 +802,16 @@ def test_ventil_kalt_und_waermeanforderung(hw):
         res = ctl.status()["rooms"]["k"]
         assert res["cold_radiator"]["minutes"] >= 60
         assert ctl.status()["cold_rooms"] == ["k"]
+        assert "cold:k" in ctl._flags
+        # für diesen Raum abgewählt: kein Hinweis, keine Meldung, keine Aufgabe „entlüften“
+        room = dict(ctl.rooms["k"], cold_watch=False)
+        await ctl.async_save_room(room)
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["k"]["cold_radiator"] is None and ctl.status()["rooms"]["k"]["cold_off"]
+        assert ctl.status()["cold_rooms"] == [] and "cold:k" not in ctl._flags
+        await ctl.async_save_room(dict(room, cold_watch=None))
+        await ctl.async_evaluate()
+        assert ctl.status()["cold_rooms"] == ["k"]
         ctl._record_stats()
         # Raum warm, Ventil zu: nach 20 Min. ohne Bedarf wird die Vaillant abgesenkt
         hass.set("climate.trv", "heat", {"current_temperature": 21.2, "temperature": 21.0}, "Heizkörper Küche")
