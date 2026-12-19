@@ -98,6 +98,7 @@ HD_DEFAULTS: dict[str, Any] = {
     "hd_tasks": [],               # [{id, name, icon, days, last, months, use, person, pro, …}]
     "hd_calendar": None,          # Kalender, in den Termine beim Fachbetrieb eingetragen werden (calendar.…)
     "hd_bat_auto": True,          # Batteriewechsel selbst erkennen und in Battery Notes eintragen (nur nach „Batterie schwach“)
+    "hd_ent_watch": True,         # in Hauswerk eingetragene Entitäten, die nicht verfügbar sind → Aufgabe + Nachricht
     "hd_dev": True,               # Home Assistant nach Wartung in Geräten durchsuchen (Saugroboter, Mäher, Filter, Batterien …)
     "hd_dev_pct": 10,             # fällig ab so viel % Rest
     "hd_dev_hours": 10,           # fällig ab so vielen Stunden Rest
@@ -684,6 +685,11 @@ class Dienste:
         # aus den Geräten: Verschleiß, Verbrauchsmaterial, Batterien (je Gerät)
         dev_items, covered = self._dev_items() if self.settings.get("hd_dev", True) else ([], set())
         out += dev_items
+        # Vergebene Entitäten, die nicht verfügbar sind (z. B. die Wetter-Entität) – sonst fehlt still eine Anzeige oder Regel
+        try:
+            out += self._ent_items(dt_util.utcnow().timestamp())
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Wartung: vergebene Entitäten", exc_info=True)
         blades_dev = any(t.get("group") == "blades" for t in dev_items)
         # automatisch: Batterien (binary_sensor Geräteklasse battery an) – soweit nicht schon über das Gerät erfasst
         ids = getattr(self.hass.states, "async_entity_ids", None)
@@ -882,6 +888,42 @@ class Dienste:
                 _LOGGER.debug("Wartung: Rollwerk", exc_info=True)
         return out, covered
 
+    def _ent_items(self, now: float) -> list[dict[str, Any]]:
+        from . import vergeben  # noqa: PLC0415
+        if self.settings.get("hd_ent_watch") is False:
+            return []
+        cache = getattr(self, "_ent_used", None)
+        if cache is None or now - cache[0] > 300:
+            data = self.hass.data.get(DOMAIN) or {}
+            srcs: list[tuple[str, Any]] = [("haus", self.haus.settings), ("dienste", self.settings)]
+            for key, mod in data.items():
+                if mod is self or mod is self.haus or not isinstance(key, str):
+                    continue
+                st = getattr(mod, "settings", None)
+                if isinstance(st, dict):
+                    srcs.append((key, st))
+                rooms = getattr(mod, "rooms", None) if key == MODULE_HEATING else None
+                if isinstance(rooms, dict):
+                    srcs.append(("rooms", rooms))
+            cache = (now, vergeben.collect(srcs))
+            self._ent_used = cache
+        miss = self._persist.setdefault("ent_missing", {})
+        ack = self._persist.setdefault("entack", {})
+        for k in [k for k, v in ack.items() if v < now]:
+            ack.pop(k, None)
+        out = []
+        for b in vergeben.bad(self.hass, cache[1], now, miss):
+            if b["entity"] in ack:
+                continue
+            h = (now - b["since"]) / 3600
+            since = f"seit {h:.0f} Std." if h >= 1 else "seit kurzem"
+            if h >= 48:
+                since = f"seit {h / 24:.0f} Tagen"
+            out.append({"id": f"auto:ent:{b['entity']}", "name": f"Entität nicht verfügbar: {b['name']}", "icon": "mdi:link-variant-off",
+                        "auto": True, "dev": True, "left": 0, "entity": b["entity"], "group": "ent",
+                        "note": f"{b['entity']} {b['state']} {since} · genutzt in {', '.join(b['where'][:2])}{' …' if len(b['where']) > 2 else ''}"})
+        return out
+
     def dev_found(self) -> list[dict[str, Any]]:
         """Für die Einstellungen: alles, was in den Geräten gefunden wurde (auch ausgeblendet)."""
         return [{"id": c["id"], "device": c["device"], "label": "Batterie" if c["type"] == "bat" else c["label"],
@@ -1041,6 +1083,12 @@ class Dienste:
             for old in list(self._photos)[:-PHOTO_KEEP]:
                 self._photos.pop(old, None)
             self._photo_store.async_delay_save(lambda: {"photos": self._photos}, 5)
+        if task_id.startswith("auto:ent:"):
+            # „Erledigt“: einen Tag Ruhe; ist die Entität dann noch weg, kommt die Aufgabe wieder
+            self._persist.setdefault("entack", {})[task_id[9:]] = dt_util.utcnow().timestamp() + 86400
+            self._save()
+            self.haus.clear(f"maint:{task_id}")
+            return
         if task_id.startswith(("auto:dev:", "auto:bat:")):
             item = next((t for t in self.tasks() if t["id"] == task_id), None)
             c = next((x for x in self._devcands if x["id"] == task_id), None)

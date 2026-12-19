@@ -509,6 +509,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("hd_bat_auto"): bool,
         vol.Optional("hd_dev_pct"): vol.All(vol.Coerce(int), vol.Range(min=1, max=50)),
         vol.Optional("hd_dev_hours"): vol.All(vol.Coerce(int), vol.Range(min=0, max=500)),
+        vol.Optional("hd_ent_watch"): bool,
         vol.Optional("hd_dev_ignore"): vol.All([vol.All(str, vol.Length(max=120), vol.Match(r"^auto:(dev|bat):"))], vol.Length(max=300)),
         vol.Optional("hd_weekly"): bool,
         vol.Optional("hd_weekly_day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=6)),

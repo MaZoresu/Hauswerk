@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.94";
+const VERSION = "2026.12.95";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4119,6 +4119,8 @@ class HauswerkPanel extends HTMLElement {
     return { icon: "mdi:cog-outline", c: "#14b8a6", title: "Wartung einstellen", sub: "Hauswerk · Wartung", foot: null,
       body: `<label class="field"><span>Termine beim Fachbetrieb eintragen in</span><select data-set="hd_calendar"><option value="">– nicht eintragen –</option>${cals.map((e) => `<option value="${e}" ${p.hd_calendar === e ? "selected" : ""}>${esc(st[e].attributes.friendly_name || e)}</option>`).join("")}</select>
           <small>Ein Termin, den du bei einer Aufgabe einträgst (z. B. Thermenwartung), landet einmal in diesem Kalender.</small></label>
+        <label class="check"><span><b>Vergebene Entitäten prüfen</b><small>Ist eine Entität, die in Hauswerk eingetragen ist (z. B. Wetter, Raumfühler, Rollläden, Sensoren), seit 30 Min. nicht verfügbar oder gelöscht, steht hier eine Aufgabe „Entität nicht verfügbar“ mit dem Ort, wo sie genutzt wird – und es kommt eine Nachricht (Benachrichtigungen › Wartung). „Erledigt“ gibt einen Tag Ruhe.</small></span>
+          <input type="checkbox" data-set="hd_ent_watch" ${p.hd_ent_watch !== false ? "checked" : ""}></label>
         <div class="lbl">Wartung aus den Geräten</div>
         <label class="check"><span><b>Geräte durchsuchen</b><small>Saug- und Mähroboter (Bürsten, Filter, Sensoren, Messer), Geschirrspüler (Salz, Klarspüler), Filter und Entkalken, Batterien – je Gerät eine Aufgabe; „Erledigt“ drückt den Knopf zum Zurücksetzen im Gerät, wenn es einen gibt.</small></span>
           <input type="checkbox" data-set="hd_dev" ${p.hd_dev !== false ? "checked" : ""}></label>

@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -6748,5 +6748,56 @@ def test_quittieren_fuer_alle_geraete(hw):
         haus.board_ack_set("x|y", True, "x")
         NOW[0] = datetime(2026, 12, 18, 23, 30, tzinfo=timezone.utc)  # 00:30 lokal
         assert haus.board_acks() == {}
+
+    asyncio.run(run())
+
+
+def test_vergebene_entitaet_nicht_verfuegbar(hw):
+    """Wartung: eine in Hauswerk eingetragene Entität (Wetter, Raumfühler …) ist seit 30 Min. nicht verfügbar oder gelöscht
+    → Aufgabe „Entität nicht verfügbar“ mit Ort, Nachricht über Wartung; „Erledigt“ = einen Tag Ruhe; wieder da = weg."""
+    V = importlib.import_module("hw.vergeben")
+    used = V.collect([("haus", {"weather_entity": "weather.home", "notify_targets": ["mobile_app_pixel"], "x": {"y": ["sensor.a"]}}),
+                      ("rooms", {"bad": {"name": "Bad", "temp_sensor": "sensor.bad_temp", "climates": ["climate.bad"]}}),
+                      ("rollwerk", {"rw_covers": ["cover.wz"]})])
+    assert used["weather.home"] == ["Hauswerk › Wetterquelle"] and used["sensor.bad_temp"] == ["Heizwerk › Raum Bad"]
+    assert "cover.wz" in used and "mobile_app_pixel" not in str(used) and used["sensor.a"] == ["Hauswerk › x"]
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 19, 18, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("weather.home", "unavailable", {}, "Wetter Zuhause")
+        hass.st["weather.home"].last_changed = NOW[0] - timedelta(hours=3)
+        hass.set("sensor.ok", "21", {}, "OK")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"weather_entity": "weather.home", "notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hass.data.setdefault("hauswerk", {}).update({"dienste": hd, "heizen": ctl})
+        t = next(x for x in hd.tasks() if x["id"] == "auto:ent:weather.home")
+        assert t["name"] == "Entität nicht verfügbar: Wetter Zuhause" and "seit 3 Std." in t["note"] and "Hauswerk › Wetterquelle" in t["note"], t
+        assert t["left"] == 0 and t["dev"]
+        hd._check_tasks()
+        await asyncio.sleep(0)
+        assert any("Entität nicht verfügbar: Wetter Zuhause" in (h.get("message") or h.get("msg") or str(h)) for h in haus.notify_hist), haus.notify_hist
+        # Erledigt → einen Tag Ruhe
+        await hd.async_task_done("auto:ent:weather.home", by="Jens")
+        assert not [x for x in hd.tasks() if x["id"] == "auto:ent:weather.home"]
+        NOW[0] += timedelta(days=1, minutes=5)
+        assert [x for x in hd.tasks() if x["id"] == "auto:ent:weather.home"]
+        # wieder verfügbar → Aufgabe weg
+        hass.set("weather.home", "sunny", {}, "Wetter Zuhause")
+        assert not [x for x in hd.tasks() if x["id"] == "auto:ent:weather.home"]
+        # gelöscht: erst nach 30 Min.
+        hass.st.pop("weather.home")
+        hd._ent_used = None
+        assert not [x for x in hd.tasks() if x["id"].startswith("auto:ent:")]
+        NOW[0] += timedelta(minutes=31)
+        t = next(x for x in hd.tasks() if x["id"] == "auto:ent:weather.home")
+        assert "gibt es nicht (mehr)" in t["note"]
+        # abschaltbar
+        await hd.async_save_settings({"hd_ent_watch": False}, by="Test")
+        assert not [x for x in hd.tasks() if x["id"].startswith("auto:ent:")]
 
     asyncio.run(run())

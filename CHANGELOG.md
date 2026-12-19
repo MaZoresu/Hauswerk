@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.95 – 19. Dezember 2026
+
+- **Wartung meldet nicht verfügbare Entitäten.** Ist eine Entität, die in Hauswerk eingetragen ist (Wetterquelle, Raumfühler, Thermostate, Rollläden, Sensoren in allen Modulen), seit 30 Minuten nicht verfügbar oder gelöscht, erscheint in Wartung die Aufgabe „Entität nicht verfügbar: …“ – mit Entitäts-ID, seit wann und wo sie genutzt wird (z. B. „Hauswerk › Wetterquelle“, „Heizwerk › Raum Bad“). Dazu kommt eine Nachricht über Benachrichtigungen › Wartung. Ist die Entität wieder da, verschwindet die Aufgabe von selbst; „Erledigt“ gibt einen Tag Ruhe. Abschaltbar unter Wartung › Einstellungen › „Vergebene Entitäten prüfen“.
+
 ## 2026.12.94 – 19. Dezember 2026
 
 - **Bildschirmschoner mit stündlicher Wettervorhersage.** Unter dem Wetter-Satz stehen die nächsten 8 Stunden: Uhrzeit, Wettersymbol (nachts Mond), Temperatur und Regenrisiko ab 20 % in Blau. Im Nachtmodus „schwarz“ bleibt es bei der kleinen Uhr.
