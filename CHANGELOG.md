@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.93 – 19. Dezember 2026
+
+- Einstellungen › Benachrichtigungen öffnen nach dem Schließen wieder auf der ersten Seite statt dort, wo man zuletzt war.
+
 ## 2026.12.92 – 18. Dezember 2026
 
 - **Heizwerk: „Heizkörper bleibt kalt“ je Raum abwählbar.** Unter Raum › Regelung „Melden, wenn der Heizkörper kalt bleibt“ ausschalten – dann gibt es für diesen Raum keinen Hinweis unter „Zu tun“, keine Nachricht und keine Aufgabe „Heizkörper entlüften“ mehr. Schneller Weg: in der Wartungs-Aufgabe „Heizkörper entlüften“ › „Für diesen Raum gar nicht mehr melden“. Die anderen Räume werden weiter überwacht.

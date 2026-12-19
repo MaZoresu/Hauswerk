@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.92";
+const VERSION = "2026.12.93";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -13498,6 +13498,8 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
 
   _closePop() {
     const was = this._pop?.id;
+    // Benachrichtigungen öffnen beim nächsten Mal wieder auf der ersten Seite
+    if (was === "notify") { this._nkTab = "home"; this._nkGrp = null; this._nkOpen = null; this._nkAdd = false; }
     this._mtDraft = null;
     this._mdDraft = null;
     this._perfSrv = undefined;

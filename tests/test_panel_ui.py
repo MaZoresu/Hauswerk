@@ -4014,3 +4014,19 @@ def test_heizkoerper_kalt_abwaehlen(panel):
     p.wait(400)
     saved = [m for m in p.sent() if m.get("type") == "hauswerk/heizen/room/save"]
     assert saved and saved[-1]["room"]["cold_watch"] is False and saved[-1]["room"]["id"] == "a1"
+
+
+def test_benachrichtigungen_oeffnen_auf_erster_seite(panel):
+    """Benachrichtigungen: nach Schließen und erneutem Öffnen wieder die erste Seite."""
+    p = panel
+    p.js(f"() => {EL}._openPop('notify')")
+    p.wait(300)
+    p.click('#pop [data-action="nk-tab"][data-v="live"]')
+    p.wait(200)
+    assert p.js(f"{EL}._nkTab") == "live"
+    p.js(f"{EL}._closePop()")
+    p.wait(200)
+    p.js(f"() => {EL}._openPop('notify')")
+    p.wait(300)
+    assert p.js(f"{EL}._nkTab") == "home"
+    assert p.has('#pop [data-action="nk-tab"][data-v="live"]')
