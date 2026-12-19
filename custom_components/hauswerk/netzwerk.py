@@ -411,7 +411,8 @@ def mesh(hass: HomeAssistant) -> dict[str, Any] | None:
     box = next((m for m in members if m.get("role") == "box"), None)
     box_name = (box or {}).get("model") or "FRITZ!Box"
     rep_hosts = {str(h.get("name") or h.get("host_name")): h for h in hosts if h.get("repeater")}
-    names = [str(m.get("name")) for m in members if m.get("role") in ("repeater", "switch")] or list(rep_hosts)
+    # nur echte Mesh-Repeater – Switches (z. B. ein PoE-Switch, den die FRITZ!Box im Mesh mit aufführt) gehören nicht in die Mesh-Grafik
+    names = [str(m.get("name")) for m in members if m.get("role") == "repeater"] or list(rep_hosts)
     box_ids = {"", "box", str((box or {}).get("name") or "fritz.box"), str((box or {}).get("ip") or "fritz.box")}
     nodes: list[dict[str, Any]] = [{"id": "box", "name": box_name, "short": "FRITZ!Box", "role": "box", "online": True, "parent": None,
                                     "link": None, "mbit": None, "band": None, "ip": (box or {}).get("ip")}]

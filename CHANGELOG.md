@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.96 – 19. Dezember 2026
+
+- Mesh-Grafik: Switches (z. B. der PoE-Switch), die die FRITZ!Box in ihrer Mesh-Übersicht mit aufführt, erscheinen nicht mehr als Repeater – dort stehen nur noch echte Mesh-Repeater.
+
 ## 2026.12.95 – 19. Dezember 2026
 
 - **Wartung meldet nicht verfügbare Entitäten.** Ist eine Entität, die in Hauswerk eingetragen ist (Wetterquelle, Raumfühler, Thermostate, Rollläden, Sensoren in allen Modulen), seit 30 Minuten nicht verfügbar oder gelöscht, erscheint in Wartung die Aufgabe „Entität nicht verfügbar: …“ – mit Entitäts-ID, seit wann und wo sie genutzt wird (z. B. „Hauswerk › Wetterquelle“, „Heizwerk › Raum Bad“). Dazu kommt eine Nachricht über Benachrichtigungen › Wartung. Ist die Entität wieder da, verschwindet die Aufgabe von selbst; „Erledigt“ gibt einen Tag Ruhe. Abschaltbar unter Wartung › Einstellungen › „Vergebene Entitäten prüfen“.

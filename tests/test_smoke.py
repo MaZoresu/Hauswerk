@@ -5926,10 +5926,12 @@ def test_netzwerk_mesh_und_schwache(hw):
         {"index": 6, "name": "Alt", "mac": "aa:00:00:00:00:06", "active": False, "connection": "wlan", "link_mbit": 5.0},
     ]
     members = [{"role": "box", "model": "FRITZ!Box 7590", "name": "fritz.box"},
-               {"role": "repeater", "name": "Repeater-Garten", "online": True}, {"role": "repeater", "name": "Repeater-Kueche", "online": True}]
+               {"role": "repeater", "name": "Repeater-Garten", "online": True}, {"role": "repeater", "name": "Repeater-Kueche", "online": True},
+               {"role": "switch", "name": "PoE Switch", "online": True}]  # Switch im Mesh der FRITZ!Box – kein Repeater
     hass.set("sensor.fritz_box_7590_netzwerk_gerate", "4", {"hosts": hosts, "mesh": {"complete": True, "members": members}})
     m = nz.mesh(hass)
     by = {n["id"]: n for n in m["nodes"]}
+    assert "PoE Switch" not in by and len(m["nodes"]) == 3
     assert by["box"]["name"] == "FRITZ!Box 7590" and by["box"]["clients"] == 1
     assert by["Repeater-Garten"]["parent"] == "box" and by["Repeater-Garten"]["link"] == "LAN" and by["Repeater-Garten"]["short"] == "Garten" and by["Repeater-Garten"]["clients"] == 1
     k = by["Repeater-Kueche"]
