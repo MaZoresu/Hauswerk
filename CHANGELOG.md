@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.94 – 19. Dezember 2026
+
+- **Bildschirmschoner mit stündlicher Wettervorhersage.** Unter dem Wetter-Satz stehen die nächsten 8 Stunden: Uhrzeit, Wettersymbol (nachts Mond), Temperatur und Regenrisiko ab 20 % in Blau. Im Nachtmodus „schwarz“ bleibt es bei der kleinen Uhr.
+
 ## 2026.12.93 – 19. Dezember 2026
 
 - Einstellungen › Benachrichtigungen öffnen nach dem Schließen wieder auf der ersten Seite statt dort, wo man zuletzt war.

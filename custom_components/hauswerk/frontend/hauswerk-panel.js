@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.93";
+const VERSION = "2026.12.94";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3367,8 +3367,12 @@ class HauswerkPanel extends HTMLElement {
     const wid = set.weather_entity || Object.keys(this._hass.states).find((e) => e.startsWith("weather."));
     if (wid && Number(this._hass.states[wid]?.attributes?.supported_features || 0) & 2) {
       const fc = this._forecast(wid, "hourly");
-      const items = (fc?.list || []).filter((x) => new Date(x.datetime) > now - 30 * 60000).slice(0, 6);
-      if (items.length) fcHtml = `<div class="sv-fc">${items.map((x) => `<span><small>${new Date(x.datetime).toLocaleTimeString("de-DE", { hour: "2-digit" })}</small><ha-icon icon="${(WEATHER[x.condition] || ["mdi:weather-partly-cloudy"])[0]}"></ha-icon><b>${fmt(x.temperature, 0)}°</b></span>`).join("")}</div>`;
+      const items = (fc?.list || []).filter((x) => new Date(x.datetime) > now - 30 * 60000).slice(0, 8);
+      // Stündliche Vorhersage: Uhrzeit, Wetter, Temperatur, Regenrisiko ab 20 % (nachts Mond statt Sonne)
+      if (items.length) fcHtml = `<div class="sv-fc" aria-label="Wetter der nächsten Stunden">${items.map((x, i) => { const d = new Date(x.datetime); const h = d.getHours();
+        const ic = (WEATHER[x.condition] || ["mdi:weather-partly-cloudy"])[0]; const nightIc = (h >= 20 || h < 7) && ic === "mdi:weather-sunny" ? "mdi:weather-night" : (h >= 20 || h < 7) && ic === "mdi:weather-partly-cloudy" ? "mdi:weather-night-partly-cloudy" : ic;
+        const pp = x.precipitation_probability ?? null;
+        return `<span class="${i === 0 ? "now" : ""}"><small>${i === 0 ? "Jetzt" : `${h} Uhr`}</small><ha-icon icon="${nightIc}"></ha-icon><b>${x.temperature == null ? "–" : fmt(Math.round(x.temperature) || 0, 0)}°</b><i class="${pp != null && pp >= 20 ? "wet" : ""}">${pp != null && pp >= 20 ? `${Math.round(pp)} %` : "&nbsp;"}</i></span>`; }).join("")}</div>`;
     }
     const day = (d) => { const x = new Date(d); const td = new Date(); td.setHours(0, 0, 0, 0); const diff = Math.round((new Date(x.getFullYear(), x.getMonth(), x.getDate()) - td) / 86400000); return diff <= 0 ? "Heute" : diff === 1 ? "Morgen" : x.toLocaleDateString("de-DE", { weekday: "short" }); };
     const cal = (this._cal || []).filter((e) => e.allDay || new Date(e.start) > now - 30 * 60000);
@@ -3382,6 +3386,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="sv-time">${time}</div>
         <div class="sv-date">${esc(date)}</div>
         ${w ? `<div class="sv-wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b><span>${esc(this._wxSentence() || w.label)}</span></div>` : ""}
+        ${fcHtml}
         <div class="sv-mods">${mods.length ? mods.map(([m, n]) => `<div class="sv-mod sv-err" title="${esc(MODULES.find((x) => x.id === m)?.name || "Hauswerk")}: ${n} Fehler"><span class="sv-logo">${MODULE_LOGOS[MODULES.find((x) => x.id === m)?.logo || m] || MODULE_LOGOS.wartung || ""}</span><b class="sv-n">${n}</b></div>`).join("")
           : `<div class="sv-mod sv-okk"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span class="sv-t">Alles in Ordnung</span></div>`}</div>
         ${urgentHtml}
@@ -21371,11 +21376,13 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .sv-time.small { font-size:min(9vw, 12vh); font-weight:300; }
 .saver.black .sv-in { opacity:.3; }
 .saver.alert .sv-in { opacity:.92; }
-.sv-fc { display:flex; gap:14px; margin-left:18px; padding-left:18px; border-left:1px solid rgba(255,255,255,.15); }
-.sv-fc span { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:min(1.8vw, 2.6vh); }
-.sv-fc small { color:#64748b; font-size:.8em; }
-.sv-fc ha-icon { --mdc-icon-size:min(2.6vw, 3.6vh); color:#94a3b8; }
-.sv-fc b { font-size:1em !important; }
+.sv-fc { display:flex; justify-content:center; gap:min(2.4vw, 3.2vh); margin:min(1.6vw, 2.2vh) auto 0; padding:min(1vw, 1.4vh) min(1.8vw, 2.4vh); border-radius:18px; background:rgba(255,255,255,.04); width:max-content; max-width:100%; }
+.sv-fc span { display:flex; flex-direction:column; align-items:center; gap:3px; font-size:min(1.8vw, 2.6vh); min-width:min(4.6vw, 6.2vh); }
+.sv-fc span.now small { color:#cbd5e1; font-weight:600; }
+.sv-fc small { color:#64748b; font-size:.78em; }
+.sv-fc ha-icon { --mdc-icon-size:min(2.8vw, 3.8vh); color:#94a3b8; }
+.sv-fc b { font-size:1em !important; font-weight:600; }
+.sv-fc i { font-style:normal; font-size:.72em; color:transparent; } .sv-fc i.wet { color:#60a5fa; }
 .sv-urgent { display:flex; flex-direction:column; gap:8px; min-width:min(70vw, 820px); }
 .sv-u { display:flex; align-items:center; gap:12px; padding:min(1vh, 10px) 16px; border-radius:14px; background:rgba(251,146,60,.16); border:1px solid rgba(251,146,60,.45); text-align:left; font-size:min(1.7vw, 2.4vh); color:#fed7aa; }
 .sv-u ha-icon { --mdc-icon-size:min(2.6vw, 3.6vh); color:#fb923c; }
