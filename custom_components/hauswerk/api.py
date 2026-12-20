@@ -139,6 +139,7 @@ ROOM_SCHEMA = vol.Schema(
         vol.Optional("sun_dir"): _opt(vol.All(vol.Coerce(int), vol.Range(min=-1, max=359))),
         # Hinweis „Heizkörper bleibt kalt“ für diesen Raum (aus = keine Meldung, kein Hinweis, keine Entlüften-Aufgabe)
         vol.Optional("cold_watch"): _opt(bool),
+        vol.Optional("child_lock"): _opt(bool),
         # Fensterpause der CCU überlassen, wenn der Fensterkontakt direkt mit dem Thermostat verknüpft ist (Standard an)
         vol.Optional("window_ccu"): _opt(bool),
         vol.Optional("fireplace_entity"): _opt(ENTITY),

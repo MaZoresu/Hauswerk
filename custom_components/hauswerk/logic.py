@@ -1637,7 +1637,7 @@ EMOJI_WORDS: tuple[tuple[tuple[str, ...], str], ...] = (
     (("müll",), "🗑️"), (("waschmaschine",), "🧺"), (("trockner",), "👕"), (("spül", "geschirr"), "🍽️"),
     (("meldungen",), "📬"), ((" fertig",), "✅"), (("testnachricht", "hauswerk"), "👋"),
 )
-EMOJI_KINDS = {"window": "🪟", "offline": "📡", "frost": "❄️", "battery": "🪫", "cold": "🌡️", "curve": "📈", "vent": "🌬️",
+EMOJI_KINDS = {"window": "🪟", "offline": "📡", "frost": "❄️", "battery": "🪫", "cold": "🌡️", "curve": "📈", "childlock": "🔒", "vent": "🌬️",
                "vent_done": "🪟", "storm": "💨", "cover": "📡", "light_away": "💡", "light_offline": "📡",
                "mower": "🤖", "mower_care": "🔧", "mower_guard": "🧒", "irrigation": "💦", "irrigation_alarm": "🚰", "waste": "🗑️", "appliance": "✅",
                "smoke": "🔥", "water": "💧", "warn": "⚠️", "door": "🚪", "detector": "📵", "pollen": "🌼", "intruder": "🚨", "net": "🌐", "nas": "🗄️", "radio": "📡", "outage": "🔌", "problem": "⚠️", "fridge": "🧊", "frostout": "🥶", "uv": "☀️", "vacuum": "🧹", "vacuum_alarm": "🆘", "print": "🖨️", "print_alarm": "⚠️", "leave": "🏠", "bell": "🔔", "maint": "🔧", "weekly": "📰", "brief": "☀️", "updates": "🔄"}

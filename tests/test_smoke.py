@@ -7276,3 +7276,57 @@ def test_rollwerk_garagentor_nie_automatisch(hw):
         assert g["cover.garagentor"]["stop"] is True and g["cover.einfahrt"]["pos"] == 0
 
     asyncio.run(run())
+
+
+def test_kindersicherung_bediensperre(hw):
+    """Kindersicherung je Raum: Bediensperre am Thermostat-Gerät setzen, nach Aufheben wieder sperren und melden; aus → einmal aufheben."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        REG["climate.kz"] = types.SimpleNamespace(entity_id="climate.kz", device_id="dk", domain="climate", disabled_by=None, platform="homematicip_local")
+        REG["lock.kz_0"] = types.SimpleNamespace(entity_id="lock.kz_0", device_id="dk", domain="lock", disabled_by=None, platform="homematicip_local")
+        REG["lock.gb_0"] = types.SimpleNamespace(entity_id="lock.gb_0", device_id="dg", domain="lock", disabled_by=None, platform="homematicip_local")
+        hass.set("climate.kz", "heat", {"current_temperature": 20.5, "temperature": 21.0}, "WTH Kinderzimmer")
+        hass.set("lock.kz_0", "unlocked", name="WTH Kinderzimmer Sperre")
+        log, haus, ctl = await _setup(hw, hass)
+        room = {"id": "kz", "name": "Kinderzimmer", "type": "heizkoerper", "comfort": 21, "eco": 18,
+                "climates": ["climate.kz"], "windows": [], "enabled": True,
+                "schedule": [{"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "23:59"}]}
+        await ctl.async_save_room(room)
+        await ctl.async_evaluate()
+        cl = ctl.status()["rooms"]["kz"]["child_lock"]
+        assert cl == {"want": False, "locks": [{"id": "lock.kz_0", "name": "WTH Kinderzimmer Sperre", "locked": False, "state": "unlocked"}], "locked": False}
+        assert not [c for c in hass.calls if c[0] == "lock"]  # aus: Hauswerk fasst die Sperre nicht an
+        # einschalten → sperren
+        await ctl.async_save_room({**room, "child_lock": True})
+        await ctl.async_evaluate()
+        assert ("lock", "lock", {"entity_id": "lock.kz_0"}) in hass.calls
+        hass.set("lock.kz_0", "locked", name="WTH Kinderzimmer Sperre")
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["kz"]["child_lock"]["locked"] is True
+        # jemand hebt die Sperre auf → wieder sperren + Nachricht
+        n = len(hass.calls)
+        NOW[0] += timedelta(minutes=5)
+        hass.set("lock.kz_0", "unlocked", name="WTH Kinderzimmer Sperre")
+        await ctl.async_evaluate()
+        assert ("lock", "lock", {"entity_id": "lock.kz_0"}) in hass.calls[n:]
+        await asyncio.sleep(0)
+        assert any(h["title"] == "Kindersicherung aufgehoben" for h in haus.notify_hist)
+        hass.set("lock.kz_0", "locked", name="WTH Kinderzimmer Sperre")
+        await ctl.async_evaluate()
+        # ausschalten → einmal aufheben, danach nicht mehr anfassen
+        n = len(hass.calls)
+        await ctl.async_save_room({**room, "child_lock": False})
+        await ctl.async_evaluate()
+        assert ("lock", "unlock", {"entity_id": "lock.kz_0"}) in hass.calls[n:]
+        hass.set("lock.kz_0", "unlocked", name="WTH Kinderzimmer Sperre")
+        n = len(hass.calls)
+        await ctl.async_evaluate()
+        assert not [c for c in hass.calls[n:] if c[0] == "lock"]
+        return log
+
+    log = asyncio.run(run())
+    titles = [e["title"] for e in log.entries]
+    assert "Kindersicherung an" in titles and "Kindersicherung aufgehoben" in titles and "Kindersicherung aus" in titles

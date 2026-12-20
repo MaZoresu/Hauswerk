@@ -141,6 +141,8 @@ class Heizen:
     """Modul Heizen: hält Räume, Einstellungen und Laufzeitzustand und regelt die Thermostate."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, log: Protokoll, haus: Haus) -> None:
+        self._room_locks: dict[str, list[str]] = {}
+        self._lock_ids: set[str] = set()
         self.hass = hass
         self.entry = entry
         # Hauswerk-Kern: Anwesenheit, Urlaub, Wetter
@@ -379,6 +381,11 @@ class Heizen:
         self._kinds = {}
         self._find_duty_flags()
         self._find_valves()
+        self._find_locks()
+        if self._lock_ids:
+            prev = self._state_unsub
+            unsub2 = async_track_state_change_event(self.hass, sorted(self._lock_ids), self._on_lock_change)
+            self._state_unsub = (lambda: (prev and prev(), unsub2()))
         self._refs_at = 0.0
 
     def _find_duty_flags(self) -> None:
@@ -394,6 +401,69 @@ class Heizen:
                     e.entity_id for e in er.async_entries_for_device(registry, entry.device_id)
                     if e.domain == "binary_sensor" and "duty_cycle" in e.entity_id and e.disabled_by is None
                 ]
+
+    # ------------------------------------------------------------ Kindersicherung
+    def _find_locks(self) -> None:
+        """Bediensperren (lock-Entitäten) an den Geräten der Thermostate eines Raums, z. B. Homematic IP."""
+        registry = er.async_get(self.hass)
+        self._room_locks = {}
+        self._lock_ids = set()
+        for room_id, room in self.rooms.items():
+            found: list[str] = []
+            devs: set[str] = set()
+            for entity_id in list(room.get("climates") or []) + list(room.get("assist_entities") or []) + list(room.get("show_entities") or []):
+                entry = registry.async_get(entity_id)
+                if entry is not None and entry.device_id:
+                    devs.add(entry.device_id)
+            for dev in sorted(devs):
+                for e in er.async_entries_for_device(registry, dev):
+                    if e.domain == "lock" and e.disabled_by is None and e.entity_id not in found:
+                        found.append(e.entity_id)
+            if found:
+                self._room_locks[room_id] = found
+                self._lock_ids.update(found)
+
+    @callback
+    def _on_lock_change(self, event: Event) -> None:
+        """Sperre aufgehoben, obwohl sie gelten soll: beim nächsten Durchlauf sofort wieder sperren."""
+        new = event.data.get("new_state")
+        if new is not None and new.state == "unlocked" and any(
+                self.rooms.get(r, {}).get("child_lock") for r, ids in self._room_locks.items() if event.data["entity_id"] in ids):
+            self._schedule_eval()
+
+    async def _child_lock(self, room_id: str, room: dict, rt: dict, now: float) -> dict | None:
+        """Kindersicherung: Bediensperre am Thermostat halten (bzw. beim Ausschalten einmal aufheben)."""
+        locks = getattr(self, "_room_locks", {}).get(room_id) or []
+        if not locks:
+            return None
+        want = bool(room.get("child_lock"))
+        name = room.get("name") or room_id
+        sent = rt.setdefault("lock_sent", {})
+        items = []
+        for eid in locks:
+            st = self.hass.states.get(eid)
+            state = st.state if st is not None else "unavailable"
+            items.append({"id": eid, "name": self._name(eid), "locked": state == "locked", "state": state})
+            if want and state == "unlocked" and now - sent.get(eid, 0) >= 120:
+                if rt.get("lock_seen", {}).get(eid):
+                    text = f"{name}: Bediensperre an {self._name(eid)} wurde aufgehoben – Hauswerk sperrt wieder."
+                    self.log.add("manual", "Kindersicherung aufgehoben", text, room_id, name)
+                    self.haus.notify(f"childlock:{eid}", "childlock", "Kindersicherung aufgehoben", text, room_id, name)
+                else:
+                    self.log.add("manual", "Kindersicherung an", f"Bediensperre an {self._name(eid)} gesetzt", room_id, name)
+                sent[eid] = now
+                await self._call("lock", "lock", {"entity_id": eid})
+            elif not want and rt.get("lock_want") and state == "locked":
+                self.log.add("manual", "Kindersicherung aus", f"Bediensperre an {self._name(eid)} aufgehoben", room_id, name)
+                await self._call("lock", "unlock", {"entity_id": eid})
+            if state == "locked":
+                rt.setdefault("lock_seen", {})[eid] = want
+                if want:
+                    self.haus.clear(f"childlock:{eid}")
+            elif not want:
+                rt.setdefault("lock_seen", {}).pop(eid, None)
+        rt["lock_want"] = want
+        return {"want": want, "locks": items, "locked": all(i["locked"] for i in items)}
 
     # ------------------------------------------------------------ Ventile
     def _find_valves(self) -> None:
@@ -1868,6 +1938,10 @@ class Heizen:
                 await self._apply(room, rt, result, room_temp, now)
             except Exception:  # noqa: BLE001 - ein defektes Thermostat soll die anderen nicht stoppen
                 _LOGGER.exception("Fehler beim Regeln von %s", room.get("name"))
+            try:
+                result["child_lock"] = await self._child_lock(room_id, room, rt, now)
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Kindersicherung %s", room.get("name"))
 
         try:
             await self._demand(now)

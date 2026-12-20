@@ -4209,3 +4209,28 @@ def test_rollwerk_einstellungen_namen_lesbar(panel):
     w = p.js(f"{card}.querySelector('.hs-rh b').getBoundingClientRect().width")
     assert w > 60, f"Name nur {w}px breit"
     assert p.has('.rw-cc .rw-cc2 .badge')
+
+
+def test_kindersicherung_raum(panel):
+    """Raum › Regelung: Schalter „Kindersicherung“ nur mit Bediensperre am Gerät; Raumkarte zeigt das Schloss."""
+    p = panel
+    p.js(f"(id) => {EL}._openRoom({EL}._data.rooms[id])", "a1")
+    p.wait(200)
+    p.js(f"() => {{ {EL}._dialog.tab = 'control'; {EL}._renderDialog(); }}")
+    p.wait(200)
+    assert not p.has('[data-room="child_lock"]'), "ohne Sperre kein Schalter"
+    p.js(f"{EL}._dialog = null")
+    cl = "{ want: false, locked: false, locks: [{ id: 'lock.wz_0', name: 'WTH Wohnzimmer', locked: false, state: 'unlocked' }] }"
+    p.js(f"() => {{ const e = {EL}; e._status.rooms.a1 = {{ ...e._status.rooms.a1, child_lock: {cl} }}; e._memoGen++; e._openRoom(e._data.rooms.a1); }}")
+    p.wait(200)
+    p.js(f"() => {{ {EL}._dialog.tab = 'control'; {EL}._renderDialog(); }}")
+    p.wait(200)
+    assert p.has('[data-room="child_lock"]'), "Schalter fehlt"
+    assert "WTH Wohnzimmer: frei" in p.js(f"{EL}.shadowRoot.querySelector('[data-room=\"child_lock\"]').closest('label').innerText")
+    p.js(f"() => {{ const c = {EL}.shadowRoot.querySelector('[data-room=\"child_lock\"]'); c.checked = true; c.dispatchEvent(new Event('change', {{ bubbles: true }})); }}")
+    p.wait(100)
+    assert p.js(f"{EL}._dialog.room.child_lock") is True
+    p.js(f"{EL}._dialog = null")
+    p.js(f"() => {{ const e = {EL}; e._status.rooms.a1.child_lock = {{ want: true, locked: true, locks: [] }}; e._memoGen++; e._roomId = 'a1'; e._setView('room'); }}")
+    p.wait(300)
+    assert p.has('#room-a1 ha-icon[icon="mdi:lock"]'), "Schloss fehlt an der Raumkarte"

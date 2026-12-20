@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.106";
+const VERSION = "2026.12.107";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -125,6 +125,7 @@ const NK_KINDS = [
   { k: "frost", g: "Heizwerk", icon: "mdi:snowflake-thermometer", c: C.cool, title: "Frost erwartet", def: "normal", ex: ["Frost erwartet", "Tiefstwert −4 °C morgen (Grenze 0 °C)"], text: "Die Vorhersage der nächsten 3 Tage liegt unter der Grenze „Kälteeinbruch“ (Hauswerk › Wetter)." },
   { k: "battery", g: "Heizwerk", icon: "mdi:battery-alert-variant-outline", c: C.alert, title: "Batterie schwach", def: "normal", ex: ["Batterie schwach", "Fensterkontakt Bad (Bad): 12 %"], text: "Batterien an Thermostaten, Fensterkontakten und Raumsensoren. Die Grenze gilt auch für die Glocke." },
   { k: "cold", g: "Heizwerk", icon: "mdi:radiator-off", c: C.alert, title: "Heizkörper bleibt kalt", def: "normal", ex: ["Heizkörper bleibt kalt", "Küche: Ventil seit 1 Std. offen, Raum wird nicht wärmer"], text: "Ventil eine Stunde ≥ 90 % offen, Raum unter Soll und wird nicht wärmer – Luft, Ventilstift oder Heizung prüfen." },
+  { k: "childlock", g: "Heizwerk", icon: "mdi:lock-alert-outline", c: C.alert, title: "Kindersicherung aufgehoben", def: "normal", ex: ["Kindersicherung aufgehoben", "Kinderzimmer: Bediensperre am Wandthermostat wurde aufgehoben – Hauswerk sperrt wieder."], text: "Räume mit Kindersicherung (Raum › Regelung): Jemand hebt die Bediensperre am Thermostat auf, Hauswerk setzt sie gleich wieder." },
   { k: "curve", g: "Heizwerk", icon: "mdi:chart-bell-curve-cumulative", c: C.warm, title: "Heizkurve: Test beendet", def: "normal", ex: ["Heizkurve: Test beendet", "Steilheit 1,1 passt – alle Räume werden so warm wie vorher."], text: "Eine Woche nach dem Ändern der Heizkurve (Heizwerk › Therme): passt sie, oder wird ein Raum seltener warm?" },
   { k: "vent", g: "Lüften", icon: "mdi:weather-windy", c: C.air, title: "Lüften empfohlen", def: "off", ex: ["Lüften empfohlen", "Bad: Luftfeuchte 72 % – 10 Min. stoßlüften"], text: "Feucht, Schimmelgefahr, CO₂ oder morgens – mit empfohlener Dauer, einmal je Anlass." },
   { k: "vent_done", g: "Lüften", icon: "mdi:window-closed-variant", c: C.alert, title: "Fenster schließen", def: "normal", ex: ["Fenster schließen", "Bad: genug gelüftet (10 Min. um)"], text: "Zeit um, Feuchte gesunken oder Raum ausgekühlt. Je Raum höchstens 2× am Tag gesendet, danach nur unter der Glocke." },
@@ -4867,6 +4868,8 @@ class HauswerkPanel extends HTMLElement {
     // Fußbodenheizung: nur das Symbol, solange sie heizt (Details als Quickinfo)
     if (dv.floor?.on) icons.push(si("mdi:heating-coil", "#f97316", `${dv.floor.label} heizt – ${dv.floor.names}`));
     if (s.assist?.on) icons.push(si("mdi:radiator", "#f97316", "Heizkörper hilft nach (Mischbetrieb)"));
+    const cl = s.child_lock;
+    if (cl?.want) icons.push(si(cl.locked ? "mdi:lock" : "mdi:lock-open-alert", cl.locked ? "#38bdf8" : "var(--mc-warn, #f59e0b)", cl.locked ? "Kindersicherung: Thermostat gesperrt" : "Kindersicherung: wird gerade gesperrt"));
     const hum = humidityInfo(s.humidity);
     if (hum) icons.push(si(hum.i, hum.t ? hum.c : "var(--muted)", `Luftfeuchte ${fmt(s.humidity, 0)} %${hum.t ? " – " + hum.t : ""}`, `${fmt(s.humidity, 0)} %`));
     const tr = !["aus", "fenster", "sommer", "entkalken", "warm", "boost"].includes(mode) ? trend(s.room_temp, s.target) : null;
@@ -15282,6 +15285,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
 
       control: () => `
         ${r.type !== "flaeche" ? check("cold_watch", "mdi:radiator-off", "Melden, wenn der Heizkörper kalt bleibt", "Ventil eine Stunde offen, Raum wird nicht wärmer → Hinweis, Nachricht und Aufgabe „entlüften“. Aus, wenn sich daran nichts ändern lässt.", { on: r.cold_watch !== false }) : ""}
+        ${this._status?.rooms?.[r.id]?.child_lock ? check("child_lock", "mdi:lock-outline", "Kindersicherung", `Bediensperre am Thermostat: Am Gerät lässt sich nichts verstellen, Hauswerk und die App regeln weiter. Wird die Sperre aufgehoben, setzt Hauswerk sie wieder und meldet es. (${this._status.rooms[r.id].child_lock.locks.map((l) => `${esc(l.name)}: ${l.locked ? "gesperrt" : "frei"}`).join(" · ")})`) : ""}
         ${check("manual_device", "mdi:hand-back-right-outline", "Am Gerät gedreht übernehmen", "Dreht jemand am Thermostat selbst, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_device !== false })}
         ${check("manual_ui", "mdi:cellphone-cog", "In Home Assistant geändert übernehmen", "Ändert jemand das Thermostat in Home Assistant oder der App, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_ui !== false })}
         ${r.type === "heizkoerper" ? check("compensation", "mdi:thermometer-plus", "Nach Raumsensor nachführen", "Misst das Thermostat am Heizkörper zu warm, wird der Sollwert um die Differenz (max. 4 °C) angehoben.", { disabled: !r.temp_sensor }) : ""}
