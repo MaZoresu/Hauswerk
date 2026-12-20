@@ -510,6 +510,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("hd_dev_pct"): vol.All(vol.Coerce(int), vol.Range(min=1, max=50)),
         vol.Optional("hd_dev_hours"): vol.All(vol.Coerce(int), vol.Range(min=0, max=500)),
         vol.Optional("hd_ent_watch"): bool,
+        vol.Optional("hd_ent_ha"): bool,
         vol.Optional("hd_dev_ignore"): vol.All([vol.All(str, vol.Length(max=120), vol.Match(r"^auto:(dev|bat):"))], vol.Length(max=300)),
         vol.Optional("hd_weekly"): bool,
         vol.Optional("hd_weekly_day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=6)),
@@ -1046,6 +1047,36 @@ async def ws_ack(hass: HomeAssistant, connection, msg) -> None:
         return
     pulled = haus.board_ack_set(msg["key"], msg["on"], msg.get("title") or "", _who(connection) or "", msg.get("dev") or "", msg.get("minutes"))
     connection.send_result(msg["id"], {"acks": haus.board_acks(), "pulled": len(pulled)})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/tagesplan"})
+@websocket_api.async_response
+async def ws_tagesplan(hass: HomeAssistant, connection, msg) -> None:
+    """Tagesablauf: was Hauswerk heute vorhat (alle Module auf einer Zeitleiste)."""
+    from . import tagesplan  # noqa: PLC0415
+    if _haus(hass) is None:
+        connection.send_error(msg["id"], "not_ready", "Hauswerk startet noch")
+        return
+    connection.send_result(msg["id"], tagesplan.build(hass))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/tagesplan/skip",
+                                  vol.Required("keys"): vol.All([vol.All(str, vol.Length(min=3, max=200))], vol.Length(min=1, max=60)),
+                                  vol.Optional("on", default=True): bool, vol.Optional("title", default=""): vol.All(str, vol.Length(max=200))})
+@require_editor
+@websocket_api.async_response
+async def ws_tagesplan_skip(hass: HomeAssistant, connection, msg) -> None:
+    """Schritt im Tagesablauf für heute überspringen bzw. wieder zulassen."""
+    from . import tagesplan  # noqa: PLC0415
+    haus = _haus(hass)
+    if haus is None:
+        connection.send_error(msg["id"], "not_ready", "Hauswerk startet noch")
+        return
+    by = _who(connection) or ""
+    haus.plan_skip_set(msg["keys"], msg["on"], msg.get("title") or "", by)
+    title = msg.get("title") or "Schritt"
+    haus.log.add("settings", f"Tagesablauf: {title} {'übersprungen' if msg['on'] else 'wieder aktiv'}", f"heute{f' · {by}' if by else ''}", module="haus")
+    connection.send_result(msg["id"], tagesplan.build(hass))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/brief", vol.Optional("send", default=False): bool,
@@ -2097,6 +2128,8 @@ COMMANDS = (
     ws_perf_reset,
     ws_appliance_action,
     ws_ack,
+    ws_tagesplan,
+    ws_tagesplan_skip,
 )
 
 

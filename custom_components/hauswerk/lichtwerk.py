@@ -618,8 +618,11 @@ class Lichtwerk:
                 if on != rt.get("latch"):
                     crossed = (on, reason)
             else:
+                skipped = getattr(self.haus, "plan_skipped", None)
                 for m, action, reason in ev_today:
                     if lo < m <= now_min:
+                        if skipped is not None and skipped(f"lw:{eid}:{action}:{round(m)}"):
+                            continue  # Tagesablauf: heute übersprungen
                         crossed = (action == "on", reason)
         # lebende Auslöser: Helligkeit, Entität, Rollläden (Flanken)
         lux = self._lux(prof)

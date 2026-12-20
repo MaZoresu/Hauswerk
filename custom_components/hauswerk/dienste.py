@@ -98,6 +98,7 @@ HD_DEFAULTS: dict[str, Any] = {
     "hd_tasks": [],               # [{id, name, icon, days, last, months, use, person, pro, …}]
     "hd_calendar": None,          # Kalender, in den Termine beim Fachbetrieb eingetragen werden (calendar.…)
     "hd_bat_auto": True,          # Batteriewechsel selbst erkennen und in Battery Notes eintragen (nur nach „Batterie schwach“)
+    "hd_ent_ha": True,            # dazu eigene Automationen, Skripte und Dashboards (wie „Watchman“): fehlende Entitäten und Aktionen
     "hd_ent_watch": True,         # in Hauswerk eingetragene Entitäten, die nicht verfügbar sind → Aufgabe + Nachricht
     "hd_dev": True,               # Home Assistant nach Wartung in Geräten durchsuchen (Saugroboter, Mäher, Filter, Batterien …)
     "hd_dev_pct": 10,             # fällig ab so viel % Rest
@@ -194,6 +195,8 @@ class Dienste:
             self._health_memo = None
         if {"hd_dev", "hd_dev_ignore"} & set(settings):
             self._scan_devices(force=True)
+        if {"hd_ent_ha", "hd_ent_watch"} & set(settings):
+            self.hass.async_create_task(self._async_ha_scan(force=True))
         if "hd_tasks" in settings or "hd_calendar" in settings:
             self.hass.async_create_task(self._async_export_appts())
 
@@ -244,6 +247,7 @@ class Dienste:
         await self._async_weekly()
         await self._async_brief()
         self._autos_scan()
+        await self._async_ha_scan()
         await self._async_yearly()
         self._check_updates()
 
@@ -912,17 +916,49 @@ class Dienste:
         for k in [k for k, v in ack.items() if v < now]:
             ack.pop(k, None)
         out = []
-        for b in vergeben.bad(self.hass, cache[1], now, miss):
+
+        def since_txt(t0: float) -> str:
+            h = (now - t0) / 3600
+            return f"seit {h / 24:.0f} Tagen" if h >= 48 else f"seit {h:.0f} Std." if h >= 1 else "seit kurzem"
+
+        def where_txt(where: list[str]) -> str:
+            return f"{', '.join(where[:2])}{' …' if len(where) > 2 else ''}"
+
+        found = vergeben.bad(self.hass, cache[1], now, miss)
+        ha = getattr(self, "_ha_used", None) if self.settings.get("hd_ent_ha", True) is not False else None
+        if ha is not None:
+            own = set(cache[1])
+            found += vergeben.bad(self.hass, {e: w for e, w in ha[0].items() if e not in own}, now,
+                                  self._persist.setdefault("ent_missing_ha", {}), vergeben.GRACE_HA_S)
+        for b in found:
             if b["entity"] in ack:
                 continue
-            h = (now - b["since"]) / 3600
-            since = f"seit {h:.0f} Std." if h >= 1 else "seit kurzem"
-            if h >= 48:
-                since = f"seit {h / 24:.0f} Tagen"
             out.append({"id": f"auto:ent:{b['entity']}", "name": f"Entität nicht verfügbar: {b['name']}", "ent_name": b["name"], "icon": "mdi:link-variant-off",
                         "auto": True, "dev": True, "left": 0, "entity": b["entity"], "group": "ent",
-                        "note": f"{b['entity']} {b['state']} {since} · genutzt in {', '.join(b['where'][:2])}{' …' if len(b['where']) > 2 else ''}"})
+                        "note": f"{b['entity']} {b['state']} {since_txt(b['since'])} · genutzt in {where_txt(b['where'])}"})
+        if ha is not None:
+            for a in vergeben.missing_actions(self.hass, ha[1], now, self._persist.setdefault("act_missing", {})):
+                if f"act:{a['action']}" in ack:
+                    continue
+                out.append({"id": f"auto:act:{a['action']}", "name": f"Aktion fehlt: {a['action']}", "ent_name": a["action"], "icon": "mdi:play-circle-outline",
+                            "auto": True, "dev": True, "left": 0, "group": "act",
+                            "note": f"gibt es nicht (mehr) {since_txt(a['since'])} · genutzt in {where_txt(a['where'])}"})
         return out
+
+    async def _async_ha_scan(self, force: bool = False) -> None:
+        """Alle 30 Min.: Entitäten und Aktionen aus Automationen, Skripten und Dashboards (wie „Watchman“)."""
+        from . import vergeben  # noqa: PLC0415
+        if self.settings.get("hd_ent_watch") is False or self.settings.get("hd_ent_ha", True) is False:
+            self._ha_used = None
+            return
+        now = dt_util.utcnow().timestamp()
+        if not force and getattr(self, "_ha_used", None) is not None and now - getattr(self, "_ha_at", 0) < 1800:
+            return
+        self._ha_at = now
+        try:
+            self._ha_used = await vergeben.async_collect_ha(self.hass)
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Vergeben: Automationen/Dashboards nicht lesbar", exc_info=True)
 
     def dev_found(self) -> list[dict[str, Any]]:
         """Für die Einstellungen: alles, was in den Geräten gefunden wurde (auch ausgeblendet)."""
@@ -1035,21 +1071,25 @@ class Dienste:
         today = dt_util.now().date()
         local = dt_util.now()
         tasks = self.tasks()
-        # nicht verfügbare Entitäten: eine gemeinsame Nachricht statt je Entität
-        ents = [t for t in tasks if t.get("group") == "ent" and t.get("left") == 0]
+        # nicht verfügbare Entitäten bzw. fehlende Aktionen: je eine gemeinsame Nachricht statt je Eintrag
+        told = getattr(self, "_ent_told", None)
+        if not isinstance(told, dict):
+            told = self._ent_told = {}
+        for grp, title in (("ent", "Entität nicht verfügbar"), ("act", "Aktion fehlt")):
+            ents = [t for t in tasks if t.get("group") == grp and t.get("left") == 0]
+            for t in tasks:
+                if t.get("group") == grp:
+                    self.haus.clear(f"maint:{t['id']}")
+            ids = {t["id"] for t in ents}
+            if ids != told.get(grp, set()):
+                self.haus.clear(f"maint:{grp}")  # andere Einträge als zuletzt → neue Nachricht (ersetzt die alte auf dem Handy)
+                told[grp] = ids
+            if ents:
+                names = list(dict.fromkeys(t.get("ent_name") or t["name"] for t in ents))
+                self.haus.notify(f"maint:{grp}", "maint", title,
+                                 ", ".join(names[:8]) + (f" und {len(names) - 8} weitere" if len(names) > 8 else ""))
         for t in tasks:
-            if t.get("group") == "ent":
-                self.haus.clear(f"maint:{t['id']}")
-        ids = {t["id"] for t in ents}
-        if ids != getattr(self, "_ent_told", set()):
-            self.haus.clear("maint:ent")  # andere Entitäten als zuletzt → neue Nachricht (ersetzt die alte auf dem Handy)
-            self._ent_told = ids
-        if ents:
-            names = list(dict.fromkeys(t.get("ent_name") or t["name"] for t in ents))
-            self.haus.notify("maint:ent", "maint", "Entität nicht verfügbar",
-                             ", ".join(names[:8]) + (f" und {len(names) - 8} weitere" if len(names) > 8 else ""))
-        for t in tasks:
-            if t.get("group") == "ent":
+            if t.get("group") in ("ent", "act"):
                 continue
             if t.get("dev") and not t.get("bat"):
                 key = f"maint:{t['id']}"
@@ -1099,9 +1139,10 @@ class Dienste:
             for old in list(self._photos)[:-PHOTO_KEEP]:
                 self._photos.pop(old, None)
             self._photo_store.async_delay_save(lambda: {"photos": self._photos}, 5)
-        if task_id.startswith("auto:ent:"):
-            # „Erledigt“: einen Tag Ruhe; ist die Entität dann noch weg, kommt die Aufgabe wieder
-            self._persist.setdefault("entack", {})[task_id[9:]] = dt_util.utcnow().timestamp() + 86400
+        if task_id.startswith(("auto:ent:", "auto:act:")):
+            # „Erledigt“: einen Tag Ruhe; ist die Entität bzw. Aktion dann noch weg, kommt die Aufgabe wieder
+            key = task_id[9:] if task_id.startswith("auto:ent:") else f"act:{task_id[9:]}"
+            self._persist.setdefault("entack", {})[key] = dt_util.utcnow().timestamp() + 86400
             self._save()
             self.haus.clear(f"maint:{task_id}")
             return

@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.98 – 20. Dezember 2026
+
+- **Tagesablauf: was Hauswerk heute vorhat.** Neue Seite unter „Mehr“ › Tagesablauf (und als Karte „Hauswerk heute“ auf der Seite Termine): alle festen Schritte des Tages auf einer Zeitleiste – Heizzeiten je Raum (gleiche Zeiten zusammengefasst), gute Lüftzeiten, Rollläden öffnen/beschatten/schließen je Profil, Licht an/aus nach Uhrzeit oder Sonne, Standby aus und Überschuss-Geräte, Gießen und Mähen, Bildschirmzeit. Eine rote Linie zeigt „jetzt“, Vergangenes ist eingeklappt, oben steht der nächste Schritt; Filter je Modul. Ein Tipp auf einen Schritt öffnet das Modul.
+- **Schritte für heute auslassen.** Rollladen öffnen, beschatten oder schließen, Licht an/aus, Standby aus, Start eines Überschuss-Geräts und das Gießen lassen sich mit „Auslassen“ für heute überspringen – gilt für alle Geräte bis Mitternacht, steht im Protokoll und lässt sich mit „wieder an“ zurücknehmen.
+- **Wartung prüft auch deine Automationen, Skripte und Dashboards** (wie die Integration „Watchman“): Entitäten, die dort stehen und gelöscht oder umbenannt sind (nach 30 Min.) bzw. seit einem Tag nicht verfügbar, erscheinen als „Entität nicht verfügbar“ mit Ort (z. B. „Automation › Klingel“, „Dashboard › Übersicht“). Aktionen, die es nicht mehr gibt (z. B. eine Nachricht an ein altes Handy), melden sich gesammelt als „Aktion fehlt“ – als Aufgabe, Nachricht und Zeile im Morgen-Briefing. Ausgeschaltete Automationen und Templates zählen nicht. Abschaltbar unter Wartung › Einstellungen › „Auch Automationen, Skripte und Dashboards prüfen“.
+
 ## 2026.12.97 – 20. Dezember 2026
 
 - Nicht verfügbare Entitäten werden gesammelt gemeldet: im Morgen-Briefing eine Zeile „Entität nicht verfügbar: Fensterlampe Küche, Fensterlampe Wohnzimmer, …“ (statt bei jeder einzeln „Entität nicht verfügbar:“ unter „Wartung fällig“), als Nachricht eine gemeinsame „Entität nicht verfügbar“ mit allen Namen – kommt eine dazu oder fällt eine weg, ersetzt eine neue Nachricht die alte.

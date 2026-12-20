@@ -198,6 +198,9 @@ class KwControl:
         delay = float(r.get("delay") if r.get("delay") is not None else 5) * 60
         win = in_window(mins, r.get("from") or "09:00", r.get("to") or "18:00")
         avail = available(export, charge, soc, float(r.get("soc") or 0))
+        if not st.get("by_us") and getattr(self.haus, "plan_skipped", None) is not None and self.haus.plan_skipped(f"kw:start:{eid}"):
+            st["why"] = "heute im Tagesablauf übersprungen"
+            return
         if mode == "run" and dom in ONOFF:
             is_on = state is not None and state.state == "on"
             if st["by_us"] and not is_on and state is not None and state.state not in BAD:
@@ -308,6 +311,9 @@ class KwControl:
         if night and self.sb_day.get("off") != (today if mins >= off else (now - timedelta(days=1)).date().isoformat()):
             self.sb_day["off"] = today if mins >= off else (now - timedelta(days=1)).date().isoformat()
             self.sb_day.pop("back", None)
+            if getattr(self.haus, "plan_skipped", None) is not None and self.haus.plan_skipped("kw:standby"):
+                self.log.add("appliance", "Standby aus übersprungen", "heute im Tagesablauf ausgelassen", module="kraftwerk")
+                return
             limit = float(p.get("kw_standby_max") or 10)
             done, busy = [], []
             for eid in items:

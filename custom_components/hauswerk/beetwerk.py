@@ -1388,6 +1388,8 @@ class Beetwerk:
             return skip_all("winter", "Winterpause")
         if (self._persist.get("skip_until") or "") >= today:
             return skip_all("skip", "Gießplan ausgesetzt")
+        if getattr(self.haus, "plan_skipped", None) is not None and self.haus.plan_skipped("bw:water"):
+            return skip_all("skip", "heute im Tagesablauf übersprungen")
         temp = self.haus.outside_temp()
         frost = float(self.settings.get("bw_water_frost") if self.settings.get("bw_water_frost") is not None else 3)
         if temp is not None and temp < frost:

@@ -4045,3 +4045,57 @@ def test_schoner_stuendliche_vorhersage(tablet):
     assert len(cells) == 8 and cells[0].startswith("Jetzt") and " Uhr" in cells[1], cells
     assert any("%" in c for c in cells), cells  # Regenrisiko im Mock ab Stunde 4
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('#saver .sv-fc i.wet').length") >= 1
+
+
+def test_tagesablauf_seite(panel):
+    """Tagesablauf: Zeitleiste aller Module mit „jetzt“-Linie, Filter, Vergangenes aufklappen, „Auslassen“ (zentral, mit Toast)
+    und „wieder an“; Karte auf Termine und Kachel unter „Mehr“."""
+    p = panel
+    p.view("day")
+    p.wait(500)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    assert "jetzt" in txt and "Schritte heute" in txt, txt
+    assert p.has(".dpl .dp-r") and p.has(".dp-now")
+    items = p.js(f"{EL}._dayPlan.items")
+    fut = [i for i, x in enumerate(items) if not x["past"] and x["keys"]]
+    if fut:
+        i = fut[0]
+        p.click(f'[data-action="day-skip"][data-i="{i}"][data-on="1"]')
+        p.wait(300)
+        sk = [m for m in p.sent() if m.get("type") == "hauswerk/tagesplan/skip"]
+        assert sk and sk[-1]["keys"] == items[i]["keys"] and sk[-1]["on"] is True
+        assert p.js(f"{EL}._dayPlan.items[{i}].skipped") is True
+        assert p.has(f'[data-action="day-skip"][data-i="{i}"][data-on="0"]')
+        p.click(f'[data-action="day-skip"][data-i="{i}"][data-on="0"]')
+        p.wait(300)
+        assert p.js(f"{EL}._dayPlan.items[{i}].skipped") is False
+    # Filter
+    p.click('[data-action="day-flt"][data-m="rollwerk"]')
+    rows = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.dpl .dp-r')].map((r) => r.innerText)")
+    assert rows == [] or all("Rollwerk" in r for r in rows), rows
+    p.click('[data-action="day-flt"][data-m=""]')
+    # Vergangenes
+    if p.has('[data-action="day-past"]'):
+        n = len(p.js(f"[...{EL}.shadowRoot.querySelectorAll('.dpl .dp-r')]"))
+        p.click('[data-action="day-past"]')
+        assert len(p.js(f"[...{EL}.shadowRoot.querySelectorAll('.dpl .dp-r')]")) > n
+    # Termine: Karte „Hauswerk heute“, unter „Mehr“ die Kachel
+    p.view("agenda")
+    p.wait(300)
+    assert "Hauswerk heute" in p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    more = p.js(f"{EL}._bnMorePop().body")
+    assert 'data-tab="day"' in more and "Tagesablauf" in more
+    p.ok("Tagesablauf")
+
+
+def test_wartung_automationen_pruefen(panel):
+    """Wartung einstellen: „Auch Automationen, Skripte und Dashboards prüfen“ (nur mit „Vergebene Entitäten prüfen“)."""
+    p = panel
+    p.js(f"() => {{ const e = {EL}; (e._settings || e._data.settings).hd_ent_watch = true; e._openPop('mset'); }}")
+    p.wait(300)
+    assert p.has('#pop input[data-set="hd_ent_ha"]')
+    assert "Automationen, Skripte und Dashboards" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"() => {{ const e = {EL}; (e._settings || e._data.settings).hd_ent_watch = false; e._renderPop(); }}")
+    p.wait(200)
+    assert not p.has('#pop input[data-set="hd_ent_ha"]')
+    p.ok("Wartung einstellen")

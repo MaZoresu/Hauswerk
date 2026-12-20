@@ -465,6 +465,28 @@ const hass = {
     if (msg.type === "frontend/set_user_data" || msg.type === "frontend/set_system_data") { (window.hwFront = window.hwFront || {})[msg.type.slice(13)] = msg.value; return null; }
     if (msg.type === "hauswerk/heizen/get") return { settings, rooms, plans: {}, target_sensors: {}, status, defaults, modes: {}, is_admin: true, user_admin: true, rollwerk: { covers: rwCovers, profiles: rwProfiles, status: rwStatus }, lichtwerk: { lights: lwLights, profiles: lwProfiles, status: lwStatus, automations: [{ entity_id: "automation.nachtlicht", name: "Auto_Nachtlicht", state: "on" }] } };
     if (msg.type === "hauswerk/rollwerk/command") return null;
+    if (msg.type === "hauswerk/tagesplan" || msg.type === "hauswerk/tagesplan/skip") {
+      window.__dpSkip = window.__dpSkip || {};
+      if (msg.type === "hauswerk/tagesplan/skip") for (const k of msg.keys) { if (msg.on === false) delete window.__dpSkip[k]; else window.__dpSkip[k] = "Jens"; }
+      const n = new Date(), nm = n.getHours() * 60 + n.getMinutes();
+      const C = { heizen: "#f97316", lueften: "#14b8a6", rollwerk: "#6366f1", lichtwerk: "#eab308", kraftwerk: "#22c55e", beetwerk: "#65a30d", netzwerk: "#8b5cf6" };
+      const N = { heizen: "Heizwerk", lueften: "Lüften", rollwerk: "Rollwerk", lichtwerk: "Lichtwerk", kraftwerk: "Kraftwerk", beetwerk: "Beetwerk", netzwerk: "Netzwerk" };
+      const raw = [
+        [360, "heizen", "mdi:radiator", "Bad, Küche heizt auf 21 °C", "Komfort laut Heizplan", [], "overview"],
+        [420, "rollwerk", "mdi:window-shutter-open", "Wohnzimmer, Küche +2 öffnen", "Profil Standard · 4 Rollläden", ["rw:standard:open"], "shutters", true],
+        [450, "lichtwerk", "mdi:lightbulb-off-outline", "Licht aus: Flur, Küche", "Sonne über 1°", ["lw:light.flur:off:450", "lw:light.kueche:off:450"], "lights"],
+        [600, "lueften", "mdi:window-open-variant", "Gute Zeit zum Lüften", "10 Min. stoßlüften · draußen 4 °C", [], "vent"],
+        [660, "kraftwerk", "mdi:play-circle-outline", "Spülmaschine starten – spätestens", "vorher, sobald genug Sonnenstrom da ist (ab 09:00)", ["kw:start:button.spuelmaschine"], "kwflow"],
+        [990, "lichtwerk", "mdi:lightbulb-on-outline", "Licht an: Flur, Küche", "Sonne unter -1°", ["lw:light.flur:on:990", "lw:light.kueche:on:990"], "lights"],
+        [1020, "rollwerk", "mdi:window-shutter", "Wohnzimmer, Küche +2 schließen", "Profil Standard · 4 Rollläden", ["rw:standard:close"], "shutters", true],
+        [1170, "netzwerk", "mdi:web-off", "Internet aus: Kinder", "Bildschirmzeit", [], "network"],
+        [1320, "heizen", "mdi:radiator-disabled", "Bad, Küche zurück auf 18 °C", "Eco laut Heizplan", [], "overview"],
+        [1410, "kraftwerk", "mdi:power-plug-off-outline", "Standby aus: 3 Steckdosen", "TV, Router-Ecke, Drucker", ["kw:standby"], "kwdev"],
+      ];
+      const items = raw.map(([m, mod, icon, title, sub, keys, tab, approx]) => ({ min: m, at: `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`, mod, icon, title, sub, keys, tab, approx: !!approx,
+        past: m <= nm, skipped: keys.length > 0 && keys.every((k) => window.__dpSkip[k]), skip_by: keys.some((k) => window.__dpSkip[k]) ? "Jens" : null, color: C[mod], mod_name: N[mod] }));
+      return { day: n.toISOString().slice(0, 10), now: nm, items, mods: Object.keys(C).filter((k) => items.some((i) => i.mod === k)) };
+    }
     if (msg.type === "hauswerk/ack") { status.acks = status.acks || {}; if (msg.on === false) delete status.acks[msg.key]; else status.acks[msg.key] = { by: "Jens", dev: msg.dev, at: Math.round(Date.now() / 1000), title: msg.title, ...(msg.minutes ? { until: Math.round(Date.now() / 1000) + msg.minutes * 60 } : {}) }; return { acks: status.acks, pulled: 0 }; }
     if (msg.type === "hauswerk/rollwerk/scene") { const sc = (settings.rw_scenes || []).find((x) => x.id === msg.scene); if (msg.on) rwStatus.scenes_on[msg.scene] = sc?.until || "23:00"; else delete rwStatus.scenes_on[msg.scene]; return rwStatus; }
     if (msg.type === "hauswerk/rollwerk/learn") { rwStatus.learn = rwStatus.learn.filter((x) => x.id !== msg.suggestion); return rwStatus; }

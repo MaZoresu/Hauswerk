@@ -236,10 +236,13 @@ class Briefing:
             if types:
                 out.append((lvl, f"{word} Müllabfuhr: {_names(types)}"))
         tasks = [t for t in self.hd.tasks() if t.get("left") is not None and t["left"] <= 0]
-        due = [t["name"] for t in tasks if t.get("group") != "ent"]
+        due = [t["name"] for t in tasks if t.get("group") not in ("ent", "act")]
         ents = [t.get("ent_name") or t["name"] for t in tasks if t.get("group") == "ent"]
+        acts = [t.get("ent_name") or t["name"] for t in tasks if t.get("group") == "act"]
         if ents:  # nicht verfügbare Entitäten gesammelt in einer Zeile
             out.append((TODO, "Entität nicht verfügbar: " + _names(ents, 5)))
+        if acts:
+            out.append((TODO, "Aktion fehlt: " + _names(acts, 5)))
         if due:
             out.append((TODO, "Wartung fällig: " + _names(due)))
         return out

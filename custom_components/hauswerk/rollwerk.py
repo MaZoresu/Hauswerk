@@ -996,6 +996,10 @@ class Rollwerk:
             target, reason, cat = None, "heute schon einmal geöffnet", "none"
         if "prevent_closing_multiple_times" in behavior and cat == "close" and rt.get("auto_closed_on") == today and rt.get("sent_cat") != "close":
             target, reason, cat = None, "heute schon einmal geschlossen", "none"
+        # Tagesablauf: diesen Schritt für heute übersprungen (Öffnen, Schließen, Beschattung je Profil)
+        if cat in ("open", "close", "shading") and getattr(self.haus, "plan_skipped", None) is not None \
+                and self.haus.plan_skipped(f"rw:{(self.covers.get(entity_id) or {}).get('profile') or 'standard'}:{cat}"):
+            target, reason, cat = None, "heute übersprungen (Tagesablauf)", "none"
 
         # Fenster/Tür: offen = Aussperrschutz (nicht herunter) bzw. volle Lüftung, gekippt = Lüftungsstellung
         opens, tilts, _src = self.contacts(entity_id)

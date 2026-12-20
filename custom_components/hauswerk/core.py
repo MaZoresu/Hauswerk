@@ -217,6 +217,8 @@ class Haus:
         self._acked = dict(stored.get("notify_acked") or {})
         # Quittiert (Tablet, Handy, Panel): gilt für alle Geräte bis Mitternacht {day, keys: {key: {by, dev, at, title}}}
         self.board_ack: dict[str, Any] = stored.get("board_ack") or {"day": "", "keys": {}}
+        # Tagesablauf: heute übersprungene Schritte der Module {day, keys: {key: {by, at, title}}}
+        self.plan_skip: dict[str, Any] = stored.get("plan_skip") or {"day": "", "keys": {}}
         self._sent_title: dict[str, str] = dict(stored.get("notify_titles") or {})
         # Wiederholsperre übersteht den Neustart – sonst kommt z. B. „nicht erreichbar“ nach jedem Neustart erneut
         self._sent = {k: v for k, v in (stored.get("notify_sent") or {}).items() if now - v < NOTIFY_REPEAT}
@@ -229,7 +231,7 @@ class Haus:
 
     def _data(self) -> dict:
         return {"settings": self.settings, "notify_health": self.notify_health, "notify_hist": self.notify_hist[-40:],
-                "notify_actions": self._actions, "notify_acked": self._acked, "notify_sent": self._sent, "board_ack": getattr(self, "board_ack", {}), "notify_titles": getattr(self, "_sent_title", {}), "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
+                "notify_actions": self._actions, "notify_acked": self._acked, "notify_sent": self._sent, "board_ack": getattr(self, "board_ack", {}), "plan_skip": getattr(self, "plan_skip", {}), "notify_titles": getattr(self, "_sent_title", {}), "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
                 "live": getattr(self, "_live", {}), "pushes": getattr(self, "_pushes", {})}
 
     def _save(self) -> None:
@@ -1091,6 +1093,28 @@ class Haus:
         if self.board_ack.get("day") != day:
             self.board_ack = {"day": day, "keys": {}}
         return self.board_ack["keys"]
+
+    # ------------------------------------------------------------ Tagesablauf: Schritte für heute überspringen
+    def plan_skips(self) -> dict[str, dict]:
+        """Heute übersprungene Schritte (Rollladen öffnen, Licht an, Standby aus …); um Mitternacht leer."""
+        day = dt_util.now().date().isoformat()
+        ps = getattr(self, "plan_skip", None) or {}
+        if ps.get("day") != day:
+            ps = self.plan_skip = {"day": day, "keys": {}}
+        return ps["keys"]
+
+    def plan_skipped(self, key: str) -> bool:
+        return key in self.plan_skips()
+
+    def plan_skip_set(self, keys: list[str], on: bool, title: str = "", by: str = "") -> None:
+        cur = self.plan_skips()
+        now = round(dt_util.utcnow().timestamp())
+        for k in keys:
+            if on:
+                cur[k] = {"by": by[:40], "at": now, "title": title[:120]}
+            else:
+                cur.pop(k, None)
+        self._save()
 
     def board_ack_set(self, key: str, on: bool, title: str = "", by: str = "", dev: str = "", minutes: int | None = None) -> list[str]:
         """Hinweis quittieren bzw. wieder zeigen. Beim Quittieren passende Nachrichten auf den Handys zurückziehen

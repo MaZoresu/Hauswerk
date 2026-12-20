@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -6815,5 +6815,180 @@ def test_vergebene_entitaet_nicht_verfuegbar(hw):
         # abschaltbar
         await hd.async_save_settings({"hd_ent_watch": False}, by="Test")
         assert not [x for x in hd.tasks() if x["id"].startswith("auto:ent:")]
+
+    asyncio.run(run())
+
+
+def test_watchman_automationen_skripte_dashboards(hw):
+    """Wie „Watchman“: Entitäten und Aktionen aus eingeschalteten Automationen, Skripten und Dashboards – gelöscht nach 30 Min.,
+    nicht verfügbar erst nach einem Tag; Templates und Text zählen nicht; Aktionen, die es nicht gibt → „Aktion fehlt“."""
+    V = importlib.import_module("hw.vergeben")
+
+    class Dash:
+        def __init__(self, cfg, meta=None, fail=False):
+            self.cfg, self.config, self.fail = cfg, meta, fail
+
+        async def async_load(self, force):
+            if self.fail:
+                raise RuntimeError("auto-generated")
+            return self.cfg
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 20, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("automation.klingel", "on", {"friendly_name": "Klingel"}, "Klingel")
+        hass.set("automation.alt", "off", {"friendly_name": "Alt"}, "Alt")
+        hass.set("script.gute_nacht", "off", {"friendly_name": "Gute Nacht"}, "Gute Nacht")
+        hass.set("light.flur", "on", {}, "Flur")
+        hass.set("sensor.ok", "1", {}, "OK")
+        hass.set("input_boolean.nacht", "unavailable", {}, "Nachtmodus")
+        hass.st["input_boolean.nacht"].last_changed = NOW[0] - timedelta(hours=2)
+        raw = {"automation.klingel": {"alias": "Klingel", "id": "1", "triggers": [{"trigger": "state", "entity_id": "binary_sensor.klingel_alt"}],
+                                      "actions": [{"action": "notify.mobile_app_altes_handy", "data": {"message": "Es klingelt sensor.text_nur"}},
+                                                  {"action": "light.turn_on", "target": {"entity_id": "light.flur, light.weg"}},
+                                                  {"action": "{{ 'light.turn_off' }}"}]},
+               "script.gute_nacht": {"sequence": [{"action": "script.turn_on", "target": {"entity_id": "input_boolean.nacht"}}]}}
+        refs = {"automation.klingel": ["binary_sensor.klingel_alt", "light.flur", "light.weg"], "automation.alt": ["sensor.egal"]}
+        _mod("homeassistant.components.automation", entities_in_automation=lambda h, a: refs[a], devices_in_automation=lambda h, a: [])
+        _mod("homeassistant.components.script", entities_in_script=lambda h, a: ["input_boolean.nacht"])
+        hass.data["automation"] = types.SimpleNamespace(get_entity=lambda e: types.SimpleNamespace(raw_config=raw.get(e)))
+        hass.data["script"] = types.SimpleNamespace(get_entity=lambda e: types.SimpleNamespace(raw_config=raw.get(e)))
+        hass.data["lovelace"] = types.SimpleNamespace(dashboards={
+            None: Dash({"views": [{"cards": [{"type": "entities", "entities": ["sensor.dash_weg", "sensor.ok"]},
+                                             {"type": "button", "icon": "mdi:bell", "tap_action": {"action": "perform-action", "perform_action": "tts.alt_speak"}}]}]}),
+            "kiosk": Dash(None, fail=True)})
+        hass.services.has_service = lambda d, s: f"{d}.{s}" not in ("notify.mobile_app_altes_handy", "tts.alt_speak")
+        ents, acts = await V.async_collect_ha(hass)
+        assert ents["light.weg"] == ["Automation › Klingel"] and "sensor.egal" not in ents and "sensor.text_nur" not in ents
+        assert ents["input_boolean.nacht"] == ["Skript › Gute Nacht"] and ents["sensor.dash_weg"] == ["Dashboard › Übersicht"]
+        assert set(acts) == {"notify.mobile_app_altes_handy", "light.turn_on", "script.turn_on", "tts.alt_speak"}, acts
+
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hass.data.setdefault("hauswerk", {}).update({"dienste": hd, "heizen": ctl})
+        await hd._async_ha_scan(force=True)
+        assert not [t for t in hd.tasks() if t.get("group") in ("ent", "act")]  # gelöscht/fehlend: erst nach 30 Min.
+        NOW[0] += timedelta(minutes=31)
+        tasks = {t["id"]: t for t in hd.tasks() if t.get("group") in ("ent", "act")}
+        assert {"auto:ent:light.weg", "auto:ent:binary_sensor.klingel_alt", "auto:ent:sensor.dash_weg",
+                "auto:act:notify.mobile_app_altes_handy", "auto:act:tts.alt_speak"} == set(tasks), set(tasks)
+        assert "Automation › Klingel" in tasks["auto:ent:light.weg"]["note"] and tasks["auto:act:tts.alt_speak"]["name"] == "Aktion fehlt: tts.alt_speak"
+        hd._check_tasks()
+        await asyncio.sleep(0)
+        assert any("Aktion fehlt" in str(h) and "notify.mobile_app_altes_handy" in str(h) for h in haus.notify_hist), haus.notify_hist
+        B = importlib.import_module("hw.briefing")
+        br = [t for _l, t in B.Briefing(hd)._waste()]
+        assert any(t.startswith("Aktion fehlt: ") for t in br) and any(t.startswith("Entität nicht verfügbar: ") for t in br), br
+        # nicht verfügbar (Skript): erst nach einem Tag
+        NOW[0] += timedelta(hours=23)
+        assert "auto:ent:input_boolean.nacht" in {t["id"] for t in hd.tasks()}
+        # Erledigt: einen Tag Ruhe
+        await hd.async_task_done("auto:act:tts.alt_speak", by="Jens")
+        assert "auto:act:tts.alt_speak" not in {t["id"] for t in hd.tasks()}
+        # abschaltbar
+        await hd.async_save_settings({"hd_ent_ha": False}, by="Test")
+        await asyncio.sleep(0)
+        assert not [t for t in hd.tasks() if t.get("group") in ("ent", "act")]
+
+    asyncio.run(run())
+
+
+def test_tagesablauf(hw):
+    """Tagesablauf: Schritte aller Module auf einer Zeitleiste (zusammengefasst), vorbei/als Nächstes; „Heute auslassen“
+    wirkt in Rollwerk, Lichtwerk, Kraftwerk und Beetwerk und gilt bis Mitternacht."""
+    P = importlib.import_module("hw.tagesplan")
+    NS = types.SimpleNamespace
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 7, 16, 19, 58, tzinfo=timezone.utc)  # Do 20:58 Ortszeit
+        hass = Hass()
+        feat = {"supported_features": 15}
+        hass.set("cover.wz", "open", {"current_position": 100, **feat}, "Wohnzimmer")
+        hass.set("sun.sun", "below_horizon", {"azimuth": 300, "elevation": -2}, "Sonne")
+        log, haus, ctl = await _setup(hw, hass)
+        rw = hw.Rollwerk(hass, log, haus)
+        await rw.async_load()
+        await rw.async_save_profile("standard", dict(rw.profiles["standard"], features=["up", "down", "time"], up_early="07:00", up_late="07:00",
+                                                     down_early="21:00", down_late="21:00", delay_random=0))
+        await rw.async_save_settings({"rw_covers": ["cover.wz"]})
+        hass.calls.clear()
+        segs = [{"start": 0, "end": 360, "kind": "eco", "target": 18.0}, {"start": 360, "end": 1320, "kind": "komfort", "target": 21.0},
+                {"start": 1320, "end": 1440, "kind": "eco", "target": 18.0}]
+        fake_ctl = NS(rooms={"bad": {"name": "Bad"}, "kueche": {"name": "Küche"}, "keller": {"name": "Keller", "schedule_entity": "schedule.k"}},
+                      _summer=False, _plan_today=lambda room, m: segs, _vent_plan=lambda: None)
+        lw = NS(settings={"lw_lights": ["light.flur", "light.kueche"]}, lights={}, profile=lambda e: {},
+                _events=lambda e, p, o: [(450.0, "off", "Sonne über 1°"), (1290.0, "on", "Sonne unter -1°")], _name=lambda e: {"light.flur": "Flur", "light.kueche": "Küche"}[e])
+        kw = NS(settings={"kw_standby_on": True, "kw_standby_items": ["switch.tv"], "kw_standby_off": "23:30", "kw_standby_back": "06:30",
+                          "kw_surplus": [{"id": "sp", "entity": "button.spuel", "mode": "start", "latest": "16:00", "name": "Spülmaschine"}]},
+                control=NS(_name=lambda e: "TV", _rs={}))
+        bw = NS(settings={"bw_water_auto": True, "bw_water_time": "05:00"}, winter=lambda: False, _persist={},
+                mow_plan=lambda: {"days": [{"date": "2026-07-16", "windows": [[600, 720]]}]})
+        nm = NS(_screen_rules=lambda: [{"id": "k", "name": "Kinder", "off": "19:30", "on": "07:00"}])
+        hass.data.setdefault("hauswerk", {}).update({"haus": haus, "heizen": fake_ctl, "rollwerk": rw, "lichtwerk": lw, "kraftwerk": kw,
+                                                    "beetwerk": bw, "netzwerk": nm})
+        d = P.build(hass)
+        by = {(i["mod"], i["at"]): i for i in d["items"]}
+        assert by[("heizen", "06:00")]["title"] == "Bad, Küche heizt auf 21 °C" and by[("heizen", "22:00")]["title"] == "Bad, Küche zurück auf 18 °C"
+        assert by[("lichtwerk", "21:30")]["title"] == "Licht an: Flur, Küche" and len(by[("lichtwerk", "21:30")]["keys"]) == 2
+        assert by[("rollwerk", "21:00")]["title"] == "Wohnzimmer schließen" and by[("rollwerk", "21:00")]["keys"] == ["rw:standard:close"]
+        assert by[("kraftwerk", "23:30")]["keys"] == ["kw:standby"] and by[("kraftwerk", "16:00")]["title"] == "Spülmaschine starten – spätestens"
+        assert by[("beetwerk", "05:00")]["keys"] == ["bw:water"] and by[("beetwerk", "10:00")]["title"] == "Mähen"
+        assert by[("netzwerk", "19:30")]["title"] == "Internet aus: Kinder"
+        assert by[("heizen", "06:00")]["past"] and not by[("rollwerk", "21:00")]["past"]
+        assert [i["min"] for i in d["items"]] == sorted(i["min"] for i in d["items"]) and "heizen" in d["mods"]
+        # Rollladen schließen heute auslassen → um 21:01 fährt nichts
+        haus.plan_skip_set(["rw:standard:close"], True, "Wohnzimmer schließen", "Jens")
+        it = next(i for i in P.build(hass)["items"] if i["keys"] == ["rw:standard:close"])
+        assert it["skipped"] and it["skip_by"] == "Jens"
+        NOW[0] = datetime(2026, 7, 16, 20, 1, tzinfo=timezone.utc)  # 21:01
+        await rw.async_evaluate()
+        assert not [c for c in hass.calls if c[0] == "cover"], hass.calls
+        assert rw._rt["cover.wz"]["reason"] == "heute übersprungen (Tagesablauf)"
+        haus.plan_skip_set(["rw:standard:close"], False)  # wieder zulassen: der Schritt ist heute verbraucht, morgen gilt er wieder
+        # Mitternacht: wieder alles aktiv
+        NOW[0] = datetime(2026, 7, 16, 23, 5, tzinfo=timezone.utc)
+        assert not haus.plan_skipped("rw:standard:close") and haus.plan_skips() == {}
+
+        # Kraftwerk: Standby aus übersprungen
+        hass.set("switch.tv", "on", {"current_power_w": 2.0}, "TV-Steckdose")
+        kwr = hw.Kraftwerk(hass, log, haus)
+        await kwr.async_load()
+        kwr.settings.update({"kw_surplus": [], "kw_standby_on": True, "kw_standby_items": ["switch.tv"], "kw_standby_max": 10})
+        haus.plan_skip_set(["kw:standby"], True, "Standby aus", "Jens")
+        NOW[0] = datetime(2026, 7, 17, 22, 35, tzinfo=timezone.utc)  # 23:35
+        await kwr.control._async_tick()
+        assert ("homeassistant", "turn_off", {"entity_id": "switch.tv"}) not in hass.calls
+        assert any(e["title"] == "Standby aus übersprungen" for e in log.entries)
+        # Kraftwerk: Einmal-Start übersprungen
+        hass.set("button.spuel_start", "unknown", {}, "Spülmaschine Start")
+        kwr.settings.update({"kw_standby_on": False, "kw_surplus": [{"id": "sp", "entity": "button.spuel_start", "mode": "start", "on_w": 800, "delay": 0}]})
+        haus.plan_skip_set(["kw:start:button.spuel_start"], True, "Spülmaschine", "Jens")
+        await kwr.control._async_tick()
+        assert ("button", "press", {"entity_id": "button.spuel_start"}) not in hass.calls
+        assert "übersprungen" in {r["id"]: r for r in kwr.control.status()["rules"]}["sp"]["why"]
+        # Lichtwerk: „Licht an 17:00“ übersprungen
+        hass.set("light.wz", "off", {"supported_color_modes": ["brightness"]}, "Wohnzimmer")
+        lwr = hw.Lichtwerk(hass, log, haus)
+        await lwr.async_load()
+        lwr._sun_fn = lambda offset=0: None
+        await lwr.async_save_profile("standard", {"name": "Abend", "on_sun": False, "off_sun": False, "on_time": True, "time_on": "17:00",
+                                                  "off_time": True, "time_off": "23:00"})
+        NOW[0] = datetime(2026, 7, 18, 15, 58, tzinfo=timezone.utc)  # 16:58
+        await lwr.async_save_settings({"lw_lights": ["light.wz"]})
+        await lwr.async_evaluate()
+        hass.data["hauswerk"]["lichtwerk"] = lwr
+        it = next(i for i in P.build(hass)["items"] if i["mod"] == "lichtwerk" and i["at"] == "17:00")
+        assert it["keys"] == ["lw:light.wz:on:1020"] and it["title"] == "Licht an: Wohnzimmer"
+        haus.plan_skip_set(it["keys"], True, it["title"], "Jens")
+        n = len([c for c in hass.calls if c[0] == "light"])
+        NOW[0] = datetime(2026, 7, 18, 16, 1, tzinfo=timezone.utc)  # 17:01
+        await lwr.async_evaluate()
+        assert len([c for c in hass.calls if c[0] == "light"]) == n, hass.calls[-3:]
 
     asyncio.run(run())

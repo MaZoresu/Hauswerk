@@ -85,7 +85,7 @@ SETTING_LABELS = {
     "kw_home": "Kraftwerk: Hausverbrauch", "kw_consumers": "Kraftwerk: Verbraucher", "kw_names": "Kraftwerk: Verbraucher", "kw_invest": "Kraftwerk: Anschaffung der Solaranlage", "kw_bill_amount": "Kraftwerk: Abschlag", "kw_bill_start": "Kraftwerk: Abrechnungsjahr ab", "kw_bill_base": "Kraftwerk: Grundpreis", "lw_house": "Lichtwerk: Räume im Haus", "ww_wx": "Wachwerk: Wetter-Schutz", "ww_wx_awnings": "Wachwerk: Markisen einfahren", "ww_awnings": "Wachwerk: Markisen",
     "ww_wx_covers": "Wachwerk: Rollläden bei Sturmwarnung", "ww_wx_mower": "Wachwerk: Mäher bei Unwetter", "ww_wx_windows": "Wachwerk: offene Fenster vor Unwetter",
     "ww_wx_hours": "Wachwerk: Vorwarnzeit",
-    "radio_entities": "Funk-Auslastung", "radio_limit": "Funk-Grenze", "radio_watch": "Funk-Wächter", "tab_clock": "Unter der Uhr", "hd_ent_watch": "Vergebene Entitäten prüfen", "radio_warn": "Funk-Warnung ab", "notify_radio": "Benachrichtigungen", "ww_screen": "Bildschirmzeit", "pair_mode": "Kopplung",
+    "radio_entities": "Funk-Auslastung", "radio_limit": "Funk-Grenze", "radio_watch": "Funk-Wächter", "tab_clock": "Unter der Uhr", "hd_ent_watch": "Vergebene Entitäten prüfen", "hd_ent_ha": "Automationen, Skripte und Dashboards prüfen", "radio_warn": "Funk-Warnung ab", "notify_radio": "Benachrichtigungen", "ww_screen": "Bildschirmzeit", "pair_mode": "Kopplung",
 }
 
 PANEL_URL = "hauswerk"

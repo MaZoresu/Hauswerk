@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.97";
+const VERSION = "2026.12.98";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -673,7 +673,7 @@ const APP_STATE = { idle: ["Bereit", "#64748b", "mdi:power-sleep"], running: ["L
 const KW_POPS = ["kwdetect", "kwsolar", "kwgrid", "kwbatt", "kwhome", "kwcons", "kwinvest", "kwbill", "kwsur", "kwsby", "kwprot"];
 // Geplante Module: nur ausgegraut angezeigt, noch ohne Funktion.
 const COMING = [];
-const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint: "wartung", agenda: "termine", ...Object.fromEntries(HEAT_VIEWS.map((v) => [v.id, `heizen/${v.slug}`])),
+const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint: "wartung", agenda: "termine", day: "tagesablauf", ...Object.fromEntries(HEAT_VIEWS.map((v) => [v.id, `heizen/${v.slug}`])),
   ...Object.fromEntries(SHUT_VIEWS.map((v) => [v.id, `rollwerk/${v.slug}`])), ...Object.fromEntries(KW_VIEWS.map((v) => [v.id, `kraftwerk/${v.slug}`])),
   ...Object.fromEntries(LW_VIEWS.map((v) => [v.id, `lichtwerk/${v.slug}`])), ...Object.fromEntries(BW_VIEWS.map((v) => [v.id, `beetwerk/${v.slug}`])),
   ...Object.fromEntries(WW_VIEWS.map((v) => [v.id, `wachwerk/${v.slug}`])), ...Object.fromEntries(PW_VIEWS.map((v) => [v.id, `putzwerk/${v.slug}`])),
@@ -1447,6 +1447,7 @@ class HauswerkPanel extends HTMLElement {
     if (parts[1] === "protokoll") return "log";
     if (parts[1] === "wartung") return "maint";
     if (parts[1] === "termine") return "agenda";
+    if (parts[1] === "tagesablauf") return "day";
     // alte Adressen (/hauswerk/raeume …) weiter verstehen
     const old = HEAT_VIEWS.find((v) => v.slug === parts[1]);
     return old ? old.id : DEFAULT_VIEW;
@@ -1626,7 +1627,7 @@ class HauswerkPanel extends HTMLElement {
       `<button class="bn ${on(ids)}" data-action="${act}" data-tab="${tab}"><span class="bi">${modIcon(icon)}${badge}</span><span>${label}</span></button>`;
     const badge = (m) => (m.id === "heizen" && f && (f.open || f.heating) ? `<em class="${f.open ? "warn" : ""}">${f.open || f.heating}</em>` : "");
     const { top, more } = this._bnavMods();
-    const moreOn = [...more.flatMap((m) => m.views), ...SET_VIEWS, "log", "maint", "agenda"].includes(this._tab);
+    const moreOn = [...more.flatMap((m) => m.views), ...SET_VIEWS, "log", "maint", "agenda", "day"].includes(this._tab);
     const moreBadge = more.some((m) => badge(m)) || this._maintDue() ? `<em class="dot"></em>` : "";
     return [
       item("start", ["start"], "mdi:view-dashboard-outline", "Start"),
@@ -1652,7 +1653,7 @@ class HauswerkPanel extends HTMLElement {
     const due = this._maintDue();
     return { icon: "mdi:dots-grid", c: "var(--accent)", title: "Mehr", sub: "Module und Einstellungen",
       body: `<div class="bnm-grid">${more.map((m) => { const heat = m.id === "heizen" && (f.open || f.heating); return tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, heat ? `${f.heating} heizen${f.open ? ` · ${f.open} offen` : ""}` : "", !!heat); }).join("")}
-        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
+        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("day", "mdi:timeline-clock-outline", "Tagesablauf", this._dayNextText())}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
         <p class="muted small">Die untere Leiste zeigt die vier Module, die du auf diesem Gerät am häufigsten öffnest. Der Punkt an „Mehr“ zeigt, dass hier etwas wartet – die Kachel trägt denselben Punkt.</p>`,
       foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
   }
@@ -1785,7 +1786,7 @@ class HauswerkPanel extends HTMLElement {
     const mod = MODULES.find((m) => m.views.includes(this._tab));
     const sub = SUB_VIEWS.find((v) => v.id === this._tab);
     const roomName = this._tab === "room" ? this._data?.rooms?.[this._roomId]?.name : null;
-    const title = mod ? `${mod.name}${roomName ? ` · ${roomName}` : sub ? ` · ${sub.name}` : ""}` : SET_VIEWS.includes(this._tab) ? "Einstellungen" : this._tab === "log" ? "Protokoll" : this._tab === "maint" ? "Wartung" : this._tab === "agenda" ? "Termine" : "Start";
+    const title = mod ? `${mod.name}${roomName ? ` · ${roomName}` : sub ? ` · ${sub.name}` : ""}` : SET_VIEWS.includes(this._tab) ? "Einstellungen" : this._tab === "log" ? "Protokoll" : this._tab === "maint" ? "Wartung" : this._tab === "agenda" ? "Termine" : this._tab === "day" ? "Tagesablauf" : "Start";
     const f = this._data ? this._facts() : null;
     const badge = (id) => {
       if (!f || id !== "heizen") return "";
@@ -1887,7 +1888,7 @@ class HauswerkPanel extends HTMLElement {
     const hr = new Date().getHours();
     this.setAttribute("tod", hr >= 5 && hr < 10 ? "morning" : hr >= 10 && hr < 17 ? "day" : hr >= 17 && hr < 21 ? "evening" : "night");
     if (!this._data) return;
-    const view = { start: this._viewStart, house: this._viewHouse, log: this._viewLog, maint: this._viewMaint, agenda: this._viewAgenda, overview: this._viewOverview, vent: this._viewVent, plans: this._viewPlans, report: this._viewReport, boiler: this._viewBoiler, settings: this._viewSettings, room: this._viewRoom,
+    const view = { start: this._viewStart, house: this._viewHouse, log: this._viewLog, maint: this._viewMaint, agenda: this._viewAgenda, day: this._viewDay, overview: this._viewOverview, vent: this._viewVent, plans: this._viewPlans, report: this._viewReport, boiler: this._viewBoiler, settings: this._viewSettings, room: this._viewRoom,
       shutters: this._viewShutters, shutset: () => this._settingsPage("rw"),
       kwflow: this._viewKwFlow, kwdev: this._viewKwDev, kwrep: this._viewKwRep, kwset: () => this._settingsPage("kw"),
       lights: this._viewLights, lwrep: this._viewLwRep, lightset: () => this._settingsPage("lw"),
@@ -2223,7 +2224,7 @@ class HauswerkPanel extends HTMLElement {
     // Größe unter Darstellung (Kompakt · Normal · Groß) wirkt auch hier
     const f = { s: 0.85, m: 1, l: 1.2 }[this._lookSize()] || 1;
     // Einstellungen und der Heizwerk-Bericht: vollständig und scrollbar (zwei Spalten, keine Karte wird geteilt oder abgeschnitten)
-    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset", "network", "netdev", "netsrv", "vacuum", "vacrobot", "vachist", "print", "printams", "printhist", "house", "report", "maint", "agenda"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || ["report", "kwrep", "lwrep"].includes(tab);
+    const scroll = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset", "network", "netdev", "netsrv", "vacuum", "vacrobot", "vachist", "print", "printams", "printhist", "house", "report", "maint", "agenda", "day"].includes(tab) || (tab === "lights" && !!tin.querySelector(".lwwall, .mc-lw-wall")) || (tab === "kwflow" && !!tin.querySelector(".kwwall, .mc-kw-wall")) || (tab === "vent" && !!tin.querySelector(".vwall")) || (tab === "start" && !!tin.querySelector(".mc-wall")) || (tab === "overview" && !!tin.querySelector(".mc-heat-wall")) || (tab === "shutters" && !!tin.querySelector(".mc-rw-wall")) || (tab === "kwdev" && !!tin.querySelector(".mc-kwdev-wall")) || (tab === "security" && !!tin.querySelector(".mc-ww-wall")) || (tab === "garden" && !!tin.querySelector(".mc-bw-wall")) || (tab === "vent" && !!tin.querySelector(".mc-vent-wall")) || (tab === "boiler" && !!tin.querySelector(".mc-boil-wall")) || ["report", "kwrep", "lwrep"].includes(tab);
     box.classList.toggle("tscroll", scroll);
     if (scroll) {
       // Größe (Kompakt/Groß) als Zoom – die Breite so, dass gezoomt genau die Seite füllt (sonst ragt „Groß“ rechts hinaus)
@@ -4053,8 +4054,80 @@ class HauswerkPanel extends HTMLElement {
             <span class="mc-mt-ic"><ha-icon icon="${icon}"></ha-icon></span>
             <span class="mc-mt-tx"><b>${esc(e.title)}</b><small>${now ? "läuft gerade · " : ""}${esc(this._entityName(e.cal))}${e.where ? ` · ${esc(e.where)}` : ""}</small></span></div>`;
         }).join("")}</section>`).join("");
-    if (T) return `<div class="mc-page mc-ag-wall">${head}<div class="mc-mt2"><div>${evC}</div><div>${wasteC}${weekC}</div></div></div>`;
-    return `<div class="mc-page">${head}${wasteC}${weekC}${evC}</div>`;
+    const dayC = this._dayCard();
+    if (T) return `<div class="mc-page mc-ag-wall">${head}<div class="mc-mt2"><div>${evC}</div><div>${dayC}${wasteC}${weekC}</div></div></div>`;
+    return `<div class="mc-page">${head}${dayC}${wasteC}${weekC}${evC}</div>`;
+  }
+
+  /** Tagesablauf laden (höchstens jede Minute, mit force sofort). */
+  _dayLoad(force = false) {
+    if (!this._hass?.callWS || this._dayBusy) return;
+    if (!force && this._dayPlan && Date.now() - (this._dayAt || 0) < 60000) return;
+    this._dayBusy = true;
+    this._hass.callWS({ type: "hauswerk/tagesplan" })
+      .then((r) => { this._dayPlan = r; })
+      .catch(() => { this._dayPlan = this._dayPlan || { items: [], err: true }; })
+      .finally(() => { this._dayAt = Date.now(); this._dayBusy = false; if (["day", "agenda"].includes(this._tab)) this._renderMain(); });
+  }
+
+  /** Nächster Schritt als kurze Zeile („07:30 Rollläden öffnen“) – für die Kachel unter „Mehr“. */
+  _dayNextText() {
+    const n = (this._dayPlan?.items || []).find((i) => !i.past && !i.skipped);
+    return n ? `${n.at} ${String(n.title).replace(/^(.{28}).+$/, "$1…")}` : "";
+  }
+
+  /** Kompakte Karte auf der Seite Termine: die nächsten Schritte von Hauswerk. */
+  _dayCard() {
+    this._dayLoad();
+    const items = (this._dayPlan?.items || []).filter((i) => !i.past && !i.skipped).slice(0, 3);
+    return `<section class="card mc-card"><div class="mc-ch"><span>Hauswerk heute</span><button class="link" data-action="bn-go" data-tab="day">Tagesablauf</button></div>
+      ${items.length ? items.map((i) => `<div class="dp-r mini" style="--c:${i.color}"><span class="dp-t">${i.approx ? "<small>ca.</small>" : ""}${esc(i.at)}</span><span class="dp-i"><ha-icon icon="${esc(i.icon)}"></ha-icon></span><span class="dp-x"><b>${esc(i.title)}</b></span></div>`).join("")
+        : `<p class="muted small">${this._dayPlan ? "Heute ist nichts mehr geplant." : "Wird geladen …"}</p>`}</section>`;
+  }
+
+  /** Tagesablauf: was Hauswerk heute vorhat – alle Module auf einer Zeitleiste, Schritte für heute auslassen. */
+  _viewDay() {
+    this._dayLoad();
+    const d = this._dayPlan;
+    const T = this._tablet;
+    const col = "#0ea5e9";
+    const items = d?.items || [];
+    const flt = this._dayFlt || "";
+    const shown = items.filter((i) => !flt || i.mod === flt);
+    const next = items.find((i) => !i.past && !i.skipped);
+    const done = items.filter((i) => i.past).length;
+    const big = !d ? "Tagesablauf" : next ? `${next.approx ? "ca. " : ""}${next.at}` : items.length ? "Alles erledigt" : "Nichts geplant";
+    const line = !d ? "wird geladen …" : [next ? next.title : "", items.length ? `${items.length} Schritte heute · ${done} vorbei` : "Kein Modul plant heute feste Schritte"].filter(Boolean).join(" · ");
+    const chip = (m, name, on) => `<button class="mc-chip ${on ? "on" : ""}" data-action="day-flt" data-m="${esc(m)}"><span>${esc(name)}</span></button>`;
+    const names = Object.fromEntries(items.map((i) => [i.mod, i.mod_name]));
+    const head = `<section class="card mc-hh ${T ? "row" : ""}" style="--mc:${col}">
+      <span class="mc-bgicon" aria-hidden="true"><ha-icon icon="mdi:timeline-clock-outline"></ha-icon></span>
+      <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
+      ${(d?.mods || []).length > 1 ? `<div class="mc-chips">${chip("", "Alle", !flt)}${(d.mods || []).map((m) => chip(m, names[m] || m, flt === m)).join("")}</div>` : ""}</section>`;
+    if (!d) return `<div class="mc-page">${head}</div>`;
+    const showPast = !!this._dayPast;
+    const past = shown.filter((i) => i.past);
+    const row = (i) => {
+      const idx = items.indexOf(i);
+      const canSkip = this._admin && i.keys?.length && (!i.past || i.skipped);
+      const btn = !canSkip ? "" : i.skipped
+        ? `<button class="dp-sk on" data-action="day-skip" data-i="${idx}" data-on="0" title="Wieder zulassen">wieder an</button>`
+        : `<button class="dp-sk" data-action="day-skip" data-i="${idx}" data-on="1" title="Diesen Schritt heute auslassen">Auslassen</button>`;
+      const sub = i.skipped ? `heute ausgelassen${i.skip_by ? ` von ${i.skip_by}` : ""}` : i.sub;
+      return `<div class="dp-r ${i.past ? "past" : ""} ${i.skipped ? "skip" : ""}" style="--c:${i.color}">
+        <span class="dp-t">${i.approx ? "<small>ca.</small>" : ""}${esc(i.at)}</span>
+        <span class="dp-i"><ha-icon icon="${esc(i.icon)}"></ha-icon></span>
+        <span class="dp-x" ${i.tab ? `data-action="bn-go" data-tab="${esc(i.tab)}" role="button"` : ""}><b>${esc(i.title)}</b><small>${esc(i.mod_name)}${sub ? ` · ${esc(sub)}` : ""}</small></span>${btn}</div>`;
+    };
+    const upcoming = shown.filter((i) => !i.past);
+    const nowLine = `<div class="dp-now"><span>${new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</span><i></i><span>jetzt</span></div>`;
+    const list = !shown.length ? `<section class="card mc-card mc-mt-ok"><ha-icon icon="mdi:calendar-check-outline"></ha-icon><span><b>Heute nichts geplant</b><small>${flt ? "in diesem Modul" : "Kein Modul hat heute feste Schritte – z. B. Heizpläne, Rollläden, Licht nach Zeit oder Sonne."}</small></span></section>`
+      : `<section class="card mc-card dpl">
+        ${past.length ? (showPast ? past.map(row).join("") : `<button class="link dp-more" data-action="day-past">${past.length} ${past.length === 1 ? "Schritt" : "Schritte"} vorbei · anzeigen</button>`) : ""}
+        ${nowLine}${upcoming.map(row).join("") || `<p class="muted small">Für heute ist nichts mehr geplant.</p>`}
+        ${showPast && past.length ? `<button class="link dp-more" data-action="day-past">Vergangenes ausblenden</button>` : ""}</section>`;
+    const info = `<p class="muted small">Zeiten nach Sonne, Helligkeit oder Wetter können sich verschieben („ca.“). „Heute auslassen“ gilt bis Mitternacht für alle Geräte; der Schritt steht im Protokoll.</p>`;
+    return `<div class="mc-page">${head}${list}${info}</div>`;
   }
 
   _viewMaint() {
@@ -4121,6 +4194,8 @@ class HauswerkPanel extends HTMLElement {
           <small>Ein Termin, den du bei einer Aufgabe einträgst (z. B. Thermenwartung), landet einmal in diesem Kalender.</small></label>
         <label class="check"><span><b>Vergebene Entitäten prüfen</b><small>Ist eine Entität, die in Hauswerk eingetragen ist (z. B. Wetter, Raumfühler, Rollläden, Sensoren), seit 30 Min. nicht verfügbar oder gelöscht, steht hier eine Aufgabe „Entität nicht verfügbar“ mit dem Ort, wo sie genutzt wird – und es kommt eine Nachricht (Benachrichtigungen › Wartung). „Erledigt“ gibt einen Tag Ruhe.</small></span>
           <input type="checkbox" data-set="hd_ent_watch" ${p.hd_ent_watch !== false ? "checked" : ""}></label>
+        ${p.hd_ent_watch !== false ? `<label class="check"><span><b>Auch Automationen, Skripte und Dashboards prüfen</b><small>Wie „Watchman“: Entitäten, die in deinen eingeschalteten Automationen, Skripten oder Dashboards stehen und gelöscht bzw. umbenannt sind (oder seit einem Tag nicht verfügbar), sowie Aktionen, die es nicht mehr gibt (z. B. eine Nachricht an ein altes Handy). Templates werden nicht ausgewertet.</small></span>
+          <input type="checkbox" data-set="hd_ent_ha" ${p.hd_ent_ha !== false ? "checked" : ""}></label>` : ""}
         <div class="lbl">Wartung aus den Geräten</div>
         <label class="check"><span><b>Geräte durchsuchen</b><small>Saug- und Mähroboter (Bürsten, Filter, Sensoren, Messer), Geschirrspüler (Salz, Klarspüler), Filter und Entkalken, Batterien – je Gerät eine Aufgabe; „Erledigt“ drückt den Knopf zum Zurücksetzen im Gerät, wenn es einen gibt.</small></span>
           <input type="checkbox" data-set="hd_dev" ${p.hd_dev !== false ? "checked" : ""}></label>
@@ -16369,6 +16444,28 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         }
         break;
       }
+      case "day-flt":
+        this._dayFlt = el.dataset.m || "";
+        this._renderMain();
+        break;
+      case "day-past":
+        this._dayPast = !this._dayPast;
+        this._renderMain();
+        break;
+      case "day-skip": {
+        const it = (this._dayPlan?.items || [])[+el.dataset.i];
+        if (!it?.keys?.length) break;
+        const on = el.dataset.on === "1";
+        try {
+          this._dayPlan = await this._ws({ type: "hauswerk/tagesplan/skip", keys: it.keys, on, title: it.title });
+          this._dayAt = Date.now();
+          this._toast(on ? `Heute ausgelassen: ${it.title}` : `Wieder aktiv: ${it.title}`);
+        } catch (err) {
+          /* Meldung kommt von _ws */
+        }
+        this._renderMain();
+        break;
+      }
       case "now-unack":
         this._ack(el.dataset.key, "", 0, false);
         this._renderMain();
@@ -19081,6 +19178,25 @@ span.mc-chip { cursor:default; }
 .mc-mt-snz { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .mc-mt-snz button { justify-content:center; min-height:48px; }
 .mc-mt-ok { display:flex; align-items:center; gap:12px; flex-wrap:wrap; } .mc-mt-ok > ha-icon { --mdc-icon-size:28px; color:var(--mc-on); } .mc-mt-ok span { display:flex; flex-direction:column; flex:1; min-width:180px; } .mc-mt-ok small { color:var(--muted); font-size:13px; }
 .mc-mt-cost { display:grid; grid-template-columns:44px 1fr auto; gap:10px; align-items:center; font-size:13px; padding:3px 0; } .mc-mt-cost > i { height:8px; border-radius:4px; background:var(--line); overflow:hidden; } .mc-mt-cost > i > i { display:block; height:100%; background:#14b8a6; }
+.dp-r { display:grid; grid-template-columns:52px 32px 1fr auto; align-items:center; gap:10px; padding:8px 2px; border-bottom:1px solid var(--divider-color, rgba(127,127,127,.15)); }
+.dp-r:last-of-type { border-bottom:0; }
+.dp-r.mini { grid-template-columns:52px 28px 1fr; padding:5px 0; border-bottom:0; }
+.dp-t { font-weight:600; font-variant-numeric:tabular-nums; display:flex; flex-direction:column; line-height:1.1; }
+.dp-t small { font-weight:400; font-size:11px; color:var(--secondary-text-color); }
+.dp-i { width:30px; height:30px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 16%, transparent); color:var(--c); }
+.dp-i ha-icon { --mdc-icon-size:18px; }
+.dp-x { display:flex; flex-direction:column; min-width:0; }
+.dp-x[role=button] { cursor:pointer; }
+.dp-x small { color:var(--secondary-text-color); }
+.dp-r.past { opacity:.5; }
+.dp-r.skip .dp-x b { text-decoration:line-through; }
+.dp-r.skip .dp-i { filter:grayscale(1); }
+.dp-now { display:flex; align-items:center; gap:8px; color:#ef4444; font-size:12px; font-weight:600; padding:4px 0; }
+.dp-now i { flex:1; height:2px; background:#ef4444; border-radius:2px; }
+.dp-more { display:block; margin:4px 0; }
+.dp-sk { all:unset; cursor:pointer; font-size:12px; padding:5px 10px; border-radius:99px; border:1px solid var(--line2); color:var(--muted); white-space:nowrap; }
+.dp-sk:hover { border-color:var(--accent); color:var(--text); }
+.dp-sk.on { border-color:var(--accent); color:var(--accent); }
 .mc-ag-w { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:8px; }
 .mc-ag-wi { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:12px; background:color-mix(in srgb, var(--c) 8%, transparent); border:1px solid color-mix(in srgb, var(--c) 18%, var(--line)); }
 .mc-ag-wi ha-icon { --mdc-icon-size:22px; color:var(--c); } .mc-ag-wi b { font-size:13.5px; font-weight:600; overflow-wrap:anywhere; } .mc-ag-wi small { font-size:12px; color:var(--muted); }
