@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.110 – 20. Dezember 2026
+
+- Handy-Kopf: Logo, Wetter und Knöpfe etwas kleiner – auch lange Modulnamen („Kraftwerk“, „Druckwerk“) passen mit jeder Schrift ganz hinein.
+
 ## 2026.12.109 – 20. Dezember 2026
 
 - **Neu gefunden** (Startseite): Passt etwas Neues aus Home Assistant zu Hauswerk, schlägt Hauswerk es mit einem Tipp vor – Kalender wie „Geburtstage“ (in Termine, Bildschirmschoner und Briefing zeigen), Garagentore (in Rollwerk aufnehmen) und Bediensperren an Thermostaten (Kindersicherung einrichten). ✕ blendet einen Vorschlag dauerhaft aus.

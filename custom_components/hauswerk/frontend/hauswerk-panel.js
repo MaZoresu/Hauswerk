@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.109";
+const VERSION = "2026.12.110";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -21212,6 +21212,7 @@ button:active, .mc-tile:active, [role="button"]:active { transform:scale(.97); f
 }
 @media (max-width: 430px) {
   .hacts { gap:5px; } .hacts .bell { width:36px; height:36px; border-radius:12px; }
+  .bar { gap:8px; } .brand svg { width:36px; height:36px; } .hacts .hinfo { height:36px; padding:0 8px; font-size:13.5px; gap:6px; }
   .ttl small { display:none; } .ttl b { font-size:16px; letter-spacing:-.01em; } .ttl .t2 { display:none; }
 }
 @media (max-width: 380px) { .hacts .hinfo { display:none; } }
