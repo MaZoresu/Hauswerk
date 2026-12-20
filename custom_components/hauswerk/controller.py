@@ -1460,9 +1460,11 @@ class Heizen:
     def _sensor_emergency(self, room: dict, rt: dict, now: float) -> dict | None:
         """Notbetrieb: Raumfühler nicht verfügbar (≥ EMERG_UNAVAIL_S) bzw. seit EMERG_STALE_S kein neuer Wert."""
         sensor = room.get("temp_sensor")
-        if not sensor:
+        if not sensor or self.settings.get("emerg_on") is False or room.get("emerg_watch") is False:
             rt.pop("emerg_seen", None)
             return None
+        unavail_s = 60 * float(self.settings.get("emerg_unavail_min") or EMERG_UNAVAIL_S / 60)
+        stale_s = 60 * float(self.settings.get("emerg_stale_min") or EMERG_STALE_S / 60)
         st = self.hass.states.get(sensor)
         val = _float(st.state) if st is not None else None
         if st is None or val is None:
@@ -1470,7 +1472,7 @@ class Heizen:
                 since = st.last_changed.timestamp()
             else:
                 since = rt.setdefault("emerg_seen", now)
-            if now - since < EMERG_UNAVAIL_S:
+            if now - since < unavail_s:
                 return None
             reason = "gibt es nicht (mehr)" if st is None else "nicht verfügbar"
         else:
@@ -1481,17 +1483,23 @@ class Heizen:
                 return ts.timestamp() if ts is not None else now
 
             since = seen(st)
-            if now - since < EMERG_STALE_S:
+            if now - since < stale_s:
                 return None
             # Manche Integrationen schreiben einen gleichbleibenden Wert nicht neu: meldet sich das Gerät sonst (Feuchte,
             # Funk, Batterie), lebt der Fühler noch.
             for sib in geraet.siblings(self.hass, sensor):
                 sst = self.hass.states.get(sib)
-                if sst is not None and sst.state not in ("unavailable", "unknown") and now - seen(sst) < EMERG_STALE_S:
+                if sst is not None and sst.state not in ("unavailable", "unknown") and now - seen(sst) < stale_s:
                     return None
             reason = f"seit {int((now - since) // 60)} Min. kein neuer Wert"
         name = (st.attributes.get("friendly_name") or getattr(st, "name", None)) if st is not None else None
         return {"sensor": sensor, "sensor_name": name or sensor, "reason": reason, "since": round(since)}
+
+    def _emerg_temp(self) -> float:
+        try:
+            return float(self.settings.get("emerg_temp") or EMERG_FIXED_T)
+        except (TypeError, ValueError):
+            return EMERG_FIXED_T
 
     def _room_values(self, room: dict, skip_sensor: bool = False) -> tuple[float | None, float | None]:
         temp = None
@@ -1842,8 +1850,8 @@ class Heizen:
             )
             if emerg is not None and emerg["fallback"] == "fixed" and not paused and result.get("target") is not None \
                     and not result.get("hvac_off") and result["mode"] not in ("frost", "urlaub", "abwesend", "sommer", "manuell", "boost", "entkalken"):
-                result["target"] = EMERG_FIXED_T
-                result["cause"] = f"Notbetrieb: kein Fühler liefert eine Temperatur – Thermostate regeln selbst auf {self._t(EMERG_FIXED_T)} °C"
+                result["target"] = self._emerg_temp()
+                result["cause"] = f"Notbetrieb: kein Fühler liefert eine Temperatur – Thermostate regeln selbst auf {self._t(self._emerg_temp())} °C"
             elif emerg is not None:
                 result["cause"] = (result.get("cause") or "") + " · Notbetrieb: Temperatur vom Thermostat"
             if solar and "Sonne erwartet" in (result.get("cause") or ""):
@@ -2729,7 +2737,7 @@ class Heizen:
         name = room.get("name") or room_id
         if emerg is not None:
             how = ("Hauswerk regelt mit dem Fühler des Thermostats weiter" if emerg["fallback"] == "thermostat"
-                   else f"kein Thermostat misst – Thermostate regeln selbst auf {self._t(EMERG_FIXED_T)} °C")
+                   else f"kein Thermostat misst – Thermostate regeln selbst auf {self._t(self._emerg_temp())} °C")
             text = f"{name}: Raumfühler {emerg['sensor_name']} {emerg['reason']} – {how}. Batterie bzw. Funk des Fühlers prüfen."
             if self._flags.get(key) != emerg["fallback"]:
                 self._flags[key] = emerg["fallback"]

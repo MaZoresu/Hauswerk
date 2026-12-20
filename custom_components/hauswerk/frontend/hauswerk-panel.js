@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.114";
+const VERSION = "2026.12.115";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -13117,6 +13117,15 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           words: "vaillant kessel therme wärmepumpe heizung bedarf absenken vorlauf energie sparen" };
       })(),
       { g: G.save, id: "protect", val: `${fmt(p.frost_temp)} °C`, icon: "mdi:snowflake-thermometer", c: "#38bdf8", title: "Fensterpause & Frostschutz", sum: `${fmt(p.frost_temp)} °C bei offenem Fenster und in der Sommerpause`, words: "fenster frost fensterpause" },
+      (() => {
+        const em = Object.values(this._status?.rooms || {}).filter((x) => x?.emergency).length;
+        const offRooms = this._rooms().filter((r) => r.emerg_watch === false).length;
+        return { g: G.save, id: "emerg", val: p.emerg_on === false ? "aus" : em ? `${em} aktiv` : "bereit", warn: em > 0, why: em ? `${em} Raum${em === 1 ? "" : "e"} im Notbetrieb – Raumfühler prüfen (Batterie, Funk)` : "",
+          icon: "mdi:thermometer-alert", c: "#f59e0b", title: "Notbetrieb",
+          sum: p.emerg_on === false ? "aus – schweigt ein Raumfühler, regelt Heizwerk mit dem letzten Wert weiter"
+            : `nach ${p.emerg_stale_min ?? 60} Min. ohne Wert bzw. ${p.emerg_unavail_min ?? 10} Min. nicht erreichbar · ohne Fühler ${fmt(p.emerg_temp ?? 19)} °C${offRooms ? ` · in ${offRooms} Raum${offRooms === 1 ? "" : "en"} aus` : ""}`,
+          words: "notbetrieb raumfühler sensor ausfall batterie funk ersatz thermostat fühler schweigt" };
+      })(),
       // Anlage
       { g: G.plant, id: "boiler", val: gap >= 1 ? `+${fmt(gap, 1)} K fehlen` : steep != null ? `Steilheit ${this._stp(steep)}` : s.boiler?.found ? "" : "keine", warn: gap >= 1, why: gap >= 1 ? `Vorlauf reicht nicht – ${fmt(gap, 1)} K fehlen` : "", icon: "mdi:water-boiler", c: "#f97316", title: "Therme & Heizkurve",
         sum: gap >= 1 ? "Einem Raum fehlt Vorlauf – Heizwerk › Therme › Benötigter Vorlauf" : `Beispiel: ${fmt(p.curve_design_flow ?? 55, 0)} °C Vorlauf bei ${fmt(p.curve_design_out ?? -12, 0)} °C außen${s.boiler?.found ? "" : " · keine Therme gefunden"}`,
@@ -14748,6 +14757,29 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             <div class="field narrow">${this._stepper("set", "frost_temp", p.frost_temp)}</div>`,
         };
 
+      case "emerg": {
+        const rs = this._status?.rooms || {};
+        const now = this._rooms().filter((r) => rs[r.id]?.emergency);
+        const offR = this._rooms().filter((r) => r.emerg_watch === false);
+        return {
+          icon: "mdi:thermometer-alert", c: "#f59e0b", title: "Notbetrieb",
+          body: `
+            <p class="muted">Schweigt der Raumfühler eines Raums, regelt Heizwerk mit dem Fühler im Thermostat weiter. Misst kein Thermostat mit, regeln die Thermostate selbst auf eine feste Temperatur. Die Raumkachel zeigt das orange gestrichelt mit „≈“.</p>
+            <label class="check"><span><b>Notbetrieb verwenden</b><small>Aus: Heizwerk rechnet mit dem letzten Wert des Fühlers weiter, auch wenn er veraltet ist.</small></span>${sw("emerg_on")}</label>
+            ${p.emerg_on !== false ? `
+            <div class="row2">
+              <label class="field"><span>Kein neuer Wert seit</span>${minutes("emerg_stale_min", 60, 30, 240, 15)}</label>
+              <label class="field"><span>Nicht erreichbar seit</span>${minutes("emerg_unavail_min", 10, 5, 60, 5)}</label>
+            </div>
+            <p class="muted small">Funkfühler senden einen gleichen Wert manchmal nur selten neu – meldet sich das Gerät sonst (Feuchte, Batterie, Funk), gilt der Fühler als lebendig.</p>
+            <div class="field narrow"><span>Ohne jeden Fühler regeln die Thermostate auf</span>${this._stepper("set", "emerg_temp", p.emerg_temp ?? 19)}</div>
+            <p class="muted small">Nicht bei Frostschutz, Urlaub, Abwesend, Sommerpause, von Hand, Boost und Entkalken. Je Raum abschaltbar unter Raum › Regelung.</p>` : ""}
+            <div class="lbl">Jetzt</div>
+            ${now.length ? now.map((r) => `<div class="hint warn"><ha-icon icon="mdi:thermometer-alert"></ha-icon><span>${esc(r.name)}: ${esc(this._emergText(rs[r.id].emergency))}</span></div>`).join("") : `<p class="muted small">Kein Raum im Notbetrieb.</p>`}
+            ${offR.length ? `<p class="muted small">Ausgeschaltet in: ${offR.map((r) => esc(r.name)).join(", ")}</p>` : ""}`,
+        };
+      }
+
       case "boost":
         return {
           icon: "mdi:rocket-launch-outline", c: "#f43f5e", title: "Boost",
@@ -15497,6 +15529,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       control: () => `
         ${r.type !== "flaeche" ? check("cold_watch", "mdi:radiator-off", "Melden, wenn der Heizkörper kalt bleibt", "Ventil eine Stunde offen, Raum wird nicht wärmer → Hinweis, Nachricht und Aufgabe „entlüften“. Aus, wenn sich daran nichts ändern lässt.", { on: r.cold_watch !== false }) : ""}
         ${this._status?.rooms?.[r.id]?.child_lock ? check("child_lock", "mdi:lock-outline", "Kindersicherung", `Bediensperre am Thermostat: Am Gerät lässt sich nichts verstellen, Hauswerk und die App regeln weiter. Wird die Sperre aufgehoben, setzt Hauswerk sie wieder und meldet es. (${this._status.rooms[r.id].child_lock.locks.map((l) => `${esc(l.name)}: ${l.locked ? "gesperrt" : "frei"}`).join(" · ")})`) : ""}
+        ${r.temp_sensor ? check("emerg_watch", "mdi:thermometer-alert", "Notbetrieb, wenn der Raumfühler schweigt", "Fühler zu lange ohne Wert bzw. nicht erreichbar → Temperatur vom Thermostat, ohne Thermostat-Wert feste Temperatur (Heizwerk › Einstellungen › Notbetrieb).", { on: r.emerg_watch !== false }) : ""}
         ${check("manual_device", "mdi:hand-back-right-outline", "Am Gerät gedreht übernehmen", "Dreht jemand am Thermostat selbst, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_device !== false })}
         ${check("manual_ui", "mdi:cellphone-cog", "In Home Assistant geändert übernehmen", "Ändert jemand das Thermostat in Home Assistant oder der App, gilt der Wert bis zur nächsten Planänderung.", { on: r.allow_manual !== false && r.manual_ui !== false })}
         ${r.type === "heizkoerper" ? check("compensation", "mdi:thermometer-plus", "Nach Raumsensor nachführen", "Misst das Thermostat am Heizkörper zu warm, wird der Sollwert um die Differenz (max. 4 °C) angehoben.", { disabled: !r.temp_sensor }) : ""}
@@ -18835,6 +18868,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       this._renderMain();
     } else if (kind === "set") {
       this._settings[key] = clampT((this._settings[key] ?? 17) + delta);
+      if (key === "emerg_temp") this._settings[key] = Math.min(22, Math.max(16, this._settings[key]));
       this._refreshSettings();
     } else if (kind === "rq") {
       this._pop.draft.temp = clampT((this._pop.draft.temp ?? 20) + delta);

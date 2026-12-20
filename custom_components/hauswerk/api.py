@@ -139,6 +139,7 @@ ROOM_SCHEMA = vol.Schema(
         vol.Optional("sun_dir"): _opt(vol.All(vol.Coerce(int), vol.Range(min=-1, max=359))),
         # Hinweis „Heizkörper bleibt kalt“ für diesen Raum (aus = keine Meldung, kein Hinweis, keine Entlüften-Aufgabe)
         vol.Optional("cold_watch"): _opt(bool),
+        vol.Optional("emerg_watch"): _opt(bool),
         vol.Optional("child_lock"): _opt(bool),
         # Fensterpause der CCU überlassen, wenn der Fensterkontakt direkt mit dem Thermostat verknüpft ist (Standard an)
         vol.Optional("window_ccu"): _opt(bool),
@@ -213,6 +214,10 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("liming_minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
         vol.Optional("liming_winter"): bool,
         vol.Optional("boost_minutes"): vol.All(vol.Coerce(int), vol.Range(min=5, max=240)),
+        vol.Optional("emerg_on"): bool,
+        vol.Optional("emerg_stale_min"): vol.All(vol.Coerce(int), vol.Range(min=30, max=240)),
+        vol.Optional("emerg_unavail_min"): vol.All(vol.Coerce(int), vol.Range(min=5, max=60)),
+        vol.Optional("emerg_temp"): vol.All(vol.Coerce(float), vol.Range(min=16, max=22)),
         vol.Optional("vacation_source"): vol.In(["off", "period", "calendar"]),
         vol.Optional("vacation_calendar"): _opt(ENTITY),
         vol.Optional("vacation_keywords"): _opt(vol.All(str, vol.Length(max=200))),

@@ -62,7 +62,7 @@ SETTING_LABELS = {
     "summer_fallback": "Ersatz bei Sensorausfall", "summer_basis": "Sommerpause nach", "season_entity": "Heizperiode-Entität",
     "outside_sensor": "Außentemperatur", "wind_sensor": "Böen-Sensor", "weather_entity": "Wetterquelle",
     "cold_snap_temp": "Kälteeinbruch", "frost_time": "Frostwarnung um", "storm_kmh": "Sturm",
-    "frost_temp": "Frostschutz", "solar_drop": "Sonne mitrechnen", "boost_minutes": "Boost-Dauer", "liming": "Entkalken", "liming_day": "Entkalken",
+    "frost_temp": "Frostschutz", "solar_drop": "Sonne mitrechnen", "boost_minutes": "Boost-Dauer", "emerg_on": "Notbetrieb", "emerg_stale_min": "Notbetrieb", "emerg_unavail_min": "Notbetrieb", "emerg_temp": "Notbetrieb", "liming": "Entkalken", "liming_day": "Entkalken",
     "liming_time": "Entkalken", "liming_minutes": "Entkalken", "liming_winter": "Entkalken",
     "preheat_mode": "Vorheizen", "lead_radiator": "Vorheizen", "lead_floor": "Vorheizen",
     "calibration_interval": "Kalibrierung", "allow_users": "Berechtigungen", "start_widgets": "Widgets", "start_widgets_tablet": "Widgets (Tablet)",
@@ -255,6 +255,10 @@ HEAT_DEFAULTS = {
     "liming_minutes": 5,
     "liming_winter": False,    # auch während der Heizperiode entkalken
     "boost_minutes": 30,
+    "emerg_on": True,          # Notbetrieb, wenn der Raumfühler schweigt
+    "emerg_stale_min": 60,     # Minuten ohne neuen Wert
+    "emerg_unavail_min": 10,   # Minuten „nicht verfügbar“
+    "emerg_temp": 19.0,        # kein Fühler liefert: Thermostate regeln selbst darauf
     "calibration_interval": 10,  # Minuten zwischen zwei Kalibrierungen
     # Vorheizen für alle Räume (je Raum änderbar)
     "preheat_mode": "fixed",      # smart = lernend | fixed = feste Zeit | off = aus

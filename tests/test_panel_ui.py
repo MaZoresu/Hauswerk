@@ -4345,3 +4345,32 @@ def test_einstellungen_pruefen_orange_mit_grund(panel):
     # Wetterwarnung aktiv, Quelle vorhanden → Wetter nicht „prüfen“
     wrow = p.js(f"(() => {{ const r = [...{EL}.shadowRoot.querySelectorAll('.srow')].find((x) => x.querySelector('.sr-t b')?.textContent.startsWith('Wetter')); return r ? r.className : ''; }})()")
     assert "warn" not in wrow, wrow
+
+
+def test_notbetrieb_einstellen(panel):
+    """Heizwerk › Einstellungen › Notbetrieb: an/aus, Zeiten, Ersatztemperatur (16–22 °C); je Raum abschaltbar; aktive Räume orange."""
+    p = panel
+    em = "{ sensor: 'sensor.wz_t', sensor_name: 'Fühler Wohnzimmer', reason: 'seit 75 Min. kein neuer Wert', since: Date.now() / 1000 - 4500, fallback: 'thermostat' }"
+    p.js(f"() => {{ const e = {EL}; e._status.rooms.a1 = {{ ...e._status.rooms.a1, emergency: {em} }}; e._memoGen++; }}")
+    p.view("settings")
+    p.wait(300)
+    assert p.has('.srow.warn[data-pop="emerg"]'), "Notbetrieb nicht als „prüfen“ markiert"
+    assert "Raum im Notbetrieb" in p.js(f"{EL}.shadowRoot.querySelector('.srow[data-pop=\"emerg\"]').innerText")
+    p.click('.srow[data-pop="emerg"]')
+    p.wait(300)
+    for k in ("emerg_on", "emerg_stale_min", "emerg_unavail_min"):
+        assert p.has(f'#pop [data-set="{k}"]'), k
+    assert "Fühler Wohnzimmer" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    for _ in range(10):
+        p.click('#pop [data-action="step"][data-key="emerg_temp"][data-delta="0.5"]')
+    assert p.js(f"{EL}._settings.emerg_temp") == 22
+    p.ok("Notbetrieb einstellen")
+    p.js(f"{EL}._closePop()")
+    # je Raum
+    p.js(f"(id) => {EL}._openRoom({EL}._data.rooms[id])", "a1")
+    p.wait(200)
+    p.js(f"() => {{ {EL}._dialog.tab = 'control'; {EL}._renderDialog(); }}")
+    p.wait(200)
+    if p.js(f"!!{EL}._data.rooms.a1.temp_sensor"):
+        assert p.has('[data-room="emerg_watch"]')
+    p.js(f"{EL}._dialog = null")

@@ -7035,6 +7035,26 @@ def test_notbetrieb_raumfuehler(hw):
         await ctl.async_evaluate()
         res = ctl.status()["rooms"]["bad"]
         assert res["emergency"] is None and res["room_temp"] == 21.2 and res["target"] == 22
+        # einstellbar: Zeit ohne Wert, Ersatztemperatur, ganz aus, je Raum aus
+        await ctl.async_save_settings({"emerg_stale_min": 120, "emerg_temp": 17.5})
+        NOW[0] += timedelta(minutes=61)
+        hass.set("climate.bad", "heat", {"current_temperature": 20.5, "temperature": 22.0}, "Thermostat Bad")
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["bad"]["emergency"] is None, "nach 61 Min. schon Notbetrieb trotz 120 Min."
+        hass.set("sensor.bad_t", "unavailable", name="Bad Temperatur")
+        hass.set("climate.bad", "heat", {"temperature": 22.0}, "Thermostat Bad")
+        NOW[0] += timedelta(minutes=11)
+        await ctl.async_evaluate()
+        res = ctl.status()["rooms"]["bad"]
+        assert res["emergency"]["fallback"] == "fixed" and res["target"] == 17.5, res
+        room = dict(ctl.rooms["bad"])
+        await ctl.async_save_room({**room, "emerg_watch": False})
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["bad"]["emergency"] is None
+        await ctl.async_save_room({**room, "emerg_watch": True})
+        await ctl.async_save_settings({"emerg_on": False})
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["bad"]["emergency"] is None
         return log
 
     log = asyncio.run(run())

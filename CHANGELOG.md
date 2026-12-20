@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.115 – 20. Dezember 2026
+
+- Heizwerk › Einstellungen › **Notbetrieb** (neu): an/aus, „kein neuer Wert seit“ (30–240 Min., bisher fest 60), „nicht erreichbar seit“ (5–60 Min., bisher fest 10) und die Temperatur, auf die die Thermostate ohne jeden Fühler regeln (16–22 °C, bisher fest 19 °C). Darunter, welche Räume gerade im Notbetrieb sind; ist einer aktiv, steht der Eintrag orange unter „Prüfen“.
+- Je Raum abschaltbar: Raum › Regelung › „Notbetrieb, wenn der Raumfühler schweigt“ (z. B. für einen Fühler, der oft lange schläft).
+
 ## 2026.12.114 – 20. Dezember 2026
 
 - Rollwerk: **Garagentor als Kachel** in derselben Größe wie die Rollläden – mit Garagentor-Bild (das Tor fährt im Bild mit der Öffnung hoch), Zustand („40 % offen“, „zu“, „öffnet“), „seit …“ und Auf/Stopp/Zu. Offen steht der Wert orange.
