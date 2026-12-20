@@ -1213,7 +1213,7 @@ class Dienste:
             if ents:
                 names = list(dict.fromkeys(t.get("ent_name") or t["name"] for t in ents))
                 self.haus.notify(f"maint:{grp}", "maint", title,
-                                 ", ".join(names[:8]) + (f" und {len(names) - 8} weitere" if len(names) > 8 else ""))
+                                 ", ".join(names[:8]) + (f" und {len(names) - 8} weitere" if len(names) > 8 else ""), actions=[{"title": "Ansehen", "uri": "/hauswerk/wartung"}, {"title": "Morgen wieder", "do": "hold", "minutes": 1440}])
         for t in tasks:
             if t.get("group") in TECH_GROUPS:
                 continue
@@ -1254,7 +1254,7 @@ class Dienste:
                 at = appt[11:16] if len(appt) > 10 else ""
                 self.haus.notify(f"maint_appt:{tid}:{appt[:10]}", "maint", "Heute Wartungstermin",
                                  f"{t.get('name')}{' um ' + at + ' Uhr' if at else ''}{' · ' + t['pro_name'] if t.get('pro_name') else ''}{who}",
-                                 channels=chans)
+                                 channels=chans, actions=[{"title": "Erledigt", "do": "hd_done", "data": {"id": tid}}, {"title": "Gesehen", "do": "ack"}])
 
     async def async_task_done(self, task_id: str, by: str | None = None, note: str | None = None, cost: float | None = None,
                               reading: float | None = None, photo: str | None = None) -> None:

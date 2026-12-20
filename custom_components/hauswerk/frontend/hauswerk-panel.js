@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.108";
+const VERSION = "2026.12.109";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -119,6 +119,20 @@ const nkEmoji = (title, kind) => {
   return e ? `${e} ${title}` : title;
 };
 /** Anlässe für Benachrichtigungen: k = Einstellung notify_<k>, g = Modul, def = Standard, ex = Beispielmeldung. */
+/** Suche: andere Wörter für dasselbe (ohne Umlaute, klein). */
+const GS_SYN = {
+  tor: ["garagentor", "garage"], garage: ["garagentor"], einfahrt: ["garagentor"],
+  sperre: ["kindersicherung", "bediensperre"], kindersperre: ["kindersicherung"], tastensperre: ["kindersicherung", "bediensperre"],
+  rollo: ["rollladen", "rolllaeden"], jalousie: ["rollladen"], rolladen: ["rollladen", "rolllaeden"],
+  lampe: ["licht", "leuchte"], birne: ["licht", "leuchte"],
+  thermostat: ["heizung", "heizkorper", "raum"], heizung: ["heizwerk", "thermostat"],
+  push: ["benachrichtigung"], nachricht: ["benachrichtigung", "mitteilung"], handy: ["benachrichtigung", "app"],
+  geburtstag: ["kalender", "termine"], termin: ["kalender", "termine"], urlaub: ["abwesend", "ferien"],
+  muell: ["abfall", "tonne", "mull"], mull: ["abfall", "tonne"], tonne: ["mull", "abfall"],
+  saugroboter: ["putzwerk", "saugen"], robi: ["saugroboter", "putzwerk"], maher: ["mahroboter", "beetwerk"], rasen: ["mahroboter", "beetwerk", "bewasserung"],
+  drucker: ["druckwerk", "3d"], strom: ["kraftwerk", "energie"], solar: ["kraftwerk", "pv"], wlan: ["netzwerk", "internet"],
+  briefing: ["morgen"], morgens: ["briefing"], bildschirmschoner: ["schoner", "tablet"],
+};
 const NK_KINDS = [
   { k: "window", g: "Heizwerk", icon: "mdi:window-open-variant", c: C.air, title: "Fenster lange offen", def: "normal", ex: ["Fenster lange offen", "Wohnzimmer: seit 30 Min. offen"], text: "Steht ein Fenster so lange offen, kommt eine Nachricht – einmal je Öffnen." },
   { k: "offline", g: "Heizwerk", icon: "mdi:thermostat", c: C.alert, title: "Thermostat nicht erreichbar", def: "normal", ex: ["Thermostat nicht erreichbar", "Heizkörper Bad (Bad) seit 15 Min."], text: "Meldet sich ein Thermostat so lange nicht (Funk, Batterie). Kommt es zurück, ist die Sache erledigt." },
@@ -1828,7 +1842,7 @@ class HauswerkPanel extends HTMLElement {
       <div class="bar">
         <button class="menu" data-action="menu" aria-label="Menü"><ha-icon icon="mdi:menu"></ha-icon></button>
         <div class="brand">${LOGO}</div>
-        <div class="ttl"><small>HAUSWERK</small><b>${esc(title)}</b><span>Haussteuerung · Version ${VERSION}</span></div>
+        <div class="ttl"><small>HAUSWERK</small><b title="${esc(title)}">${String(title).split(" · ").map((x, i) => `<bdi class="t${i ? 2 : 1}">${i ? " · " : ""}${esc(x)}</bdi>`).join("")}</b><span>Haussteuerung · Version ${VERSION}</span></div>
         <div class="hacts">
           ${this._data ? this._headInfo() : ""}
           ${this._data ? `<button class="bell gsearch" data-action="search-open" title="Suchen (/)" aria-label="Suchen"><ha-icon icon="mdi:magnify"></ha-icon></button>` : ""}
@@ -3690,7 +3704,7 @@ class HauswerkPanel extends HTMLElement {
     const floors = [...new Set(rooms.map((x) => x.fl.floor))];
     const roomHtml = floors.map((fl) => `${floors.length > 1 ? `<div class="mc-sub">${FL[fl] ?? `Ebene ${fl}`}</div>` : ""}<div class="mc-grid">${rooms.filter((x) => x.fl.floor === fl).map(roomTile).join("")}</div>`).join("");
     const nLoose = loose.reduce((n, x) => n + x.lights.length + x.covers.length, 0);
-    const main = `${this._setupCard()}${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
+    const main = `${this._setupCard()}${this._suggestCard()}${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
       ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}
       ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
     if (this._tablet) {
@@ -3699,7 +3713,7 @@ class HauswerkPanel extends HTMLElement {
         <p class="mc-greet tab">${esc(this._greeting(wws))}</p>
         ${this._mcWeather()}
         ${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}`;
-      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main">${this._setupCard()}<div class="mc-grid">${modHtml}</div></div></div>`;
+      return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main">${this._setupCard()}${this._suggestCard()}<div class="mc-grid">${modHtml}</div></div></div>`;
     }
     return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
   }
@@ -3720,6 +3734,70 @@ class HauswerkPanel extends HTMLElement {
       <div class="grow"><b>Hauswerk einrichten</b><small>${done} von ${st.length} Schritten erledigt – Personen, Wetter, Räume, Rollläden, Energie</small>
       <div class="setup-prog"><i style="width:${Math.round((done / st.length) * 100)}%"></i></div></div>
       <button class="primary small" data-action="setup-open">Weiter</button><button class="icon tiny" data-action="setup-hide" title="Ausblenden"><ha-icon icon="mdi:close"></ha-icon></button></section>`;
+  }
+
+  /** Neu in Home Assistant gefunden und passend für Hauswerk – mit „Übernehmen“ statt Suchen in den Einstellungen. */
+  _suggestions() {
+    const p = this._data?.settings || {};
+    const S = this._hass?.states || {};
+    const off = new Set(p.sug_off || []);
+    const out = [];
+    const known = new Set([p.main_calendar, ...(p.calendars || []), ...(p.waste_calendars || []), p.workday_calendar, p.vacation_calendar].filter(Boolean));
+    for (const id of Object.keys(S).filter((e) => e.startsWith("calendar.")).sort()) {
+      const name = this._entityName(id);
+      if (known.has(id) || /hauswerk/.test(id) || !/famil|termin|schul|geburt|privat|kinder|jahrestag/i.test(`${id} ${name}`)) continue;
+      out.push({ id: `cal:${id}`, icon: /geburt/i.test(`${id} ${name}`) ? "mdi:cake-variant" : "mdi:calendar-plus", c: /geburt/i.test(`${id} ${name}`) ? "#ec4899" : "#38bdf8",
+        title: `Kalender „${name}“`, sub: "in Termine, Bildschirmschoner und Briefing zeigen?", take: "Anzeigen" });
+    }
+    if (this._data?.rollwerk) {
+      const used = new Set([...(p.rw_gates || []), ...(p.rw_covers || [])]);
+      for (const id of Object.keys(S).filter((e) => e.startsWith("cover.") && ["garage", "gate"].includes(S[e].attributes?.device_class)).sort())
+        if (!used.has(id)) out.push({ id: `gate:${id}`, icon: "mdi:garage-variant", c: "#64748b", title: `Garagentor „${this._entityName(id)}“`, sub: "in Rollwerk anzeigen? Wird nie automatisch gefahren.", take: "Aufnehmen" });
+    }
+    const rs = this._status?.rooms || {};
+    const lockRooms = this._rooms().filter((r) => rs[r.id]?.child_lock);
+    if (lockRooms.length && !lockRooms.some((r) => r.child_lock)) {
+      const n = lockRooms.reduce((a, r) => a + (rs[r.id].child_lock.locks || []).length, 0);
+      out.push({ id: "lock", icon: "mdi:lock-outline", c: "#38bdf8", title: `Bediensperre an ${n} Thermostat${n === 1 ? "" : "en"}`, sub: "Kindersicherung für einen Raum einrichten?", take: "Einrichten" });
+    }
+    return out.filter((x) => !off.has(x.id));
+  }
+
+  _suggestCard() {
+    if (!this._admin) return "";
+    let list = [];
+    try {
+      list = this._suggestions();
+    } catch (err) {
+      this._fail("Vorschläge", err);
+    }
+    if (!list.length) return "";
+    return `<section class="card mc-card sug-card"><div class="mc-ch"><span><ha-icon icon="mdi:creation-outline"></ha-icon> Neu gefunden</span>${list.length > 3 ? `<small>${list.length}</small>` : ""}</div>
+      ${list.slice(0, 3).map((x) => `<div class="sug-row"><span class="sr-ic" style="--c:${x.c}"><ha-icon icon="${x.icon}"></ha-icon></span>
+        <span class="grow"><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></span>
+        <button class="primary small" data-action="sug-take" data-id="${esc(x.id)}">${esc(x.take)}</button>
+        <button class="icon tiny" data-action="sug-off" data-id="${esc(x.id)}" title="Nicht mehr vorschlagen" aria-label="Nicht mehr vorschlagen"><ha-icon icon="mdi:close"></ha-icon></button></div>`).join("")}</section>`;
+  }
+
+  async _suggestTake(id) {
+    const p = this._data.settings;
+    const save = async (patch, msg) => {
+      this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: patch });
+      this._toast(msg);
+      this._calAt = 0;
+      this._renderMain();
+    };
+    if (id.startsWith("cal:")) return save({ calendars: [...new Set([...(p.calendars || []), id.slice(4)])] }, `${this._entityName(id.slice(4))} wird angezeigt`);
+    if (id.startsWith("gate:")) return save({ rw_gates: [...new Set([...(p.rw_gates || []), id.slice(5)])] }, `${this._entityName(id.slice(5))} ist jetzt in Rollwerk`);
+    if (id === "lock") {
+      const rs = this._status?.rooms || {};
+      const rooms = this._rooms().filter((r) => rs[r.id]?.child_lock);
+      const r = rooms.find((x) => /kind/i.test(x.name)) || rooms[0];
+      if (r) {
+        this._openRoom(this._data.rooms[r.id]);
+        if (this._dialog) { this._dialog.tab = "control"; this._renderDialog(); }
+      }
+    }
   }
 
   /** Wetter für Minimal Control: jetzt, ein Satz, Stundenvorhersage; Warnsymbol bei amtlicher Warnung (DWD/NINA). */
@@ -13637,8 +13715,20 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     // Kraftwerk
     const kp = this._data.settings;
     for (const id of this._kwConsIds(kp)) add("Geräte", this._kwConsIcon(id, kp), "#0ea5e9", this._kwConsName(id, kp), `Verbraucher · ${this._kwFmt(this._kwW(id))}`, `kraftwerk strom ${id}`, a("pop-open", { pop: "kwcons" }));
+    // Raum-Einstellungen, die man im Raum-Dialog suchen müsste
+    for (const r of this._rooms()) {
+      const cl = this._status?.rooms?.[r.id]?.child_lock;
+      if (cl) add("Einstellungen · Räume", "mdi:lock-outline", "#38bdf8", `Kindersicherung · ${r.name}`, r.child_lock ? (cl.locked ? "an – Thermostat gesperrt" : "an – wird gesperrt") : "aus",
+        "kindersicherung bediensperre sperre kinder thermostat gesperrt", a("room-edit", { id: r.id, rtab: "control" }));
+      add("Einstellungen · Räume", "mdi:clock-fast", this._roomColor(r.id), `Vorheizen & Absenken · ${r.name}`, "Raum › Zeiten", "vorheizen vorlauf absenken zeiten", a("room-edit", { id: r.id, rtab: "times" }));
+      add("Einstellungen · Räume", "mdi:window-open-variant", this._roomColor(r.id), `Fenster & Lüften · ${r.name}`, "Raum › Fenster & Lüften", "fenster luften lueften offen kontakt", a("room-edit", { id: r.id, rtab: "window" }));
+    }
+    // Benachrichtigungen: jeder Anlass einzeln
+    for (const k of NK_KINDS) add("Benachrichtigungen", k.icon, k.c, k.title, `${k.g} · Benachrichtigung`, `${k.text || ""} nachricht mitteilung meldung push`, a("settings-go", { sub: "notify" }));
     // Einstellungen aller Module
-    const scopes = [["house", "Hauswerk"], ["heat", "Heizwerk"], ...(this._data.rollwerk ? [["rw", "Rollwerk"]] : []), ["kw", "Kraftwerk"], ...(this._data.lichtwerk ? [["lw", "Lichtwerk"]] : [])];
+    const scopes = [["house", "Hauswerk"], ["heat", "Heizwerk"], ...(this._data.rollwerk ? [["rw", "Rollwerk"]] : []), ["kw", "Kraftwerk"], ...(this._data.lichtwerk ? [["lw", "Lichtwerk"]] : []),
+      ["bw", "Beetwerk"], ["ww", "Wachwerk"], ["pw", "Putzwerk"], ["dw", "Druckwerk"], ["nw", "Netzwerk"]];
+    const viaGo = new Set(["bw", "ww", "pw", "dw", "nw", "rw"]);
     for (const [scope, label] of scopes) {
       let rows = [];
       try {
@@ -13648,7 +13738,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       }
       for (const r of rows) {
         if (r.soon || r.room || r.start) continue;
-        const attrs = r.newRoom ? a("room-new") : r.act ? a(r.act) : r.go ? a("tab", { tab: r.go }) : a("pop-open", { pop: r.id });
+        const attrs = r.newRoom ? a("room-new") : r.act ? a(r.act) : r.go ? a("tab", { tab: r.go }) : viaGo.has(scope) ? a("settings-go", { sub: r.id }) : a("pop-open", { pop: r.id });
         add(`Einstellungen · ${label}`, r.icon, r.c, r.title, r.sum, `${r.g} ${r.words || ""} einstellung`, attrs);
       }
     }
@@ -13663,9 +13753,11 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         <div class="gs-quick">${recent.map(([i, l, t]) => `<button class="chip" data-action="tab" data-tab="${t}" data-gs="1"><ha-icon icon="${i}"></ha-icon>${l}</button>`).join("")}</div>`;
     }
     const scored = [];
+    // Andere Wörter für dasselbe: „Tor“ findet Garagentore, „Sperre“ die Kindersicherung …
+    const alt = (w) => [w, ...(GS_SYN[w] || [])];
     for (const it of this._gsItems()) {
       const title = this._gsNorm(it.title), hay = this._gsNorm(it.hay);
-      if (!words.every((w) => hay.includes(w))) continue;
+      if (!words.every((w) => alt(w).some((x) => hay.includes(x)))) continue;
       let score = 0;
       for (const w of words) score += title.startsWith(w) ? 6 : new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(title) ? 4 : title.includes(w) ? 2 : 0;
       score += { Räume: 3, Seiten: 2 }[it.g] || 0;
@@ -16294,6 +16386,18 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       case "menu":
         this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true }));
         break;
+      case "sug-take":
+        this._suggestTake(el.dataset.id).catch(() => {});
+        break;
+      case "sug-off": {
+        const offList = [...new Set([...(this._data.settings.sug_off || []), el.dataset.id])].slice(-100);
+        this._ws({ type: "hauswerk/heizen/settings/save", settings: { sug_off: offList } }).then((st) => {
+          this._data.settings = st;
+          this._toast("Wird nicht mehr vorgeschlagen");
+          this._renderMain();
+        }).catch(() => {});
+        break;
+      }
       case "setup-hide":
         try {
           localStorage.setItem("hauswerk.einrichtung.aus", "1");
@@ -20336,6 +20440,9 @@ summary { cursor:pointer; font-weight:600; margin-bottom:14px; }
 .pchips.left { justify-content:flex-start; }
 .wiz-lead { margin:0 0 12px; }
 .setup-card { display:flex; align-items:center; gap:12px; padding:14px 16px; }
+.sug-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line, rgba(127,127,127,.15)); }
+.sug-row:first-of-type { border-top:0; }
+.sug-row .grow { min-width:0; } .sug-row b { display:block; overflow-wrap:anywhere; } .sug-row small { display:block; color:var(--muted); font-size:12.5px; }
 .setup-card b { display:block; } .setup-card small { display:block; color:var(--muted); font-size:12.5px; }
 .setup-prog { height:6px; border-radius:99px; background:var(--card2); margin-top:8px; overflow:hidden; }
 .setup-prog i { display:block; height:100%; background:#2dd4bf; border-radius:99px; }
@@ -21096,6 +21203,24 @@ button:active, .mc-tile:active, [role="button"]:active { transform:scale(.97); f
 .wxr-v .unit input { width:96px; text-align:right; font-weight:700; }
 .wxr-v .link { font-size:15px; }
 .qm { all:unset; cursor:pointer; width:22px; height:22px; flex:none; border-radius:50%; border:1.5px solid var(--line2); display:grid; place-items:center; font-size:12px; font-weight:700; color:var(--muted); }
+/* Handy: Zusammenfassungen zweizeilig statt abgeschnitten; kleine Knöpfe mit größerer Tippfläche (ohne das Aussehen zu ändern) */
+@media (max-width: 600px) {
+  .sr-t small, .now-t small, .hs-room small, .pk-sel-b small { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  .sr-t small.wrap { -webkit-line-clamp:unset; display:block; }
+  .hs-rh b { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; line-height:1.2; }
+  .mc-heat-t .mc-n, .mc-tile small { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.25; }
+}
+@media (max-width: 430px) {
+  .hacts { gap:5px; } .hacts .bell { width:36px; height:36px; border-radius:12px; }
+  .ttl small { display:none; } .ttl b { font-size:16px; letter-spacing:-.01em; } .ttl .t2 { display:none; }
+}
+@media (max-width: 380px) { .hacts .hinfo { display:none; } }
+@media (max-width: 430px) { :host([tab="house"]) .hacts .hinfo, :host([tab="settings"]) .hacts .hinfo, :host([tab="shutset"]) .hacts .hinfo, :host([tab="kwset"]) .hacts .hinfo, :host([tab="lightset"]) .hacts .hinfo, :host([tab="gardenset"]) .hacts .hinfo, :host([tab="secset"]) .hacts .hinfo, :host([tab="vacset"]) .hacts .hinfo, :host([tab="printset"]) .hacts .hinfo, :host([tab="netset"]) .hacts .hinfo, :host([tab="log"]) .hacts .hinfo { display:none; } }
+@media (pointer: coarse), (max-width: 600px) {
+  .qm, .tok-b, .pk-add, .link, .icon.tiny { position:relative; }
+  .qm::after, .tok-b::after, .pk-add::after, .link:not(.inline)::after, .icon.tiny::after { content:""; position:absolute; inset:-10px -6px; }
+  .mc-chip, .chip { min-height:32px; }
+}
 .qm:hover, .qm.on { border-color:var(--accent); color:var(--accent); }
 @media (max-width:600px) {
   .wxr { flex-wrap:wrap; gap:8px 12px; }

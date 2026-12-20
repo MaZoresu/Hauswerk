@@ -586,12 +586,12 @@ class Beetwerk:
         days = _num(self.hass.states.get(ent["blades_days"])) if ent.get("blades_days") else None
         limit = float(self.settings.get("bw_blades_days") or 0)
         if days is not None and limit and days >= limit and not winter:
-            self.haus.notify("bw_blades", "mower_care", "Mähroboter: Messer wechseln", f"seit {days:.0f} Tagen im Einsatz (Hinweis ab {limit:.0f})")
+            self.haus.notify("bw_blades", "mower_care", "Mähroboter: Messer wechseln", f"seit {days:.0f} Tagen im Einsatz (Hinweis ab {limit:.0f})", actions=[{"title": "In 7 Tagen wieder", "do": "hold", "minutes": 10080}, {"title": "Gesehen", "do": "ack"}])
         else:
             self.haus.clear("bw_blades")
         for key, text in self.wear(ent).items():
             if text and not winter:
-                self.haus.notify(f"bw_wear_{key}", "mower_care", "Mähroboter: Wartung", text)
+                self.haus.notify(f"bw_wear_{key}", "mower_care", "Mähroboter: Wartung", text, actions=[{"title": "In 7 Tagen wieder", "do": "hold", "minutes": 10080}, {"title": "Gesehen", "do": "ack"}])
             else:
                 self.haus.clear(f"bw_wear_{key}")
         self._season(ent, winter)
@@ -773,12 +773,12 @@ class Beetwerk:
             last3 = days[:3]
             if len(last3) == 3 and all("tmax" in d and d["tmax"] < 5 for d in last3):
                 self.haus.notify("bw_season", "mower_care", "Mähroboter: Winterpause einlegen?",
-                                 "Seit 3 Tagen kaum über 5 °C – der Rasen wächst nicht mehr. Mäher reinigen, laden und einlagern.")
+                                 "Seit 3 Tagen kaum über 5 °C – der Rasen wächst nicht mehr. Mäher reinigen, laden und einlagern.", actions=[{"title": "Gesehen", "do": "ack"}])
                 return
         if winter and month in (2, 3, 4, 5, 6):
             if len(days) == 5 and all("tmin" in d and d["tmin"] >= 5 for d in days):
                 self.haus.notify("bw_season", "mower_care", "Mähroboter: Saison starten?",
-                                 "Seit 5 Tagen nachts über 5 °C – der Rasen wächst wieder.")
+                                 "Seit 5 Tagen nachts über 5 °C – der Rasen wächst wieder.", actions=[{"title": "Gesehen", "do": "ack"}])
                 return
         self.haus.clear("bw_season")
 
@@ -797,18 +797,18 @@ class Beetwerk:
         if state in ("unavailable", None) and last in UNSAFE and since >= lim:
             self.haus.notify("bw_watch_lost", "mower", "Mähroboter nicht erreichbar",
                              f"{name} ist seit {since / 60:.0f} Min. ohne Verbindung und war nicht in der Station – WLAN weg oder gestohlen?",
-                             image=self._image())
+                             image=self._image(), actions=[{"title": "Gesehen", "do": "ack"}])
         else:
             self.haus.clear("bw_watch_lost")
         if state == "paused" and since >= lim and not p.get("paused"):
             self.haus.notify("bw_watch_stuck", "mower", "Mähroboter steht im Garten",
-                             f"{name} steht seit {since / 60:.0f} Min. außerhalb der Station", image=self._image())
+                             f"{name} steht seit {since / 60:.0f} Min. außerhalb der Station", image=self._image(), actions=[{"title": "Gesehen", "do": "ack"}])
         else:
             self.haus.clear("bw_watch_stuck")
         local = dt_util.now()
         if state in UNSAFE and (local.hour >= 22 or local.hour < 5) and self.is_night():
             self.haus.notify("bw_watch_night", "mower", "Mähroboter nachts nicht in der Station",
-                             f"{name}: {state} – bitte nachsehen", image=self._image())
+                             f"{name}: {state} – bitte nachsehen", image=self._image(), actions=[{"title": "Gesehen", "do": "ack"}])
         else:
             self.haus.clear("bw_watch_night")
 
@@ -1497,7 +1497,7 @@ class Beetwerk:
         if not parts:
             return
         self.haus.clear("bw_water_report")
-        self.haus.notify("bw_water_report", "irrigation", "Bewässerung" if done else "Heute nicht gegossen", " · ".join(parts))
+        self.haus.notify("bw_water_report", "irrigation", "Bewässerung" if done else "Heute nicht gegossen", " · ".join(parts), actions=[{"title": "Gesehen", "do": "ack"}])
 
     def _water_report_send(self) -> None:
         rep = self._persist.get("water_report")
@@ -1522,7 +1522,7 @@ class Beetwerk:
                 self.log.add("garden", "Bewässerung: Saison beginnt", "Winterpause beendet", module="beetwerk")
                 if self.settings.get("bw_water_auto"):
                     self.haus.notify("bw_water_season", "irrigation", "Bewässerung startet wieder",
-                                     "Vegetationsbeginn – Außenhahn öffnen und Leitung prüfen; der Gießplan läuft ab morgen.")
+                                     "Vegetationsbeginn – Außenhahn öffnen und Leitung prüfen; der Gießplan läuft ab morgen.", actions=[{"title": "Gesehen", "do": "ack"}])
                 self._save()
             return
         temp = self.haus.outside_temp()
@@ -1533,7 +1533,7 @@ class Beetwerk:
             self._persist["water_drain"] = dt_util.utcnow().isoformat()
             self.log.add("garden", "Bewässerung: Winterpause", "Gießplan ruht bis zum Vegetationsbeginn", module="beetwerk")
             self.haus.notify("bw_water_season", "irrigation", "Bewässerung in Winterpause",
-                             ("Frost in Sicht – " if frost else "") + "Gartenleitung entleeren und Außenhahn abstellen, bevor sie einfriert.")
+                             ("Frost in Sicht – " if frost else "") + "Gartenleitung entleeren und Außenhahn abstellen, bevor sie einfriert.", actions=[{"title": "Gesehen", "do": "ack"}])
             self._save()
 
     def _valve_open(self, eid: str) -> bool:
@@ -1607,7 +1607,7 @@ class Beetwerk:
         t = self._tank()
         if t and t["low"]:
             self.haus.notify("bw_tank", "irrigation", "Zisterne fast leer",
-                             f"{str(t['value']).replace('.', ',')} {t['unit']} – Zonen aus der Zisterne werden beim Gießen ausgelassen.")
+                             f"{str(t['value']).replace('.', ',')} {t['unit']} – Zonen aus der Zisterne werden beim Gießen ausgelassen.", actions=[{"title": "Gesehen", "do": "ack"}])
         else:
             self.haus.clear("bw_tank")
 

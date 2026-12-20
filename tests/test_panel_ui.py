@@ -4247,3 +4247,69 @@ def test_termine_geburtstag_symbol(panel):
     assert p.js(f"{EL}._calText('🎂 Smilla (6)', 'calendar.geburtstage')") == "Smilla (6)"
     assert p.js(f"{EL}._calText('🕯️ Todestag Opi (2015)', '')") == "Todestag Opi (2015)"
     assert p.js(f"{EL}._calText('Zahnarzt', 'calendar.familie')") == "Zahnarzt"
+
+
+def test_suche_findet_einstellungen(panel):
+    """Suche: andere Wörter („Tor“ → Garagentore, „Sperre“ → Kindersicherung), Einstellungen aller Module, Anlässe für Nachrichten."""
+    p = panel
+    p.js(f"() => {{ const e = {EL}; e._status.rooms.a1 = {{ ...e._status.rooms.a1, child_lock: {{ want: false, locked: false, locks: [{{ id: 'lock.x', name: 'WTH', locked: false }}] }} }}; }}")
+    txt = lambda q: p.js(f"(q) => {EL}._gsList(q)", q)  # noqa: E731
+    assert "Kindersicherung" in txt("sperre"), "„Sperre“ findet die Kindersicherung nicht"
+    if p.js(f"!!{EL}._data.rollwerk"):
+        assert "Garagentore" in txt("tor"), "„Tor“ findet die Garagentore nicht"
+    assert "Kindersicherung aufgehoben" in txt("kindersicherung")
+    assert "Benachrichtigungen" in txt("frost")
+    # Treffer öffnet den Raum-Dialog im richtigen Reiter
+    p.js(f"() => {{ {EL}._openPop('search', {{ q: 'sperre' }}); }}")
+    p.wait(200)
+    p.click('#gs-list .srow[data-action="room-edit"]')
+    p.wait(200)
+    assert p.js(f"{EL}._dialog?.tab") == "control"
+    assert p.has('[data-room="child_lock"]')
+    p.js(f"{EL}._dialog = null")
+
+
+def test_vorschlaege_neu_gefunden(panel):
+    """Startseite „Neu gefunden“: Kalender, Garagentor, Bediensperre – Übernehmen speichert, ✕ blendet dauerhaft aus."""
+    p = panel
+    p.js(f"""() => {{ const e = {EL}; const S = e._hass.states;
+      S['calendar.geburtstage'] = {{ entity_id: 'calendar.geburtstage', state: 'off', attributes: {{ friendly_name: 'Geburtstage' }} }};
+      S['calendar.gauch_zone'] = {{ entity_id: 'calendar.gauch_zone', state: 'off', attributes: {{ friendly_name: 'Gauch Zone Heizkreis' }} }};
+      S['cover.tor_links'] = {{ entity_id: 'cover.tor_links', state: 'closed', attributes: {{ friendly_name: 'Garagentor Links', device_class: 'garage' }} }};
+      e._data.settings.calendars = []; e._data.settings.sug_off = []; e._data.settings.rw_gates = [];
+      e._status.rooms.a1 = {{ ...e._status.rooms.a1, child_lock: {{ want: false, locked: false, locks: [{{ id: 'lock.x', name: 'WTH', locked: false }}] }} }};
+      e._memoGen++; }}""")
+    p.view("start")
+    p.wait(300)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.sug-card')?.innerText || ''")
+    assert "Geburtstage" in txt and "Gauch Zone" not in txt, txt
+    assert "Bediensperre" in txt
+    if p.js(f"!!{EL}._data.rollwerk"):
+        assert "Garagentor Links" in txt
+    p.click('.sug-card [data-action="sug-take"][data-id="cal:calendar.geburtstage"]')
+    p.wait(300)
+    assert "calendar.geburtstage" in p.js(f"{EL}._data.settings.calendars"), "Kalender nicht übernommen"
+    assert "Geburtstage" not in p.js(f"{EL}.shadowRoot.querySelector('.sug-card')?.innerText || ''")
+    p.click('.sug-card [data-action="sug-off"][data-id="lock"]')
+    p.wait(300)
+    assert "lock" in p.js(f"{EL}._data.settings.sug_off")
+    assert "Bediensperre" not in p.js(f"{EL}.shadowRoot.querySelector('.sug-card')?.innerText || ''")
+
+
+def test_handy_kopf_und_zeilen_lesbar(panel):
+    """Handy (390 px): Modulname im Kopf passt ganz hinein, Zusammenfassungen zweizeilig statt abgeschnitten, nichts ragt rechts heraus."""
+    p = panel
+    for v in ("start", "shutters", "kwflow", "lights", "overview", "security", "garden", "vacuum", "print", "network", "house", "settings"):
+        p.view(v)
+        p.wait(200)
+        sw, cw = p.js(f"(() => {{ const b = {EL}.shadowRoot.querySelector('.ttl b'); return [b.scrollWidth, b.clientWidth]; }})()")
+        assert sw <= cw + 1, (v, sw, cw)
+        wide = p.js(f"""(() => {{ const W = window.innerWidth; const out = [];
+          for (const el of {EL}.shadowRoot.getElementById('main').querySelectorAll('b, small, button, .card')) {{
+            const r = el.getBoundingClientRect(); if (!r.width || r.right <= W + 2) continue;
+            let s = el.parentElement, sc = false; while (s) {{ const o = getComputedStyle(s).overflowX; if (o === 'auto' || o === 'scroll') {{ sc = true; break; }} s = s.parentElement; }}
+            if (!sc) out.push(el.textContent.trim().slice(0, 40)); }} return out; }})()""")
+        assert not wide, (v, wide)
+    p.view("house")
+    ws = p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.sr-t small')).whiteSpace")
+    assert ws == "normal", ws

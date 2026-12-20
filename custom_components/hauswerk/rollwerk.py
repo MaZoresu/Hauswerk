@@ -1153,7 +1153,7 @@ class Rollwerk:
                 pass  # meldet Wachwerk (Unwetterschutz)
             elif self._storm:
                 self.haus.notify("rw_storm", "storm", "Sturm – Rollläden fahren hoch",
-                                 f"Böen {gust:.0f} km/h (Grenze {limit:.0f} km/h)" if gust is not None else "Sturmgrenze erreicht")
+                                 f"Böen {gust:.0f} km/h (Grenze {limit:.0f} km/h)" if gust is not None else "Sturmgrenze erreicht", actions=[{"title": "Gesehen", "do": "ack"}])
             else:
                 self.haus.clear("rw_storm")
         self._gust = gust

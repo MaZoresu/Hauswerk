@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.109 – 20. Dezember 2026
+
+- **Neu gefunden** (Startseite): Passt etwas Neues aus Home Assistant zu Hauswerk, schlägt Hauswerk es mit einem Tipp vor – Kalender wie „Geburtstage“ (in Termine, Bildschirmschoner und Briefing zeigen), Garagentore (in Rollwerk aufnehmen) und Bediensperren an Thermostaten (Kindersicherung einrichten). ✕ blendet einen Vorschlag dauerhaft aus.
+- **Suche findet jede Einstellung**: jetzt auch Beetwerk, Wachwerk, Putzwerk, Druckwerk und Netzwerk, je Raum Kindersicherung, Vorheizen und Fenster (springt in den richtigen Reiter) und jeder Anlass unter Benachrichtigungen. Andere Wörter für dasselbe: „Tor“ findet Garagentore, „Sperre“ die Kindersicherung, „Rollo“ Rollläden, „Lampe“ Licht, „Müll“ Abfall …
+- **Knöpfe in Mitteilungen**: Gerät fertig („Ausgeräumt“, „Läuft noch“), Lüften („In 15 Min. erinnern“), Kindersicherung aufgehoben („Kindersicherung aus“), Wartung fällig („Ansehen“, „Morgen wieder“), Wartungstermin („Erledigt“), Druck abgebrochen/angehalten („Ansehen“), Mähroboter-Wartung („In 7 Tagen wieder“) – alle übrigen Hinweise mit „Gesehen“ (meldet sich dann nicht noch einmal, bis die Sache erledigt ist).
+- **Handy-Ansicht** (alle 36 Seiten und 104 Einstellungs-Fenster bei 390 px geprüft): Zusammenfassungen in Einstellungen, „Zu tun“ und Kacheln zweizeilig statt abgeschnitten; im Kopf steht auf dem Handy nur der Modulname (vorher „Rollw…“); kleine Knöpfe (?, +, Hinzufügen, Links) mit größerer Tippfläche; Wetter-Anzeige im Kopf auf Einstellungsseiten ausgeblendet. Neuer Test, damit nichts mehr rechts herausragt.
+
 ## 2026.12.108 – 20. Dezember 2026
 
 - Termine: **Geburtstage** bekommen ein eigenes Symbol (rosa Torte), Hochzeits- und Jahrestage einen Ring, Todestage eine Kerze – auf der Termine-Seite und im Bildschirmschoner. Erkannt am Titel (🎂, „Geburtstag“, 💍, „Hochzeit“, „Trauung“, 🕯️, „Todestag“) oder an einem Kalender mit „Geburt“ im Namen; ein Symbol vorn im Titel fällt dann weg.

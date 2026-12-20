@@ -37,6 +37,8 @@ class Appliances:
         self._stored: dict = {}
         self._unsubs: list[Callable] = []
         self._listeners: set[Callable[[], None]] = set()
+        if hasattr(haus, "action_handlers"):
+            haus.action_handlers["kw_app"] = lambda d, by: self.async_action(str(d.get("id") or ""), str(d.get("a") or "ack"), by=by)
 
     async def async_load(self) -> None:
         self._stored = await self._store.async_load() or {}
@@ -197,7 +199,11 @@ class Appliances:
         new = [ch for ch in channels if ch not in done]
         self.sent[run_key] = sorted(done | set(new))
         self._save(now=True)  # erst merken, dann senden: kein Doppel nach Absturz/Neustart
-        sent = self.haus.send(new, f"{name} fertig", text, bool(c.get("important")), key=f"geraet_{dev_id}", kind="appliance") if new else []
+        acts = getattr(self.haus, "_tokens", lambda _k, _a: None)(f"geraet_{dev_id}", [
+            {"title": "Ausgeräumt", "do": "kw_app", "data": {"id": dev_id, "a": "ack"}},
+            {"title": "Läuft noch", "do": "kw_app", "data": {"id": dev_id, "a": "still_running"}}]) if new else None
+        sent = self.haus.send(new, f"{name} fertig", text, bool(c.get("important")), key=f"geraet_{dev_id}", kind="appliance",
+                              actions=acts) if new else []
         new = [self.haus.channel_name(ch) for ch in sent]
         how = f"gesendet an {', '.join(new)}" if new else ("schon gemeldet" if channels else "keine Kanäle gewählt")
         if new or not channels:

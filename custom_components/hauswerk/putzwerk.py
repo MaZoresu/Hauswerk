@@ -694,7 +694,7 @@ class Putzwerk:
         self._save()
         names = ", ".join(self._room_name(k) for k in credit) if credit and len(credit) <= 6 else (f"{len(credit)} Räume" if credit else "")
         txt = " · ".join(x for x in (names, f"{area:.0f} m²".replace(".", ",") if area else "", f"{mins:.0f} Min." if mins else "") if x)
-        self.haus.notify("pw_done", "vacuum", f"{self._name(self.settings['pw_vacuum'])} fertig", txt or "zurück in der Station")
+        self.haus.notify("pw_done", "vacuum", f"{self._name(self.settings['pw_vacuum'])} fertig", txt or "zurück in der Station", actions=[{"title": "Gesehen", "do": "ack"}])
         self.log.add("info", f"{self._name(self.settings['pw_vacuum'])} fertig", txt, module="putzwerk")
         self._event(f"Fertig{' – ' + txt if txt else ''}")
 
@@ -742,7 +742,7 @@ class Putzwerk:
                         and self._garage_open() is False and "nopower" not in self._active):
                     self._active.add("nopower")
                     await self._garage(True, "Station ohne Strom – Roboter fährt gleich heraus")
-                    self.haus.notify("pw_power", "vacuum_alarm", "Saugroboter-Station ohne Strom", f"{self._name(g)} ist offen, damit {self._name(vac)} herausfahren kann")
+                    self.haus.notify("pw_power", "vacuum_alarm", "Saugroboter-Station ohne Strom", f"{self._name(g)} ist offen, damit {self._name(vac)} herausfahren kann", actions=[{"title": "Gesehen", "do": "ack"}])
             else:
                 self._nopower_since = None
                 if "nopower" in self._active:

@@ -759,7 +759,7 @@ class Wachwerk:
             if self._on(x):
                 await self._async_warn_details(x)
                 title, text = self._warn_text(x)
-                self.haus.notify(key, "warn", title, text)
+                self.haus.notify(key, "warn", title, text, actions=[{"title": "Gesehen", "do": "ack"}])
                 if key not in self._active:
                     self.log.add("security", title, text, module="wachwerk")
                     self._event("warn", title)
@@ -893,7 +893,7 @@ class Wachwerk:
             msg = " · ".join(done) + (f"{' · ' if done else ''}noch offen: {', '.join(wins[:6])}" if wins else "")
             self._wx = {"key": key, "since": dt_util.utcnow().isoformat(), "title": sev["title"], "kind": sev["kind"], "done": done}
             if msg:
-                self.haus.notify("ww_wx", "warn", f"Unwetterschutz: {sev['title']}", msg)
+                self.haus.notify("ww_wx", "warn", f"Unwetterschutz: {sev['title']}", msg, actions=[{"title": "Gesehen", "do": "ack"}])
             self.log.add("security", "Unwetterschutz", f"{sev['title']} – {', '.join(done) or 'nur Warnung'}", module="wachwerk")
             self._event("warn", f"Unwetterschutz: {sev['title']}")
         elif not sev and self._wx:
@@ -1270,7 +1270,7 @@ class Wachwerk:
             mins = round((now - hb) / 60)
             self._persist["power_last"] = {"at": hb, "min": mins, "how": "Home Assistant war aus"}
             self.haus.notify("ww_power_boot", "outage", f"Home Assistant war {self._dur(mins)} aus",
-                             f"seit {dt_util.as_local(dt_util.utc_from_timestamp(hb)).strftime('%H:%M')} Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen.")
+                             f"seit {dt_util.as_local(dt_util.utc_from_timestamp(hb)).strftime('%H:%M')} Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen.", actions=[{"title": "Gesehen", "do": "ack"}])
             self.log.add("security", f"Home Assistant war {self._dur(mins)} aus", "vermutlich Stromausfall", module="wachwerk")
             self._event("power", f"Home Assistant war {self._dur(mins)} aus")
         self._persist["hb"] = now
@@ -1300,7 +1300,7 @@ class Wachwerk:
             self._event("net", f"Internet wieder da – war {self._dur(mins)} weg")
             if mins >= 2:
                 self.haus.notify("ww_net", "net", f"Internet war {self._dur(mins)} weg",
-                                 f"von {dt_util.as_local(dt_util.utc_from_timestamp(down)).strftime('%H:%M')} bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an")
+                                 f"von {dt_util.as_local(dt_util.utc_from_timestamp(down)).strftime('%H:%M')} bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an", actions=[{"title": "Gesehen", "do": "ack"}])
                 self.log.add("security", f"Internet war {self._dur(mins)} weg", None, module="wachwerk")
             self._save()
         for d in x.get("devices") or []:
@@ -1310,7 +1310,7 @@ class Wachwerk:
                 if key not in self._active:
                     self._event("net", f"{self._name(d)} offline")
                 self._active.add(key)
-                self.haus.notify(key, "net", f"{self._name(d)} offline", f"seit {self._dur((now - (self._since(d) or now)) / 60)} – Strom bzw. Steckdose prüfen")
+                self.haus.notify(key, "net", f"{self._name(d)} offline", f"seit {self._dur((now - (self._since(d) or now)) / 60)} – Strom bzw. Steckdose prüfen", actions=[{"title": "Gesehen", "do": "ack"}])
             elif key in self._active:
                 self._active.discard(key)
                 self.haus.clear(key)
@@ -1392,7 +1392,7 @@ class Wachwerk:
             self._persist["power_down"] = None
             self._persist["power_last"] = {"at": down, "min": round(mins), "how": "Geräte offline"}
             self.haus.clear("ww_power")
-            self.haus.notify("ww_power_back", "outage", "Strom wieder da", f"war etwa {self._dur(mins)} weg – Uhren und Geräte prüfen")
+            self.haus.notify("ww_power_back", "outage", "Strom wieder da", f"war etwa {self._dur(mins)} weg – Uhren und Geräte prüfen", actions=[{"title": "Gesehen", "do": "ack"}])
             self.log.add("security", "Strom wieder da", f"etwa {self._dur(mins)}", module="wachwerk")
             self._event("power", f"Strom wieder da – etwa {self._dur(mins)} weg")
             self._save()
@@ -1432,14 +1432,14 @@ class Wachwerk:
             state = "off"
             if "fridge" not in self._active:
                 self.haus.notify("ww_fridge", "fridge", f"{self._name(f).replace(' Leistung', '')} aus?",
-                                 f"seit {self._dur((now - fr['low']) / 60)} kein Strom – Stecker, Sicherung oder Tür prüfen")
+                                 f"seit {self._dur((now - fr['low']) / 60)} kein Strom – Stecker, Sicherung oder Tür prüfen", actions=[{"title": "Gesehen", "do": "ack"}])
                 self.log.add("security", "Kühlschrank aus?", self._name(f), module="wachwerk")
                 self._event("fridge", "Kühlschrank ohne Strom")
         elif run_h and fr["high"] and now - fr["high"] >= run_h * 3600:
             state = "run"
             if "fridge" not in self._active:
                 self.haus.notify("ww_fridge", "fridge", f"{self._name(f).replace(' Leistung', '')} läuft durch",
-                                 f"seit {self._dur((now - fr['high']) / 60)} ohne Pause – Tür offen oder Dichtung undicht?")
+                                 f"seit {self._dur((now - fr['high']) / 60)} ohne Pause – Tür offen oder Dichtung undicht?", actions=[{"title": "Gesehen", "do": "ack"}])
                 self.log.add("security", "Kühlschrank läuft durch", self._name(f), module="wachwerk")
                 self._event("fridge", "Kühlschrank läuft durch")
         if state == "ok":
@@ -1565,7 +1565,7 @@ class Wachwerk:
             return
         parts = ([f"UV-Index bis {o['uv']:.0f}"] if hit_uv else []) + ([f"bis {o['hi']:.0f} °C"] if hit_heat else [])
         tips = (["Sonnenschutz, mittags Schatten"] if hit_uv else []) + (["viel trinken, Rollläden auf der Sonnenseite runter"] if hit_heat else [])
-        self.haus.notify("ww_uv", "uv", "Heute " + " · ".join(parts), " – ".join(tips))
+        self.haus.notify("ww_uv", "uv", "Heute " + " · ".join(parts), " – ".join(tips), actions=[{"title": "Gesehen", "do": "ack"}])
         self._event("warn", "Heute " + " · ".join(parts))
 
     def more_status(self) -> dict[str, Any]:

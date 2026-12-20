@@ -229,6 +229,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("main_calendar"): _opt(vol.All(str, vol.Match(r"^calendar\.[a-z0-9_]+$"))),
         vol.Optional("waste_calendars"): ENTITY_LIST,
         vol.Optional("waste_hidden"): vol.All([vol.All(str, vol.Length(max=80))], vol.Length(max=30)),
+        vol.Optional("sug_off"): vol.All([vol.All(str, vol.Length(max=120))], vol.Length(max=100)),
         vol.Optional("waste_remind"): vol.Any(None, _hm),
         vol.Optional("notify_waste"): NOTIFY_MODE,
         # Darstellung

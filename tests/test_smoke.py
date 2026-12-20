@@ -1612,6 +1612,9 @@ def test_geraet_fertig_einmal_gemeldet(hw):
         assert any(c[0] == "persistent_notification" for c in hass.calls)
         msg = next(c[2]["message"] for c in hass.calls if c[0] == "notify" and "fertig" in c[2].get("title", ""))
         assert re.search(r"ist fertig – \d+:\d\d Std\., \d+,\d\d kWh", msg) and ",," not in msg, msg
+        acts = [t["title"] for v in [haus._actions] for t in v.values() if t["key"] == "geraet_wm"]
+        assert set(acts) == {"Ausgeräumt", "Läuft noch"}, acts
+        assert "kw_app" in haus.action_handlers
         # Neustart: aus dem Speicher laden – keine zweite Meldung
         kw2 = hw.Kraftwerk(hass, log, haus)
         await kw2.async_load()
@@ -7315,6 +7318,15 @@ def test_kindersicherung_bediensperre(hw):
         await asyncio.sleep(0)
         assert any(h["title"] == "Kindersicherung aufgehoben" for h in haus.notify_hist)
         hass.set("lock.kz_0", "locked", name="WTH Kinderzimmer Sperre")
+        await ctl.async_evaluate()
+        # Knopf „Kindersicherung aus“ in der Nachricht (falls gesendet) bzw. direkt über den Handler
+        tok = next((k for k, v in haus._actions.items() if v["do"] == "hw_childlock_off"), None)
+        if tok:
+            assert await haus.async_run_action(tok)
+        else:
+            await haus.action_handlers["hw_childlock_off"]({"room": "kz"}, "Test")
+        assert ctl.rooms["kz"].get("child_lock") is False
+        await ctl.async_save_room({**room, "child_lock": True})
         await ctl.async_evaluate()
         # ausschalten → einmal aufheben, danach nicht mehr anfassen
         n = len(hass.calls)

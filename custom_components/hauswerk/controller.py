@@ -147,6 +147,8 @@ class Heizen:
         self.entry = entry
         # Hauswerk-Kern: Anwesenheit, Urlaub, Wetter
         self.haus = haus
+        if hasattr(haus, "action_handlers"):
+            haus.action_handlers["hw_childlock_off"] = self._act_childlock_off
         self.loaded_settings: dict[str, Any] = {}
         # Protokoll von Hauswerk: Entscheidungen, Fenster, Geräte, Befehle und Änderungen
         self.log = log
@@ -423,6 +425,14 @@ class Heizen:
                 self._room_locks[room_id] = found
                 self._lock_ids.update(found)
 
+    async def _act_childlock_off(self, data: dict, by: str) -> None:
+        """Knopf „Kindersicherung aus“ in der Nachricht: Schalter im Raum aus (die Sperre wird dann einmal aufgehoben)."""
+        room = self.rooms.get(str(data.get("room") or ""))
+        if room is None:
+            raise KeyError("Raum nicht gefunden")
+        await self.async_save_room({**room, "child_lock": False})
+        self.log.add("manual", "Kindersicherung aus", f"über die Nachricht · {by}", room.get("id"), room.get("name"))
+
     @callback
     def _on_lock_change(self, event: Event) -> None:
         """Sperre aufgehoben, obwohl sie gelten soll: beim nächsten Durchlauf sofort wieder sperren."""
@@ -448,7 +458,7 @@ class Heizen:
                 if rt.get("lock_seen", {}).get(eid):
                     text = f"{name}: Bediensperre an {self._name(eid)} wurde aufgehoben – Hauswerk sperrt wieder."
                     self.log.add("manual", "Kindersicherung aufgehoben", text, room_id, name)
-                    self.haus.notify(f"childlock:{eid}", "childlock", "Kindersicherung aufgehoben", text, room_id, name)
+                    self.haus.notify(f"childlock:{eid}", "childlock", "Kindersicherung aufgehoben", text, room_id, name, actions=[{"title": "Kindersicherung aus", "do": "hw_childlock_off", "data": {"room": room_id}}, {"title": "Gesehen", "do": "ack"}])
                 else:
                     self.log.add("manual", "Kindersicherung an", f"Bediensperre an {self._name(eid)} gesetzt", room_id, name)
                 sent[eid] = now
@@ -2280,7 +2290,7 @@ class Heizen:
         need = bool(reasons)
         key = f"vent:{room_id}"
         if need and kind != "cool":
-            self.haus.notify(key, "vent", "Lüften empfohlen", f"{name}: {reasons[0]} – {minutes} Min. stoßlüften", room_id, name)
+            self.haus.notify(key, "vent", "Lüften empfohlen", f"{name}: {reasons[0]} – {minutes} Min. stoßlüften", room_id, name, actions=[{"title": "In 15 Min. erinnern", "do": "snooze", "minutes": 15}, {"title": "Gesehen", "do": "ack"}])
         else:
             self.haus.clear(key)
         # Lüft-Timer: Fenster offen
@@ -2724,7 +2734,7 @@ class Heizen:
             if self._flags.get(key) != emerg["fallback"]:
                 self._flags[key] = emerg["fallback"]
                 self.log.add("health", "Notbetrieb: Raumfühler schweigt", text, room_id, name)
-            self.haus.notify(key, "offline", "Notbetrieb: Raumfühler schweigt", text, room_id, name)
+            self.haus.notify(key, "offline", "Notbetrieb: Raumfühler schweigt", text, room_id, name, actions=[{"title": "Gesehen", "do": "ack"}])
         elif self._flags.pop(key, None) is not None:
             self.log.add("health", "Notbetrieb beendet", "Raumfühler meldet wieder – Hauswerk regelt wie gewohnt", room_id, name)
             self.haus.clear(key)

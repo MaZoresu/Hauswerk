@@ -283,7 +283,7 @@ class Netzwerk:
         if b and b.get("failed"):
             f = b["failed"]
             self.haus.notify(f"ww_backup_fail:{f['at']}", "nas", "Backup fehlgeschlagen",
-                             (f"{f['why']} – " if f.get("why") else "") + "Einstellungen › System › Backups prüfen")
+                             (f"{f['why']} – " if f.get("why") else "") + "Einstellungen › System › Backups prüfen", actions=[{"title": "Gesehen", "do": "ack"}])
             if p.get("backup_fail_told") != f["at"]:
                 p["backup_fail_told"] = f["at"]
                 self.log.add("security", "Backup fehlgeschlagen", f.get("why") or "", module="netzwerk")
@@ -387,7 +387,7 @@ class Netzwerk:
                 if d.get("repeater") and self._repeaters_watched():
                     self.haus.clear(key)  # Repeater meldet Wachwerk (Internet & WLAN) schon nach 10 Min. – nicht doppelt
                 elif not d["on"] and d["last"] and now - d["last"] >= 1800:
-                    self.haus.notify(key, "net", f"{d['name']} offline", f"seit {self._dur((now - d['last']) / 60)} nicht im Netz")
+                    self.haus.notify(key, "net", f"{d['name']} offline", f"seit {self._dur((now - d['last']) / 60)} nicht im Netz", actions=[{"title": "Gesehen", "do": "ack"}])
                 elif d["on"]:
                     self.haus.clear(key)
         p["net_told"] = told[-200:]

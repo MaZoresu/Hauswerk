@@ -463,7 +463,7 @@ class Druckwerk:
             self._event(f"Fertig – {task} · {txt}")
         elif status == "failed" or status == "idle":
             pr = f" bei {rec['prog']} %" if rec["prog"] is not None else ""
-            self.haus.notify(f"dw_fail:{rec['t0']}", "print_alarm", f"{name}: Druck abgebrochen", f"{task}{pr} · {txt}", image=self._cover_url())
+            self.haus.notify(f"dw_fail:{rec['t0']}", "print_alarm", f"{name}: Druck abgebrochen", f"{task}{pr} · {txt}", image=self._cover_url(), actions=[{"title": "Ansehen", "uri": "/hauswerk/druckwerk/drucker"}])
             self.log.add("warning", f"{name}: Druck abgebrochen", f"{task}{pr} · {txt}", module="druckwerk")
             self._event(f"Abgebrochen{pr} – {task}")
         else:
@@ -497,7 +497,7 @@ class Druckwerk:
         stage = self._val("stage")
         if status == "pause" and fault_pause(stage):
             self.haus.notify(f"dw_pause:{stage}", "print_alarm", f"{name} hat angehalten", f"{stage_text(stage)} – {self._val('task') or 'Druck'} wartet",
-                             image=self._cover_url())
+                             image=self._cover_url(), actions=[{"title": "Ansehen", "uri": "/hauswerk/druckwerk/drucker"}])
         elif status != "pause":
             self._clear_prefix(("dw_pause:",))
         # Filament fast leer (nur während eines Drucks, Slot mit bekannter Restmenge)
@@ -506,7 +506,7 @@ class Druckwerk:
             for s in self._ams()["slots_flat"]:
                 if s["active"] and s["remain"] is not None and 0 <= s["remain"] < low:
                     self.haus.notify(f"dw_low:{s['key']}", "print", f"{name}: Filament fast leer",
-                                     f"{s['label']} · noch {s['remain']:.0f} % – {self._val('task') or 'Druck'} läuft")
+                                     f"{s['label']} · noch {s['remain']:.0f} % – {self._val('task') or 'Druck'} läuft", actions=[{"title": "Gesehen", "do": "ack"}])
         # AMS zu feucht (eine Stunde lang über der Grenze)
         lim = float(self.settings.get("dw_ams_hum") or 0)
         for u in self._ams()["units"]:
@@ -514,7 +514,7 @@ class Druckwerk:
             if lim and u["humidity"] is not None and u["humidity"] >= lim and not u["drying"]:
                 since = self._humid_since.setdefault(u["no"], now)
                 if now - since >= 3600:
-                    self.haus.notify(key, "print", f"AMS {u['no']} zu feucht", f"{u['humidity']:.0f} % Luftfeuchte – Trockenmittel wechseln bzw. Filament trocknen")
+                    self.haus.notify(key, "print", f"AMS {u['no']} zu feucht", f"{u['humidity']:.0f} % Luftfeuchte – Trockenmittel wechseln bzw. Filament trocknen", actions=[{"title": "Gesehen", "do": "ack"}])
             else:
                 self._humid_since.pop(u["no"], None)
                 if u["humidity"] is None or u["humidity"] < lim - 5 or u["drying"]:

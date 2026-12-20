@@ -1536,7 +1536,7 @@ class Haus:
             return
         at = self.settings.get("frost_time")
         if not at:
-            self.notify("frost", "frost", "Frost erwartet", msg)
+            self.notify("frost", "frost", "Frost erwartet", msg, actions=[{"title": "Gesehen", "do": "ack"}])
             return
         local = dt_util.now()
         try:
@@ -1548,7 +1548,7 @@ class Haus:
             return
         self._frost_day = today
         self._sent.pop("frost", None)  # die Wiederholsperre gilt hier nicht – einmal je Tag ist gewollt
-        self.notify("frost", "frost", "Frost erwartet", msg)
+        self.notify("frost", "frost", "Frost erwartet", msg, actions=[{"title": "Gesehen", "do": "ack"}])
         self._save()
 
     async def _async_refresh_hourly(self, entity_id: str) -> None:
@@ -1736,7 +1736,7 @@ class Haus:
                     body = i["sub"] + (f". Am meisten funkt: {who.get('name')} ({who.get('hour', 0)}/Std.)" if who.get("name") else "") + "."
                 else:
                     body = i["sub"] + "."
-                self.notify(f"radio:{i['id']}", "radio", i["text"], body)
+                self.notify(f"radio:{i['id']}", "radio", i["text"], body, actions=[{"title": "Gesehen", "do": "ack"}])
         self.radio_watch = res
 
     def _lag_probe(self) -> None:
