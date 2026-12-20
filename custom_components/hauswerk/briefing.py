@@ -14,6 +14,7 @@ from typing import Any, Callable
 from homeassistant.util import dt as dt_util
 
 from .const import MODULE_CLEAN, MODULE_GARDEN, MODULE_HEATING, MODULE_NETWORK, MODULE_POWER, MODULE_PRINT, MODULE_SECURITY
+from . import geraet
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,11 +48,7 @@ def _de(v: float, nd: int = 0) -> str:
     return f"{v:.{nd}f}".replace(".", ",").replace("-", "−")
 
 
-def _f(v: Any) -> float | None:
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return None
+_f = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 def _hm(ts: float) -> str:

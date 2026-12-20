@@ -41,11 +41,7 @@ def pollen_txt(v: float | None) -> str:
     return POLLEN_LEVELS.get(round((v or 0) * 2) / 2, "–") if v is not None else "–"
 
 
-def _f(x) -> float | None:
-    try:
-        return float(x)
-    except (TypeError, ValueError):
-        return None
+_f = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 WINDOW_OPEN = ("on", "open", "opening", "tilted")
 

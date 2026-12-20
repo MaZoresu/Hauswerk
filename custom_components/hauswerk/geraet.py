@@ -20,6 +20,15 @@ from homeassistant.util import dt as dt_util
 BAD = ("unavailable", "unknown", None, "")
 
 
+def seit(t0: float, now: float | None = None) -> str:
+    """„seit kurzem“, „seit 5 Std.“, „seit 3 Tagen“ (ab 48 Std. in Tagen) – gemeinsam für Wartung, Funk-Wächter und Technik."""
+    if now is None:
+        import time  # noqa: PLC0415
+        now = time.time()
+    h = (now - t0) / 3600
+    return f"seit {h / 24:.0f} Tagen" if h >= 48 else f"seit {h:.0f} Std." if h >= 1 else "seit kurzem"
+
+
 def num(x: Any) -> float | None:
     try:
         return float(x)

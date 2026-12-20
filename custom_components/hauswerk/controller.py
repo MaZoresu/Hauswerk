@@ -134,11 +134,7 @@ COMFORT_MODES = ("komfort", "vorheizen", "manuell", "party", "boost", "belegt")
 NO_TUNING_MODES = ("fenster", "sommer", "entkalken", "warm")
 
 
-def _float(value: Any) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+_float = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 class Heizen:

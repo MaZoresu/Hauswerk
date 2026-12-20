@@ -39,6 +39,7 @@ from .const import (
 )
 from .log import Protokoll, log_settings
 from .logic import distance_km, in_quiet_hours, is_vacation, keyword_match, keywords, with_emoji
+from . import geraet
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,11 +54,7 @@ PROXIMITY_TREND = 15 * 60  # Sekunden: so lange gilt „kommt näher“ nach der
 VACATION_KEYS = ("vacation_source", "vacation_calendar", "vacation_keywords")
 
 
-def _float(value: Any) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+_float = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 def _de(value: float) -> str:

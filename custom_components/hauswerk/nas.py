@@ -12,6 +12,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
+from . import geraet
 
 PLATFORMS = ("qnap",)
 BAD = ("unavailable", "unknown", None, "")
@@ -25,11 +26,7 @@ SSD_WARN = 65.0
 DESKTOP_HDD = re.compile(r"^(WD\d+(EZRX|EZAZ|EARS|EARX|EZRZ|EZEX)|ST\d+DM)", re.I)
 
 
-def _f(v: Any) -> float | None:
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return None
+_f = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 def _kind(eid: str, label: str, attrs: dict) -> str | None:

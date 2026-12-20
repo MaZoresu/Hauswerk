@@ -710,7 +710,9 @@ class Dienste:
         except Exception:  # noqa: BLE001
             _LOGGER.debug("Wartung: Technik", exc_info=True)
         blades_dev = any(t.get("group") == "blades" for t in dev_items)
-        # automatisch: Batterien (binary_sensor Geräteklasse battery an) – soweit nicht schon über das Gerät erfasst
+        # Batterien: je Gerät genau ein Eintrag. Vorrang hat die Geräte-Suche (Battery Notes, mit „Batterie ersetzt“);
+        # ein Gerät, das dort ausgeblendet ist oder Battery Notes kennt, kommt nicht über einen anderen Weg zurück.
+        bat_devs, bat_hidden = self._bat_devices(dev_items)
         ids = getattr(self.hass.states, "async_entity_ids", None)
         for eid in sorted(ids("binary_sensor")) if ids else []:
             st = self.hass.states.get(eid)
@@ -719,6 +721,9 @@ class Dienste:
             dc = st.attributes.get("device_class")
             name = getattr(st, "name", eid) or eid
             if dc == "battery":
+                dev = geraet.device_of(self.hass, eid)
+                if dev and (dev in bat_devs or dev in bat_hidden):
+                    continue
                 out.append({"id": f"auto:{eid}", "name": f"Batterie wechseln: {name.replace(' Batterie', '').replace(' battery', '')}",
                             "icon": "mdi:battery-alert-variant-outline", "auto": True, "left": 0, "entity": eid})
             elif eid.endswith(("_is_life_end", "_life_end", "_end_of_life")):
@@ -753,7 +758,7 @@ class Dienste:
                 except Exception:  # noqa: BLE001
                     low = []
                 for b in low:
-                    if b["id"] in seen or b["id"] in covered:
+                    if b["id"] in seen or b["id"] in covered or b.get("device_id") in bat_devs or b.get("device_id") in bat_hidden:
                         continue
                     seen.add(b["id"])
                     out.append({"id": f"auto:{b['id']}", "name": f"Batterie wechseln: {b['name']}", "note": f"noch {round(b['level'])} %",
@@ -933,8 +938,7 @@ class Dienste:
         out = []
 
         def since_txt(t0: float) -> str:
-            h = (now - t0) / 3600
-            return f"seit {h / 24:.0f} Tagen" if h >= 48 else f"seit {h:.0f} Std." if h >= 1 else "seit kurzem"
+            return geraet.seit(t0, now)
 
         def where_txt(where: list[str]) -> str:
             return f"{', '.join(where[:2])}{' …' if len(where) > 2 else ''}"
@@ -983,6 +987,14 @@ class Dienste:
         self._watched_memo = (now, ents, devs)
         return ents, devs
 
+    def _bat_devices(self, dev_items: list[dict[str, Any]]) -> tuple[set[str], set[str]]:
+        """(Geräte mit Batterie-Aufgabe aus der Geräte-Suche, ausgeblendete Batterie-Geräte „auto:bat:<Gerät>“)."""
+        have = {c.get("device_id") for c in self._devcands if c.get("type") == "bat" and c.get("device_id")}
+        hidden = {x[len("auto:bat:"):] for x in self.settings.get("hd_dev_ignore") or [] if str(x).startswith("auto:bat:")}
+        if self.settings.get("hd_dev", True) is False:
+            have = set()  # Geräte-Suche aus: dann tragen Batterie-Sensoren und Heizwerk die Aufgaben
+        return have, hidden
+
     def _tech_items(self, now: float) -> list[dict[str, Any]]:
         """Integrationen und Reparaturen (int), Geräte offline (devoff), Rechner von Home Assistant (host)."""
         ack = self._persist.setdefault("entack", {})
@@ -991,8 +1003,7 @@ class Dienste:
         out: list[dict[str, Any]] = []
 
         def ago(t0: float) -> str:
-            h = (now - t0) / 3600
-            return f"seit {h / 24:.0f} Tagen" if h >= 48 else f"seit {h:.0f} Std." if h >= 1 else "seit kurzem"
+            return geraet.seit(t0, now)
 
         bad_entries: set[str] = set()
         if self.settings.get("hd_int_watch", True) is not False:

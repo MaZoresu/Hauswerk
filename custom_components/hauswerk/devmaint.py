@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from . import geraet
 
 # Gruppe → (Muster, Bezeichnung, Symbol). Reihenfolge = Vorrang (spezielle vor allgemeinen).
 GROUPS: list[tuple[str, str, str, str]] = [
@@ -57,11 +58,7 @@ def group_of(text: str) -> tuple[str, str, str] | None:
     return None
 
 
-def _num(state) -> float | None:
-    try:
-        return float(state)
-    except (TypeError, ValueError):
-        return None
+_num = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 def scan(hass, ignore: set[str] | None = None) -> list[dict[str, Any]]:

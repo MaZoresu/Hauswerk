@@ -12,6 +12,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
+from . import geraet
 
 RADIO_PLATFORMS = {"homematicip_local", "homematic", "homematicip_cloud"}
 WARN = 80.0            # Standard-Grenze für die Warnung (%)
@@ -24,11 +25,7 @@ _SKIP = ("update.", "event.")
 _SKIP_SUFFIX = ("_wochenprofil", "_update")
 
 
-def _f(v: Any) -> float | None:
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return None
+_f = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 def levels(hass: HomeAssistant, kind: str) -> list[dict[str, Any]]:
@@ -127,6 +124,4 @@ def assess(duty: list[dict], carrier: list[dict], limit: list[dict], silent: lis
 
 
 def ago(ts: float, now: float | None = None) -> str:
-    now = now if now is not None else dt_util.utcnow().timestamp()
-    h = (now - ts) / 3600
-    return f"seit {h:.0f} Std." if h < 48 else f"seit {h / 24:.0f} Tagen"
+    return geraet.seit(ts, now if now is not None else dt_util.utcnow().timestamp())

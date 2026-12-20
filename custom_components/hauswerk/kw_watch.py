@@ -33,11 +33,7 @@ BAD = ("unavailable", "unknown", None)
 SUNNY = ("sunny", "partlycloudy", "clear")
 
 
-def _f(x) -> float | None:
-    try:
-        return float(x)
-    except (TypeError, ValueError):
-        return None
+_f = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 def device_jumps(days: dict[str, list[float]], names: dict[str, str]) -> list[dict[str, Any]]:

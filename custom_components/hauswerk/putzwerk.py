@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 from .const import CLEAN_STORAGE_KEY
 from .core import Haus
 from .log import Protokoll, log_settings
+from . import geraet
 
 BAD = ("unavailable", "unknown", None)
 PW_DEFAULTS: dict[str, Any] = {
@@ -123,11 +124,7 @@ def week(runs: list[dict[str, Any]], now: float, tz_off: float = 0) -> list[dict
     return out
 
 
-def _f(v: Any) -> float | None:
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return None
+_f = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 class Putzwerk:

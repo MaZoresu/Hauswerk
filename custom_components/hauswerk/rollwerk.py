@@ -230,11 +230,7 @@ def profile_changes(old: dict, new: dict, name: Callable[[str], str] | None = No
     return ", ".join(parts[:8]) + (f" (+{len(parts) - 8} weitere)" if len(parts) > 8 else "")
 
 
-def _float(value: Any) -> float | None:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
+_float = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 def _hm(value: Any, default: str) -> int:

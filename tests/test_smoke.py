@@ -7205,3 +7205,37 @@ def test_offline_nicht_doppelt(hw):
         assert "auto:ent:climate.weg" in ids   # gelöscht: meldet nur die Wartung
 
     asyncio.run(run())
+
+
+def test_batterie_je_geraet_einmal(hw):
+    """Batterie: ein Gerät mit Battery Notes erscheint einmal (Geräte-Suche); blendet man es aus, kommt es nicht über
+    den eigenen Batterie-Sensor des Geräts zurück. Ein Gerät ohne Battery Notes meldet weiter sein eigener Sensor."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        DEVS.clear()
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+
+        def dev(did, name, ents):
+            DEVS[did] = types.SimpleNamespace(id=did, name=name, name_by_user=None, area_id=None, disabled_by=None, entry_type=None, model="X", config_entries=set())
+            for eid, state, attrs in ents:
+                REG[eid] = types.SimpleNamespace(entity_id=eid, device_id=did, domain=eid.split(".")[0], disabled_by=None, platform="zha",
+                                                 entity_category=None, original_name=None, name=None, unique_id=eid)
+                hass.set(eid, state, attrs, name)
+        bat = {"device_class": "battery"}
+        dev("bn", "Kontakt Flur", [("binary_sensor.flur_battery_plus_low", "on", bat), ("binary_sensor.flur_batterie", "on", bat),
+                                   ("sensor.flur_battery_plus", "8", {"device_class": "battery", "unit_of_measurement": "%"})])
+        dev("nat", "Sensor Keller", [("binary_sensor.keller_batterie", "on", bat)])
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hd._scan_devices(force=True)
+        hd._tasks_memo = None
+        bats = [t for t in hd.tasks() if "Batterie wechseln" in t["name"]]
+        assert sorted(t["name"] for t in bats) == ["Batterie wechseln: Kontakt Flur", "Batterie wechseln: Sensor Keller"], bats
+        await hd.async_save_settings({"hd_dev_ignore": ["auto:bat:bn"]})
+        hd._tasks_memo = None
+        bats = [t["name"] for t in hd.tasks() if "Batterie wechseln" in t["name"]]
+        assert bats == ["Batterie wechseln: Sensor Keller"], bats
+
+    asyncio.run(run())

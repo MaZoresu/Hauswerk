@@ -36,11 +36,7 @@ ONOFF = ("switch", "input_boolean", "light", "fan")
 PRESS = ("button", "input_button")
 
 
-def _f(x) -> float | None:
-    try:
-        return float(x)
-    except (TypeError, ValueError):
-        return None
+_f = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 def in_window(now_min: int, frm: str | None, to: str | None) -> bool:

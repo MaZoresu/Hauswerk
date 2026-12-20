@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.103 – 20. Dezember 2026
+
+- **Batterien: je Gerät genau ein Eintrag.** „Batterie wechseln“ kam bisher auf drei Wegen zustande (Geräte-Suche mit Battery Notes, eigener Batterie-Sensor des Geräts, Batterie-Prüfung von Heizwerk). Jetzt hat die Geräte-Suche Vorrang; ein Gerät, das Battery Notes kennt, kommt nicht zusätzlich über seinen eigenen Batterie-Sensor oder Heizwerk – und ein unter „Wartung aus den Geräten“ ausgeblendetes Gerät taucht auch auf diesen Wegen nicht mehr auf. Geräte ohne Battery Notes meldet weiter ihr eigener Sensor; ist die Geräte-Suche aus, übernehmen Sensoren und Heizwerk wie bisher.
+- Aufgeräumt: zwölf gleiche Zahl-Umwandler in den Modulen und drei Varianten von „seit … Std./Tagen“ laufen über je einen gemeinsamen Helfer (der Funk-Wächter schreibt unter einer Stunde jetzt „seit kurzem“ statt „seit 0 Std.“).
+
 ## 2026.12.102 – 20. Dezember 2026
 
 - **Schneller und sparsamer:**

@@ -112,11 +112,7 @@ MAINT = [("plate", "Druckplatte reinigen", 50), ("rods", "Führungsstangen reini
          ("fans", "Lüfter und Filter reinigen", 400), ("belts", "Riemenspannung prüfen", 500)]
 
 
-def _f(v: Any) -> float | None:
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return None
+_f = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
 def stage_text(stage: str | None) -> str:
