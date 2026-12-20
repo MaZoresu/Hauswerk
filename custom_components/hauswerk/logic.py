@@ -2209,3 +2209,39 @@ def battery_forecast(daily: list[tuple[float, float]], low: float = 20.0, today:
         return 0
     days = (cur - low) / -slope
     return int(round(days)) if days <= 730 else None
+
+
+def status_delta(status: dict, dig: dict, sub: dict, last: dict, last_sub: dict) -> dict | None:
+    """Meldung ans Panel: beim ersten Mal alles, danach nur geänderte Bereiche ({"_delta": True, …}); bei großen Bereichen
+    (dict, Prüfsummen in ``sub``) nur die geänderten Teile – Bereich in "_part", entfernte Teile in "_gone_sub".
+    None = nichts geändert."""
+    if not last:
+        return dict(status)
+    out: dict = {}
+    part: list[str] = []
+    gone_sub: dict[str, list[str]] = {}
+    for k, h in dig.items():
+        if last.get(k) == h:
+            continue
+        old, new = last_sub.get(k), sub.get(k)
+        if old is not None and new is not None:
+            ch = {k2 for k2, h2 in new.items() if old.get(k2) != h2}
+            rm = [k2 for k2 in old if k2 not in new]
+            if len(ch) < len(new):
+                out[k] = {k2: v2 for k2, v2 in status[k].items() if str(k2) in ch}
+                part.append(k)
+                if rm:
+                    gone_sub[k] = rm
+                continue
+        out[k] = status[k]
+    gone = [k for k in last if k not in dig]
+    if not out and not gone:
+        return None
+    out["_delta"] = True
+    if gone:
+        out["_gone"] = gone
+    if part:
+        out["_part"] = part
+    if gone_sub:
+        out["_gone_sub"] = gone_sub
+    return out

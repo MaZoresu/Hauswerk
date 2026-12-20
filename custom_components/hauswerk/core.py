@@ -11,7 +11,9 @@ import re
 
 from collections.abc import Callable
 from datetime import date, timedelta
+import asyncio
 import logging
+import time
 from typing import Any
 
 from homeassistant.const import EVENT_CALL_SERVICE, STATE_HOME, STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -89,6 +91,8 @@ async def async_calendar_events(hass: HomeAssistant, entity_id: str, start, end)
     return list(((response or {}).get(entity_id) or {}).get("events") or [])
 
 
+
+EXTRA_TTL = 30.0  # Sekunden: so lange gilt der Status eines Moduls, wenn es sich nicht selbst gemeldet hat
 
 # Benachrichtigung → Modul (für das Logo in der Mitteilung)
 KIND_MODULE = {
@@ -178,6 +182,9 @@ class Haus:
         self.radio_retry: dict[str, dict[str, Any]] = {}
         self._listeners: set[Callable[[], None]] = set()
         self.extra_status: dict[str, Callable[[], Any]] = {}  # weitere Module (z. B. Kraftwerk-Geräte)
+        # Status der Module zwischengespeichert: neu nur, wenn das Modul sich gemeldet hat (push_status) oder nach EXTRA_TTL
+        self._extra_cache: dict[str, tuple[float, Any]] = {}
+        self._extra_dirty: set[str] = set()
         self._unsubs: list[Callable[[], None]] = []
         self._state_unsub: Callable[[], None] | None = None
 
@@ -298,7 +305,28 @@ class Haus:
     @perf.timed("haus.minute")
     async def _async_tick(self, _now=None) -> None:
         before = (self.away, self.approaching, self.vacation)
-        # Kalender und Vorhersage warten auf andere Integrationen (z. B. Google) – getrennt gemessen
+        # Kalender und Vorhersage warten auf andere Integrationen (z. B. Google): höchstens 2 s – braucht eine Abfrage länger,
+        # läuft sie im Hintergrund fertig und hält die Minute nicht auf (vorher bis zu 7 s)
+        task = getattr(self, "_ext_task", None)
+        if task is None or task.done():
+            task = self._ext_task = self.hass.async_create_task(self._async_refresh_external())
+        self._ext_late = False
+        try:
+            await asyncio.wait_for(asyncio.shield(task), 2)
+        except asyncio.TimeoutError:
+            self._ext_late = True  # fertig im Hintergrund – dann Hauszustand nachziehen
+        self._waste_remind()
+        self._frost_send()
+        self._flush_queue()
+        self.update_radio()
+        self.update()
+        if (self.away, self.approaching, self.vacation) != before:
+            self._notify(update=False)
+
+    async def _async_refresh_external(self) -> None:
+        """Urlaubs-, Arbeitstage- und Müllkalender, Wettervorhersage – getrennt gemessen. Ändert sich dadurch der
+        Hauszustand erst nach der Minute (Hintergrund), wird gleich nachgezogen."""
+        before = (self.away, self.approaching, self.vacation)
         with perf.timer("haus.urlaubskalender"):
             await self._async_refresh_calendar()
         with perf.timer("haus.arbeitstage"):
@@ -307,14 +335,10 @@ class Haus:
             self._find_waste_calendars()
         with perf.timer("haus.muellkalender"):
             await self._async_refresh_waste()
-        self._waste_remind()
         with perf.timer("haus.vorhersage"):
             await self._async_refresh_forecast()
-        self._frost_send()
-        self._flush_queue()
-        self.update_radio()
-        self.update()
-        if (self.away, self.approaching, self.vacation) != before:
+        if getattr(self, "_ext_late", False) and (self.away, self.approaching, self.vacation) != before:
+            self.update()
             self._notify(update=False)
 
     # ------------------------------------------------------------ Panel sofort aktualisieren
@@ -323,9 +347,11 @@ class Haus:
         self._push_cb = cb
 
     @callback
-    def push_status(self) -> None:
+    def push_status(self, module: str | None = None) -> None:
         """Ein Modul hat sich geändert (Tür auf, Mäher fährt, Aufgabe erledigt): Status nach 1 s ans Panel –
-        mehrere Änderungen in dieser Sekunde ergeben eine Meldung. Ohne das kam der neue Stand erst mit dem Minutentakt."""
+        mehrere Änderungen in dieser Sekunde ergeben eine Meldung. Ohne das kam der neue Stand erst mit dem Minutentakt.
+        Mit ``module`` wird nur dessen Status neu berechnet (die anderen kommen aus dem Zwischenspeicher)."""
+        self.status_dirty(module)
         if getattr(self, "_push_cb", None) is None or getattr(self, "_push_handle", None) is not None:
             return
 
@@ -1731,9 +1757,23 @@ class Haus:
 
         self._lag_handle = loop.call_later(5, fire)
 
+    def status_dirty(self, module: str | None = None) -> None:
+        """Status eines Moduls (ohne Angabe: aller Module) beim nächsten Abruf neu berechnen."""
+        if module is None:
+            self._extra_cache.clear()
+        else:
+            self._extra_dirty.add(module)
+
     def _timed_status(self, k: str, fn) -> Any:
+        now = time.monotonic()
+        hit = self._extra_cache.get(k)
+        if hit is not None and k not in self._extra_dirty and now - hit[0] < EXTRA_TTL:
+            return hit[1]
+        self._extra_dirty.discard(k)
         with perf.timer(f"status.{k}"):
-            return fn()
+            val = fn()
+        self._extra_cache[k] = (now, val)
+        return val
 
     def status(self) -> dict[str, Any]:
         return {

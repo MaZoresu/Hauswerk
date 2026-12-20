@@ -383,10 +383,12 @@ class Druckwerk:
         self.hass.async_create_task(self.async_evaluate())
 
     async def _async_tick(self, _now=None) -> None:
+        self.haus.status_dirty("druckwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         await self._async_price()
         await self.async_evaluate()
 
     async def async_evaluate(self) -> None:
+        self.haus.status_dirty("druckwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         if not self.settings.get("dw_printer"):
             return
         self._energy()

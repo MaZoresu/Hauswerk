@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.101";
+const VERSION = "2026.12.102";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -862,10 +862,9 @@ class HauswerkPanel extends HTMLElement {
       this._mcPopT = setTimeout(() => this._pop?.id?.startsWith?.("mcroom:") && this._renderPop(), 120);
     }
     // Startseite mit Shortcuts, Werten, Wetter oder Fenstern: Änderungen in HA zeigen (höchstens alle 3 s)
-    else if (this._tab === "start" && this._data && !this._busy && !this._pop && Date.now() - (this._hassAt || 0) > (this._tablet ? 10000 : 3000) &&
-      true) {
+    else if (this._tab === "start" && this._data && !this._busy && !this._pop && Date.now() - (this._hassAt || 0) > (this._tablet ? 10000 : 3000)) {
       this._hassAt = Date.now();
-      this._renderMain();
+      this._renderSoon();
     }
   }
   get hass() {
@@ -1208,18 +1207,24 @@ class HauswerkPanel extends HTMLElement {
         let status = msg;
         if (msg?._delta && this._status) {
           status = { ...this._status };
-          for (const [k, v] of Object.entries(msg)) if (k !== "_delta" && k !== "_gone") status[k] = v;
+          const part = new Set(msg._part || []);
+          for (const [k, v] of Object.entries(msg)) {
+            if (k.startsWith("_")) continue;
+            // Seit 2026.12.102: bei großen Bereichen (Räume, Module) nur die geänderten Teile
+            status[k] = part.has(k) && status[k] && typeof status[k] === "object" ? { ...status[k], ...v } : v;
+          }
+          for (const [k, subs] of Object.entries(msg._gone_sub || {})) if (status[k]) { status[k] = { ...status[k] }; for (const s of subs) delete status[k][s]; }
           for (const k of msg._gone || []) delete status[k];
         }
         this._status = status;
         // Alle Seiten, die Werte aus dieser Meldung zeigen, sofort nachziehen (unverändertes bleibt unangetastet).
         // Nicht: Einstellungen (Formulare), Berichte (eigene Abfragen), Seiten mit eigener Meldung (Licht, Rollläden, Protokoll).
-        if (LIVE_STATUS_VIEWS.includes(this._tab) && !this._busy) this._renderMain();
-        else if (this._tab === "kwdev" && !this._busy && !this._pop) this._renderMain();
+        if (LIVE_STATUS_VIEWS.includes(this._tab) && !this._busy) this._renderSoon();
+        else if (this._tab === "kwdev" && !this._busy && !this._pop) this._renderSoon();
         else this._renderChrome();
         this._refreshLivePop();
       },
-      { type: "hauswerk/heizen/subscribe", delta: true }
+      { type: "hauswerk/heizen/subscribe", delta: true, parts: true }
     );
     if (this._data?.rollwerk) {
       this._rwStatus = this._data.rollwerk.status;
@@ -1227,7 +1232,7 @@ class HauswerkPanel extends HTMLElement {
         (status) => {
           this._perfMsg("meldung.rollwerk", status);
           this._rwStatus = status;
-          if (["shutters", "start"].includes(this._tab) && !this._busy && !this._pop) this._renderMain();
+          if (["shutters", "start"].includes(this._tab) && !this._busy && !this._pop) this._renderSoon();
         },
         { type: "hauswerk/rollwerk/subscribe" }
       ).catch(() => null);
@@ -1238,7 +1243,7 @@ class HauswerkPanel extends HTMLElement {
         (status) => {
           this._perfMsg("meldung.lichtwerk", status);
           this._lwStatus = status;
-          if (["lights", "start"].includes(this._tab) && !this._busy && !this._pop) this._renderMain();
+          if (["lights", "start"].includes(this._tab) && !this._busy && !this._pop) this._renderSoon();
         },
         { type: "hauswerk/lichtwerk/subscribe" }
       ).catch(() => null);
@@ -1574,6 +1579,22 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Bildschirmschoner an oder Seite im Hintergrund: nicht zeichnen – beim Aufwachen einmal nachholen. */
+  /** Neu zeichnen für Meldungen und Änderungen in Home Assistant: kommen mehrere kurz nacheinander (Heizwerk, Licht,
+   * Rollläden nach einer Änderung), wird nur einmal gezeichnet – höchstens alle 0,2 s (Tablet 2 s), mit dem neuesten Stand.
+   * Bedienung (Tippen, Seitenwechsel) zeichnet weiter sofort über _renderMain. */
+  _renderSoon() {
+    const gap = this._tablet ? 2000 : 200;
+    const wait = (this._softAt || 0) + gap - Date.now();
+    if (this._softT) return;  // schon vorgemerkt – nimmt dann den neuesten Stand
+    const go = () => {
+      this._softT = null;
+      this._softAt = Date.now();
+      if (!this._busy) this._renderMain();
+    };
+    if (wait <= 0) { go(); return; }
+    this._softT = setTimeout(go, wait);
+  }
+
   _renderPaused() {
     const saver = this._tablet && this.shadowRoot?.getElementById("saver");
     const off = (saver && !saver.hidden) || (typeof document !== "undefined" && document.visibilityState === "hidden");

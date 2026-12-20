@@ -702,6 +702,7 @@ class Putzwerk:
         self._event(f"Fertig{' – ' + txt if txt else ''}")
 
     async def _async_tick(self, _now=None) -> None:
+        self.haus.status_dirty("putzwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         if dt_util.utcnow().timestamp() - self._maps_ts >= MAPS_TTL:
             self.hass.async_create_task(self.async_maps())
         if self._run is not None and dt_util.utcnow().timestamp() - self._run["start"] > 6 * 3600:
@@ -711,6 +712,7 @@ class Putzwerk:
         await self.async_evaluate()
 
     async def async_evaluate(self) -> None:
+        self.haus.status_dirty("putzwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         vac = self.settings.get("pw_vacuum")
         st = self._st(vac)
         now = dt_util.utcnow().timestamp()

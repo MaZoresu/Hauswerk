@@ -1347,7 +1347,7 @@ class Heizen:
         comfort = float(room.get("comfort", 21))
         if room_temp is None or room_temp < comfort - 1.0:
             return 0.0
-        lat, lon = getattr(self.hass.config, "latitude", None), getattr(self.hass.config, "longitude", None)
+        lat, lon = getattr(getattr(self.hass, "config", None), "latitude", None), getattr(getattr(self.hass, "config", None), "longitude", None)
         if lat is None or lon is None:
             return 0.0
         score = solar_gain_hours(getattr(self.haus, "hourly", None) or [], now, float(lat), float(lon), facing)
@@ -1877,9 +1877,9 @@ class Heizen:
             await self._demand(now)
         except Exception:  # noqa: BLE001 - Wärmeerzeuger nicht erreichbar: Räume trotzdem weiter regeln
             _LOGGER.exception("Fehler bei der Wärmeanforderung")
-        with perf.timer("status.gesamt"):
-            status = self.status()
-        if self._subscribers:
+        if self._subscribers:  # ohne offenes Panel braucht niemand den Status – nicht bauen
+            with perf.timer("status.gesamt"):
+                status = self.status()
             perf.count("meldung.heizwerk")
             perf.size("meldung.heizwerk", status)
             for cb in list(self._subscribers):
@@ -2035,7 +2035,7 @@ class Heizen:
         if not hours:
             self._rk_cache = (now, None)
             return None
-        lat, lon = getattr(self.hass.config, "latitude", None), getattr(self.hass.config, "longitude", None)
+        lat, lon = getattr(getattr(self.hass, "config", None), "latitude", None), getattr(getattr(self.hass, "config", None), "longitude", None)
         tz = dt_util.get_default_time_zone() if hasattr(dt_util, "get_default_time_zone") else dt_util.DEFAULT_TIME_ZONE
         today = dt_util.now().date().isoformat()
         day = next((d for d in getattr(self.haus, "daily", None) or [] if d.get("date") == today), None) or {}

@@ -96,6 +96,7 @@ class Appliances:
     @callback
     @perf.timed("kraftwerk.geraete_zustand")
     def _on_state(self, event: Event) -> None:
+        self.haus.status_dirty("appliances")  # Status im Panel beim nächsten Abruf neu berechnen
         entity_id = event.data["entity_id"]
         new: State | None = event.data.get("new_state")
         now = dt_util.utcnow().timestamp()

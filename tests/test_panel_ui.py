@@ -4141,3 +4141,23 @@ def test_wartung_technik_ueberwachen(panel):
     p.js(f"() => {{ const e = {EL}; (e._settings || e._data.settings).hd_off_watch = false; e._renderPop(); }}")
     p.wait(200)
     assert not p.has('#pop select[data-set="hd_off_hours"]')
+
+
+def test_teil_meldung_und_gebuendeltes_zeichnen(panel):
+    """Leistung: Teil-Meldungen (_part) ändern nur den geänderten Raum; viele Meldungen kurz nacheinander → einmal zeichnen."""
+    p = panel
+    rooms = p.js(f"Object.keys({EL}._status.rooms)")
+    a, b = rooms[0], rooms[1]
+    tb = p.js(f"{EL}._status.rooms['{b}'].room_temp")
+    p.js(f"() => window.hwSubs['hauswerk/heizen/subscribe']({{ _delta: true, _part: ['rooms'], rooms: {{ '{a}': {{ ...{EL}._status.rooms['{a}'], room_temp: 17.3 }} }} }})")
+    p.wait(300)
+    assert p.js(f"{EL}._status.rooms['{a}'].room_temp") == 17.3 and p.js(f"{EL}._status.rooms['{b}'].room_temp") == tb
+    p.js(f"() => window.hwSubs['hauswerk/heizen/subscribe']({{ _delta: true, _part: ['rooms'], rooms: {{}}, _gone_sub: {{ rooms: ['{b}'] }} }})")
+    p.wait(300)
+    assert p.js(f"Object.keys({EL}._status.rooms)") == [x for x in rooms if x != b]
+    # gebündelt: 10 Meldungen in Folge → höchstens 2× zeichnen
+    p.view("start")
+    p.js(f"() => {{ const e = {EL}; e._nRender = 0; const o = e._renderMain.bind(e); e._renderMain = () => {{ e._nRender++; o(); }}; e._softAt = 0; }}")
+    p.js(f"() => {{ for (let i = 0; i < 10; i++) window.hwSubs['hauswerk/heizen/subscribe']({{ _delta: true, away: i % 2 === 0 }}); }}")
+    p.wait(500)
+    assert 1 <= p.js(f"{EL}._nRender") <= 2

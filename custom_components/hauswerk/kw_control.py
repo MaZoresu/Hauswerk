@@ -147,6 +147,7 @@ class KwControl:
     # ------------------------------------------------------------ Takt
     @perf.timed("kraftwerk.steuern")
     async def _async_tick(self, _now=None) -> None:
+        self.haus.status_dirty("kw_control")  # Status im Panel beim nächsten Abruf neu berechnen
         now = dt_util.now()
         try:
             await self._surplus(now)

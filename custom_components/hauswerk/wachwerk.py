@@ -348,7 +348,7 @@ class Wachwerk:
     def _on_state(self, event) -> None:
         new = event.data.get("new_state")
         old = event.data.get("old_state")
-        self.haus.push_status()  # Panel (Melder, Türen, Klingel …) sofort nachziehen
+        self.haus.push_status("wachwerk")  # Panel (Melder, Türen, Klingel …) sofort nachziehen
         e = self.entities()
         if new is not None and new.entity_id == e.get("bell") and self._is_ring(old, new):
             self._ring(new)
@@ -395,6 +395,7 @@ class Wachwerk:
 
     @perf.timed("wachwerk.minute")
     async def _async_tick(self, _now=None) -> None:
+        self.haus.status_dirty("wachwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         await self.async_evaluate()
         sec = self._persist.get("sec") or {}
         if self.settings.get("ww_sec", True) and dt_util.utcnow().timestamp() - (sec.get("t") or 0) > 300:
@@ -428,7 +429,7 @@ class Wachwerk:
             self.log.add("security", "Sicherheits-Check: neuer Hinweis", " · ".join(i["title"] for i in worse), module="wachwerk")
         self._persist["sec"] = res
         self._save()
-        self.haus.push_status()
+        self.haus.push_status("wachwerk")
         return res
 
     # ------------------------------------------------------------ Klingel
@@ -639,7 +640,7 @@ class Wachwerk:
         self.log.add("security", "Klingel-Test" if meas.get("test") else "Klingel-Signal", " · ".join((meas.get("done") or []) + bits + ([f"Funk: {meas['diag']}"] if meas.get("diag") else [])),
                      module="wachwerk")
         self._save()
-        self.haus.push_status()
+        self.haus.push_status("wachwerk")
 
     def bell_latency(self) -> dict[str, Any] | None:
         """Median und letzter Wert der Zeitmessung (Klingel-Karte)."""
@@ -721,6 +722,7 @@ class Wachwerk:
                      f"{n} bisher automatisch gefundene Geräte übernommen – ab jetzt nur nach Zuteilung, leer = aus", module="wachwerk")
 
     async def async_evaluate(self) -> None:
+        self.haus.status_dirty("wachwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         now = dt_util.utcnow().timestamp()
         self._explicit_migrate(now)
         e = self.entities()
@@ -1541,7 +1543,7 @@ class Wachwerk:
         if close or all_:
             self.log.add("security", "Draußen gesichert" if all_ else "Checkliste ausgeblendet", f"{prep['title']}{f' · {by}' if by else ''}", module="wachwerk")
             self._prep_end()
-            self.haus.push_status()
+            self.haus.push_status("wachwerk")
             return None
         if idx is not None and 0 <= idx < len(prep["items"]):
             done = set(prep.get("done") or [])
@@ -1550,10 +1552,10 @@ class Wachwerk:
             if len(done) >= len(prep["items"]):
                 self.log.add("security", "Draußen gesichert", f"{prep['title']}{f' · {by}' if by else ''}", module="wachwerk")
                 self._prep_end()
-                self.haus.push_status()
+                self.haus.push_status("wachwerk")
                 return None
             self._save()
-        self.haus.push_status()
+        self.haus.push_status("wachwerk")
         return prep
 
     def _uv_check(self, now: float) -> None:

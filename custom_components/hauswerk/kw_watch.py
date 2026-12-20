@@ -139,6 +139,7 @@ class KwWatch:
 
     @perf.timed("kraftwerk.waechter")
     async def _async_live(self, _now=None) -> None:
+        self.haus.status_dirty("kw_watch")  # Status im Panel beim nächsten Abruf neu berechnen
         p = self._settings()
         now = dt_util.utcnow().timestamp()
         items: list[dict[str, Any]] = []

@@ -242,6 +242,7 @@ class Dienste:
         self._changed()
 
     async def _async_tick(self, _now=None) -> None:
+        self.haus.status_dirty("dienste")  # Status im Panel beim nächsten Abruf neu berechnen
         self.hass.async_create_task(self._async_bat_forecast())
         self._scan_devices()
         self._track_use()
@@ -340,7 +341,7 @@ class Dienste:
         return lambda: self._listeners.discard(cb)
 
     def _changed(self) -> None:
-        self.haus.push_status()  # Wartung im Panel sofort nachziehen
+        self.haus.push_status("dienste")  # Wartung im Panel sofort nachziehen
         for cb in list(self._listeners):
             try:
                 cb()
@@ -944,9 +945,10 @@ class Dienste:
             own = set(cache[1])
             found += vergeben.bad(self.hass, {e: w for e, w in ha[0].items() if e not in own}, now,
                                   self._persist.setdefault("ent_missing_ha", {}), vergeben.GRACE_HA_S)
+        w_ents, _w_devs = self._watched(now)
         for b in found:
-            if b["entity"] in ack:
-                continue
+            if b["entity"] in ack or (b["entity"] in w_ents and self.hass.states.get(b["entity"]) is not None):
+                continue  # quittiert bzw. meldet das Modul selbst („Thermostat/Leuchte/Rollladen nicht erreichbar“)
             out.append({"id": f"auto:ent:{b['entity']}", "name": f"Entität nicht verfügbar: {b['name']}", "ent_name": b["name"], "icon": "mdi:link-variant-off",
                         "auto": True, "dev": True, "left": 0, "entity": b["entity"], "group": "ent",
                         "note": f"{b['entity']} {b['state']} {since_txt(b['since'])} · genutzt in {where_txt(b['where'])}"})
@@ -958,6 +960,28 @@ class Dienste:
                             "auto": True, "dev": True, "left": 0, "group": "act",
                             "note": f"gibt es nicht (mehr) {since_txt(a['since'])} · genutzt in {where_txt(a['where'])}"})
         return out
+
+    def _watched(self, now: float) -> tuple[set[str], set[str]]:
+        """Was die Module schon selbst als „nicht erreichbar“ melden – (Entitäten, Geräte): Thermostate (Heizwerk),
+        Leuchten (Lichtwerk), Rollläden (Rollwerk), als „wichtig“ markierte Geräte im Netz (Netzwerk). Die Wartung meldet
+        diese nicht noch einmal als „Entität nicht verfügbar“ bzw. „Gerät offline“ (alle 5 Min. neu)."""
+        memo = getattr(self, "_watched_memo", None)
+        if memo and now - memo[0] < 300:
+            return memo[1], memo[2]
+        ents: set[str] = set()
+        for room in (getattr(self._mod(MODULE_HEATING), "rooms", None) or {}).values():
+            ents.update(room.get("climates") or [])
+        lw = self._mod(MODULE_LIGHT)
+        ents.update((getattr(lw, "settings", None) or {}).get("lw_lights") or [])
+        rw = self._mod(MODULE_SHUTTER)
+        ents.update((getattr(rw, "settings", None) or {}).get("rw_covers") or [])
+        devs = {d for d in (geraet.device_of(self.hass, e) for e in ents) if d}
+        nw = self._mod(MODULE_NETWORK)
+        for d in ((getattr(nw, "_net", None) or {}).get("devices") or []):
+            if d.get("watch") and (d.get("ha") or {}).get("id"):
+                devs.add(d["ha"]["id"])
+        self._watched_memo = (now, ents, devs)
+        return ents, devs
 
     def _tech_items(self, now: float) -> list[dict[str, Any]]:
         """Integrationen und Reparaturen (int), Geräte offline (devoff), Rechner von Home Assistant (host)."""
@@ -991,9 +1015,12 @@ class Dienste:
         if self.settings.get("hd_off_watch", True) is not False:
             hours = float(self.settings.get("hd_off_hours") or 6)
             dreg = dr.async_get(self.hass)
+            _w_ents, w_devs = self._watched(now)
             for d in (self.health() or {}).get("offline") or []:
                 if not d.get("since") or now - d["since"] < hours * 3600 or f"off:{d['id']}" in ack:
                     continue
+                if d["id"] in w_devs:
+                    continue  # meldet das Modul selbst (Thermostat, Leuchte, Rollladen, wichtiges Netzgerät)
                 dev = dreg.async_get(d["id"])
                 if dev is not None and bad_entries & set(getattr(dev, "config_entries", None) or ()):
                     continue  # die ganze Integration ist gestört – steht schon unter „Integration gestört“

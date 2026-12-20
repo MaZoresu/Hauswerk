@@ -16,7 +16,7 @@ import logging
 
 from .const import MODULE_CLEAN, MODULE_NETWORK, MODULE_PRINT, MODULE_SECURITY, MODULE_SERVICES
 from .const import DOMAIN, HOUSE_KEYS, LOG_DAYS, MODULE_GARDEN, MODULE_HEATING, MODULE_HOUSE, MODULE_LIGHT, MODULE_LOG, MODULE_POWER, MODULE_SHUTTER
-from .logic import MODES, TYPE_DEFAULTS, TYPE_FLOOR, TYPE_RADIATOR, block_conflicts, parse_hm
+from .logic import MODES, TYPE_DEFAULTS, TYPE_FLOOR, TYPE_RADIATOR, block_conflicts, parse_hm, status_delta
 
 _LOGGER = logging.getLogger(__name__)
 from homeassistant.util import dt as dt_util  # noqa: E402
@@ -1190,7 +1190,24 @@ def _digests(status: dict) -> dict[str, int]:
     return _DIGEST["keys"]
 
 
-@websocket_api.websocket_command({vol.Required("type"): "hauswerk/heizen/subscribe", vol.Optional("delta"): bool})
+def _subdigests(status: dict) -> dict[str, dict[str, int]]:
+    """Prüfsummen eine Ebene tiefer (je Raum bzw. je Teil eines Modul-Status) – für Bereiche, die ein dict sind."""
+    if _DIGEST.get("sub_id") is not status:
+        sub: dict[str, dict[str, int]] = {}
+        for k, v in status.items():
+            if isinstance(v, dict) and len(v) > 1:
+                d = {}
+                for k2, v2 in v.items():
+                    try:
+                        d[str(k2)] = hash(json.dumps(v2, sort_keys=True, default=str, separators=(",", ":")))
+                    except (TypeError, ValueError):
+                        d[str(k2)] = id(v2)
+                sub[k] = d
+        _DIGEST["sub_id"], _DIGEST["sub"] = status, sub
+    return _DIGEST["sub"]
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/heizen/subscribe", vol.Optional("delta"): bool, vol.Optional("parts"): bool})
 @callback
 def ws_subscribe(hass: HomeAssistant, connection, msg) -> None:
     """Status ans Panel. Mit delta=True nach der ersten vollen Meldung nur noch die geänderten Bereiche
@@ -1199,7 +1216,9 @@ def ws_subscribe(hass: HomeAssistant, connection, msg) -> None:
     if ctl is None:
         return _not_ready(connection, msg)
     delta = bool(msg.get("delta"))
+    parts = delta and bool(msg.get("parts"))
     last: dict[str, int] = {}
+    last_sub: dict[str, dict[str, int]] = {}
 
     @callback
     def forward(status: dict) -> None:
@@ -1207,18 +1226,14 @@ def ws_subscribe(hass: HomeAssistant, connection, msg) -> None:
             connection.send_message(websocket_api.event_message(msg["id"], status))
             return
         dig = _digests(status)
-        if not last:
-            out = dict(status)
-        else:
-            out = {k: status[k] for k, h in dig.items() if last.get(k) != h}
-            gone = [k for k in last if k not in dig]
-            if not out and not gone:
-                return
-            out["_delta"] = True
-            if gone:
-                out["_gone"] = gone
+        sub = _subdigests(status) if parts else {}
+        out = status_delta(status, dig, sub, last, last_sub)
         last.clear()
         last.update(dig)
+        last_sub.clear()
+        last_sub.update(sub)
+        if out is None:
+            return
         connection.send_message(websocket_api.event_message(msg["id"], out))
 
     connection.subscriptions[msg["id"]] = ctl.subscribe(forward)

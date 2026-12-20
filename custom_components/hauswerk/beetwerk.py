@@ -227,7 +227,7 @@ class Beetwerk:
         if getattr(self, "_live_unsub", None):
             self._live_unsub()
         self._live_ids = ids
-        self._live_unsub = async_track_state_change_event(self.hass, ids, lambda _e: self.haus.push_status()) if ids else None
+        self._live_unsub = async_track_state_change_event(self.hass, ids, lambda _e: self.haus.push_status("beetwerk")) if ids else None
 
     def mower(self) -> str | None:
         return self.settings.get("bw_mower") or next(iter(self._ids("lawn_mower")), None)
@@ -464,6 +464,7 @@ class Beetwerk:
 
     @perf.timed("beetwerk.minute")
     async def _async_tick(self, _now=None) -> None:
+        self.haus.status_dirty("beetwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         self._track_live()  # neue Zonen bzw. anderer Mäher
         try:
             await self.async_evaluate()
@@ -543,6 +544,7 @@ class Beetwerk:
         return reached, (None if reached else gts_forecast(cur, limit, cur[-1][0], ahead))
 
     async def async_evaluate(self) -> None:
+        self.haus.status_dirty("beetwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         await self._async_water_step()
         try:
             await self._async_gts()

@@ -2,6 +2,16 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.102 – 20. Dezember 2026
+
+- **Schneller und sparsamer:**
+  - Der Status der Module (Beetwerk, Wachwerk, Wartung, Putzwerk, Netzwerk, Kraftwerk …) wird nur noch neu berechnet, wenn sich das Modul selbst gemeldet oder gerechnet hat – nicht mehr bei jeder Tür, jedem Sensor und jeder Heizwerk-Berechnung für alle Module zugleich (vorher 6× pro Minute, je bis zu 50 ms). Ohne offenes Panel baut Heizwerk den Status gar nicht erst.
+  - Meldungen ans Panel enthalten nur noch die geänderten Räume bzw. Teile eines Moduls statt des ganzen Bereichs (vorher bis 139 KB je Meldung).
+  - Kommen mehrere Meldungen kurz nacheinander (Heizwerk, Licht, Rollläden nach einer Änderung), zeichnet das Panel nur einmal – am Tablet höchstens alle 2 Sekunden.
+  - Kalender und Wettervorhersage halten die Minute nicht mehr auf (vorher bis zu 7 s): Was länger als 2 s braucht, läuft im Hintergrund fertig.
+  - Rollwerk nutzt die Tagesvorhersage von Hauswerk, statt sie ein zweites Mal abzufragen.
+- **Keine doppelten Meldungen mehr für ausgefallene Geräte:** Thermostate (Heizwerk), Leuchten (Lichtwerk) und Rollläden (Rollwerk) meldet nur noch das Modul selbst („… nicht erreichbar“) – die Wartung zeigt sie nicht zusätzlich als „Entität nicht verfügbar“ oder „Gerät offline“ (gelöschte Entitäten aber weiterhin). Geräte im Netz, die als „wichtig“ markiert sind, erscheinen nicht zusätzlich als „Gerät offline“; Repeater meldet nur noch Wachwerk (Internet & WLAN, nach 10 Min.), nicht zusätzlich die Netzwerk-Seite.
+
 ## 2026.12.101 – 20. Dezember 2026
 
 - **Wartung überwacht die Technik** (neu unter Wartung › Einstellungen › „Technik überwachen“, alles einzeln abschaltbar):

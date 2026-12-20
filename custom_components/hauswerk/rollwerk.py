@@ -728,7 +728,13 @@ class Rollwerk:
         covers = self.settings.get("rw_covers") or []
         if force or now - self._fc_at >= 1800:
             self._fc_at = now
-            for entity_id in {self.profile(c).get("forecast_entity") or self.haus.weather_entity() for c in covers} - {None}:
+            main = self.haus.weather_entity()
+            for entity_id in {self.profile(c).get("forecast_entity") or main for c in covers} - {None}:
+                # gleiche Wetter-Entität wie Hauswerk: dessen Tagesvorhersage nutzen statt noch einmal abzufragen
+                today = (getattr(self.haus, "daily", None) or [{}])[0] if entity_id == main else {}
+                if today.get("date") == dt_util.now().date().isoformat():
+                    self._fc[entity_id] = {"tmax": today.get("hi"), "condition": today.get("cond")}
+                    continue
                 try:
                     response = await self.hass.services.async_call(
                         "weather", "get_forecasts", {"entity_id": entity_id, "type": "daily"}, blocking=True, return_response=True)

@@ -7132,3 +7132,76 @@ def test_technik_integrationen_geraete_rechner(hw):
     finally:
         if hasattr(helpers, "issue_registry"):
             del helpers.issue_registry
+
+
+def test_status_zwischenspeicher_und_teil_meldungen(hw):
+    """Leistung: Modul-Status nur neu, wenn das Modul sich meldet (oder nach 30 s); Meldung ans Panel nur mit geänderten Räumen."""
+    L = importlib.import_module("hw.logic")
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        n = {"a": 0, "b": 0}
+
+        def mk(k):
+            def f():
+                n[k] += 1
+                return {"n": n[k]}
+            return f
+        haus.extra_status["a"], haus.extra_status["b"] = mk("a"), mk("b")
+        haus.status(); haus.status()
+        assert n == {"a": 1, "b": 1}          # zweiter Abruf aus dem Zwischenspeicher
+        haus.push_status("a")
+        st = haus.status()
+        assert n == {"a": 2, "b": 1} and st["a"] == {"n": 2} and st["b"] == {"n": 1}
+        haus._extra_cache["b"] = (haus._extra_cache["b"][0] - 31, haus._extra_cache["b"][1])
+        haus.status()
+        assert n["b"] == 2                    # nach 30 s neu
+        haus.status_dirty()
+        haus.status()
+        assert n == {"a": 3, "b": 3}
+
+    asyncio.run(run())
+    # Teil-Meldungen: nur der geänderte Raum, entfernte Räume als _gone_sub
+    s1 = {"rooms": {"bad": {"t": 21}, "wz": {"t": 20}, "kz": {"t": 19}}, "away": False, "x": [1]}
+    dig = lambda s: {k: hash(repr(v)) for k, v in s.items()}  # noqa: E731
+    sub = lambda s: {k: {k2: hash(repr(v2)) for k2, v2 in v.items()} for k, v in s.items() if isinstance(v, dict) and len(v) > 1}  # noqa: E731
+    assert L.status_delta(s1, dig(s1), sub(s1), {}, {}) == s1
+    s2 = {"rooms": {"bad": {"t": 22}, "wz": {"t": 20}}, "away": False, "x": [1]}
+    out = L.status_delta(s2, dig(s2), sub(s2), dig(s1), sub(s1))
+    assert out == {"rooms": {"bad": {"t": 22}}, "_delta": True, "_part": ["rooms"], "_gone_sub": {"rooms": ["kz"]}}
+    assert L.status_delta(s2, dig(s2), sub(s2), dig(s2), sub(s2)) is None
+    # alle Räume geändert: ganzer Bereich (kein _part)
+    s3 = {"rooms": {"bad": {"t": 1}, "wz": {"t": 2}}, "away": True, "x": [1]}
+    out = L.status_delta(s3, dig(s3), sub(s3), dig(s2), sub(s2))
+    assert out["rooms"] == s3["rooms"] and out["away"] is True and "_part" not in out
+
+
+def test_offline_nicht_doppelt(hw):
+    """Ein Gerät, das ein Modul selbst meldet (Thermostat, Leuchte, Rollladen), erscheint nicht zusätzlich als „Entität nicht verfügbar“
+    bzw. „Gerät offline“ – gelöschte Entitäten aber schon (das meldet kein Modul)."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        DEVS.clear()
+        NOW[0] = datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("climate.bad", "unavailable", {}, "Thermostat Bad")
+        hass.st["climate.bad"].last_changed = NOW[0] - timedelta(hours=8)
+        DEVS["dt"] = types.SimpleNamespace(id="dt", name="Thermostat Bad", name_by_user=None, area_id=None, disabled_by=None, entry_type=None, config_entries={"e"})
+        REG["climate.bad"] = types.SimpleNamespace(entity_id="climate.bad", device_id="dt", domain="climate", disabled_by=None, platform="x")
+        log, haus, ctl = await _setup(hw, hass)
+        await ctl.async_save_room({"id": "bad", "name": "Bad", "type": "heizkoerper", "comfort": 22, "eco": 18,
+                                   "climates": ["climate.bad", "climate.weg"], "windows": [], "enabled": True, "schedule": []})
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hass.data.setdefault("hauswerk", {}).update({"dienste": hd, "heizen": ctl})
+        now = NOW[0].timestamp()
+        hd._persist.setdefault("ent_missing", {})["climate.weg"] = now - 3600
+        ids = {t["id"] for t in hd._ent_items(now) + hd._tech_items(now)}
+        assert "auto:ent:climate.bad" not in ids and "auto:off:dt" not in ids
+        assert "auto:ent:climate.weg" in ids   # gelöscht: meldet nur die Wartung
+
+    asyncio.run(run())

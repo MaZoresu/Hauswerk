@@ -83,8 +83,16 @@ class Netzwerk:
         self._unsubs.clear()
         await self._store.async_save(self._data())
 
+    def _repeaters_watched(self) -> bool:
+        """Überwacht Wachwerk unter „Internet & WLAN“ die Repeater (Verbindungs-Sensoren)?"""
+        try:
+            return bool((self.ww.more() or {}).get("devices"))
+        except Exception:  # noqa: BLE001
+            return False
+
     @perf.timed("netzwerk.minute")
     async def _async_tick(self, _now=None) -> None:
+        self.haus.status_dirty("netzwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         if self.settings.get("ww_nas", True):
             from . import nas  # noqa: PLC0415
             await nas.async_refresh_list(self.hass)
@@ -315,7 +323,7 @@ class Netzwerk:
             self.haus.clear(f"ww_nas_wake:{n['id']}")
             self.log.add("security", f"{n['name']} wird aufgeweckt", by or "", module="netzwerk")
             self._save()
-            self.haus.push_status()
+            self.haus.push_status("netzwerk")
         return ok
 
     def nas_status(self) -> dict[str, Any] | None:
@@ -376,7 +384,9 @@ class Netzwerk:
                 self._save()
             if d["watch"]:
                 key = f"ww_netwatch:{d['key']}"
-                if not d["on"] and d["last"] and now - d["last"] >= 1800:
+                if d.get("repeater") and self._repeaters_watched():
+                    self.haus.clear(key)  # Repeater meldet Wachwerk (Internet & WLAN) schon nach 10 Min. – nicht doppelt
+                elif not d["on"] and d["last"] and now - d["last"] >= 1800:
                     self.haus.notify(key, "net", f"{d['name']} offline", f"seit {self._dur((now - d['last']) / 60)} nicht im Netz")
                 elif d["on"]:
                     self.haus.clear(key)
@@ -421,7 +431,7 @@ class Netzwerk:
                 self.haus.clear(f"ww_netwatch:{key}")
         res = self._net_scan()
         self._save()
-        self.haus.push_status()
+        self.haus.push_status("netzwerk")
         return self.network_full(res)
 
     def network_full(self, res: dict[str, Any] | None = None) -> dict[str, Any]:
