@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py", "technik.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -7037,3 +7037,98 @@ def test_notbetrieb_raumfuehler(hw):
     log = asyncio.run(run())
     titles = [e["title"] for e in log.entries]
     assert "Notbetrieb: Raumfühler schweigt" in titles and "Notbetrieb beendet" in titles
+
+
+def test_technik_integrationen_geraete_rechner(hw):
+    """Wartung › Technik: gestörte Integrationen und Reparaturen, Geräte offline (gesammelt), Rechner von Home Assistant."""
+    T = importlib.import_module("hw.technik")
+    helpers = sys.modules["homeassistant.helpers"]
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        DEVS.clear()
+        NOW[0] = datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        entries = [types.SimpleNamespace(entry_id="e_tuya", domain="tuya", title="Tuya", state=types.SimpleNamespace(value="setup_retry"), disabled_by=None, reason="Zeitüberschreitung"),
+                   types.SimpleNamespace(entry_id="e_bambu", domain="bambu_lab", title="Bambu Lab", state=types.SimpleNamespace(value="loaded"), disabled_by=None),
+                   types.SimpleNamespace(entry_id="e_ok", domain="hue", title="Hue", state=types.SimpleNamespace(value="loaded"), disabled_by=None)]
+        flows = [{"context": {"source": "reauth", "entry_id": "e_bambu"}}]
+        hass.config_entries = types.SimpleNamespace(async_entries=lambda d=None: entries,
+                                                    flow=types.SimpleNamespace(async_progress=lambda: flows))
+        issues = {("hacs", "x"): types.SimpleNamespace(domain="hacs", issue_id="restart_required", translation_key="restart_required",
+                                                       severity=types.SimpleNamespace(value="warning"), active=True, dismissed_version=None),
+                  ("hue", "y"): types.SimpleNamespace(domain="hue", issue_id="old", translation_key="old", severity="warning", active=True, dismissed_version="2026.1")}
+        helpers.issue_registry = types.SimpleNamespace(async_get=lambda h: types.SimpleNamespace(issues=issues))
+
+        # Geräte: Kontakt (zha) seit 7 Std. weg, Steckdose (Tuya – Integration gestört) seit 7 Std. weg, Lampe erst 2 Std.
+        def dev(did, name, entry, eids, ago_h):
+            DEVS[did] = types.SimpleNamespace(id=did, name=name, name_by_user=None, area_id="kueche", disabled_by=None, entry_type=None, config_entries={entry})
+            for eid in eids:
+                REG[eid] = types.SimpleNamespace(entity_id=eid, device_id=did, domain=eid.split(".")[0], disabled_by=None, platform="x")
+                hass.set(eid, "unavailable", {}, name)
+                hass.st[eid].last_changed = NOW[0] - timedelta(hours=ago_h)
+        dev("d1", "Kontakt Tür", "e_zha", ["binary_sensor.tuer", "sensor.tuer_batterie"], 7)
+        dev("d2", "Steckdose Tuya", "e_tuya", ["switch.steckdose"], 7)
+        dev("d3", "Lampe Flur", "e_hue", ["light.flur"], 2)
+        # System Monitor
+        REG["sensor.sm_mem"] = types.SimpleNamespace(entity_id="sensor.sm_mem", device_id=None, domain="sensor", disabled_by=None, platform="systemmonitor", unique_id="memory_use_percent")
+        hass.set("sensor.sm_mem", "93", {"unit_of_measurement": "%"}, "RAM")
+
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        now = NOW[0].timestamp()
+        # Integration startet seit kurzem nicht: erst nach 30 Min.; Neu-Anmeldung sofort
+        tasks = {t["id"]: t for t in hd._tech_items(now)}
+        assert "auto:int:e_bambu" in tasks and tasks["auto:int:e_bambu"]["reauth"] and "neue Anmeldung" in tasks["auto:int:e_bambu"]["note"]
+        assert "auto:int:e_tuya" not in tasks
+        assert "auto:rep:hacs:restart_required" in tasks and not any(k.startswith("auto:rep:hue") for k in tasks)
+        assert tasks["auto:rep:hacs:restart_required"]["name"] == "Reparatur: hacs: restart required"  # ohne Übersetzung
+        hd._rep_titles = {"hacs:restart_required": "Neustart erforderlich"}
+        assert {t["id"]: t for t in hd._tech_items(now)}["auto:rep:hacs:restart_required"]["name"] == "Reparatur: Neustart erforderlich"
+        tasks = {t["id"]: t for t in hd._tech_items(now + 31 * 60)}
+        assert "Zeitüberschreitung" in tasks["auto:int:e_tuya"]["note"]
+        # Geräte offline: nur der Kontakt (Steckdose gehört zur gestörten Integration, Lampe erst 2 Std.)
+        off = [t for t in tasks.values() if t["group"] == "devoff"]
+        assert [t["ent_name"] for t in off] == ["Kontakt Tür"] and "Küche" in off[0]["note"]
+        # Rechner: 2 GB frei von 64 GB, Datenbank wächst 150 MB/Tag, RAM 93 % seit 31 Min.
+        gb, mb = 1024 ** 3, 1024 ** 2
+        hist = hd._persist.setdefault("host_hist", {})
+        for i in range(10):
+            d = (NOW[0] - timedelta(days=9 - i)).date().isoformat()
+            hist[d] = {"free": 3 * gb - i * 100 * mb, "total": 64 * gb, "db": 1 * gb + i * 150 * mb}
+        hd._host_m = {"free": 2 * gb, "total": 64 * gb, "db": 1 * gb + 9 * 150 * mb}
+        hd._host_at = now
+        await hd._async_host_scan()
+        hd._persist["host_runs"]["mem"] = now - 31 * 60
+        await hd._async_host_scan()
+        keys = {f["key"] for f in hd._host_found}
+        assert keys == {"disk", "dbgrow", "mem"}, keys
+        assert hd._host_info["free_gb"] == 2.0 and hd._host_info["db_grow_mb"] == 150 and hd._host_info["mem"] == 93
+        hd._tasks_memo = None
+        tasks = {t["id"]: t for t in hd.tasks()}
+        assert {"auto:host:disk", "auto:host:dbgrow", "auto:host:mem"} <= set(tasks)
+        # Nachrichten: je Gruppe eine gesammelte
+        hd._check_tasks()
+        titles = [h["title"] for h in haus.notify_hist]
+        assert "Integration gestört" in titles and "Home-Assistant-Rechner" in titles
+        # Prognose ohne akuten Engpass: 20 GB frei, −1 GB pro Tag → voll in ca. 20 Tagen
+        h2 = {(NOW[0] - timedelta(days=9 - i)).date().isoformat(): {"free": (29 - i) * gb, "total": 64 * gb, "db": None} for i in range(10)}
+        f, info = T.host_findings(hass, {"free": 20 * gb, "total": 64 * gb, "db": None}, h2, now, {})
+        assert info["full_in"] == 20 and [x["key"] for x in f] == ["disk"] and "Tagen" in f[0]["title"]
+        # „Erledigt“: einen Tag Ruhe
+        await hd.async_task_done("auto:int:e_bambu")
+        hd._tasks_memo = None
+        assert "auto:int:e_bambu" not in {t["id"] for t in hd.tasks()}
+        # abschalten
+        await hd.async_save_settings({"hd_int_watch": False, "hd_off_watch": False, "hd_host": False})
+        await hd._async_host_scan()
+        assert hd._tech_items(now + 31 * 60) == []
+        return hd
+
+    try:
+        asyncio.run(run())
+    finally:
+        if hasattr(helpers, "issue_registry"):
+            del helpers.issue_registry

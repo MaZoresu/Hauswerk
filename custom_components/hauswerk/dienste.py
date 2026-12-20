@@ -25,9 +25,11 @@ from .const import (DOMAIN, MODULE_CLEAN, MODULE_PRINT, MODULE_GARDEN, MODULE_HE
                     MODULE_SHUTTER, SERVICES_STORAGE_KEY)
 from . import devmaint
 from . import updates
+from . import technik
 from .core import Haus
 from .log import Protokoll, log_settings
 
+TECH_GROUPS = ("ent", "act", "int", "devoff", "host")  # gesammelt gemeldet (eine Nachricht je Gruppe)
 DERIVED_QUIET_DAYS = 14  # nach dem Quittieren einer abgeleiteten Aufgabe (entlüftet …) so lange nicht neu anlegen
 
 # Vorlagen für Wartungsaufgaben
@@ -100,6 +102,10 @@ HD_DEFAULTS: dict[str, Any] = {
     "hd_bat_auto": True,          # Batteriewechsel selbst erkennen und in Battery Notes eintragen (nur nach „Batterie schwach“)
     "hd_ent_ha": True,            # dazu eigene Automationen, Skripte und Dashboards (wie „Watchman“): fehlende Entitäten und Aktionen
     "hd_ent_watch": True,         # in Hauswerk eingetragene Entitäten, die nicht verfügbar sind → Aufgabe + Nachricht
+    "hd_int_watch": True,         # Integrationen, die nicht starten bzw. neu angemeldet werden müssen, und offene Reparaturen
+    "hd_off_watch": True,         # Geräte, deren Entitäten alle seit hd_off_hours nicht verfügbar sind
+    "hd_off_hours": 6,
+    "hd_host": True,              # Rechner von Home Assistant: Speicher, Datenbank, Arbeitsspeicher, Temperatur
     "hd_dev": True,               # Home Assistant nach Wartung in Geräten durchsuchen (Saugroboter, Mäher, Filter, Batterien …)
     "hd_dev_pct": 10,             # fällig ab so viel % Rest
     "hd_dev_hours": 10,           # fällig ab so vielen Stunden Rest
@@ -195,6 +201,8 @@ class Dienste:
             self._health_memo = None
         if {"hd_dev", "hd_dev_ignore"} & set(settings):
             self._scan_devices(force=True)
+        if "hd_host" in settings:
+            self.hass.async_create_task(self._async_host_scan(force=True))
         if {"hd_ent_ha", "hd_ent_watch"} & set(settings):
             self.hass.async_create_task(self._async_ha_scan(force=True))
         if "hd_tasks" in settings or "hd_calendar" in settings:
@@ -248,6 +256,7 @@ class Dienste:
         await self._async_brief()
         self._autos_scan()
         await self._async_ha_scan()
+        await self._async_host_scan()
         await self._async_yearly()
         self._check_updates()
 
@@ -694,6 +703,11 @@ class Dienste:
             out += self._ent_items(dt_util.utcnow().timestamp())
         except Exception:  # noqa: BLE001
             _LOGGER.debug("Wartung: vergebene Entitäten", exc_info=True)
+        # Technik: Integrationen, Reparaturen, Geräte offline, Rechner von Home Assistant
+        try:
+            out += self._tech_items(dt_util.utcnow().timestamp())
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Wartung: Technik", exc_info=True)
         blades_dev = any(t.get("group") == "blades" for t in dev_items)
         # automatisch: Batterien (binary_sensor Geräteklasse battery an) – soweit nicht schon über das Gerät erfasst
         ids = getattr(self.hass.states, "async_entity_ids", None)
@@ -945,6 +959,79 @@ class Dienste:
                             "note": f"gibt es nicht (mehr) {since_txt(a['since'])} · genutzt in {where_txt(a['where'])}"})
         return out
 
+    def _tech_items(self, now: float) -> list[dict[str, Any]]:
+        """Integrationen und Reparaturen (int), Geräte offline (devoff), Rechner von Home Assistant (host)."""
+        ack = self._persist.setdefault("entack", {})
+        for k in [k for k, v in ack.items() if v < now]:
+            ack.pop(k, None)
+        out: list[dict[str, Any]] = []
+
+        def ago(t0: float) -> str:
+            h = (now - t0) / 3600
+            return f"seit {h / 24:.0f} Tagen" if h >= 48 else f"seit {h:.0f} Std." if h >= 1 else "seit kurzem"
+
+        bad_entries: set[str] = set()
+        if self.settings.get("hd_int_watch", True) is not False:
+            ints = technik.integrations(self.hass, now, self._persist.setdefault("int_since", {}))
+            bad_entries = technik.bad_entry_ids(ints)
+            for x in ints:
+                if f"int:{x['entry_id']}" in ack:
+                    continue
+                out.append({"id": f"auto:int:{x['entry_id']}", "name": f"Integration gestört: {x['title']}", "ent_name": x["title"],
+                            "icon": "mdi:key-alert-outline" if x["reauth"] else "mdi:puzzle-remove-outline", "auto": True, "dev": True, "left": 0,
+                            "group": "int", "entry_id": x["entry_id"], "domain": x["domain"], "reauth": x["reauth"],
+                            "note": f"{x['problem']} {ago(x['since'])} · " + ("Einstellungen › Geräte & Dienste › neu anmelden" if x["reauth"]
+                                                                              else "Einstellungen › Geräte & Dienste › Integration neu laden bzw. Protokoll prüfen")})
+            for r in technik.repairs(self.hass, getattr(self, "_rep_titles", None)):
+                if r["domain"] == DOMAIN or f"rep:{r['id']}" in ack:
+                    continue
+                out.append({"id": f"auto:rep:{r['id']}", "name": f"Reparatur: {r['title']}", "ent_name": r["title"], "icon": "mdi:auto-fix",
+                            "auto": True, "dev": True, "left": 0, "group": "int", "severity": r["severity"],
+                            "note": "Home Assistant meldet ein Problem – Einstellungen › Reparaturen"})
+        if self.settings.get("hd_off_watch", True) is not False:
+            hours = float(self.settings.get("hd_off_hours") or 6)
+            dreg = dr.async_get(self.hass)
+            for d in (self.health() or {}).get("offline") or []:
+                if not d.get("since") or now - d["since"] < hours * 3600 or f"off:{d['id']}" in ack:
+                    continue
+                dev = dreg.async_get(d["id"])
+                if dev is not None and bad_entries & set(getattr(dev, "config_entries", None) or ()):
+                    continue  # die ganze Integration ist gestört – steht schon unter „Integration gestört“
+                out.append({"id": f"auto:off:{d['id']}", "name": f"Gerät offline: {d['name']}", "ent_name": d["name"], "icon": "mdi:lan-disconnect",
+                            "auto": True, "dev": True, "left": 0, "group": "devoff", "device_id": d["id"], "room": d.get("area"),
+                            "note": f"alle Entitäten nicht verfügbar {ago(d['since'])}" + (f" · {d['area']}" if d.get("area") else "")
+                                    + " – Strom, Batterie bzw. Funk prüfen"})
+        if self.settings.get("hd_host", True) is not False:
+            for f in getattr(self, "_host_found", None) or []:
+                if f"host:{f['key']}" in ack:
+                    continue
+                out.append({"id": f"auto:host:{f['key']}", "name": f["title"], "ent_name": f["short"], "icon": f["icon"], "auto": True, "dev": True,
+                            "left": 0, "group": "host", "note": f["note"]})
+        return out
+
+    async def _async_host_scan(self, force: bool = False) -> None:
+        """Alle 30 Min.: Speicher und Datenbank messen (Tageswerte für die Prognose), Arbeitsspeicher und Temperatur jede Minute."""
+        now = dt_util.utcnow().timestamp()
+        if self.settings.get("hd_int_watch", True) is not False and (force or now - getattr(self, "_rep_at", 0) >= 1800):
+            self._rep_at = now
+            titles: dict[str, str] = {}
+            await technik.async_repair_titles(self.hass, titles)  # deutsche Titel der Reparaturen
+            self._rep_titles = titles
+        if self.settings.get("hd_host", True) is False:
+            self._host_found, self._host_info = [], None
+            return
+        hist = self._persist.setdefault("host_hist", {})
+        if force or now - getattr(self, "_host_at", 0) >= 1800:
+            self._host_at = now
+            m = await technik.async_measure(self.hass)
+            if m:
+                self._host_m = m
+                technik.record(hist, dt_util.now().date(), m)
+                self._save()
+        found, info = technik.host_findings(self.hass, getattr(self, "_host_m", None), hist, now,
+                                             self._persist.setdefault("host_runs", {}))
+        self._host_found, self._host_info = found, info
+
     async def _async_ha_scan(self, force: bool = False) -> None:
         """Alle 30 Min.: Entitäten und Aktionen aus Automationen, Skripten und Dashboards (wie „Watchman“)."""
         from . import vergeben  # noqa: PLC0415
@@ -1075,7 +1162,8 @@ class Dienste:
         told = getattr(self, "_ent_told", None)
         if not isinstance(told, dict):
             told = self._ent_told = {}
-        for grp, title in (("ent", "Entität nicht verfügbar"), ("act", "Aktion fehlt")):
+        for grp, title in (("ent", "Entität nicht verfügbar"), ("act", "Aktion fehlt"), ("int", "Integration gestört"),
+                           ("devoff", "Gerät offline"), ("host", "Home-Assistant-Rechner")):
             ents = [t for t in tasks if t.get("group") == grp and t.get("left") == 0]
             for t in tasks:
                 if t.get("group") == grp:
@@ -1089,7 +1177,7 @@ class Dienste:
                 self.haus.notify(f"maint:{grp}", "maint", title,
                                  ", ".join(names[:8]) + (f" und {len(names) - 8} weitere" if len(names) > 8 else ""))
         for t in tasks:
-            if t.get("group") in ("ent", "act"):
+            if t.get("group") in TECH_GROUPS:
                 continue
             if t.get("dev") and not t.get("bat"):
                 key = f"maint:{t['id']}"
@@ -1139,9 +1227,9 @@ class Dienste:
             for old in list(self._photos)[:-PHOTO_KEEP]:
                 self._photos.pop(old, None)
             self._photo_store.async_delay_save(lambda: {"photos": self._photos}, 5)
-        if task_id.startswith(("auto:ent:", "auto:act:")):
-            # „Erledigt“: einen Tag Ruhe; ist die Entität bzw. Aktion dann noch weg, kommt die Aufgabe wieder
-            key = task_id[9:] if task_id.startswith("auto:ent:") else f"act:{task_id[9:]}"
+        if task_id.startswith(("auto:ent:", "auto:act:", "auto:int:", "auto:rep:", "auto:off:", "auto:host:")):
+            # „Erledigt“: einen Tag Ruhe; ist die Entität, Aktion, Störung bzw. das Problem dann noch da, kommt die Aufgabe wieder
+            key = task_id[9:] if task_id.startswith("auto:ent:") else task_id[5:]
             self._persist.setdefault("entack", {})[key] = dt_util.utcnow().timestamp() + 86400
             self._save()
             self.haus.clear(f"maint:{task_id}")
@@ -1793,6 +1881,7 @@ class Dienste:
             "autos_ignored": len(self._persist.get("auto_ignore") or []),
             "ai_entity": self.ai_entity(),
             "health": self._health_safe(),
+            "host": getattr(self, "_host_info", None),
             "updates": self.updates(),
         }
 

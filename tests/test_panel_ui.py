@@ -4126,3 +4126,18 @@ def test_notbetrieb_raumkachel(panel):
     p.js(f"() => {{ const e = {EL}; e._status.rooms.a1 = {{ ...e._status.rooms.a1, emergency: null }}; e._memoGen++; }}")
     p.view("overview")
     assert not p.has(".mc-heat-t.emerg") and not p.has(".em-badge")
+
+
+def test_wartung_technik_ueberwachen(panel):
+    """Wartung einstellen › Technik überwachen: Integrationen, Geräte offline (mit Stunden), Rechner mit Ist-Zeile."""
+    p = panel
+    p.js(f"() => {{ const e = {EL}; e._status.dienste = {{ ...(e._status.dienste || {{}}), host: {{ free_gb: 41.5, free_pct: 64, full_in: 50, db_mb: 850, db_grow_mb: 12, mem: 61, temp: 52 }} }}; e._openPop('mset'); }}")
+    p.wait(300)
+    for k in ("hd_int_watch", "hd_off_watch", "hd_host"):
+        assert p.has(f'#pop input[data-set="{k}"]'), k
+    assert p.has('#pop select[data-set="hd_off_hours"]')
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "41,5 GB frei (64 %)" in txt and "voll in ca. 50 Tagen" in txt and "Datenbank 850 MB (+12 MB/Tag)" in txt and "CPU 52 °C" in txt
+    p.js(f"() => {{ const e = {EL}; (e._settings || e._data.settings).hd_off_watch = false; e._renderPop(); }}")
+    p.wait(200)
+    assert not p.has('#pop select[data-set="hd_off_hours"]')

@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.101 – 20. Dezember 2026
+
+- **Wartung überwacht die Technik** (neu unter Wartung › Einstellungen › „Technik überwachen“, alles einzeln abschaltbar):
+  - **Integrationen und Reparaturen** (wie „HA Sentinel“): Startet eine Integration seit 30 Minuten nicht (Fehler beim Einrichten, „wird erneut versucht“, Migration fehlgeschlagen) oder braucht sie eine neue Anmeldung, erscheint „Integration gestört: …“ mit Grund und dem Weg zur Lösung. Offene Meldungen unter Einstellungen › Reparaturen kommen mit ihrem deutschen Titel als „Reparatur: …“ dazu (ignorierte nicht).
+  - **Geräte offline** (wie „Device Sentinel“): Sind alle Entitäten eines Geräts seit 6 Stunden nicht verfügbar (einstellbar 1–24 Std.), erscheint „Gerät offline: …“ mit Raum. Geräte einer gestörten Integration erscheinen nicht zusätzlich; in der Geräte-Gesundheit ausgeblendete Geräte zählen nicht.
+  - **Rechner von Home Assistant** (wie „System Monitor“): freier Speicher (unter 10 % bzw. 3 GB oder Prognose „voll in ca. … Tagen“ aus den Tageswerten), Größe der Datenbank (ab 3 GB) und ihr Wachstum (ab 100 MB pro Tag), dazu Arbeitsspeicher (ab 90 % für 30 Min.) und CPU-Temperatur (ab 80 °C für 15 Min.), wenn „System Monitor“ eingerichtet ist. Die aktuellen Werte stehen in den Einstellungen.
+  - Gemeldet wird gesammelt – je Art eine Nachricht („Integration gestört“, „Gerät offline“, „Home-Assistant-Rechner“) und eine Zeile im Morgen-Briefing. „Erledigt“ gibt einen Tag Ruhe; ist das Problem behoben, verschwindet die Aufgabe von selbst.
+
 ## 2026.12.100 – 20. Dezember 2026
 
 - **Heizwerk: Notbetrieb, wenn der Raumfühler schweigt.** Schickt der eingetragene Raumfühler seit 60 Minuten keinen neuen Wert (und meldet sich auch sonst nichts an seinem Gerät, z. B. Feuchte oder Funk) oder ist er seit 10 Minuten nicht verfügbar, regelt Heizwerk mit der Temperatur der Thermostate weiter, statt auf dem letzten Wert stehen zu bleiben. Misst auch kein Thermostat, regeln die Thermostate selbst auf feste 19 °C (Frostschutz, Urlaub, Abwesend, Sommerpause und Fensterpause bleiben, wie sie sind). Die Kalibrierung pausiert so lange. Beginn und Ende stehen im Protokoll, dazu eine Nachricht „Notbetrieb: Raumfühler schweigt“ (Benachrichtigungsart „Thermostat nicht erreichbar“); meldet der Fühler wieder, geht alles von selbst zurück.

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.100";
+const VERSION = "2026.12.101";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4186,6 +4186,15 @@ class HauswerkPanel extends HTMLElement {
       foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
   }
 
+  /** Rechner von Home Assistant in einer Zeile: „42 GB frei (68 %) · Datenbank 850 MB · RAM 61 % · 52 °C“. */
+  _hostLine() {
+    const h = this._status?.dienste?.host;
+    if (!h) return "";
+    return [h.free_gb != null ? `${fmt(h.free_gb)} GB frei (${fmt(h.free_pct, 0)} %)${h.full_in != null && h.full_in <= 90 ? `, voll in ca. ${h.full_in} Tagen` : ""}` : "",
+      h.db_mb != null ? `Datenbank ${h.db_mb >= 1024 ? `${fmt(h.db_mb / 1024)} GB` : `${h.db_mb} MB`}${h.db_grow_mb ? ` (+${h.db_grow_mb} MB/Tag)` : ""}` : "",
+      h.mem != null ? `Arbeitsspeicher ${fmt(h.mem, 0)} %` : "", h.temp != null ? `CPU ${fmt(h.temp, 0)} °C` : ""].filter(Boolean).join(" · ");
+  }
+
   /** Fenster: Einstellungen der Wartung – Kalender für Termine, Hinweis auf Aufgabenliste und Kalender in Home Assistant. */
   _maintSetPop() {
     const p = this._settings || this._data.settings;
@@ -4198,6 +4207,14 @@ class HauswerkPanel extends HTMLElement {
           <input type="checkbox" data-set="hd_ent_watch" ${p.hd_ent_watch !== false ? "checked" : ""}></label>
         ${p.hd_ent_watch !== false ? `<label class="check"><span><b>Auch Automationen, Skripte und Dashboards prüfen</b><small>Wie „Watchman“: Entitäten, die in deinen eingeschalteten Automationen, Skripten oder Dashboards stehen und gelöscht bzw. umbenannt sind (oder seit einem Tag nicht verfügbar), sowie Aktionen, die es nicht mehr gibt (z. B. eine Nachricht an ein altes Handy). Templates werden nicht ausgewertet.</small></span>
           <input type="checkbox" data-set="hd_ent_ha" ${p.hd_ent_ha !== false ? "checked" : ""}></label>` : ""}
+        <div class="lbl">Technik überwachen</div>
+        <label class="check"><span><b>Integrationen und Reparaturen</b><small>Startet eine Integration seit 30 Min. nicht (Fehler, „wird erneut versucht“) oder braucht sie eine neue Anmeldung, steht hier „Integration gestört“; dazu offene Meldungen unter Einstellungen › Reparaturen. Geräte einer gestörten Integration erscheinen nicht zusätzlich als offline.</small></span>
+          <input type="checkbox" data-set="hd_int_watch" ${p.hd_int_watch !== false ? "checked" : ""}></label>
+        <label class="check"><span><b>Geräte offline melden</b><small>Sind alle Entitäten eines Geräts nicht verfügbar (Strom, Batterie, Funk), kommt „Gerät offline“ – alle Geräte gesammelt in einer Nachricht. Ausgeblendete Geräte der Geräte-Gesundheit zählen nicht.</small></span>
+          <input type="checkbox" data-set="hd_off_watch" ${p.hd_off_watch !== false ? "checked" : ""}></label>
+        ${p.hd_off_watch !== false ? `<label class="field narrow"><span>Melden nach</span><select data-set="hd_off_hours">${[1, 3, 6, 12, 24].map((v) => `<option value="${v}" ${Number(p.hd_off_hours ?? 6) === v ? "selected" : ""}>${v} Std.</option>`).join("")}</select></label>` : ""}
+        <label class="check"><span><b>Rechner von Home Assistant</b><small>Freier Speicher (auch „voll in … Tagen“), Größe und Wachstum der Datenbank, dazu Arbeitsspeicher und CPU-Temperatur, wenn die Integration „System Monitor“ eingerichtet ist.${this._hostLine() ? ` Jetzt: ${esc(this._hostLine())}.` : ""}</small></span>
+          <input type="checkbox" data-set="hd_host" ${p.hd_host !== false ? "checked" : ""}></label>
         <div class="lbl">Wartung aus den Geräten</div>
         <label class="check"><span><b>Geräte durchsuchen</b><small>Saug- und Mähroboter (Bürsten, Filter, Sensoren, Messer), Geschirrspüler (Salz, Klarspüler), Filter und Entkalken, Batterien – je Gerät eine Aufgabe; „Erledigt“ drückt den Knopf zum Zurücksetzen im Gerät, wenn es einen gibt.</small></span>
           <input type="checkbox" data-set="hd_dev" ${p.hd_dev !== false ? "checked" : ""}></label>
