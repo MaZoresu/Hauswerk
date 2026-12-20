@@ -2377,7 +2377,7 @@ def test_rollwerk_einstellungen_neu(panel):
         assert g in txt, g
     assert "OFT GEBRAUCHT" not in txt and "FEINHEITEN" not in txt
     assert "UNBENUTZT" in txt and "GILT FÜR" in txt
-    assert p.has('.rw-sc[data-pop^="rwc:"]') and p.has('.hs-room.add[data-pop="cwiz"]') and p.has('.hs-room.add[data-pop="rwp::tag"]')
+    assert p.has('.rw-cc[data-pop^="rwc:"]') and p.has('.hs-room.add[data-pop="cwiz"]') and p.has('.hs-room.add[data-pop="rwp::tag"]')
     p.click('.srow[data-pop="rwlock"]')
     p.wait(200)
     assert "An Türen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
@@ -4196,3 +4196,16 @@ def test_rollwerk_garagentore(panel):
     p.click('[data-pop="rwgates"]')
     p.wait(300)
     assert p.has('#pop [data-key="rw_gates"], #pop .picker') and "nie selbst" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+
+
+def test_rollwerk_einstellungen_namen_lesbar(panel):
+    """Rollwerk-Einstellungen am Handy: Rollladen-Karten zweizeilig (Name, darunter Stand · Profil) – nicht als Szenen-Knopf."""
+    p = panel
+    p.view("shutset")
+    p.wait(300)
+    card = f"{EL}.shadowRoot.querySelector('.rw-cc[data-pop^=\"rwc:\"]')"
+    assert p.js(f"getComputedStyle({card}).flexDirection") == "column"
+    assert p.js(f"getComputedStyle({card}).borderRadius") != "99px"
+    w = p.js(f"{card}.querySelector('.hs-rh b').getBoundingClientRect().width")
+    assert w > 60, f"Name nur {w}px breit"
+    assert p.has('.rw-cc .rw-cc2 .badge')

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.105";
+const VERSION = "2026.12.106";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -13331,10 +13331,11 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         c.cfg.contact_open || c.cfg.contact_tilted ? ["mdi:link-variant", "eigene Kontakte"] : null,
         c.cfg.auto === false ? ["mdi:robot-off-outline", "Automatik aus"] : null].filter(Boolean);
       const warn = bad || (c.rs.cal?.slow || []).length || (this._rwIsDoor(c.id) && !this._rwLockContacts(c).length);
-      return `<button class="hs-room rw-sc ${c.cfg.auto === false ? "off" : ""}" style="--rc:#38bdf8" data-action="pop-open" data-pop="rwc:${esc(c.id)}">
+      // zwei Zeilen: Fenster + Name, darunter Stand · Profil · Hinweise (Grund steht als Tooltip)
+      const stand = bad ? "nicht erreichbar" : p == null ? c.st.state : p >= 95 ? "offen" : p <= 5 ? "zu" : `${fmt(p, 0)} %`;
+      return `<button class="hs-room rw-cc ${c.cfg.auto === false ? "off" : ""}" style="--rc:#38bdf8" data-action="pop-open" data-pop="rwc:${esc(c.id)}" title="${esc(c.rs.reason && c.cfg.auto !== false ? `${stand} · ${c.rs.reason}` : stand)}">
         <span class="hs-rh">${this._rwWin(c, p, "small")}<b>${esc(this._entityName(c.id))}</b>${warn ? `<i class="hs-dot"></i>` : ""}</span>
-        <small>${bad ? "nicht erreichbar" : p == null ? esc(c.st.state) : p >= 95 ? "offen" : p <= 5 ? "zu" : `${fmt(p, 0)} %`}${c.rs.reason && c.cfg.auto !== false ? ` · ${esc(c.rs.reason)}` : ""}</small>
-        <span class="rw-tags"><em class="badge tag">${esc(prof)}</em>${icons.map(([i, t]) => `<ha-icon icon="${i}" title="${t}"></ha-icon>`).join("")}</span></button>`;
+        <span class="rw-cc2"><small>${esc(stand)}</small><em class="badge tag">${esc(prof)}</em>${icons.map(([i, t]) => `<ha-icon icon="${i}" title="${t}"></ha-icon>`).join("")}</span></button>`;
     };
     const add = this._admin ? `<button class="hs-room add" data-action="pop-open" data-pop="cwiz"><ha-icon icon="mdi:plus"></ha-icon><b>Rollladen hinzufügen</b><small>Assistent in sechs Schritten</small></button>` : "";
     // Garagentore: eigene Auswahl – Rollwerk zeigt sie mit Auf/Stopp/Zu, fährt sie aber nie selbst
@@ -18994,7 +18995,12 @@ code { background:var(--card2); padding:1px 6px; border-radius:6px; font-size:12
 /* Unterleiste im Modul Heizen */
 /* Heizwerk-Einstellungen: Gruppen, Raumkarten */
 .rw-room-h { margin:12px 0 6px; } .rw-room-h:first-of-type { margin-top:4px; }
-.rw-sc .hs-rh .rwm-win, .rw-sc .hs-rh svg { flex:none; }
+.rw-cc .hs-rh .rwm-win, .rw-cc .hs-rh svg { flex:none; }
+.rw-cc .hs-rh b { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; line-height:1.2; }
+.rw-cc2 { display:flex; align-items:center; gap:6px; min-width:0; }
+.rw-cc2 small { flex:none; }
+.rw-cc2 .badge { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.rw-cc2 ha-icon { --mdc-icon-size:16px; color:var(--muted); flex:none; }
 .rw-tags { display:flex; align-items:center; gap:6px; margin-top:4px; }
 .rw-tags ha-icon { --mdc-icon-size:16px; color:var(--muted); }
 .rw-pc small { white-space:normal; }

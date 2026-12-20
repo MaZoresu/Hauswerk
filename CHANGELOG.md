@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.106 – 20. Dezember 2026
+
+- Rollwerk-Einstellungen am Handy: Die Rollladen-Karten waren einzeilig wie ein Szenen-Knopf – der Name nur ein Buchstabe („K..“). Jetzt zweizeilig: oben Fenster und Name (bei langen Namen über zwei Zeilen), darunter Stand („offen“, „30 %“), Profil und Hinweis-Symbole.
+
 ## 2026.12.105 – 20. Dezember 2026
 
 - Garagentore lassen sich jetzt direkt finden: Auf der Rollwerk-Einstellungsseite steht neben „Rollladen hinzufügen“ die Kachel **„Garagentor hinzufügen“** (bzw. „Garagentore (1)“ mit den Namen). Sie öffnet die Auswahl der Tore; das Feld war bisher nur im versteckten Fenster „Welche Rollläden?“ erreichbar.
