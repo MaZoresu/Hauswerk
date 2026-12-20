@@ -9,5 +9,25 @@
     "abort": {
       "single_instance_allowed": "Hauswerk is already set up."
     }
+  },
+  "services": {
+    "kalender_jaehrlich": {
+      "name": "Repeat events yearly",
+      "description": "Merges single all-day events with the same title and day into yearly series and deletes the singles.",
+      "fields": {
+        "entity_id": {
+          "name": "Calendar",
+          "description": "An editable calendar (e.g. Local Calendar)."
+        },
+        "probe": {
+          "name": "Dry run",
+          "description": "Change nothing, only report."
+        },
+        "jahre": {
+          "name": "Years",
+          "description": "How many years ahead to look."
+        }
+      }
+    }
   }
 }

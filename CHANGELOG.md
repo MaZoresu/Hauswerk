@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.113 – 20. Dezember 2026
+
+- Neue Aktion **„Termine jährlich wiederholen“** (`hauswerk.kalender_jaehrlich`): fasst ganztägige Einzeltermine mit gleichem Titel und gleichem Tag (z. B. „🎂 Smilla (6)“, „🎂 Smilla (7)“ …) zu einer Serie „jährlich“ zusammen und löscht die Einzeltermine. Mit „Nur anzeigen“ vorher prüfen. Für bearbeitbare Kalender wie den Lokalen Kalender.
+- Geburtstage und Jahrestage als Serie: Das Alter steht nicht mehr im Titel, Hauswerk rechnet es aus „Jahrgang 2020“ bzw. „seit 1983“ in der Beschreibung – Termine, Bildschirmschoner, Startkachel und Briefing zeigen „Smilla (7)“ bzw. „Hochzeitstag (44.)“ im jeweils richtigen Jahr.
+
 ## 2026.12.112 – 20. Dezember 2026
 
 - Einstellungen: Was zu prüfen ist, ist jetzt **orange markiert** – Balken links, Titel orange und darunter der Grund in einem Satz (z. B. „Keine Person gewählt – Abwesenheit und Heimweg funktionieren nicht“, „Vorlauf reicht nicht – 2,5 K fehlen“, „Funk stark ausgelastet“). Gilt in allen Modulen.

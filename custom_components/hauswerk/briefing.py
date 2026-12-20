@@ -76,6 +76,15 @@ def event_kind(title: str, calendar: str = "") -> str:
     return "event"
 
 
+def with_years(title: str, description: str, year: int, kind: str) -> str:
+    """Jährliche Serie ohne Alter im Titel: „(7)“ bzw. „(11.)“ aus „Jahrgang 2020“ / „seit 2016“ in der Beschreibung."""
+    m = re.search(r"(?:jahrgang|seit)\s+(\d{4})", description or "", re.I)
+    if not m or re.search(r"\(\s*\d+\.?\s*\)\s*$", title or "") or "†" in (title or ""):
+        return title
+    n = year - int(m.group(1))
+    return f"{title} ({n}{'.' if kind == 'anniversary' else ''})" if n > 0 else title
+
+
 def clean_title(title: str, kind: str) -> str:
     """Symbol vorn weg; bei Geburtstagen auch das Wort „Geburtstag“ (steht schon in der Zeile)."""
     t = _EMOJI.sub("", title or "").strip()
@@ -182,6 +191,8 @@ class Briefing:
                 if "T" in s:
                     t = dt_util.parse_datetime(s)
                     tm = dt_util.as_local(t).strftime("%H:%M") if t else None
+                if kind in ("birthday", "anniversary") and not tm:
+                    title = with_years(title, str(e.get("description") or ""), start.year, kind)
                 if kind == "birthday" and not tm:
                     bdays.append(clean_title(title, kind))
                 elif kind in ("anniversary", "memorial") and not tm:

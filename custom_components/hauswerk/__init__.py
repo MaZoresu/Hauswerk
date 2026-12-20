@@ -149,6 +149,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                          MODULE_LIGHT: lights, MODULE_GARDEN: garden, MODULE_SECURITY: security, MODULE_CLEAN: clean, MODULE_PRINT: printer, MODULE_NETWORK: network, MODULE_SERVICES: services}
 
     api.async_register(hass)
+    from . import kalender  # noqa: PLC0415
+
+    kalender.async_setup(hass)
     entry.async_on_unload(async_track_renames(hass, entry))
     await _async_register_panel(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

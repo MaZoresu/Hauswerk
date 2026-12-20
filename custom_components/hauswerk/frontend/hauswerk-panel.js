@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.112";
+const VERSION = "2026.12.113";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2820,7 +2820,7 @@ class HauswerkPanel extends HTMLElement {
             const ev = await this._hass.callApi("GET", `calendars/${id}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
             for (const e of ev || []) {
               const item = { title: e.summary || "Termin", start: e.start?.dateTime || e.start?.date || e.start, end: e.end?.dateTime || e.end?.date || e.end,
-                allDay: !e.start?.dateTime && !!e.start?.date, cal: id, where: e.location || "" };
+                allDay: !e.start?.dateTime && !!e.start?.date, cal: id, where: e.location || "", desc: e.description || "" };
               if (this._calShown(item)) list.push(item);
             }
           } catch (err) {
@@ -2868,7 +2868,7 @@ class HauswerkPanel extends HTMLElement {
           const now = !e.allDay && new Date(e.start) <= Date.now() && new Date(e.end || e.start) > Date.now();
           return `<div class="ag-e ${now ? "now" : ""}"><span class="ag-t">${e.allDay ? "ganztägig" : `${hm(e.start)}${e.end ? `<small>${hm(e.end)}</small>` : ""}`}</span>
             <span class="wc-i" style="--c:${c}"><ha-icon icon="${icon}"></ha-icon></span>
-            <span class="grow"><b>${esc(this._calText(e.title, e.cal))}</b><small>${now ? "läuft gerade · " : ""}${waste ? "Müllabfuhr" : esc(this._entityName(e.cal))}${e.where ? ` · ${esc(e.where)}` : ""}</small></span></div>`;
+            <span class="grow"><b>${esc(this._calText(e.title, e.cal, e))}</b><small>${now ? "läuft gerade · " : ""}${waste ? "Müllabfuhr" : esc(this._entityName(e.cal))}${e.where ? ` · ${esc(e.where)}` : ""}</small></span></div>`;
         }).join("")}`).join("")}</div>`;
     return { ...base, sub: `nächste 14 Tage · ${cals.length} ${cals.length === 1 ? "Kalender" : "Kalender"}`, body };
   }
@@ -2884,9 +2884,16 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Titel ohne vorangestelltes Symbol (das Hauswerk-Symbol steht daneben). */
-  _calText(title, cal) {
-    const t = String(title || "");
-    return this._calKind(t, cal) ? t.replace(/^[^\p{L}\p{N}]+/u, "") || t : t;
+  _calText(title, cal, ev = null, keepSym = false) {
+    let t = String(title || "");
+    const k = this._calKind(t, cal);
+    if (!k) return t;
+    // jährliche Serie ohne Alter im Titel: Alter bzw. Jahre aus „Jahrgang 2020“ / „seit 2016“ in der Beschreibung
+    const y = ev?.start ? new Date(ev.start).getFullYear() : null;
+    const m = /(?:jahrgang|seit)\s+(\d{4})/i.exec(ev?.desc || "");
+    if (y && m && !/\(\s*\d+\.?\s*\)\s*$/.test(t) && !/†/.test(t) && y - +m[1] > 0)
+      t = `${t} (${y - +m[1]}${k === "anniversary" ? "." : ""})`;
+    return keepSym ? t : t.replace(/^[^\p{L}\p{N}]+/u, "") || t;
   }
 
   _calIcon(title, cal) {
@@ -3193,7 +3200,7 @@ class HauswerkPanel extends HTMLElement {
       try {
         const ev = await this._hass.callApi("GET", `calendars/${id}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
         for (const e of ev || []) {
-          const item = { title: e.summary || "Termin", start: e.start?.dateTime || e.start?.date || e.start, allDay: !e.start?.dateTime && !!e.start?.date, cal: id };
+          const item = { title: e.summary || "Termin", start: e.start?.dateTime || e.start?.date || e.start, allDay: !e.start?.dateTime && !!e.start?.date, cal: id, desc: e.description || "" };
           if (this._calShown(item)) list.push(item);
         }
       } catch (err) {
@@ -3448,7 +3455,7 @@ class HauswerkPanel extends HTMLElement {
     const day = (d) => { const x = new Date(d); const td = new Date(); td.setHours(0, 0, 0, 0); const diff = Math.round((new Date(x.getFullYear(), x.getMonth(), x.getDate()) - td) / 86400000); return diff <= 0 ? "Heute" : diff === 1 ? "Morgen" : x.toLocaleDateString("de-DE", { weekday: "short" }); };
     const cal = (this._cal || []).filter((e) => e.allDay || new Date(e.start) > now - 30 * 60000);
     const side = [
-      ...cal.slice(0, 3).map((e) => `<div class="sv-row"><ha-icon icon="${this._calIcon(e.title, e.cal)[0]}" style="color:${this._calIcon(e.title, e.cal)[1]}"></ha-icon><span><b>${day(e.start)}${e.allDay ? "" : ` ${new Date(e.start).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`}</b><small>${esc(this._calText(e.title, e.cal))}</small></span></div>`),
+      ...cal.slice(0, 3).map((e) => `<div class="sv-row"><ha-icon icon="${this._calIcon(e.title, e.cal)[0]}" style="color:${this._calIcon(e.title, e.cal)[1]}"></ha-icon><span><b>${day(e.start)}${e.allDay ? "" : ` ${new Date(e.start).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`}</b><small>${esc(this._calText(e.title, e.cal, e))}</small></span></div>`),
     ];
     const wst = this._wxData?.()?.st?.state || "";
     const fxk = /snow/.test(wst) ? "snow" : /rain|pour|hail/.test(wst) ? "rain" : "";
@@ -3671,7 +3678,7 @@ class HauswerkPanel extends HTMLElement {
         const when = (e) => { if (e.allDay) return new Date(e.start).toDateString() === nowD.toDateString() ? "heute" : "morgen"; const d = new Date(e.start); return `${d.toDateString() === nowD.toDateString() ? "" : "morgen "}${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`; };
         mods.push({ tab: "agenda", logo: "termine", c: waste ? "var(--mc-on)" : "var(--mc-cal)", name: "Termine",
           val: waste ? (waste.when === "heute" ? "Heute" : "Morgen") : e0 ? when(e0) : "frei",
-          sub: waste ? `Müll · ${(waste.types || []).join(", ")}` : e0 ? e0.title : "heute und morgen keine Termine", on: !!waste });
+          sub: waste ? `Müll · ${(waste.types || []).join(", ")}` : e0 ? this._calText(e0.title, e0.cal, e0, true) : "heute und morgen keine Termine", on: !!waste });
       }
     }
     const kwS = this._data?.settings || {};
@@ -4188,7 +4195,7 @@ class HauswerkPanel extends HTMLElement {
           const now = !e.allDay && new Date(e.start) <= nowD && new Date(e.end || e.start) > nowD;
           return `<div class="mc-ag-e ${now ? "now" : ""}" style="--c:${c}"><span class="mc-ag-t">${e.allDay ? `<small>ganztags</small>` : dayKey(e.start) < k ? `<small>seit ${new Date(e.start).toLocaleDateString("de-DE", { weekday: "short" })}</small>${e.end ? `<small>bis ${dayKey(e.end) > k ? new Date(e.end).toLocaleDateString("de-DE", { weekday: "short" }) : hm(e.end)}</small>` : ""}` : `${hm(e.start)}${e.end ? `<small>${hm(e.end)}</small>` : ""}`}</span>
             <span class="mc-mt-ic"><ha-icon icon="${icon}"></ha-icon></span>
-            <span class="mc-mt-tx"><b>${esc(this._calText(e.title, e.cal))}</b><small>${now ? "läuft gerade · " : ""}${esc(this._entityName(e.cal))}${e.where ? ` · ${esc(e.where)}` : ""}</small></span></div>`;
+            <span class="mc-mt-tx"><b>${esc(this._calText(e.title, e.cal, e))}</b><small>${now ? "läuft gerade · " : ""}${esc(this._entityName(e.cal))}${e.where ? ` · ${esc(e.where)}` : ""}</small></span></div>`;
         }).join("")}</section>`).join("");
     const dayC = this._dayCard();
     if (T) return `<div class="mc-page mc-ag-wall">${head}<div class="mc-mt2"><div>${evC}</div><div>${dayC}${wasteC}${weekC}</div></div></div>`;

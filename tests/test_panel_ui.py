@@ -4247,6 +4247,9 @@ def test_termine_geburtstag_symbol(panel):
     assert p.js(f"{EL}._calText('🎂 Smilla (6)', 'calendar.geburtstage')") == "Smilla (6)"
     assert p.js(f"{EL}._calText('🕯️ Todestag Opi (2015)', '')") == "Todestag Opi (2015)"
     assert p.js(f"{EL}._calText('Zahnarzt', 'calendar.familie')") == "Zahnarzt"
+    assert p.js(f"{EL}._calText('🎂 Smilla', 'calendar.geburtstage', {{ start: '2027-12-30', desc: 'Geburtstag Smilla, Jahrgang 2020' }})") == "Smilla (7)"
+    assert p.js(f"{EL}._calText('💍 Hochzeitstag Mutti & Vati', 'calendar.geburtstage', {{ start: '2027-08-27', desc: 'seit 1983' }})") == "Hochzeitstag Mutti & Vati (44.)"
+    assert p.js(f"{EL}._calText('🎂 Smilla (6)', 'calendar.geburtstage', {{ start: '2026-12-30', desc: 'Jahrgang 2020' }})") == "Smilla (6)"
 
 
 def test_suche_findet_einstellungen(panel):

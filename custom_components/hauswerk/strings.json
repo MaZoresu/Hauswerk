@@ -9,5 +9,25 @@
     "abort": {
       "single_instance_allowed": "Hauswerk ist bereits eingerichtet."
     }
+  },
+  "services": {
+    "kalender_jaehrlich": {
+      "name": "Termine jährlich wiederholen",
+      "description": "Fasst ganztägige Einzeltermine (z. B. Geburtstage) mit gleichem Titel und Tag zu jährlichen Serien zusammen und löscht die Einzeltermine.",
+      "fields": {
+        "entity_id": {
+          "name": "Kalender",
+          "description": "Kalender, der bearbeitet werden kann (z. B. Lokaler Kalender)."
+        },
+        "probe": {
+          "name": "Nur anzeigen",
+          "description": "Nichts ändern, nur zeigen, was zusammengefasst würde."
+        },
+        "jahre": {
+          "name": "Jahre",
+          "description": "So viele Jahre voraus nach Einzelterminen suchen."
+        }
+      }
+    }
   }
 }

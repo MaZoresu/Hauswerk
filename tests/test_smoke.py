@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py", "technik.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py", "technik.py", "kalender.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -7365,3 +7365,55 @@ def test_briefing_geburtstage(hw):
     assert (B.TODO, "Heute Geburtstag: Dörthe (39), Henry (45)") in out, out
     assert (B.INFO, "Heute: Hochzeitstag Mutti & Vati (44.)") in out
     assert any(t.startswith("Termine: ") and "Zahnarzt" in t and "Dörthe" not in t for _l, t in out)
+    # jährliche Serie ohne Alter im Titel: Alter aus der Beschreibung
+    assert B.with_years("🎂 Smilla", "Geburtstag Smilla, Jahrgang 2020", 2027, "birthday") == "🎂 Smilla (7)"
+    assert B.with_years("💍 Hochzeitstag Mutti & Vati", "seit 1983", 2027, "anniversary") == "💍 Hochzeitstag Mutti & Vati (44.)"
+    assert B.with_years("🎂 Tante Renate († 2024)", "Jahrgang 1943", 2027, "birthday") == "🎂 Tante Renate († 2024)"
+    K = importlib.import_module("hw.kalender")
+    from datetime import date as _d
+    ev = [{"summary": "🎂 Smilla (6)", "start": _d(2026, 12, 30), "uid": "a", "description": "Jahrgang 2020"},
+          {"summary": "🎂 Smilla (7)", "start": _d(2027, 12, 30), "uid": "b"},
+          {"summary": "🕯️ Todestag Opi (2015)", "start": _d(2027, 6, 7), "uid": "c"},
+          {"summary": "Serie", "start": _d(2027, 1, 1), "uid": "d", "rrule": "FREQ=YEARLY"}]
+    g = {x["summary"]: x for x in K.plan(ev)}
+    assert set(g) == {"🎂 Smilla", "🕯️ Todestag Opi (2015)"}, g
+    assert g["🎂 Smilla"]["uids"] == ["a", "b"] and g["🎂 Smilla"]["first"] == _d(2026, 12, 30) and g["🎂 Smilla"]["description"] == "Jahrgang 2020"
+
+
+def test_kalender_jaehrlich_umwandeln(hw):
+    """Aktion hauswerk.kalender_jaehrlich: Einzeltermine je Titel/Tag zu einer Serie FREQ=YEARLY, Einzeltermine gelöscht; Probe ändert nichts."""
+    K = importlib.import_module("hw.kalender")
+    from datetime import date as _d
+    E = lambda s, d, uid, desc=None, rr=None: types.SimpleNamespace(summary=s, start=d, uid=uid, description=desc, rrule=rr, recurrence_id=None)  # noqa: E731
+
+    class Cal:
+        def __init__(self):
+            self.ev = [E("🎂 Smilla (6)", _d(2026, 12, 30), "a", "Geburtstag Smilla, Jahrgang 2020"), E("🎂 Smilla (7)", _d(2027, 12, 30), "b"),
+                       E("💍 Hochzeitstag Mutti & Vati (44.)", _d(2027, 8, 27), "c", "seit 1983"), E("Serie", _d(2027, 1, 1), "d", rr="FREQ=YEARLY")]
+            self.made, self.gone, self.wrote = [], [], 0
+
+        async def async_get_events(self, hass, s, e):
+            return list(self.ev)
+
+        async def async_create_event(self, **kw):
+            self.made.append(kw)
+
+        async def async_delete_event(self, uid, **kw):
+            self.gone.append(uid)
+
+        def async_write_ha_state(self):
+            self.wrote += 1
+
+    cal = Cal()
+    hass = types.SimpleNamespace(data={"calendar": types.SimpleNamespace(get_entity=lambda eid: cal if eid == "calendar.geburtstage" else None)})
+    r = asyncio.run(K.async_convert(hass, "calendar.geburtstage", probe=True))
+    assert r["serien"] == 2 and r["einzeltermine"] == 3 and not cal.made and not cal.gone
+    r = asyncio.run(K.async_convert(hass, "calendar.geburtstage"))
+    assert r["angelegt"] == 2 and sorted(cal.gone) == ["a", "b", "c"]
+    sm = next(m for m in cal.made if m["summary"] == "🎂 Smilla")
+    assert sm["rrule"] == "FREQ=YEARLY" and sm["dtstart"] == _d(2026, 12, 30) and sm["dtend"] == _d(2026, 12, 31) and "Jahrgang 2020" in sm["description"]
+    try:
+        asyncio.run(K.async_convert(hass, "calendar.fehlt"))
+        raise AssertionError("fehlender Kalender ohne Fehler")
+    except ValueError:
+        pass
