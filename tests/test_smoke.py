@@ -7256,6 +7256,9 @@ def test_rollwerk_garagentor_nie_automatisch(hw):
         hass.set("cover.wz", "open", {"current_position": 100, **feat}, "Wohnzimmer")
         hass.set("cover.garagentor", "open", {"device_class": "garage", "supported_features": 11, "friendly_name": "Garagentor Links"}, "Garagentor Links")
         hass.set("sensor.garagentor_links_lage", "40", {"unit_of_measurement": "%", "friendly_name": "Garagentor Links Lage"}, "Garagentor Links Lage")
+        hass.set("binary_sensor.s_garagentor_oeffnung_links", "on", {"friendly_name": "S_Garagentor Öffnung Links"}, "S_Garagentor Öffnung Links")
+        hass.set("binary_sensor.a_garagentor_links_batterie", "off", {"device_class": "battery"}, "Garagentor Links Batterie")
+        hass.set("switch.a_garagentor_links", "off", {"friendly_name": "Garagentor Links"}, "Garagentor Links")
         hass.set("cover.einfahrt", "closed", {"device_class": "gate", "current_position": 0, "supported_features": 15, "friendly_name": "Einfahrt"}, "Einfahrt")
         hass.set("weather.home", "sunny", {"temperature": 29, "wind_gust_speed": 20, "wind_speed_unit": "km/h"}, "Wetter")
         hass.set("sun.sun", "above_horizon", {"azimuth": 200, "elevation": 30}, "Sonne")
@@ -7274,6 +7277,8 @@ def test_rollwerk_garagentor_nie_automatisch(hw):
         st = rw.status()
         assert "cover.einfahrt" not in st["covers"] and "cover.garagentor" not in st["covers"]
         g = {x["entity"]: x for x in st["gates"]}
+        assert g["cover.garagentor"]["contact"] == "binary_sensor.s_garagentor_oeffnung_links", g["cover.garagentor"]
+        assert g["cover.garagentor"]["switch"] == "switch.a_garagentor_links"
         assert set(g) == {"cover.garagentor", "cover.einfahrt"}
         assert g["cover.garagentor"]["pos"] == 40 and g["cover.garagentor"]["pos_entity"] == "sensor.garagentor_links_lage"
         assert g["cover.garagentor"]["stop"] is True and g["cover.einfahrt"]["pos"] == 0

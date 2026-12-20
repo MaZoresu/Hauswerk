@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import date, timedelta
 import logging
+import re
 import random
 from typing import Any
 
@@ -688,6 +689,25 @@ class Rollwerk:
                 return cand.entity_id
         return None
 
+    def _gate_related(self, entity_id: str) -> dict[str, str | None]:
+        """Öffnungskontakt (binary_sensor) und Taster/Impuls (switch) zum Tor – über die Wörter im Namen,
+        z. B. „Garagentor Links“ → binary_sensor.s_garagentor_oeffnung_links, switch.a_garagentor_links."""
+        st = self.hass.states.get(entity_id)
+        name = str((st.attributes.get("friendly_name") if st is not None else None) or entity_id.split(".", 1)[-1])
+        norm = lambda x: x.lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")  # noqa: E731
+        words = [w for w in re.split(r"[^a-z0-9]+", norm(name)) if len(w) > 2]
+        if not words:
+            return {"contact": None, "switch": None}
+
+        def fits(c) -> bool:
+            hay = norm(f"{c.entity_id} {c.attributes.get('friendly_name') or ''}")
+            return all(w in hay for w in words) and not any(x in hay for x in ("batterie", "battery", "rssi", "duty", "ch2", "_ch"))
+
+        contact = next((c.entity_id for c in self.hass.states.async_all("binary_sensor")
+                        if c.attributes.get("device_class") in ("garage_door", "opening", "door", None) and fits(c)), None)
+        switch = next((c.entity_id for c in self.hass.states.async_all("switch") if fits(c)), None)
+        return {"contact": contact, "switch": switch}
+
     def gates_status(self) -> list[dict[str, Any]]:
         out = []
         for e in self.gates():
@@ -701,7 +721,7 @@ class Rollwerk:
             out.append({"entity": e, "name": (st.attributes.get("friendly_name") if st is not None else None) or e,
                         "state": st.state if st is not None else "unavailable",
                         "since": round(st.last_changed.timestamp()) if st is not None else None,
-                        "pos": None if pos is None else round(pos), "pos_entity": pe,
+                        "pos": None if pos is None else round(pos), "pos_entity": pe, **self._gate_related(e),
                         "stop": bool(st is not None and int(st.attributes.get("supported_features") or 0) & 8)})
         return out
 

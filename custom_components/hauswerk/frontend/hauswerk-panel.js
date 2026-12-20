@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.113";
+const VERSION = "2026.12.114";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -9899,27 +9899,104 @@ class HauswerkPanel extends HTMLElement {
       const own = Number(st?.attributes?.current_position);
       const pos = Number.isFinite(own) ? own : ps && Number.isFinite(Number(ps.state)) ? Number(ps.state) : null;
       return { id, st, name: st?.attributes?.friendly_name || g.name || id, state: st?.state || "unavailable", pos,
-        since: st?.last_changed || null, stop: !!((Number(st?.attributes?.supported_features) || 0) & 8) };
+        since: st?.last_changed || null, stop: !!((Number(st?.attributes?.supported_features) || 0) & 8),
+        posEnt: g.pos_entity || null, ps, contact: g.contact || null, sw: g.switch || null };
     });
   }
 
-  /** Karte „Garagentore“: Zustand, Öffnung in %, Auf/Stopp/Zu – Rollwerk fährt Tore nie selbst. */
-  _rwGateCard() {
-    const gates = this._rwGates();
-    if (!gates.length) return "";
-    const row = (g) => {
-      const bad = ["unavailable", "unknown"].includes(g.state);
-      const moving = g.state === "opening" || g.state === "closing";
-      const open = g.state === "open" || moving;
-      const txt = bad ? "nicht erreichbar" : g.state === "opening" ? "öffnet gerade" : g.state === "closing" ? "schließt gerade"
-        : g.state === "closed" ? "zu" : `offen${g.since ? ` · seit ${this._wwAgo(g.since).replace(/^vor /, "")}` : ""}`;
-      const pct = g.pos != null && !bad ? `<b class="gt-pct">${fmt(g.pos, 0)} %</b>` : "";
-      const btn = (svc, icon, label, dis) => `<button class="mc-chip" data-action="bw-svc" data-d="cover" data-s="${svc}" data-e="${esc(g.id)}" data-l="${esc(g.name)} ${label.toLowerCase()}" ${dis || bad ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon><span>${label}</span></button>`;
-      return `<div class="mc-ww-li gt-row ${open ? "" : "ok"}"><ha-icon icon="${open ? "mdi:garage-open-variant" : "mdi:garage-variant"}"></ha-icon>
-        <span class="grow"><b>${esc(g.name)}</b><small>${esc(txt)}</small>${g.pos != null && !bad ? `<i class="gt-bar"><i style="width:${Math.max(0, Math.min(100, g.pos))}%"></i></i>` : ""}</span>${pct}
-        <span class="gt-btns">${btn("open_cover", "mdi:arrow-up", "Auf", g.state === "open" && !moving)}${g.stop ? btn("stop_cover", "mdi:stop", "Stopp", !moving) : ""}${btn("close_cover", "mdi:arrow-down", "Zu", g.state === "closed")}</span></div>`;
+  /** Garagentor als Bild: Rahmen mit Lamellen-Tor, das je nach Öffnung nach oben fährt. */
+  _gateSvg(g, big = false) {
+    const bad = ["unavailable", "unknown"].includes(g.state);
+    const p = bad ? 0 : g.pos != null ? Math.max(0, Math.min(100, g.pos)) : g.state === "open" ? 100 : g.state === "closed" ? 0 : 50;
+    const W = 44, H = 36, top = 6, door = (H - top - 1) * (1 - p / 100);
+    const slats = Math.max(0, Math.floor(door / 4.2));
+    const mv = g.state === "opening" ? "up" : g.state === "closing" ? "down" : "";
+    return `<svg class="gt-svg ${big ? "big" : ""} ${mv}" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+      <path d="M2 ${H - 1} V${top + 2} L${W / 2} 1 L${W - 2} ${top + 2} V${H - 1}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" opacity=".55"/>
+      <rect x="6" y="${top + 2}" width="${W - 12}" height="${H - top - 3}" rx="1.5" class="gt-in"/>
+      <rect x="6" y="${top + 2}" width="${W - 12}" height="${door.toFixed(1)}" rx="1.5" class="gt-door"/>
+      ${Array.from({ length: slats }, (_, i) => `<line x1="7" x2="${W - 7}" y1="${(top + 2 + (i + 1) * 4.2).toFixed(1)}" y2="${(top + 2 + (i + 1) * 4.2).toFixed(1)}" class="gt-slat"/>`).join("")}
+      ${bad ? `<text x="${W / 2}" y="${H - 8}" text-anchor="middle" class="gt-q">?</text>` : ""}
+    </svg>`;
+  }
+
+  _gateText(g) {
+    const bad = ["unavailable", "unknown"].includes(g.state);
+    return bad ? "nicht erreichbar" : g.state === "opening" ? "öffnet" : g.state === "closing" ? "schließt" : g.state === "closed" ? "zu"
+      : g.pos != null && g.pos > 3 && g.pos < 97 ? `${fmt(g.pos, 0)} % offen` : "offen";
+  }
+
+  /** Garagentor als Kachel wie die Rollläden: Bild, Name, Zustand, Auf/Stopp/Zu; Tippen öffnet die Einzelheiten. */
+  _rwGateTile(g) {
+    const bad = ["unavailable", "unknown"].includes(g.state);
+    const moving = g.state === "opening" || g.state === "closing";
+    const open = g.state === "open" || moving;
+    const since = !bad && g.since ? this._wwAgo(g.since).replace(/^vor /, "seit ") : "";
+    const btn = (svc, icon, label, dis) => `<button data-action="bw-svc" data-d="cover" data-s="${svc}" data-e="${esc(g.id)}" data-l="${esc(g.name)} ${label.toLowerCase()}" aria-label="${label}" ${dis || bad ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon></button>`;
+    return `<div class="mc-tile mc-rw-t gt-t ${bad ? "off" : ""} ${moving ? "on" : ""} ${open && !moving ? "gt-open" : ""}" role="button" tabindex="0" data-action="pop-open" data-pop="rwgate:${esc(g.id)}">
+        <span class="mc-rh"><span class="mc-rwin gt-ic">${this._gateSvg(g)}</span><span class="mc-fl">${open && !moving ? `<ha-icon icon="mdi:alert-circle-outline" style="color:var(--mc-warn)" title="Tor offen"></ha-icon>` : ""}</span></span>
+        <span class="mc-n">${esc(g.name)}</span>
+        <b class="mc-v">${esc(this._gateText(g))}</b>
+        <small class="mc-auto off"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon><span>${esc(since || "nur von Hand")}</span></small>
+        <span class="mc-rwb">${btn("open_cover", "mdi:arrow-up", "Auf", g.state === "open" && !moving && (g.pos == null || g.pos >= 97))}${btn("stop_cover", "mdi:stop", "Stopp", !moving || !g.stop)}${btn("close_cover", "mdi:arrow-down", "Zu", g.state === "closed")}</span>
+      </div>`;
+  }
+
+  /** Einzelheiten zum Garagentor: Bild, Zustand, Öffnung, Kontakt, Taster, letzte Fahrten (7 Tage). */
+  _rwGatePop(id) {
+    const g = this._rwGates().find((x) => x.id === id);
+    if (!g) return { icon: "mdi:garage-variant", c: "#64748b", title: "Garagentor", body: `<p class="muted">Nicht mehr in Rollwerk.</p>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+    const S = this._hass.states;
+    const bad = ["unavailable", "unknown"].includes(g.state);
+    const moving = g.state === "opening" || g.state === "closing";
+    const t = (iso) => {
+      if (!iso) return "–";
+      const x = new Date(iso), hm = x.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      const dd = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(x).setHours(0, 0, 0, 0)) / 86400000);
+      return dd === 0 ? `heute ${hm}` : dd === 1 ? `gestern ${hm}` : x.toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
     };
-    return `<section class="card mc-card mc-ww-c gt-card"><div class="mc-ch"><span>Garagentore</span><small>nur von Hand · Rollwerk fährt Tore nie selbst</small></div>${gates.map(row).join("")}</section>`;
+    const row = (icon, label, val, sub = "") => `<div class="gt-kv"><ha-icon icon="${icon}"></ha-icon><span class="grow"><small>${label}</small><b>${val}</b>${sub ? `<small>${sub}</small>` : ""}</span></div>`;
+    const pa = g.ps?.attributes || {};
+    const dir = { auf: "auf", zu: "zu", hoch: "auf", runter: "zu" }[String(pa.letzte_richtung || "").toLowerCase()] || pa.letzte_richtung;
+    const contact = g.contact ? S[g.contact] : null;
+    const sw = g.sw ? S[g.sw] : null;
+    // letzte Fahrten aus dem Verlauf von Home Assistant (einmal je Öffnen laden)
+    const d = this._pop?.draft || {};
+    if (!d.hist && !d.histBusy && this._hass?.callApi) {
+      d.histBusy = true;
+      const start = new Date(Date.now() - 7 * 86400000).toISOString();
+      this._hass.callApi("GET", `history/period/${start}?filter_entity_id=${encodeURIComponent(id)}&minimal_response&no_attributes`).then((res) => {
+        const list = (res?.[0] || []).map((x) => ({ s: x.state ?? x.s, t: x.last_changed ?? (x.lc ? new Date(x.lc * 1000).toISOString() : null) })).filter((x) => x.t);
+        if (this._pop?.id === `rwgate:${id}`) { this._pop.draft = { ...this._pop.draft, hist: list, histBusy: false }; this._renderPop(); }
+      }).catch(() => { if (this._pop?.id === `rwgate:${id}`) { this._pop.draft = { ...this._pop.draft, hist: [], histBusy: false }; this._renderPop(); } });
+    }
+    const hist = (d.hist || []).filter((x) => ["open", "closed", "opening", "closing"].includes(x.s));
+    const opens = hist.filter((x, i) => (x.s === "opening" || x.s === "open") && !["opening", "open"].includes(hist[i - 1]?.s));
+    const today = new Date().toDateString();
+    const nToday = opens.filter((x) => new Date(x.t).toDateString() === today).length;
+    const lastOpen = [...opens].pop()?.t, lastClose = [...hist].reverse().find((x) => x.s === "closed")?.t;
+    const ev = [...hist].reverse().filter((x, i, a) => x.s !== a[i + 1]?.s).slice(0, 8);
+    const lbl = { open: ["mdi:garage-open-variant", "offen"], closed: ["mdi:garage-variant", "zu"], opening: ["mdi:arrow-up", "öffnet"], closing: ["mdi:arrow-down", "schließt"] };
+    const btn = (svc, icon, label, dis) => `<button class="${svc === "stop_cover" ? "secondary" : "primary"}" data-action="bw-svc" data-d="cover" data-s="${svc}" data-e="${esc(id)}" data-l="${esc(g.name)} ${label.toLowerCase()}" ${dis || bad ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
+    const body = `<div class="gt-hero"><span class="gt-pic">${this._gateSvg(g, true)}</span>
+        <span class="grow"><b class="gt-big">${esc(this._gateText(g))}</b><small>${g.since && !bad ? `${moving ? "seit" : "seit"} ${t(g.since)}` : ""}</small>
+        ${g.pos != null && !bad ? `<i class="gt-bar"><i style="width:${Math.max(0, Math.min(100, g.pos))}%"></i></i>` : ""}</span></div>
+      <div class="gt-acts">${btn("open_cover", "mdi:arrow-up", "Auf", g.state === "open" && !moving && (g.pos == null || g.pos >= 97))}${btn("stop_cover", "mdi:stop", "Stopp", !moving || !g.stop)}${btn("close_cover", "mdi:arrow-down", "Zu", g.state === "closed")}</div>
+      <div class="lbl">Jetzt</div>
+      ${g.pos != null ? row("mdi:arrow-expand-vertical", "Öffnung", `${fmt(g.pos, 0)} %`, g.posEnt ? `geschätzt aus der Fahrzeit · ${esc(this._entityName(g.posEnt))}` : "vom Tor gemeldet") : ""}
+      ${pa.fahrt && pa.fahrt !== "steht" ? row("mdi:swap-vertical", "Fahrt", esc(pa.fahrt)) : ""}
+      ${dir ? row("mdi:history", "Letzte Richtung", esc(dir)) : ""}
+      ${contact ? row(contact.state === "on" ? "mdi:garage-open-variant" : "mdi:garage-variant", "Öffnungskontakt", contact.state === "on" ? "offen" : contact.state === "off" ? "geschlossen" : "nicht erreichbar", `${esc(this._entityName(g.contact))} · seit ${t(contact.last_changed)}`) : ""}
+      ${sw ? row("mdi:gesture-tap-button", "Taster (Impuls)", sw.state === "on" ? "gedrückt" : "bereit", `${esc(this._entityName(g.sw))} · zuletzt ${t(sw.last_changed)}`) : ""}
+      <div class="lbl">Letzte 7 Tage</div>
+      ${d.histBusy ? `<p class="muted small">Verlauf wird geladen …</p>` : hist.length ? `
+        <div class="rq-facts"><span style="--c:#0ea5e9"><ha-icon icon="mdi:counter"></ha-icon>${opens.length}× geöffnet</span><span style="--c:#22c55e"><ha-icon icon="mdi:calendar-today"></ha-icon>heute ${nToday}×</span></div>
+        ${row("mdi:arrow-up-bold-box-outline", "Zuletzt geöffnet", t(lastOpen))}${row("mdi:arrow-down-bold-box-outline", "Zuletzt geschlossen", t(lastClose))}
+        <div class="gt-ev">${ev.map((x) => `<span><ha-icon icon="${(lbl[x.s] || lbl.closed)[0]}"></ha-icon><b>${(lbl[x.s] || [0, x.s])[1]}</b><small>${t(x.t)}</small></span>`).join("")}</div>`
+        : `<p class="muted small">Keine Fahrten im Verlauf.</p>`}
+      <p class="muted small"><ha-icon icon="mdi:shield-check-outline"></ha-icon> Rollwerk fährt Garagentore nie selbst – nur über diese Knöpfe oder von Hand.</p>`;
+    return { icon: g.state === "closed" ? "mdi:garage-variant" : "mdi:garage-open-variant", c: g.state === "closed" ? "#64748b" : "#f59e0b", title: g.name, sub: "Garagentor · Rollwerk",
+      body, foot: `${this._admin ? `<button class="link" data-action="settings-go" data-sub="rwgates"><ha-icon icon="mdi:cog-outline"></ha-icon>Garagentore</button>` : ""}<button class="secondary" data-action="pop-close">Schließen</button>` };
   }
 
   /** Hat sich ein Rollladen in Home Assistant geändert (Zustand oder Stellung)? */
@@ -10826,8 +10903,10 @@ class HauswerkPanel extends HTMLElement {
         <span class="mc-rwb">${[["open", "mdi:arrow-up", "hoch"], ["stop", "mdi:stop", "Stopp"], ["close", "mdi:arrow-down", "runter"]].map(([a, i, t]) => `<button data-action="rw-cmd" data-ids="${esc(c.id)}" data-a="${a}" aria-label="${t}" ${bad ? "disabled" : ""}><ha-icon icon="${i}"></ha-icon></button>`).join("")}</span>
       </div>`;
     };
-    const grid = `<div class="mc-grid mc-rw-g" style="${T ? `--cols:${covers.length >= 7 ? 4 : 3}` : ""}">${covers.map(tile).join("")}</div>`;
-    return `<div class="mc-page ${T ? "mc-rw-wall" : ""}">${head}${this._rwGateCard()}${grid}</div>`;
+    const gates = this._rwGates();
+    const n = covers.length + gates.length;
+    const grid = `<div class="mc-grid mc-rw-g" style="${T ? `--cols:${n >= 7 ? 4 : 3}` : ""}">${gates.map((g) => this._rwGateTile(g)).join("")}${covers.map(tile).join("")}</div>`;
+    return `<div class="mc-page ${T ? "mc-rw-wall" : ""}">${head}${grid}</div>`;
   }
 
   _rwNextShort(next) {
@@ -10846,7 +10925,7 @@ class HauswerkPanel extends HTMLElement {
   _viewShutters() {
     const covers = this._rwCovers();
     if (!this._data.rollwerk) return `<section class="card empty"><ha-icon icon="mdi:window-shutter-alert"></ha-icon><h2>Rollwerk nicht geladen</h2><p>Bitte Home Assistant neu starten.</p></section>`;
-    if (!covers.length && this._rwGates().length) return `<div class="mc-page">${this._rwGateCard()}</div>`;
+    if (!covers.length && this._rwGates().length) return `<div class="mc-page"><div class="mc-grid mc-rw-g">${this._rwGates().map((g) => this._rwGateTile(g)).join("")}</div></div>`;
     if (!covers.length)
       return `<section class="card empty"><ha-icon icon="mdi:window-shutter"></ha-icon><h2>Noch keine Rollläden</h2>
         <p>Wähle die Rollläden, die Rollwerk fahren soll – morgens auf, abends zu, Sonnenschutz, Lüften und Sturmschutz.</p>
@@ -14071,6 +14150,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     }
     if (String(id).startsWith("rwc:")) { const [eid, tab] = id.slice(4).split("|"); return this._rwcPop(eid, tab); }
     if (String(id).startsWith("rwpos:")) return this._rwPosPop(id.slice(6));
+    if (String(id).startsWith("rwgate:")) return this._rwGatePop(id.slice(7));
     if (String(id).startsWith("kwapp:")) return this._kwAppPop(id.slice(6));
     if (String(id).startsWith("kwsr:")) return this._kwsPop(id.slice(5));
     if (String(id).startsWith("kwrun:")) return this._kwRunPop(id.slice(6));
@@ -19780,6 +19860,22 @@ span.mc-chip { cursor:default; }
 .room-t small ha-icon { --mdc-icon-size:13px; }
 .room.off { opacity:.62; }
 .mc-heat-t.emerg .em-badge { top:auto; bottom:auto; top:10px; right:auto; left:50%; transform:translateX(-50%); }
+.gt-svg { width:30px; height:26px; color:var(--muted); overflow:visible; }
+.gt-svg.big { width:96px; height:80px; }
+.gt-svg .gt-in { fill:color-mix(in srgb, var(--muted) 18%, transparent); }
+.gt-svg .gt-door { fill:color-mix(in srgb, #64748b 75%, var(--card)); transition:height .6s ease; }
+.gt-svg .gt-slat { stroke:color-mix(in srgb, #0f172a 35%, transparent); stroke-width:.8; }
+.gt-svg .gt-q { font-size:12px; font-weight:800; fill:var(--mc-warn, #f59e0b); }
+.gt-svg.up .gt-door, .gt-svg.down .gt-door { fill:var(--mc-shutter, #0ea5e9); }
+.gt-t.gt-open .mc-v { color:var(--mc-warn, #f59e0b); }
+.mc-rwin.gt-ic { width:auto; }
+.gt-hero { display:flex; align-items:center; gap:16px; margin-bottom:12px; }
+.gt-hero .grow { min-width:0; flex:1; } .gt-big { display:block; font-size:24px; } .gt-hero small { display:block; color:var(--muted); }
+.gt-acts { display:flex; gap:8px; margin:4px 0 12px; } .gt-acts button { flex:1 1 0; justify-content:center; }
+.gt-kv { display:flex; align-items:flex-start; gap:10px; padding:7px 0; border-top:1px solid var(--line); }
+.gt-kv ha-icon { color:var(--muted); margin-top:2px; } .gt-kv small { display:block; color:var(--muted); font-size:12.5px; } .gt-kv b { display:block; }
+.gt-ev { display:flex; flex-direction:column; gap:2px; margin-top:6px; }
+.gt-ev span { display:flex; align-items:center; gap:8px; font-size:13.5px; } .gt-ev small { color:var(--muted); margin-left:auto; } .gt-ev ha-icon { --mdc-icon-size:18px; color:var(--muted); }
 .gt-row { align-items:center; gap:10px; flex-wrap:wrap; }
 .gt-row .grow { min-width:0; flex:1 1 0; }
 .gt-row .gt-pct { font-size:15px; min-width:48px; text-align:right; }

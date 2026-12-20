@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.114 – 20. Dezember 2026
+
+- Rollwerk: **Garagentor als Kachel** in derselben Größe wie die Rollläden – mit Garagentor-Bild (das Tor fährt im Bild mit der Öffnung hoch), Zustand („40 % offen“, „zu“, „öffnet“), „seit …“ und Auf/Stopp/Zu. Offen steht der Wert orange.
+- **Tippen öffnet die Einzelheiten**: großes Bild, Öffnung in % (geschätzt aus der Fahrzeit bzw. vom Tor), letzte Richtung, Öffnungskontakt und Taster samt Zeit (findet Hauswerk über den Namen, z. B. „S_Garagentor Öffnung Links“, „A_Garagentor Links“), dazu die letzten 7 Tage: wie oft geöffnet, heute, zuletzt geöffnet/geschlossen und die letzten Fahrten.
+
 ## 2026.12.113 – 20. Dezember 2026
 
 - Neue Aktion **„Termine jährlich wiederholen“** (`hauswerk.kalender_jaehrlich`): fasst ganztägige Einzeltermine mit gleichem Titel und gleichem Tag (z. B. „🎂 Smilla (6)“, „🎂 Smilla (7)“ …) zu einer Serie „jährlich“ zusammen und löscht die Einzeltermine. Mit „Nur anzeigen“ vorher prüfen. Für bearbeitbare Kalender wie den Lokalen Kalender.

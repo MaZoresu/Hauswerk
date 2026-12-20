@@ -4164,7 +4164,7 @@ def test_teil_meldung_und_gebuendeltes_zeichnen(panel):
 
 
 def test_rollwerk_garagentore(panel):
-    """Rollwerk: Garagentore als eigene Karte (Zustand, %, Auf/Stopp/Zu), nicht unter den Rollläden; Auswahlfeld in den Einstellungen."""
+    """Rollwerk: Garagentor als Kachel wie die Rollläden (Bild, Zustand, %, Auf/Stopp/Zu), Tippen → Einzelheiten; Auswahlfeld in den Einstellungen."""
     p = panel
     p.js(f"""() => {{ const e = {EL}; const h = e._hass;
         h.states['cover.garagentor'] = {{ entity_id: 'cover.garagentor', state: 'open', last_changed: new Date(Date.now() - 600000).toISOString(),
@@ -4174,16 +4174,29 @@ def test_rollwerk_garagentore(panel):
         e._rwStatus = {{ ...(e._rwStatus || {{}}), gates: [{{ entity: 'cover.garagentor', name: 'Garagentor Links', pos_entity: 'sensor.garagentor_links_lage', stop: true }}] }};
         e._memoGen++; }}""")
     p.view("shutters")
-    assert p.has(".gt-card .gt-row"), "Karte Garagentore fehlt"
-    txt = p.js(f"{EL}.shadowRoot.querySelector('.gt-card').innerText")
-    assert "Garagentor Links" in txt and "40 %" in txt and "offen" in txt and "10 Min." in txt
+    assert p.has(".mc-rw-g .gt-t"), "Kachel Garagentor fehlt"
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.gt-t').innerText")
+    assert "Garagentor Links" in txt and "40 % offen" in txt and "seit 10 Min." in txt, txt
+    assert p.has(".gt-t svg.gt-svg"), "Garagentor-Bild fehlt"
     for svc in ("open_cover", "stop_cover", "close_cover"):
-        assert p.has(f'.gt-card [data-action="bw-svc"][data-s="{svc}"][data-e="cover.garagentor"]'), svc
+        assert p.has(f'.gt-t [data-action="bw-svc"][data-s="{svc}"][data-e="cover.garagentor"]'), svc
+    # gleiche Größe wie eine Rollladen-Kachel
+    if p.has(".mc-rw-g .mc-rw-t:not(.gt-t)"):
+        wg, wc = p.js(f"[{EL}.shadowRoot.querySelector('.gt-t').getBoundingClientRect().width, {EL}.shadowRoot.querySelector('.mc-rw-t:not(.gt-t)').getBoundingClientRect().width]")
+        assert abs(wg - wc) < 2, (wg, wc)
+    # Tippen: Einzelheiten
+    p.click(".gt-t .mc-n")
+    p.wait(300)
+    assert p.js(f"{EL}._pop?.id") == "rwgate:cover.garagentor"
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Öffnung" in pop and "40 %" in pop and "Letzte 7 Tage" in pop and "nie selbst" in pop, pop
+    p.ok("Einzelheiten Garagentor")
+    p.js(f"{EL}._closePop()")
     # Tor in der Rollladen-Auswahl: nicht als Rollladen-Kachel
     p.js(f"() => {{ const e = {EL}; e._data.settings.rw_covers = [...(e._data.settings.rw_covers || []), 'cover.garagentor']; e._data.settings.rw_gates = []; e._memoGen++; e._renderMain(); }}")
     p.wait(300)
     assert not p.js(f"{EL}._rwCovers().some((c) => c.id === 'cover.garagentor')")
-    assert p.has(".gt-card .gt-row")
+    assert p.has(".gt-t")
     # Einstellungen: eigenes Feld für Garagentore (auch in „Welche Rollläden?“)
     p.js(f"() => {EL}._openPop('rwcovers')")
     p.wait(300)
