@@ -7239,3 +7239,40 @@ def test_batterie_je_geraet_einmal(hw):
         assert bats == ["Batterie wechseln: Sensor Keller"], bats
 
     asyncio.run(run())
+
+
+def test_rollwerk_garagentor_nie_automatisch(hw):
+    """Garagentore: eigene Auswahl (rw_gates) oder versehentlich unter den Rollläden – Rollwerk fährt sie nie
+    (keine Zeiten, keine Beschattung), zeigt sie aber mit Zustand und Öffnung aus dem Sensor „… Lage“."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 7, 16, 18, 0, tzinfo=timezone.utc)  # 20:00 lokal
+        hass = Hass()
+        feat = {"supported_features": 15}
+        hass.set("cover.wz", "open", {"current_position": 100, **feat}, "Wohnzimmer")
+        hass.set("cover.garagentor", "open", {"device_class": "garage", "supported_features": 11, "friendly_name": "Garagentor Links"}, "Garagentor Links")
+        hass.set("sensor.garagentor_links_lage", "40", {"unit_of_measurement": "%", "friendly_name": "Garagentor Links Lage"}, "Garagentor Links Lage")
+        hass.set("cover.einfahrt", "closed", {"device_class": "gate", "current_position": 0, "supported_features": 15, "friendly_name": "Einfahrt"}, "Einfahrt")
+        hass.set("weather.home", "sunny", {"temperature": 29, "wind_gust_speed": 20, "wind_speed_unit": "km/h"}, "Wetter")
+        hass.set("sun.sun", "above_horizon", {"azimuth": 200, "elevation": 30}, "Sonne")
+        log, haus, ctl = await _setup(hw, hass)
+        rw = hw.Rollwerk(hass, log, haus)
+        await rw.async_load()
+        await rw.async_start()
+        prof = dict(rw.profiles["standard"], features=["up", "down", "time", "shading"], down_early="19:00", down_late="19:00",
+                    shade_start_and=["azimuth", "elevation"], shade_wait_start=0, delay_random=0, pos_shading=30)
+        await rw.async_save_profile("standard", prof)
+        # Einfahrt versehentlich unter den Rollläden, Garagentor als Tor gewählt
+        await rw.async_save_settings({"rw_covers": ["cover.wz", "cover.einfahrt"], "rw_gates": ["cover.garagentor"]})
+        await rw.async_evaluate()
+        moved = {c[2].get("entity_id") for c in hass.calls if c[0] == "cover"}
+        assert "cover.wz" in moved and not ({"cover.garagentor", "cover.einfahrt"} & moved), moved
+        st = rw.status()
+        assert "cover.einfahrt" not in st["covers"] and "cover.garagentor" not in st["covers"]
+        g = {x["entity"]: x for x in st["gates"]}
+        assert set(g) == {"cover.garagentor", "cover.einfahrt"}
+        assert g["cover.garagentor"]["pos"] == 40 and g["cover.garagentor"]["pos_entity"] == "sensor.garagentor_links_lage"
+        assert g["cover.garagentor"]["stop"] is True and g["cover.einfahrt"]["pos"] == 0
+
+    asyncio.run(run())

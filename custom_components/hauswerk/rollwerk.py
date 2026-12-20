@@ -40,6 +40,7 @@ STORM_RELEASE = 15 * 60  # Sekunden unter 80 % der Sturmgrenze, bis der Sturmsch
 # Einstellungen für alle Rollläden (rw_…)
 RW_DEFAULTS: dict[str, Any] = {
     "rw_covers": [],          # Rollläden, die Rollwerk fährt
+    "rw_gates": [],           # Garagentore/Tore: nur anzeigen und von Hand bedienen – nie automatisch
     "rw_storm": True,         # Sturmschutz: hochfahren ab Sturmgrenze (Hauswerk › Wetter)
     "rw_wind_entity": None,   # Böen-Sensor (leer = Wetterdienst)
     "rw_recovery": "outage",  # nach Neustart nachholen: never | outage (nur verpasste Wechsel) | always
@@ -371,7 +372,7 @@ class Rollwerk:
 
     async def async_start(self) -> None:
         self._started_at = dt_util.utcnow().timestamp()
-        self._seed = set(self.settings.get("rw_covers") or [])  # beim Start vorhandene Rollläden: erst Stand übernehmen
+        self._seed = set(self._shutters())  # beim Start vorhandene Rollläden: erst Stand übernehmen
         self._unsubs.append(async_track_time_interval(self.hass, self._async_tick, timedelta(minutes=1)))
         self._unsubs.append(self.haus.subscribe(self._on_house))
         self._track()
@@ -395,7 +396,7 @@ class Rollwerk:
             self._state_unsub()
             self._state_unsub = None
         ids: set[str] = set()
-        for entity_id in self.settings.get("rw_covers") or []:
+        for entity_id in self._shutters():
             cfg = self.covers.get(entity_id) or {}
             ids.update(e for e in (cfg.get("contact_open"), cfg.get("contact_tilted")) if e)
             opens, tilted, _src = self.contacts(entity_id)
@@ -405,7 +406,7 @@ class Rollwerk:
                                               "force_ventilate", "force_shading", "shading_alt_entity") if prof.get(k))
         if ids:
             self._state_unsub = async_track_state_change_event(self.hass, sorted(ids), self._on_change)
-        covers = sorted(self.settings.get("rw_covers") or [])
+        covers = sorted(self._shutters())
         if covers != getattr(self, "_cover_ids", None):
             if self._cover_unsub:
                 self._cover_unsub()
@@ -501,7 +502,7 @@ class Rollwerk:
         self.profiles[pid] = {k: v for k, v in profile.items() if k in PROFILE_SPEC}
         self._save()
         self._track()
-        users = [e for e, c in self.covers.items() if (c.get("profile") or "standard") == pid and e in (self.settings.get("rw_covers") or [])]
+        users = [e for e, c in self.covers.items() if (c.get("profile") or "standard") == pid and e in (self._shutters())]
         what = "" if new else profile_changes(old, self.profiles[pid], self._name)
         if new or what:
             where = ("für " + ", ".join(self._name(e) for e in users[:3]) + (f" und {len(users) - 3} weitere" if len(users) > 3 else "")
@@ -659,6 +660,51 @@ class Rollwerk:
         state = self.hass.states.get(entity_id) if entity_id else None
         return _float(state.state) if state is not None and state.state not in BAD else None
 
+    # ------------------------------------------------------------ Garagentore (nie automatisch)
+    def _is_gate(self, entity_id: str) -> bool:
+        """Garagentor oder Tor (Geräteklasse garage/gate) – Rollwerk fährt es nie selbst."""
+        st = self.hass.states.get(entity_id)
+        return st is not None and st.attributes.get("device_class") in ("garage", "gate")
+
+    def _shutters(self) -> list[str]:
+        """Die Rollläden, die Rollwerk fährt – ohne Garagentore, auch wenn eins versehentlich in der Auswahl steht."""
+        return [e for e in self.settings.get("rw_covers") or [] if not self._is_gate(e)]
+
+    def gates(self) -> list[str]:
+        """Garagentore in Rollwerk: eigene Auswahl plus Tore, die in der Rollladen-Auswahl stehen."""
+        return list(dict.fromkeys([*(self.settings.get("rw_gates") or []), *(e for e in self.settings.get("rw_covers") or [] if self._is_gate(e))]))
+
+    def _gate_pos_entity(self, entity_id: str) -> str | None:
+        """Sensor mit der Öffnung in % (z. B. „Garagentor Links Lage“), falls das Tor selbst keine Position meldet."""
+        st = self.hass.states.get(entity_id)
+        name = str((st.attributes.get("friendly_name") if st is not None else None) or "").strip().lower()
+        if not name:
+            return None
+        for cand in self.hass.states.async_all("sensor"):
+            if cand.attributes.get("unit_of_measurement") != "%":
+                continue
+            cn = str(cand.attributes.get("friendly_name") or "").strip().lower()
+            if cn in (f"{name} lage", f"{name} position", f"{name} öffnung", f"{name} offen"):
+                return cand.entity_id
+        return None
+
+    def gates_status(self) -> list[dict[str, Any]]:
+        out = []
+        for e in self.gates():
+            st = self.hass.states.get(e)
+            pos = _float(st.attributes.get("current_position")) if st is not None else None
+            pe = None
+            if pos is None:
+                pe = self._gate_pos_entity(e)
+                ps = self.hass.states.get(pe) if pe else None
+                pos = _float(ps.state) if ps is not None else None
+            out.append({"entity": e, "name": (st.attributes.get("friendly_name") if st is not None else None) or e,
+                        "state": st.state if st is not None else "unavailable",
+                        "since": round(st.last_changed.timestamp()) if st is not None else None,
+                        "pos": None if pos is None else round(pos), "pos_entity": pe,
+                        "stop": bool(st is not None and int(st.attributes.get("supported_features") or 0) & 8)})
+        return out
+
     def _pos(self, entity_id: str) -> float | None:
         state = self.hass.states.get(entity_id)
         if state is None or state.state in BAD:
@@ -721,7 +767,7 @@ class Rollwerk:
     async def _async_refresh(self, force: bool = False) -> None:
         """Wettervorhersage (Höchstwert, Wetterlage) und Kalender-Termine alle 30 bzw. 5 Minuten."""
         now = dt_util.utcnow().timestamp()
-        covers = self.settings.get("rw_covers") or []
+        covers = self._shutters()
         if force or now - self._fc_at >= 1800:
             self._fc_at = now
             main = self.haus.weather_entity()
@@ -1043,7 +1089,7 @@ class Rollwerk:
         weather = self.hass.states.get(self.haus.weather_entity() or "")
         rain = weather is not None and weather.state in ("rainy", "pouring", "snowy", "snowy-rainy", "hail", "lightning-rainy")
         seen: set[str] = set()
-        for entity_id in self.settings.get("rw_covers") or []:
+        for entity_id in self._shutters():
             opens, tilts, _src = self.contacts(entity_id)
             for c in opens + tilts:
                 if c in seen:
@@ -1114,7 +1160,7 @@ class Rollwerk:
         self._wet_windows()
         recovery = self.settings.get("rw_recovery") or "outage"
         self._scenes_expire(now)
-        for entity_id in self.settings.get("rw_covers") or []:
+        for entity_id in self._shutters():
             state = self.hass.states.get(entity_id)
             cfg = self.covers.get(entity_id) or {}
             prof = self.profile(entity_id)
@@ -1213,7 +1259,7 @@ class Rollwerk:
         self._persist["last_run"] = now
         today = local.date().isoformat()
         self._persist["day"] = {e: {k: v for k, v in (self._rt.get(e) or {}).items() if k in DAY_KEYS}
-                                for e in self.settings.get("rw_covers") or [] if (self._rt.get(e) or {}).get("opened_on") in (today, None)}
+                                for e in self._shutters() if (self._rt.get(e) or {}).get("opened_on") in (today, None)}
         self._persist["day_date"] = today
         self._save(30)
         if self._subscribers:
@@ -1425,7 +1471,7 @@ class Rollwerk:
     def slow_covers(self) -> list[dict[str, Any]]:
         """Rollläden, die deutlich langsamer fahren als anfangs (für die Wartung)."""
         out = []
-        for e in self.settings.get("rw_covers") or []:
+        for e in self._shutters():
             cal = self._calst(e)
             st = run_stats(cal.get("runs") or [])
             slow = [d for d in ("down", "up") if st[d]["slow"]]
@@ -1897,7 +1943,7 @@ class Rollwerk:
             if not 0 <= local.hour * 60 + local.minute - t < 60:
                 return
         now = dt_util.utcnow().timestamp()
-        for entity_id in self.settings.get("rw_covers") or []:
+        for entity_id in self._shutters():
             cal = self._calst(entity_id)
             if now - float(cal.get("tried_at") or 0) < 6 * 3600 or (self.covers.get(entity_id) or {}).get("auto") is False:
                 continue
@@ -1916,7 +1962,7 @@ class Rollwerk:
         local = dt_util.now()
         now_min = local.hour * 60 + local.minute
         timelines = {pid: self.timeline(pid) for pid in self.profiles}
-        for entity_id in self.settings.get("rw_covers") or []:
+        for entity_id in self._shutters():
             rt = self._rt.get(entity_id) or {}
             cfg = self.covers.get(entity_id) or {}
             prof = self.profile(entity_id)
@@ -1966,6 +2012,7 @@ class Rollwerk:
             }
         return {
             "covers": covers,
+            "gates": self.gates_status(),
             "sun": {"azimuth": azimuth, "elevation": elevation},
             "gust": self._gust, "storm": self._storm, "hail": self._hail,
             "storm_kmh": self.haus.settings.get("storm_kmh") or 70,

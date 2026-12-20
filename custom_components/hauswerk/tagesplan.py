@@ -140,7 +140,7 @@ def _shutters(hass, data, haus, local, plan: _Plan) -> None:
     if rw is None:
         return
     by_prof: dict[str, list[str]] = {}
-    for eid in rw.settings.get("rw_covers") or []:
+    for eid in (rw._shutters() if hasattr(rw, "_shutters") else rw.settings.get("rw_covers") or []):  # Garagentore fährt Rollwerk nie
         cfg = rw.covers.get(eid) or {}
         if cfg.get("auto") is False:
             continue

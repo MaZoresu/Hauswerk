@@ -550,6 +550,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_vent_done"): NOTIFY_MODE,
         # Rollwerk
         vol.Optional("rw_covers"): vol.All([vol.All(str, vol.Match(r"^cover\.[a-z0-9_]+$"))], vol.Length(max=60)),
+        vol.Optional("rw_gates"): vol.All([vol.All(str, vol.Match(r"^cover\.[a-z0-9_]+$"))], vol.Length(max=10)),
         vol.Optional("rw_storm"): bool,
         vol.Optional("rw_wind_entity"): _opt(ENTITY),
         vol.Optional("rw_recovery"): vol.In(["never", "outage", "always"]),

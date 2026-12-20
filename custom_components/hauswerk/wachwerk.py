@@ -996,7 +996,7 @@ class Wachwerk:
         data = self.hass.data.get(DOMAIN) or {}
         if self.settings.get("ww_fire_covers", True):
             rw = data.get(MODULE_SHUTTER)
-            covers = list((rw.settings.get("rw_covers") if rw else None) or [])
+            covers = list(rw._shutters() if rw and hasattr(rw, "_shutters") else ((rw.settings.get("rw_covers") if rw else None) or []))  # ohne Garagentore
             if covers:
                 await self.hass.services.async_call("cover", "open_cover", {"entity_id": covers}, blocking=False, context=self._ctx)
                 done.append("Rollläden hoch")

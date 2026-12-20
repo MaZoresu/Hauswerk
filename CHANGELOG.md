@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.104 – 20. Dezember 2026
+
+- **Garagentore in Rollwerk.** Unter Rollwerk › Einstellungen › „Welche Rollläden?“ gibt es ein eigenes Feld „Garagentore“. Gewählte Tore erscheinen auf der Rollwerk-Seite als eigene Karte: Zustand („zu“, „offen · seit 10 Min.“, „öffnet gerade“), Öffnung in % mit Balken – aus der Position des Tors oder einem Sensor „<Name des Tors> Lage“ in % – und die Knöpfe Auf, Stopp, Zu.
+- **Rollwerk fährt Tore nie selbst:** keine Zeiten, keine Beschattung, kein Hitze-, Sturm- oder Brandschutz (der Rauchalarm öffnet nur Rollläden), nicht im Tagesablauf. Das gilt auch für ein Tor (Geräteklasse garage oder gate), das versehentlich unter den Rollläden steht – es erscheint dann ebenfalls unter „Garagentore“ statt als Rollladen, auch nicht in den Raumkacheln der Startseite.
+
 ## 2026.12.103 – 20. Dezember 2026
 
 - **Batterien: je Gerät genau ein Eintrag.** „Batterie wechseln“ kam bisher auf drei Wegen zustande (Geräte-Suche mit Battery Notes, eigener Batterie-Sensor des Geräts, Batterie-Prüfung von Heizwerk). Jetzt hat die Geräte-Suche Vorrang; ein Gerät, das Battery Notes kennt, kommt nicht zusätzlich über seinen eigenen Batterie-Sensor oder Heizwerk – und ein unter „Wartung aus den Geräten“ ausgeblendetes Gerät taucht auch auf diesen Wegen nicht mehr auf. Geräte ohne Battery Notes meldet weiter ihr eigener Sensor; ist die Geräte-Suche aus, übernehmen Sensoren und Heizwerk wie bisher.

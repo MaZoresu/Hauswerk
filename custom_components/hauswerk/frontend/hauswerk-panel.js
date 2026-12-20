@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.103";
+const VERSION = "2026.12.104";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -296,6 +296,7 @@ const PICKERS = {
   boiler_fbh_flow: { scope: "settings", multi: false, domains: ["sensor"] },
   boiler_fbh_return: { scope: "settings", multi: false, domains: ["sensor"] },
   rw_covers: { scope: "settings", multi: true, domains: ["cover"] },
+  rw_gates: { scope: "settings", multi: true, domains: ["cover"] },
   rw_wind_entity: { scope: "settings", multi: false, domains: ["sensor"] },
   kw_solar: { scope: "settings", multi: true, domains: ["sensor"], deviceClass: "power" },
   kw_grid: { scope: "settings", multi: false, domains: ["sensor"], deviceClass: "power" },
@@ -360,6 +361,7 @@ const PICK_HINTS = {
   radio_entities: ["duty_cycle", "duty cycle", "duty", "funk", "carrier"],
   demand_entity: ["zone", "circuit", "vaillant", "kessel", "therme", "heizkreis", "wärmepumpe", "boiler"],
   rw_covers: ["rollladen", "rolladen", "rollo", "shutter", "jalousie", "raffstore", "blind", "markise", "ra_"],
+  rw_gates: ["garage", "garagentor", "tor", "gate", "einfahrt"],
   rw_wind_entity: ["böe", "boe", "gust", "wind"],
   wind_sensor: ["böe", "boe", "gust", "wind"],
   calibration_entities: ["calibration", "offset", "kalibrier"],
@@ -9758,12 +9760,52 @@ class HauswerkPanel extends HTMLElement {
 
   // ------------------------------------------------------------ Rollwerk
   _rwCovers() {
-    return (this._data?.settings?.rw_covers || []).map((id) => ({ id, st: this._hass.states[id], cfg: this._data.rollwerk?.covers?.[id] || {}, rs: this._rwStatus?.covers?.[id] || {} }));
+    // Garagentore (Geräteklasse garage/gate) sind keine Rollläden – sie stehen unter „Garagentore“ und fährt Rollwerk nie selbst
+    return (this._data?.settings?.rw_covers || []).filter((id) => !this._isGate(id)).map((id) => ({ id, st: this._hass.states[id], cfg: this._data.rollwerk?.covers?.[id] || {}, rs: this._rwStatus?.covers?.[id] || {} }));
+  }
+
+  _isGate(id) {
+    return ["garage", "gate"].includes(this._hass?.states?.[id]?.attributes?.device_class);
+  }
+
+  /** Garagentore in Rollwerk: eigene Auswahl plus Tore aus der Rollladen-Auswahl (Stand live aus Home Assistant). */
+  _rwGates() {
+    const ids = [...new Set([...(this._data?.settings?.rw_gates || []), ...(this._data?.settings?.rw_covers || []).filter((id) => this._isGate(id))])];
+    const info = Object.fromEntries((this._rwStatus?.gates || []).map((g) => [g.entity, g]));
+    return ids.map((id) => {
+      const st = this._hass.states[id];
+      const g = info[id] || {};
+      const ps = g.pos_entity ? this._hass.states[g.pos_entity] : null;
+      const own = Number(st?.attributes?.current_position);
+      const pos = Number.isFinite(own) ? own : ps && Number.isFinite(Number(ps.state)) ? Number(ps.state) : null;
+      return { id, st, name: st?.attributes?.friendly_name || g.name || id, state: st?.state || "unavailable", pos,
+        since: st?.last_changed || null, stop: !!((Number(st?.attributes?.supported_features) || 0) & 8) };
+    });
+  }
+
+  /** Karte „Garagentore“: Zustand, Öffnung in %, Auf/Stopp/Zu – Rollwerk fährt Tore nie selbst. */
+  _rwGateCard() {
+    const gates = this._rwGates();
+    if (!gates.length) return "";
+    const row = (g) => {
+      const bad = ["unavailable", "unknown"].includes(g.state);
+      const moving = g.state === "opening" || g.state === "closing";
+      const open = g.state === "open" || moving;
+      const txt = bad ? "nicht erreichbar" : g.state === "opening" ? "öffnet gerade" : g.state === "closing" ? "schließt gerade"
+        : g.state === "closed" ? "zu" : `offen${g.since ? ` · seit ${this._wwAgo(g.since).replace(/^vor /, "")}` : ""}`;
+      const pct = g.pos != null && !bad ? `<b class="gt-pct">${fmt(g.pos, 0)} %</b>` : "";
+      const btn = (svc, icon, label, dis) => `<button class="mc-chip" data-action="bw-svc" data-d="cover" data-s="${svc}" data-e="${esc(g.id)}" data-l="${esc(g.name)} ${label.toLowerCase()}" ${dis || bad ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon><span>${label}</span></button>`;
+      return `<div class="mc-ww-li gt-row ${open ? "" : "ok"}"><ha-icon icon="${open ? "mdi:garage-open-variant" : "mdi:garage-variant"}"></ha-icon>
+        <span class="grow"><b>${esc(g.name)}</b><small>${esc(txt)}</small>${g.pos != null && !bad ? `<i class="gt-bar"><i style="width:${Math.max(0, Math.min(100, g.pos))}%"></i></i>` : ""}</span>${pct}
+        <span class="gt-btns">${btn("open_cover", "mdi:arrow-up", "Auf", g.state === "open" && !moving)}${g.stop ? btn("stop_cover", "mdi:stop", "Stopp", !moving) : ""}${btn("close_cover", "mdi:arrow-down", "Zu", g.state === "closed")}</span></div>`;
+    };
+    return `<section class="card mc-card mc-ww-c gt-card"><div class="mc-ch"><span>Garagentore</span><small>nur von Hand · Rollwerk fährt Tore nie selbst</small></div>${gates.map(row).join("")}</section>`;
   }
 
   /** Hat sich ein Rollladen in Home Assistant geändert (Zustand oder Stellung)? */
   _rwChanged(hass) {
-    const ids = this._data?.settings?.rw_covers || [];
+    const gp = (this._rwStatus?.gates || []).flatMap((g) => [g.entity, g.pos_entity]).filter(Boolean);
+    const ids = [...(this._data?.settings?.rw_covers || []), ...(this._data?.settings?.rw_gates || []), ...gp];
     const sig = ids.map((id) => { const st = hass.states[id]; return st ? `${st.state}:${st.attributes?.current_position ?? ""}` : "-"; }).join("|");
     if (sig === this._rwSig) return false;
     this._rwSig = sig;
@@ -10665,7 +10707,7 @@ class HauswerkPanel extends HTMLElement {
       </div>`;
     };
     const grid = `<div class="mc-grid mc-rw-g" style="${T ? `--cols:${covers.length >= 7 ? 4 : 3}` : ""}">${covers.map(tile).join("")}</div>`;
-    return `<div class="mc-page ${T ? "mc-rw-wall" : ""}">${head}${grid}</div>`;
+    return `<div class="mc-page ${T ? "mc-rw-wall" : ""}">${head}${this._rwGateCard()}${grid}</div>`;
   }
 
   _rwNextShort(next) {
@@ -10684,6 +10726,7 @@ class HauswerkPanel extends HTMLElement {
   _viewShutters() {
     const covers = this._rwCovers();
     if (!this._data.rollwerk) return `<section class="card empty"><ha-icon icon="mdi:window-shutter-alert"></ha-icon><h2>Rollwerk nicht geladen</h2><p>Bitte Home Assistant neu starten.</p></section>`;
+    if (!covers.length && this._rwGates().length) return `<div class="mc-page">${this._rwGateCard()}</div>`;
     if (!covers.length)
       return `<section class="card empty"><ha-icon icon="mdi:window-shutter"></ha-icon><h2>Noch keine Rollläden</h2>
         <p>Wähle die Rollläden, die Rollwerk fahren soll – morgens auf, abends zu, Sonnenschutz, Lüften und Sturmschutz.</p>
@@ -10807,7 +10850,9 @@ class HauswerkPanel extends HTMLElement {
       case "rwcovers":
         return { icon: "mdi:window-shutter-settings", c: "#0ea5e9", title: "Welche Rollläden?", sub: "Rollwerk",
           body: `<p class="muted">Gewählte Rollläden fährt Rollwerk nach ihrem Profil. Profil und Fensterkontakte stellst du danach je Rollladen ein. Gruppen wie „Alle Rollläden“ besser weglassen.</p>
-            <div class="field"><span><ha-icon icon="mdi:window-shutter"></ha-icon> Rollläden</span>${this._picker("rw_covers", p.rw_covers || [])}</div>` };
+            <div class="field"><span><ha-icon icon="mdi:window-shutter"></ha-icon> Rollläden</span>${this._picker("rw_covers", p.rw_covers || [])}</div>
+            <div class="field"><span><ha-icon icon="mdi:garage-variant"></ha-icon> Garagentore</span>${this._picker("rw_gates", p.rw_gates || [])}
+              <small>Erscheinen unter Rollwerk als eigene Karte mit Auf, Stopp, Zu und – wenn es einen Sensor „… Lage“ in % gibt – der Öffnung. Rollwerk fährt Tore nie selbst: keine Zeiten, keine Beschattung, kein Sturm- oder Brandschutz. Ein Tor in der Rollladen-Auswahl behandelt Rollwerk genauso.</small></div>` };
       case "rwstorm":
         return { icon: "mdi:weather-windy-variant", c: "#ef4444", title: "Sturmschutz", sub: "Rollwerk · alle Rollläden",
           body: `<div class="wxrows">${row("rt0", "Sturmschutz", `hoch ab ${fmt(p.storm_kmh ?? 70, 0)} km/h Böen`, sw("rw_storm"), "Bei Sturm fahren die Rollläden hoch, damit der Behang nicht beschädigt wird, und bleiben oben, bis die Böen 15 Minuten lang unter 80 % der Grenze liegen. Je Rollladen abschaltbar.")}</div>
@@ -19572,6 +19617,13 @@ span.mc-chip { cursor:default; }
 .room-t small ha-icon { --mdc-icon-size:13px; }
 .room.off { opacity:.62; }
 .mc-heat-t.emerg .em-badge { top:auto; bottom:auto; top:10px; right:auto; left:50%; transform:translateX(-50%); }
+.gt-row { align-items:center; gap:10px; flex-wrap:wrap; }
+.gt-row .grow { min-width:0; flex:1 1 0; }
+.gt-row .gt-pct { font-size:15px; min-width:48px; text-align:right; }
+.gt-bar { display:block; height:4px; border-radius:2px; background:color-mix(in srgb, currentColor 14%, transparent); margin-top:5px; overflow:hidden; }
+.gt-bar > i { display:block; height:100%; background:var(--mc-shutter, #0ea5e9); border-radius:2px; }
+.gt-row .gt-btns { display:flex; flex-direction:row; gap:6px; flex-basis:100%; padding-left:34px; }
+.gt-row .gt-btns .mc-chip { flex:1 1 0; width:auto; min-width:0; justify-content:center; }
 .mc-mode .em-t { color:#fbbf24; font-weight:600; }
 .room.emerg, .mc-room.emerg, .mc-heat-t.emerg { border:1.5px dashed #f59e0b; box-shadow:0 0 0 3px color-mix(in srgb, #f59e0b 14%, transparent) inset; position:relative; }
 .room.emerg .room-temp, .mc-room.emerg .mc-v, .mc-heat-t.emerg .mc-v { color:#fbbf24; font-style:italic; }
