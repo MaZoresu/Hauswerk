@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.111 – 20. Dezember 2026
+
+- Handy-Kopf: Passt der Modulname mit der Schrift des Geräts nicht ganz hinein, wird er etwas kleiner geschrieben statt abgeschnitten (auch nach dem Drehen des Geräts).
+
 ## 2026.12.110 – 20. Dezember 2026
 
 - Handy-Kopf: Logo, Wetter und Knöpfe etwas kleiner – auch lange Modulnamen („Kraftwerk“, „Druckwerk“) passen mit jeder Schrift ganz hinein.

@@ -4299,6 +4299,8 @@ def test_vorschlaege_neu_gefunden(panel):
 def test_handy_kopf_und_zeilen_lesbar(panel):
     """Handy (390 px): Modulname im Kopf passt ganz hinein, Zusammenfassungen zweizeilig statt abgeschnitten, nichts ragt rechts heraus."""
     p = panel
+    # breite Ersatzschrift wie im CI ohne Webfont nachstellen
+    p.js(f"() => {{ const st = document.createElement('style'); st.textContent = '.ttl b {{ letter-spacing:.06em }}'; {EL}.shadowRoot.appendChild(st); }}")
     for v in ("start", "shutters", "kwflow", "lights", "overview", "security", "garden", "vacuum", "print", "network", "house", "settings"):
         p.view(v)
         p.wait(200)

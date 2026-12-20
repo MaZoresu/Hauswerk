@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.110";
+const VERSION = "2026.12.111";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1568,6 +1568,17 @@ class HauswerkPanel extends HTMLElement {
     return true;
   }
 
+  /** Titel im Kopf: passt er nicht ganz (lange Modulnamen, breite Schrift), Schrift bis 12 px verkleinern statt „Rollw…“. */
+  _fitTitle(head) {
+    const b = head?.querySelector?.(".ttl b");
+    if (!b) return;
+    b.style.fontSize = "";
+    if (b.scrollWidth > b.clientWidth + 1 && b.clientWidth > 0) {
+      const px = parseFloat(getComputedStyle(b).fontSize) || 16;
+      b.style.fontSize = `${Math.max(12, Math.floor((px * b.clientWidth) / b.scrollWidth * 10) / 10)}px`;
+    }
+  }
+
   _renderChrome() {
     this._memoGen = (this._memoGen || 0) + 1;
     if (this._renderPaused()) return;
@@ -1580,6 +1591,7 @@ class HauswerkPanel extends HTMLElement {
         if (a.right > r.right || a.left < r.left) bar.scrollLeft += a.left - r.left - 40;
       }
     }
+    this._fitTitle(head);
     const bnav = this.shadowRoot.getElementById("bnav");
     if (bnav && this._setHtml(bnav, this._data && !this._error ? this._bnavHtml() : "")) bnav.classList.toggle("many", bnav.children.length > 7);
     const rail = this.shadowRoot.getElementById("rail");
@@ -2024,6 +2036,7 @@ class HauswerkPanel extends HTMLElement {
       }, { capture: true, passive: true });
       for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) window.addEventListener(ev, act, { capture: true, passive: true });
       window.addEventListener("resize", () => this._tablet && this._tabletFit(true));
+      window.addEventListener("resize", () => this._fitTitle(this.shadowRoot?.getElementById("head")));
       window.visualViewport?.addEventListener("resize", () => this._tablet && this._tabletFit(true));
       document.addEventListener("visibilitychange", () => this._tablet && document.visibilityState === "visible" && this._keepAwake());
     }
