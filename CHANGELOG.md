@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.112 – 20. Dezember 2026
+
+- Einstellungen: Was zu prüfen ist, ist jetzt **orange markiert** – Balken links, Titel orange und darunter der Grund in einem Satz (z. B. „Keine Person gewählt – Abwesenheit und Heimweg funktionieren nicht“, „Vorlauf reicht nicht – 2,5 K fehlen“, „Funk stark ausgelastet“). Gilt in allen Modulen.
+- Wetter stand unter „Prüfen“, sobald eine amtliche Wetterwarnung galt – das ist kein Einstellungs-Problem. Jetzt nur noch, wenn gar keine Wetter-Quelle da ist.
+
 ## 2026.12.111 – 20. Dezember 2026
 
 - Handy-Kopf: Passt der Modulname mit der Schrift des Geräts nicht ganz hinein, wird er etwas kleiner geschrieben statt abgeschnitten (auch nach dem Drehen des Geräts).

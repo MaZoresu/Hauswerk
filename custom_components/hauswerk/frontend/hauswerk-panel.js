@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.111";
+const VERSION = "2026.12.112";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12920,12 +12920,12 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           sum: `Assistent für ganz Hauswerk · ${su.filter((x) => x.done).length} von ${su.length} Schritten erledigt`, words: "assistent einrichten ersteinrichtung start schritte" },
         { g: "Einrichten", id: "presence", val: persons ? `${persons} ${persons === 1 ? "Person" : "Personen"}` : "keine", icon: "mdi:home-account", c: "#34d399", title: "Anwesenheit",
           sum: persons ? `${persons} Person${persons > 1 ? "en" : ""} · abwesend nach ${p.away_delay} Min.${p.arrive_delay ? ` · zu Hause nach ${p.arrive_delay} Min.` : ""}` : "Noch keine Personen gewählt",
-          warn: !persons, words: "personen abwesend heimweg nähe entfernung gäste" },
+          warn: !persons, why: "Keine Person gewählt – Abwesenheit und Heimweg funktionieren nicht", words: "personen abwesend heimweg nähe entfernung gäste" },
         { g: "Einrichten", id: "calendars", icon: "mdi:calendar-multiple", c: "#38bdf8", title: "Kalender",
           sum: [p.workday_calendar || p.workday_entity ? `Arbeitstage: ${this._entityName(p.workday_calendar || p.workday_entity)}${(s.free_days || []).length ? ` · nächster freier Werktag ${new Date(s.free_days[0]).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}` : ""}` : "Arbeitstage – keiner gewählt",
             (p.waste_calendars || []).length ? (s.waste?.[0] ? `Müll: ${s.waste[0].type} ${new Date(s.waste[0].date).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}` : "Müllabholung") : "",
             p.main_calendar ? `Standard: ${this._entityName(p.main_calendar)}` : (p.calendars || []).length ? `${p.calendars.length} Termin-Kalender` : "", p.vacation_source === "calendar" && p.vacation_calendar ? "Urlaub per Kalender" : ""].filter(Boolean).join(" · "),
-          warn: !!s.workday_calendar_error, words: "kalender feiertag arbeitstag workday wochenende brückentag termine müll abfall familie urlaub" },
+          warn: !!s.workday_calendar_error, why: `Arbeitstag-Kalender: ${s.workday_calendar_error || ""}`, words: "kalender feiertag arbeitstag workday wochenende brückentag termine müll abfall familie urlaub" },
         ...(() => {
           const hd = s.dienste || {};
           const due = (hd.tasks || []).filter((t) => t.left != null && t.left <= 0);
@@ -12942,7 +12942,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           val: s.vacation ? "Urlaub" : s.away ? "abwesend" : "", on: s.vacation, words: "kalender zeitraum stichwort ferien reise abwesend absenken temperatur frostschutz" },
         { g: "Einrichten", id: "weather", val: this._weather()?.temp != null ? `${fmt(this._weather().temp)} °C` : "", icon: "mdi:weather-partly-cloudy", c: "#60a5fa", title: "Wetter",
           sum: `${p.weather_entity ? this._entityName(p.weather_entity) : "Wetter automatisch"}${p.outside_sensor ? ` · Außen: ${this._entityName(p.outside_sensor)}` : ""} · Kälte < ${fmt(p.cold_snap_temp ?? 0)} °C · Sturm ab ${fmt(p.storm_kmh ?? 70, 0)} km/h`,
-          warn: this._wxAlerts().length > 0, words: "wetter außentemperatur sensor prognose sonne kälteeinbruch sturm frost heizgrenze" },
+          warn: !(p.weather_entity || p.outside_sensor || Object.keys(this._hass?.states || {}).some((e) => e.startsWith("weather."))), why: "Keine Wetter-Quelle – Vorheizen, Frost- und Sturmschutz brauchen eine", words: "wetter außentemperatur sensor prognose sonne kälteeinbruch sturm frost heizgrenze" },
         { g: "Einrichten", id: "notify", val: nch ? `${nch} ${nch === 1 ? "Kanal" : "Kanäle"}` : "keine", icon: "mdi:cellphone-message", c: "#0ea5e9", title: "Benachrichtigungen",
           sum: (p.notify_channels || []).length
             ? `${(p.notify_channels || []).map((x) => this._chName(x)).join(", ")}${p.notify_quiet ? ` · Ruhezeit ${p.notify_quiet_from || "22:00"}–${p.notify_quiet_to || "07:00"}` : ""}`
@@ -12963,7 +12963,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           return { g: "System", id: "radio", x: true, icon: "mdi:access-point-network", c: rd.busy ? "#f97316" : "#64748b", title: "Funk-Auslastung",
             val: rd.level != null ? `${fmt(rd.level, 0)} %` : "", sum: rd.level != null ? `${fmt(rd.level, 0)} % · ${rd.busy ? "ausgelastet – Hauswerk drosselt" : `drosselt ab ${fmt(rd.limit ?? 70, 0)} %`} · ${rd.calls_hour ?? s.commands_hour ?? 0} Befehle/Std.${rd.top?.[0]?.hour ? ` · meiste: ${rd.top[0].name}` : ""}`
               : (rd.entities || []).length ? "Sensor gerade ohne Wert" : "Kein Duty-Cycle-Sensor gefunden",
-            warn: !!rd.busy, words: "funk duty cycle homematic ccu auslastung befehle drosseln" };
+            warn: !!rd.busy, why: "Funk stark ausgelastet – Befehle werden gedrosselt", words: "funk duty cycle homematic ccu auslastung befehle drosseln" };
         })(),
         { g: "System", id: "autos", icon: "mdi:robot-confused-outline", c: ((this._status?.dienste?.autos) || []).length ? "#f59e0b" : "#64748b", title: "Automationen aufräumen", sum: ((this._status?.dienste?.autos) || []).length ? `${(this._status?.dienste?.autos).length} doppelt mit Hauswerk · ${(this._status?.dienste?.autos).slice(0, 2).map((a) => a.name).join(", ")}` : "keine Überschneidung mit Hauswerk", val: String(((this._status?.dienste?.autos) || []).length || ""), warn: !!((this._status?.dienste?.autos) || []).length, words: "automation automationen doppelt aufräumen überschneidung abschalten home assistant" },
         { g: "System", id: "backup", icon: "mdi:content-save-move-outline", c: "#0ea5e9", title: "Sicherung",
@@ -12979,7 +12979,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       return [
         ...(hmA.available || hmL.available ? [{ g: "System", id: "hm", icon: "mdi:link-variant", c: hmF.some((f) => f.level === "warn") ? "#f97316" : "#0ea5e9", title: "Homematic-Verknüpfungen",
           sum: [hmA.available ? "Heizwerk" : "", hmL.available ? "Lichtwerk" : ""].filter(Boolean).join(" und ") + " · Direktverknüpfungen aus der CCU", val: hmF.length ? `${hmF.length} Hinweis${hmF.length > 1 ? "e" : ""}` : "ok",
-          warn: hmF.some((f) => f.level === "warn"), words: "homematic ccu direktverknüpfung verknüpfung link peers wandthermostat heizkörper fensterkontakt bewegungsmelder taster licht" }] : []),
+          warn: hmF.some((f) => f.level === "warn"), why: (hmF.find((f) => f.level === "warn") || {}).text || "Direktverknüpfung prüfen", words: "homematic ccu direktverknüpfung verknüpfung link peers wandthermostat heizkörper fensterkontakt bewegungsmelder taster licht" }] : []),
         ...list.filter((r) => r.g === "System"),
       ];
     }
@@ -13032,7 +13032,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       })(),
       { g: G.save, id: "protect", val: `${fmt(p.frost_temp)} °C`, icon: "mdi:snowflake-thermometer", c: "#38bdf8", title: "Fensterpause & Frostschutz", sum: `${fmt(p.frost_temp)} °C bei offenem Fenster und in der Sommerpause`, words: "fenster frost fensterpause" },
       // Anlage
-      { g: G.plant, id: "boiler", val: gap >= 1 ? `+${fmt(gap, 1)} K fehlen` : steep != null ? `Steilheit ${this._stp(steep)}` : s.boiler?.found ? "" : "keine", warn: gap >= 1, icon: "mdi:water-boiler", c: "#f97316", title: "Therme & Heizkurve",
+      { g: G.plant, id: "boiler", val: gap >= 1 ? `+${fmt(gap, 1)} K fehlen` : steep != null ? `Steilheit ${this._stp(steep)}` : s.boiler?.found ? "" : "keine", warn: gap >= 1, why: gap >= 1 ? `Vorlauf reicht nicht – ${fmt(gap, 1)} K fehlen` : "", icon: "mdi:water-boiler", c: "#f97316", title: "Therme & Heizkurve",
         sum: gap >= 1 ? "Einem Raum fehlt Vorlauf – Heizwerk › Therme › Benötigter Vorlauf" : `Beispiel: ${fmt(p.curve_design_flow ?? 55, 0)} °C Vorlauf bei ${fmt(p.curve_design_out ?? -12, 0)} °C außen${s.boiler?.found ? "" : " · keine Therme gefunden"}`,
         words: "therme vaillant heizkurve steilheit vorlauf rücklauf fußbodenheizung fbh heizkreis auslegung" },
       { g: G.plant, id: "heatmeter", val: p.heat_meter ? "gewählt" : "automatisch", icon: "mdi:meter-gas-outline", c: "#f97316", title: "Gaszähler für den Bericht",
@@ -13279,7 +13279,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       return `
         <button class="srow ${r.warn ? "warn" : ""} ${r.off || r.soon ? "off" : ""}" ${attrs}>
           <span class="sr-ic ${String(r.icon).startsWith("logo:") ? "logo" : ""}" style="--c:${r.c}">${modIcon(r.icon)}</span>
-          <span class="sr-t"><b>${esc(r.title)}${r.x ? ` <ha-icon class="sr-x" icon="mdi:school-outline" title="Experteneinstellung"></ha-icon>` : ""}${r.tag ? ` <em class="badge tag">${esc(r.tag)}</em>` : ""}${r.on ? ` <em class="badge ok">AKTIV</em>` : ""}${r.off ? ` <em class="badge">${r.offTxt || "AUTOMATIK AUS"}</em>` : ""}${r.soon ? ` <em class="badge">BALD</em>` : ""}</b>${r.sum ? `<small>${esc(r.sum)}</small>` : ""}</span>
+          <span class="sr-t"><b>${esc(r.title)}${r.x ? ` <ha-icon class="sr-x" icon="mdi:school-outline" title="Experteneinstellung"></ha-icon>` : ""}${r.tag ? ` <em class="badge tag">${esc(r.tag)}</em>` : ""}${r.on ? ` <em class="badge ok">AKTIV</em>` : ""}${r.off ? ` <em class="badge">${r.offTxt || "AUTOMATIK AUS"}</em>` : ""}${r.soon ? ` <em class="badge">BALD</em>` : ""}</b>${r.warn && r.why ? `<small class="sr-why"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>${esc(r.why)}</small>` : ""}${r.sum ? `<small>${esc(r.sum)}</small>` : ""}</span>
           ${r.val != null && r.val !== "" ? `<span class="sr-v ${r.warn ? "warn" : ""}">${esc(r.val)}</span>` : ""}
           ${r.soon ? "" : `<ha-icon class="sr-go" icon="mdi:chevron-right"></ha-icon>`}
         </button>`;
@@ -20871,6 +20871,10 @@ select[data-rwc] { width:100%; padding:10px 12px; border-radius:12px; border:1px
 .sr-t b { font-size:15px; font-weight:600; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .sr-t small { color:var(--muted); font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .srow.warn .sr-t small { color:var(--ct); --c:#f59e0b; }
+.srow.warn { box-shadow:inset 3px 0 0 var(--mc-warn, #f59e0b); background:color-mix(in srgb, var(--mc-warn, #f59e0b) 7%, transparent); }
+.srow.warn .sr-t b { color:var(--mc-warn, #f59e0b); }
+.srow .sr-t small.sr-why { color:var(--mc-warn, #f59e0b) !important; font-weight:600; display:flex; align-items:flex-start; gap:4px; white-space:normal; -webkit-line-clamp:unset; }
+.sr-why ha-icon { --mdc-icon-size:15px; flex:none; margin-top:1px; }
 .sr-go { color:var(--muted); }
 .sheet.pop { height:auto; width:min(580px, calc(100vw - 24px)); z-index:23; }
 #pop .backdrop { z-index:22; }

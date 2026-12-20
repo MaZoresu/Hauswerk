@@ -4315,3 +4315,17 @@ def test_handy_kopf_und_zeilen_lesbar(panel):
     p.view("house")
     ws = p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.sr-t small')).whiteSpace")
     assert ws == "normal", ws
+
+
+def test_einstellungen_pruefen_orange_mit_grund(panel):
+    """Zu prüfende Einstellungen: orange markiert mit Grund; eine amtliche Wetterwarnung ist kein Einstellungs-Problem."""
+    p = panel
+    p.js(f"{EL}._data.settings.persons = []")
+    p.view("house")
+    p.wait(300)
+    row = p.js(f"(() => {{ const r = [...{EL}.shadowRoot.querySelectorAll('.srow.warn')].find((x) => x.innerText.includes('Anwesenheit')); return r ? [r.innerText, getComputedStyle(r.querySelector('.sr-t b')).color] : null; }})()")
+    assert row and "Keine Person gewählt" in row[0], row
+    assert row[1] not in ("rgb(0, 0, 0)", "rgb(255, 255, 255)"), row
+    # Wetterwarnung aktiv, Quelle vorhanden → Wetter nicht „prüfen“
+    wrow = p.js(f"(() => {{ const r = [...{EL}.shadowRoot.querySelectorAll('.srow')].find((x) => x.querySelector('.sr-t b')?.textContent.startsWith('Wetter')); return r ? r.className : ''; }})()")
+    assert "warn" not in wrow, wrow
