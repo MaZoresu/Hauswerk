@@ -6992,3 +6992,48 @@ def test_tagesablauf(hw):
         assert len([c for c in hass.calls if c[0] == "light"]) == n, hass.calls[-3:]
 
     asyncio.run(run())
+
+
+def test_notbetrieb_raumfuehler(hw):
+    """Raumfühler schweigt (60 Min. kein Wert) bzw. ist nicht verfügbar: Temperatur vom Thermostat, sonst feste 19 °C."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("climate.bad", "heat", {"current_temperature": 20.5, "temperature": 22.0}, "Thermostat Bad")
+        hass.set("sensor.bad_t", "21.0", name="Bad Temperatur")
+        log, haus, ctl = await _setup(hw, hass)
+        await ctl.async_save_room({"id": "bad", "name": "Bad", "type": "heizkoerper", "comfort": 22, "eco": 18,
+                                   "climates": ["climate.bad"], "windows": [], "temp_sensor": "sensor.bad_t", "enabled": True,
+                                   "schedule": [{"days": [0, 1, 2, 3, 4, 5, 6], "start": "00:00", "end": "23:59"}]})
+        res = ctl.status()["rooms"]["bad"]
+        assert res["emergency"] is None and res["room_temp"] == 21.0
+        # 61 Min. ohne neuen Wert → Notbetrieb mit dem Fühler des Thermostats
+        NOW[0] += timedelta(minutes=61)
+        hass.set("climate.bad", "heat", {"current_temperature": 20.5, "temperature": 22.0}, "Thermostat Bad")
+        await ctl.async_evaluate()
+        res = ctl.status()["rooms"]["bad"]
+        em = res["emergency"]
+        assert em and em["fallback"] == "thermostat" and em["sensor"] == "sensor.bad_t" and "kein neuer Wert" in em["reason"]
+        assert res["room_temp"] == 20.5 and res["target"] == 22 and "Notbetrieb" in res["cause"]
+        await asyncio.sleep(0)
+        assert any(h["title"] == "Notbetrieb: Raumfühler schweigt" for h in haus.notify_hist)
+        # Fühler nicht verfügbar und kein Thermostat misst → feste 19 °C
+        hass.set("sensor.bad_t", "unavailable", name="Bad Temperatur")
+        hass.set("climate.bad", "heat", {"temperature": 22.0}, "Thermostat Bad")
+        NOW[0] += timedelta(minutes=11)
+        await ctl.async_evaluate()
+        res = ctl.status()["rooms"]["bad"]
+        assert res["emergency"]["fallback"] == "fixed" and res["emergency"]["reason"] == "nicht verfügbar"
+        assert res["target"] == 19.0 and res["room_temp"] is None
+        # Fühler meldet wieder → normal
+        hass.set("sensor.bad_t", "21.2", name="Bad Temperatur")
+        await ctl.async_evaluate()
+        res = ctl.status()["rooms"]["bad"]
+        assert res["emergency"] is None and res["room_temp"] == 21.2 and res["target"] == 22
+        return log
+
+    log = asyncio.run(run())
+    titles = [e["title"] for e in log.entries]
+    assert "Notbetrieb: Raumfühler schweigt" in titles and "Notbetrieb beendet" in titles

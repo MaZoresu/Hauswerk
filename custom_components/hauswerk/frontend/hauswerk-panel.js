@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.99";
+const VERSION = "2026.12.100";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3635,12 +3635,14 @@ class HauswerkPanel extends HTMLElement {
         cp.length && cp.some((v) => v <= 5) ? ["mdi:window-shutter", "var(--mc-shutter)", "Rollladen zu"] : null,
         rs.mode === "manuell" ? ["mdi:hand-back-right-outline", "var(--mc-hand)", "von Hand"] : null,
       ].filter(Boolean);
+      const em = rs.emergency;
+      if (em) flags.unshift(["mdi:thermometer-alert", "var(--mc-warn)", this._emergText(em)]);
       const icon = x.room ? roomIcon(x.room) : x.lights.length ? "mdi:lightbulb-outline" : "mdi:window-shutter";
-      const val = rs.room_temp != null ? `${fmt(rs.room_temp)}°` : x.lights.length ? (lo ? `${lo} an` : "aus") : cp.length ? `${fmt(avg(cp), 0)} %` : "–";
-      const sub = [rs.humidity != null ? `${fmt(rs.humidity, 0)} %` : "", rs.target != null ? `Soll ${fmt(rs.target)}°` : "", rs.room_temp == null && x.lights.length ? `${x.lights.length} ${x.lights.length === 1 ? "Licht" : "Lichter"}` : ""].filter(Boolean).join(" · ");
-      return `<button class="mc-tile mc-room ${lo || rs.heating ? "on" : ""}" data-action="pop-open" data-pop="mcroom:${esc(x.name)}">
+      const val = rs.room_temp != null ? `${em ? "≈" : ""}${fmt(rs.room_temp)}°` : em ? "–" : x.lights.length ? (lo ? `${lo} an` : "aus") : cp.length ? `${fmt(avg(cp), 0)} %` : "–";
+      const sub = [em ? "Notbetrieb" : "", rs.humidity != null ? `${fmt(rs.humidity, 0)} %` : "", rs.target != null ? `Soll ${fmt(rs.target)}°` : "", rs.room_temp == null && x.lights.length ? `${x.lights.length} ${x.lights.length === 1 ? "Licht" : "Lichter"}` : ""].filter(Boolean).join(" · ");
+      return `<button class="mc-tile mc-room ${lo || rs.heating ? "on" : ""} ${em ? "emerg" : ""}" data-action="pop-open" data-pop="mcroom:${esc(x.name)}"${em ? ` title="${esc(this._emergText(em))}"` : ""}>
         <span class="mc-rh"><ha-icon class="mc-ri" icon="${icon}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${t}"></ha-icon>`).join("")}</span></span>
-        <span class="mc-n">${esc(x.name)}</span><b class="mc-v">${val}</b>${sub ? `<small>${esc(sub)}</small>` : ""}${x.room?.temp_sensor && rs.room_temp != null ? this._spark(x.room.temp_sensor, "var(--mc-heat)") : ""}</button>`;
+        <span class="mc-n">${esc(x.name)}</span><b class="mc-v">${val}</b>${sub ? `<small>${esc(sub)}</small>` : ""}${x.room?.temp_sensor && rs.room_temp != null && !em ? this._spark(x.room.temp_sensor, "var(--mc-heat)") : ""}</button>`;
     };
     const floors = [...new Set(rooms.map((x) => x.fl.floor))];
     const roomHtml = floors.map((fl) => `${floors.length > 1 ? `<div class="mc-sub">${FL[fl] ?? `Ebene ${fl}`}</div>` : ""}<div class="mc-grid">${rooms.filter((x) => x.fl.floor === fl).map(roomTile).join("")}</div>`).join("");
@@ -4464,12 +4466,14 @@ class HauswerkPanel extends HTMLElement {
         fc ? [fc[0], "var(--mc-heat)", fc[3]] : null,
         ["manuell", "boost"].includes(mode) ? ["mdi:hand-back-right-outline", "var(--mc-hand)", "von Hand"] : null,
       ].filter(Boolean);
+      const em = s.emergency;
+      if (em) flags.unshift(["mdi:thermometer-alert", "var(--mc-warn)", this._emergText(em)]);
       const diff = s.room_temp != null && s.target != null ? s.room_temp - s.target : null;
-      return `<button class="mc-tile mc-heat-t ${s.heating ? "on" : ""} ${mode === "aus" ? "off" : ""}" style="--mc:var(--mc-heat); --mm:${m.c}" data-action="room-quick" data-id="${room.id}">
+      return `<button class="mc-tile mc-heat-t ${s.heating ? "on" : ""} ${mode === "aus" ? "off" : ""} ${em ? "emerg" : ""}" style="--mc:var(--mc-heat); --mm:${m.c}" data-action="room-quick" data-id="${room.id}"${em ? ` title="${esc(this._emergText(em))}"` : ""}>${em ? `<span class="em-badge">Notbetrieb</span>` : ""}
         <span class="mc-rh"><ha-icon class="mc-ri" icon="${esc(roomIcon(room))}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(room.name)}</span>
-        <span class="mc-ht"><b class="mc-v">${fmt(s.room_temp)}°</b><span class="mc-soll ${diff != null && diff <= -0.5 ? "low" : ""}">${s.target != null ? `${fmt(s.target)}°` : "–"}</span></span>
-        <small class="mc-mode"><i></i>${esc(s.mode_label || "Automatik aus")}${info?.text && !String(info.text).startsWith(s.mode_label || "") ? ` · ${esc(info.text)}` : ""}</small>
+        <span class="mc-ht"><b class="mc-v">${em && s.room_temp != null ? "≈" : ""}${fmt(s.room_temp)}°</b><span class="mc-soll ${diff != null && diff <= -0.5 ? "low" : ""}">${s.target != null ? `${fmt(s.target)}°` : "–"}</span></span>
+        <small class="mc-mode"><i></i>${em ? `<b class="em-t">${em.fallback === "fixed" ? "feste 19 °C" : "Wert vom Thermostat"}</b>` : esc(s.mode_label || "Automatik aus")}${!em && info?.text && !String(info.text).startsWith(s.mode_label || "") ? ` · ${esc(info.text)}` : ""}</small>
         ${info?.blocks ? `<span class="mc-tl">${this._dayBar(info.blocks, room, day, true, this._preLead(room, s), this._awayInfo(room), this._todaySegs(s))}</span>` : ""}
       </button>`;
     };
@@ -4793,6 +4797,11 @@ class HauswerkPanel extends HTMLElement {
       </article>`;
   }
 
+  _emergText(em) {
+    const since = em.since ? new Date(em.since * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+    const how = em.fallback === "fixed" ? "kein Thermostat misst – Thermostate regeln selbst auf 19 °C" : "Temperatur vom Thermostat";
+    return `Notbetrieb${since ? ` seit ${since}` : ""}: Raumfühler ${em.sensor_name || em.sensor} ${em.reason} – ${how}`;
+  }
   _roomCard(room) {
     if (!(room.climates || []).length) return this._roomSetup(room);
     const s = this._status?.rooms?.[room.id] || {};
@@ -4822,7 +4831,10 @@ class HauswerkPanel extends HTMLElement {
     if (hum) icons.push(si(hum.i, hum.t ? hum.c : "var(--muted)", `Luftfeuchte ${fmt(s.humidity, 0)} %${hum.t ? " – " + hum.t : ""}`, `${fmt(s.humidity, 0)} %`));
     const tr = !["aus", "fenster", "sommer", "entkalken", "warm", "boost"].includes(mode) ? trend(s.room_temp, s.target) : null;
     // Genau ein Hinweis, der wichtigste zuerst
+    const em = s.emergency;
+    if (em) icons.unshift(si("mdi:thermometer-alert", "var(--mc-warn, #f59e0b)", this._emergText(em)));
     const note = (() => {
+      if (em) return `<div class="room-note emerg"><ha-icon icon="mdi:thermometer-alert"></ha-icon><span>${esc(this._emergText(em))}</span></div>`;
       if (!(room.climates || []).length) return `<div class="room-note warn"><ha-icon icon="mdi:alert-outline"></ha-icon>Kein Thermostat zugeordnet${this._admin ? `<span class="grow"></span><button class="link" data-action="room-edit" data-id="${room.id}" data-rtab="devices">Zuordnen</button>` : ""}</div>`;
       if (mode === "manuell" && until) return `<div class="room-note"><ha-icon icon="mdi:hand-back-right-outline"></ha-icon>Manuell bis ${until}<span class="grow"></span><button class="link" data-action="ovr-reset" data-id="${room.id}">Zurück zum Plan</button></div>`;
       if (mode === "boost" && until) return `<div class="room-note boost"><ha-icon icon="mdi:rocket-launch-outline"></ha-icon>Boost bis ${until}<span class="grow"></span><button class="link" data-action="ovr-reset" data-id="${room.id}">Beenden</button></div>`;
@@ -4847,7 +4859,7 @@ class HauswerkPanel extends HTMLElement {
         </details>`
       : "";
     return `
-      <article class="room tap ${mode === "aus" ? "off" : ""}" id="room-${room.id}" style="--rc:${this._roomColor(room.id)}" data-action="room-quick" data-id="${room.id}" title="Tippen für manuelle Änderungen">
+      <article class="room tap ${mode === "aus" ? "off" : ""} ${em ? "emerg" : ""}" id="room-${room.id}" style="--rc:${this._roomColor(room.id)}" data-action="room-quick" data-id="${room.id}" title="Tippen für manuelle Änderungen">
         <div class="room-head">
           <div class="room-ic">
             <ha-icon icon="${esc(roomIcon(room))}"></ha-icon>
@@ -4860,7 +4872,7 @@ class HauswerkPanel extends HTMLElement {
         </div>
         <div class="room-body">
           <div class="room-now">
-            <div class="room-temp">${fmt(s.room_temp)}<span>°C</span></div>
+            ${em ? `<span class="em-badge">Notbetrieb</span>` : ""}<div class="room-temp" ${em ? `title="Temperatur vom Thermostat – Raumfühler schweigt"` : ""}>${em && s.room_temp != null ? "≈" : ""}${fmt(s.room_temp)}<span>°C</span></div>
             ${tr ? `<div class="trend" style="--c:${tr.c}"><ha-icon icon="${tr.i}"></ha-icon>${tr.t}</div>` : ""}
           </div>
           <div class="room-set">
@@ -19521,6 +19533,13 @@ span.mc-chip { cursor:default; }
 .room-t small { display:inline-flex; align-items:center; gap:4px; }
 .room-t small ha-icon { --mdc-icon-size:13px; }
 .room.off { opacity:.62; }
+.mc-heat-t.emerg .em-badge { top:auto; bottom:auto; top:10px; right:auto; left:50%; transform:translateX(-50%); }
+.mc-mode .em-t { color:#fbbf24; font-weight:600; }
+.room.emerg, .mc-room.emerg, .mc-heat-t.emerg { border:1.5px dashed #f59e0b; box-shadow:0 0 0 3px color-mix(in srgb, #f59e0b 14%, transparent) inset; position:relative; }
+.room.emerg .room-temp, .mc-room.emerg .mc-v, .mc-heat-t.emerg .mc-v { color:#fbbf24; font-style:italic; }
+.em-badge { position:absolute; top:8px; right:10px; font-size:10.5px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:#1f1300; background:#f59e0b; border-radius:999px; padding:2px 8px; z-index:1; }
+.room .em-badge { position:static; display:inline-block; margin-bottom:4px; }
+.room-note.emerg { background:color-mix(in srgb, #f59e0b 18%, transparent); }
 .room.off .room-temp { color:var(--muted); }
 .trend { display:inline-flex; align-items:center; gap:4px; margin-top:6px; font-size:12px; font-weight:600; color:var(--ct); }
 .trend ha-icon { --mdc-icon-size:15px; }

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.100 – 20. Dezember 2026
+
+- **Heizwerk: Notbetrieb, wenn der Raumfühler schweigt.** Schickt der eingetragene Raumfühler seit 60 Minuten keinen neuen Wert (und meldet sich auch sonst nichts an seinem Gerät, z. B. Feuchte oder Funk) oder ist er seit 10 Minuten nicht verfügbar, regelt Heizwerk mit der Temperatur der Thermostate weiter, statt auf dem letzten Wert stehen zu bleiben. Misst auch kein Thermostat, regeln die Thermostate selbst auf feste 19 °C (Frostschutz, Urlaub, Abwesend, Sommerpause und Fensterpause bleiben, wie sie sind). Die Kalibrierung pausiert so lange. Beginn und Ende stehen im Protokoll, dazu eine Nachricht „Notbetrieb: Raumfühler schweigt“ (Benachrichtigungsart „Thermostat nicht erreichbar“); meldet der Fühler wieder, geht alles von selbst zurück.
+- **Notbetrieb an den Raumkacheln sichtbar:** orange gestrichelter Rahmen, Symbol Thermometer mit Warnzeichen, Temperatur kursiv mit „≈“ – in Heizwerk mit Badge „Notbetrieb“ und „Wert vom Thermostat“ bzw. „feste 19 °C“, auf der Raumseite mit Hinweis (seit wann, welcher Fühler, warum), auf der Startseite mit „Notbetrieb“ unter der Temperatur.
+
 ## 2026.12.99 – 20. Dezember 2026
 
 - Bildschirmschoner: Der Wetter-Satz („Heute bis 6 °C, heute Nacht …“) entfällt – neben dem Wettersymbol steht nur noch die aktuelle Temperatur, darunter die stündliche Vorhersage.

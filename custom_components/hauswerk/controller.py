@@ -121,6 +121,9 @@ OWN_CHANGE_GRACE = 20  # Sekunden, in denen Änderungen am Thermostat als eigene
 PENDING_GRACE = 900  # Sekunden: so lange gilt der alte Wert nach einem Befehl als verzögerte Rückmeldung
 VALVE_INTERVAL = 300  # Sekunden zwischen zwei Ventilstellungen
 CALIBRATION_WORDS = ("calibration", "offset", "kalibrier")
+EMERG_STALE_S = 60 * 60     # Raumfühler ohne neuen Wert → Notbetrieb
+EMERG_UNAVAIL_S = 10 * 60   # Raumfühler nicht verfügbar → Notbetrieb (kurze Aussetzer überbrücken)
+EMERG_FIXED_T = 19.0        # kein Fühler liefert: Thermostate regeln selbst auf diese Temperatur
 VALVE_WORDS = ("valve", "position", "opening", "ventil")
 CONFLICT_WRITES = 3  # so viele fremde Befehle ...
 CONFLICT_WINDOW = 2 * 3600  # ... innerhalb dieser Zeit gelten als zweite Regelung
@@ -1378,9 +1381,45 @@ class Heizen:
             return min(opened), None
         return None, (max(closed) if closed else None)
 
-    def _room_values(self, room: dict) -> tuple[float | None, float | None]:
+    def _sensor_emergency(self, room: dict, rt: dict, now: float) -> dict | None:
+        """Notbetrieb: Raumfühler nicht verfügbar (≥ EMERG_UNAVAIL_S) bzw. seit EMERG_STALE_S kein neuer Wert."""
+        sensor = room.get("temp_sensor")
+        if not sensor:
+            rt.pop("emerg_seen", None)
+            return None
+        st = self.hass.states.get(sensor)
+        val = _float(st.state) if st is not None else None
+        if st is None or val is None:
+            if st is not None and st.last_changed is not None:
+                since = st.last_changed.timestamp()
+            else:
+                since = rt.setdefault("emerg_seen", now)
+            if now - since < EMERG_UNAVAIL_S:
+                return None
+            reason = "gibt es nicht (mehr)" if st is None else "nicht verfügbar"
+        else:
+            rt.pop("emerg_seen", None)
+
+            def seen(x) -> float:
+                ts = getattr(x, "last_reported", None) or getattr(x, "last_updated", None) or getattr(x, "last_changed", None)
+                return ts.timestamp() if ts is not None else now
+
+            since = seen(st)
+            if now - since < EMERG_STALE_S:
+                return None
+            # Manche Integrationen schreiben einen gleichbleibenden Wert nicht neu: meldet sich das Gerät sonst (Feuchte,
+            # Funk, Batterie), lebt der Fühler noch.
+            for sib in geraet.siblings(self.hass, sensor):
+                sst = self.hass.states.get(sib)
+                if sst is not None and sst.state not in ("unavailable", "unknown") and now - seen(sst) < EMERG_STALE_S:
+                    return None
+            reason = f"seit {int((now - since) // 60)} Min. kein neuer Wert"
+        name = (st.attributes.get("friendly_name") or getattr(st, "name", None)) if st is not None else None
+        return {"sensor": sensor, "sensor_name": name or sensor, "reason": reason, "since": round(since)}
+
+    def _room_values(self, room: dict, skip_sensor: bool = False) -> tuple[float | None, float | None]:
         temp = None
-        if room.get("temp_sensor"):
+        if room.get("temp_sensor") and not skip_sensor:
             state = self.hass.states.get(room["temp_sensor"])
             temp = _float(state.state) if state else None
         if temp is None:
@@ -1653,7 +1692,11 @@ class Heizen:
         for room_id, stored_room in list(self.rooms.items()):
             room = self._effective_room(stored_room)
             rt = self._rt(room_id)
-            room_temp, humidity = self._room_values(room)
+            emerg = self._sensor_emergency(room, rt, now)
+            room_temp, humidity = self._room_values(room, skip_sensor=emerg is not None)
+            if emerg is not None:
+                emerg["fallback"] = "thermostat" if room_temp is not None else "fixed"
+            rt["emerg"] = emerg
             self._sample(rt, "temps", room_temp, now)
             self._sample(rt, "hums", humidity, now)
             self._sample(rt, "ahs", round(abs_humidity(room_temp, humidity), 2) if room_temp is not None and humidity is not None else None, now)
@@ -1721,6 +1764,12 @@ class Heizen:
                 schedule_next_on=schedule_next_on,
                 solar_drop=solar,
             )
+            if emerg is not None and emerg["fallback"] == "fixed" and not paused and result.get("target") is not None \
+                    and not result.get("hvac_off") and result["mode"] not in ("frost", "urlaub", "abwesend", "sommer", "manuell", "boost", "entkalken"):
+                result["target"] = EMERG_FIXED_T
+                result["cause"] = f"Notbetrieb: kein Fühler liefert eine Temperatur – Thermostate regeln selbst auf {self._t(EMERG_FIXED_T)} °C"
+            elif emerg is not None:
+                result["cause"] = (result.get("cause") or "") + " · Notbetrieb: Temperatur vom Thermostat"
             if solar and "Sonne erwartet" in (result.get("cause") or ""):
                 rt["solar_min"] = rt.get("solar_min", 0) + 1
             rt["sun"] = solar if "Sonne erwartet" in (result.get("cause") or "") else 0
@@ -1787,6 +1836,8 @@ class Heizen:
                 cold_radiator={"minutes": int((now - run["since"]) // 60), "valve": valve,
                                "rise": round(room_temp - run["t0"], 1)} if cold else None,
             )
+            result["emergency"] = emerg
+            self._emerg_notice(room_id, room, emerg)
             self._cold_notice(room_id, room, result)
             for c in result["conflicts"]:
                 if f"conflict:{c['id']}" not in self._flags:
@@ -2422,7 +2473,7 @@ class Heizen:
 
     async def _calibrate(self, room: dict, rt: dict, room_temp: float | None, now: float, entity_id: str) -> None:
         """Offset des Thermostats so setzen, dass es die Temperatur des Raumsensors misst."""
-        if not room.get("calibration") or not room.get("temp_sensor") or self.haus.radio_busy:
+        if not room.get("calibration") or not room.get("temp_sensor") or self.haus.radio_busy or rt.get("emerg"):
             return
         interval = float(self.settings.get("calibration_interval") or 10) * 60
         if now - rt["calib_at"].get(entity_id, 0) < interval:
@@ -2592,6 +2643,22 @@ class Heizen:
         self.haus.radio_retry = out
 
     # ------------------------------------------------------------ Kalte Heizkörper
+    def _emerg_notice(self, room_id: str, room: dict, emerg: dict | None) -> None:
+        """Notbetrieb beginnt/endet: Protokoll und Nachricht (Art „Thermostat nicht erreichbar“)."""
+        key = f"emerg:{room_id}"
+        name = room.get("name") or room_id
+        if emerg is not None:
+            how = ("Hauswerk regelt mit dem Fühler des Thermostats weiter" if emerg["fallback"] == "thermostat"
+                   else f"kein Thermostat misst – Thermostate regeln selbst auf {self._t(EMERG_FIXED_T)} °C")
+            text = f"{name}: Raumfühler {emerg['sensor_name']} {emerg['reason']} – {how}. Batterie bzw. Funk des Fühlers prüfen."
+            if self._flags.get(key) != emerg["fallback"]:
+                self._flags[key] = emerg["fallback"]
+                self.log.add("health", "Notbetrieb: Raumfühler schweigt", text, room_id, name)
+            self.haus.notify(key, "offline", "Notbetrieb: Raumfühler schweigt", text, room_id, name)
+        elif self._flags.pop(key, None) is not None:
+            self.log.add("health", "Notbetrieb beendet", "Raumfühler meldet wieder – Hauswerk regelt wie gewohnt", room_id, name)
+            self.haus.clear(key)
+
     def _cold_notice(self, room_id: str, room: dict, result: dict) -> None:
         cold = result.get("cold_radiator")
         key = f"cold:{room_id}"

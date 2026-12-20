@@ -4100,3 +4100,29 @@ def test_wartung_automationen_pruefen(panel):
     p.wait(200)
     assert not p.has('#pop input[data-set="hd_ent_ha"]')
     p.ok("Wartung einstellen")
+
+
+def test_notbetrieb_raumkachel(panel):
+    """Notbetrieb: Raumkarte in Heizwerk und Raumkachel der Startseite gestrichelt orange, Badge, ≈ vor der Temperatur."""
+    p = panel
+    em = "{ sensor: 'sensor.wz_t', sensor_name: 'Fühler Wohnzimmer', reason: 'seit 75 Min. kein neuer Wert', since: Date.now() / 1000 - 4500, fallback: 'thermostat' }"
+    p.js(f"() => {{ const e = {EL}; e._status.rooms.a1 = {{ ...e._status.rooms.a1, emergency: {em}, room_temp: 20.5 }}; e._memoGen++; }}")
+    p.view("overview")
+    assert p.has('.mc-heat-t.emerg[data-id="a1"] .em-badge'), "Heizwerk: Kachel ohne Notbetrieb"
+    assert p.js(f"{EL}.shadowRoot.querySelector('.mc-heat-t.emerg .mc-v').innerText").startswith("≈")
+    assert "Wert vom Thermostat" in p.js(f"{EL}.shadowRoot.querySelector('.mc-heat-t.emerg .mc-mode').innerText")
+    assert not p.has('.mc-heat-t.emerg[data-id="b2"]')
+    # Raumseite: Karte mit Hinweis
+    p.js(f"() => {{ {EL}._roomId = 'a1'; {EL}._setView('room'); }}")
+    p.wait(300)
+    assert p.has("#room-a1.emerg .em-badge"), "Badge fehlt an der Raumkarte"
+    assert p.js(f"{EL}.shadowRoot.querySelector('#room-a1 .room-temp').innerText").startswith("≈")
+    note = p.js(f"{EL}.shadowRoot.querySelector('#room-a1 .room-note.emerg').innerText")
+    assert "Notbetrieb" in note and "Fühler Wohnzimmer" in note and "Thermostat" in note
+    p.view("start")
+    assert "Notbetrieb" in p.js(f"{EL}.shadowRoot.querySelector('.mc-room.emerg small').innerText"), "Startseite: Kachel ohne Notbetrieb"
+    assert p.js(f"{EL}.shadowRoot.querySelector('.mc-room.emerg .mc-v').innerText").startswith("≈")
+    # wieder normal
+    p.js(f"() => {{ const e = {EL}; e._status.rooms.a1 = {{ ...e._status.rooms.a1, emergency: null }}; e._memoGen++; }}")
+    p.view("overview")
+    assert not p.has(".mc-heat-t.emerg") and not p.has(".em-badge")
