@@ -919,7 +919,7 @@ class Dienste:
             since = f"seit {h:.0f} Std." if h >= 1 else "seit kurzem"
             if h >= 48:
                 since = f"seit {h / 24:.0f} Tagen"
-            out.append({"id": f"auto:ent:{b['entity']}", "name": f"Entität nicht verfügbar: {b['name']}", "icon": "mdi:link-variant-off",
+            out.append({"id": f"auto:ent:{b['entity']}", "name": f"Entität nicht verfügbar: {b['name']}", "ent_name": b["name"], "icon": "mdi:link-variant-off",
                         "auto": True, "dev": True, "left": 0, "entity": b["entity"], "group": "ent",
                         "note": f"{b['entity']} {b['state']} {since} · genutzt in {', '.join(b['where'][:2])}{' …' if len(b['where']) > 2 else ''}"})
         return out
@@ -1034,7 +1034,23 @@ class Dienste:
         """Fällige eigene Aufgaben melden (Benachrichtigungen › Hauswerk › Wartung) – an die zuständige Person, wenn gewählt."""
         today = dt_util.now().date()
         local = dt_util.now()
-        for t in self.tasks():
+        tasks = self.tasks()
+        # nicht verfügbare Entitäten: eine gemeinsame Nachricht statt je Entität
+        ents = [t for t in tasks if t.get("group") == "ent" and t.get("left") == 0]
+        for t in tasks:
+            if t.get("group") == "ent":
+                self.haus.clear(f"maint:{t['id']}")
+        ids = {t["id"] for t in ents}
+        if ids != getattr(self, "_ent_told", set()):
+            self.haus.clear("maint:ent")  # andere Entitäten als zuletzt → neue Nachricht (ersetzt die alte auf dem Handy)
+            self._ent_told = ids
+        if ents:
+            names = list(dict.fromkeys(t.get("ent_name") or t["name"] for t in ents))
+            self.haus.notify("maint:ent", "maint", "Entität nicht verfügbar",
+                             ", ".join(names[:8]) + (f" und {len(names) - 8} weitere" if len(names) > 8 else ""))
+        for t in tasks:
+            if t.get("group") == "ent":
+                continue
             if t.get("dev") and not t.get("bat"):
                 key = f"maint:{t['id']}"
                 if t.get("left") == 0:

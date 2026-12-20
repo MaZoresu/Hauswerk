@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.97 – 20. Dezember 2026
+
+- Nicht verfügbare Entitäten werden gesammelt gemeldet: im Morgen-Briefing eine Zeile „Entität nicht verfügbar: Fensterlampe Küche, Fensterlampe Wohnzimmer, …“ (statt bei jeder einzeln „Entität nicht verfügbar:“ unter „Wartung fällig“), als Nachricht eine gemeinsame „Entität nicht verfügbar“ mit allen Namen – kommt eine dazu oder fällt eine weg, ersetzt eine neue Nachricht die alte.
+
 ## 2026.12.96 – 19. Dezember 2026
 
 - Mesh-Grafik: Switches (z. B. der PoE-Switch), die die FRITZ!Box in ihrer Mesh-Übersicht mit aufführt, erscheinen nicht mehr als Repeater – dort stehen nur noch echte Mesh-Repeater.

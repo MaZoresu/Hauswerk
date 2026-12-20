@@ -235,7 +235,11 @@ class Briefing:
             types = list(dict.fromkeys(e["type"] for e in self.haus.waste() if e.get("date") == d.isoformat()))
             if types:
                 out.append((lvl, f"{word} Müllabfuhr: {_names(types)}"))
-        due = [t["name"] for t in self.hd.tasks() if t.get("left") is not None and t["left"] <= 0]
+        tasks = [t for t in self.hd.tasks() if t.get("left") is not None and t["left"] <= 0]
+        due = [t["name"] for t in tasks if t.get("group") != "ent"]
+        ents = [t.get("ent_name") or t["name"] for t in tasks if t.get("group") == "ent"]
+        if ents:  # nicht verfügbare Entitäten gesammelt in einer Zeile
+            out.append((TODO, "Entität nicht verfügbar: " + _names(ents, 5)))
         if due:
             out.append((TODO, "Wartung fällig: " + _names(due)))
         return out

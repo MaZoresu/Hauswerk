@@ -6782,7 +6782,21 @@ def test_vergebene_entitaet_nicht_verfuegbar(hw):
         assert t["left"] == 0 and t["dev"]
         hd._check_tasks()
         await asyncio.sleep(0)
-        assert any("Entität nicht verfügbar: Wetter Zuhause" in (h.get("message") or h.get("msg") or str(h)) for h in haus.notify_hist), haus.notify_hist
+        hist = [h for h in haus.notify_hist if "Entität nicht verfügbar" in str(h)]
+        assert len(hist) == 1 and "Wetter Zuhause" in str(hist[0]) and "Wartung fällig" not in str(hist[0]), hist
+        # zweite Entität: eine gemeinsame Nachricht mit beiden
+        hass.set("climate.bad", "unavailable", {}, "Thermostat Bad")
+        hass.st["climate.bad"].last_changed = NOW[0] - timedelta(hours=2)
+        hd.settings["hd_extra_test"] = ["climate.bad"]
+        hd._ent_used = None
+        hd._check_tasks()
+        last = [h for h in haus.notify_hist if "Entität nicht verfügbar" in str(h)][-1]
+        assert "Thermostat Bad" in str(last) and "Wetter Zuhause" in str(last), last
+        B = importlib.import_module("hw.briefing")
+        br = B.Briefing(hd)._waste()
+        assert ("Entität nicht verfügbar: Thermostat Bad, Wetter Zuhause" in [t for _l, t in br]), br
+        hd.settings.pop("hd_extra_test")
+        hd._ent_used = None
         # Erledigt → einen Tag Ruhe
         await hd.async_task_done("auto:ent:weather.home", by="Jens")
         assert not [x for x in hd.tasks() if x["id"] == "auto:ent:weather.home"]
