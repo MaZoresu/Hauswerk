@@ -4184,7 +4184,15 @@ def test_rollwerk_garagentore(panel):
     p.wait(300)
     assert not p.js(f"{EL}._rwCovers().some((c) => c.id === 'cover.garagentor')")
     assert p.has(".gt-card .gt-row")
-    # Einstellungen: eigenes Feld für Garagentore
+    # Einstellungen: eigenes Feld für Garagentore (auch in „Welche Rollläden?“)
     p.js(f"() => {EL}._openPop('rwcovers')")
     p.wait(300)
     assert "Garagentore" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
+    # sichtbarer Eintrag „Garagentore“ auf der Rollwerk-Einstellungsseite
+    p.view("shutset")
+    p.wait(300)
+    assert p.has('[data-pop="rwgates"]'), "Eintrag Garagentore fehlt auf der Einstellungsseite"
+    p.click('[data-pop="rwgates"]')
+    p.wait(300)
+    assert p.has('#pop [data-key="rw_gates"], #pop .picker') and "nie selbst" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.104";
+const VERSION = "2026.12.105";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -703,7 +703,7 @@ const RW_SHADE_SUGGEST = {
 };
 const RW_TIME_DEFAULTS = { up_early: "06:00", up_late: "08:00", up_early_we: "07:00", up_late_we: "08:00", down_early: "16:00", down_late: "22:00",
   down_early_we: "16:00", down_late_we: "22:00", stage1_time: "18:00", reset_time: "00:01" };
-const RW_POPS = ["rwcovers", "rwstorm", "rwrecovery", "rwcal", "rwlock", "rwscenes", "rwlearn", "rwheat"];
+const RW_POPS = ["rwgates", "rwcovers", "rwstorm", "rwrecovery", "rwcal", "rwlock", "rwscenes", "rwlearn", "rwheat"];
 const RW_SECTIONS = [
   ["tag", "Tagesablauf", "mdi:weather-sunset", "#f59e0b"], ["shade", "Sonnenschutz", "mdi:sun-thermometer-outline", "#f97316", "shading"],
   ["vent", "Fenster & Lüften", "mdi:window-open-variant", "#22c55e"], ["exc", "Ausnahmen", "mdi:account-clock-outline", "#a78bfa"],
@@ -10801,6 +10801,9 @@ class HauswerkPanel extends HTMLElement {
     const profiles = this._rwProfiles();
     const rows = [
       { g: "Rollläden", id: "cwiz", hidden: true, icon: "mdi:auto-fix", c: "#0ea5e9", title: "Rollladen hinzufügen", sum: "Assistent: Richtung, Fensterkontakt, Raum und Profil in sechs Schritten", words: "assistent neu hinzufügen rollladen" },
+      (() => { const gates = this._rwGates(); return { g: "Rollläden", id: "rwgates", icon: "mdi:garage-variant", c: "#64748b", title: "Garagentore",
+        val: gates.length ? String(gates.length) : "", sum: gates.length ? `${gates.map((x) => x.name).join(", ")} · nur von Hand, nie automatisch` : "Tore hinzufügen – Rollwerk zeigt sie mit Auf, Stopp, Zu, fährt sie aber nie selbst",
+        words: "garage garagentor tor einfahrt hoftor gate hinzufügen" }; })(),
       { g: "Rollläden", id: "rwcovers", hidden: true, icon: "mdi:window-shutter-settings", c: "#0ea5e9", title: "Welche Rollläden?",
         sum: covers.length ? `${covers.length} gewählt` : "Noch keine gewählt", warn: !covers.length, words: "rollladen rollo jalousie auswahl geräte" },
       ...covers.map((c) => ({
@@ -10847,6 +10850,10 @@ class HauswerkPanel extends HTMLElement {
     const s = this._rwStatus || {};
     const row = (k, title, sub, value, text, ctl) => this._setRow(k, title, sub, value, text, ctl);
     switch (id) {
+      case "rwgates":
+        return { icon: "mdi:garage-variant", c: "#64748b", title: "Garagentore", sub: "Rollwerk",
+          body: `<p class="muted">Gewählte Tore erscheinen auf der Rollwerk-Seite als eigene Karte mit Zustand, Öffnung in % (aus der Position des Tors oder einem Sensor „Name des Tors Lage“) und den Knöpfen Auf, Stopp, Zu. Rollwerk fährt Tore nie selbst – keine Zeiten, keine Beschattung, kein Hitze-, Sturm- oder Brandschutz.</p>
+            <div class="field"><span><ha-icon icon="mdi:garage-variant"></ha-icon> Garagentore</span>${this._picker("rw_gates", p.rw_gates || [])}</div>` };
       case "rwcovers":
         return { icon: "mdi:window-shutter-settings", c: "#0ea5e9", title: "Welche Rollläden?", sub: "Rollwerk",
           body: `<p class="muted">Gewählte Rollläden fährt Rollwerk nach ihrem Profil. Profil und Fensterkontakte stellst du danach je Rollladen ein. Gruppen wie „Alle Rollläden“ besser weglassen.</p>
@@ -13330,10 +13337,13 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         <span class="rw-tags"><em class="badge tag">${esc(prof)}</em>${icons.map(([i, t]) => `<ha-icon icon="${i}" title="${t}"></ha-icon>`).join("")}</span></button>`;
     };
     const add = this._admin ? `<button class="hs-room add" data-action="pop-open" data-pop="cwiz"><ha-icon icon="mdi:plus"></ha-icon><b>Rollladen hinzufügen</b><small>Assistent in sechs Schritten</small></button>` : "";
+    // Garagentore: eigene Auswahl – Rollwerk zeigt sie mit Auf/Stopp/Zu, fährt sie aber nie selbst
+    const gatesNow = this._rwGates();
+    const gateTile = this._admin ? `<button class="hs-room add" data-action="pop-open" data-pop="rwgates"><ha-icon icon="mdi:garage-variant"></ha-icon><b>${gatesNow.length ? `Garagentore (${gatesNow.length})` : "Garagentor hinzufügen"}</b><small>${gatesNow.length ? esc(gatesNow.map((g) => g.name).join(", ")) : "nur von Hand, nie automatisch"}</small></button>` : "";
     const head = (t, n, extra = "") => `<div class="sg-h">${t}${n != null ? `<span class="count">${n}</span>` : ""}<span class="grow"></span>${extra}</div>`;
     const coversHtml = `<section class="card sgroup">${head("Rollläden", covers.length, this._admin ? `<button class="link" data-action="pop-open" data-pop="rwcovers"><ha-icon icon="mdi:format-list-checks"></ha-icon>Auswahl</button>` : "")}
       ${Object.entries(byRoom).sort(([a], [b]) => a.localeCompare(b, "de")).map(([room, list]) => `<div class="lbl rw-room-h">${esc(room)}</div><div class="hs-rooms">${list.map(coverCard).join("")}</div>`).join("")}
-      ${add ? `<div class="hs-rooms" style="margin-top:10px">${add}</div>` : ""}</section>`;
+      ${add ? `<div class="hs-rooms" style="margin-top:10px">${add}${gateTile}</div>` : ""}</section>`;
     const profs = this._rwProfiles();
     const profCard = (x) => {
       const used = covers.filter((c) => (c.cfg.profile || "standard") === x.id);
