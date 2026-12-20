@@ -7330,3 +7330,26 @@ def test_kindersicherung_bediensperre(hw):
     log = asyncio.run(run())
     titles = [e["title"] for e in log.entries]
     assert "Kindersicherung an" in titles and "Kindersicherung aufgehoben" in titles and "Kindersicherung aus" in titles
+
+
+def test_briefing_geburtstage(hw):
+    """Morgen-Briefing: eigene Zeile „Heute Geburtstag: …“ (ohne Symbol), Jahres-/Todestage in „Heute: …“, Rest unter „Termine“."""
+    B = importlib.import_module("hw.briefing")
+    assert B.event_kind("🎂 Smilla (6)") == "birthday" and B.event_kind("Oma", "calendar.geburtstage") == "birthday"
+    assert B.event_kind("💍 Hochzeitstag Mutti & Vati (44.)", "calendar.geburtstage") == "anniversary"
+    assert B.event_kind("🕯️ Todestag Opi (2015)", "calendar.geburtstage") == "memorial" and B.event_kind("Zahnarzt") == "event"
+    assert B.clean_title("Geburtstag von Oma", "birthday") == "Oma" and B.clean_title("🎂 Smilla (6)", "birthday") == "Smilla (6)"
+    events = {"calendar.geburtstage": {"events": [{"start": "2027-08-27", "summary": "💍 Hochzeitstag Mutti & Vati (44.)"},
+                                                  {"start": "2027-08-27", "summary": "🎂 Dörthe (39)"}, {"start": "2027-08-27", "summary": "🎂 Henry (45)"}]},
+              "calendar.familie": {"events": [{"start": "2027-08-27T15:00:00+02:00", "summary": "Zahnarzt"}]}}
+
+    class Svc:
+        async def async_call(self, *a, **kw):
+            return events
+
+    hd = types.SimpleNamespace(hass=types.SimpleNamespace(services=Svc()),
+                               haus=types.SimpleNamespace(settings={"main_calendar": "calendar.familie", "calendars": ["calendar.geburtstage"]}))
+    out = asyncio.run(B.Briefing(hd)._cal())
+    assert (B.TODO, "Heute Geburtstag: Dörthe (39), Henry (45)") in out, out
+    assert (B.INFO, "Heute: Hochzeitstag Mutti & Vati (44.)") in out
+    assert any(t.startswith("Termine: ") and "Zahnarzt" in t and "Dörthe" not in t for _l, t in out)

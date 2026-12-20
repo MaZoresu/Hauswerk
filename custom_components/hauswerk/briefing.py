@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import date, datetime, timedelta
 from typing import Any, Callable
 
@@ -58,6 +59,29 @@ def _hm(ts: float) -> str:
 def _names(xs: list[str], n: int = 3) -> str:
     xs = list(dict.fromkeys(x for x in xs if x))
     return ", ".join(xs[:n]) + (f" und {len(xs) - n} weitere" if len(xs) > n else "")
+
+
+_EMOJI = re.compile(r"^[\W_]+", re.UNICODE)
+
+
+def event_kind(title: str, calendar: str = "") -> str:
+    """Art eines Kalendereintrags: Geburtstag, Hochzeits-/Jahrestag, Todestag oder sonstiger Termin."""
+    t = (title or "").lower()
+    if "🕯" in t or "todestag" in t or "gedenk" in t:
+        return "memorial"
+    if "💍" in t or "hochzeit" in t or "trauung" in t or "jahrestag" in t:
+        return "anniversary"
+    if "🎂" in t or "geburtstag" in t or "geburt" in (calendar or "").lower() or "birthday" in (calendar or "").lower():
+        return "birthday"
+    return "event"
+
+
+def clean_title(title: str, kind: str) -> str:
+    """Symbol vorn weg; bei Geburtstagen auch das Wort „Geburtstag“ (steht schon in der Zeile)."""
+    t = _EMOJI.sub("", title or "").strip()
+    if kind == "birthday":
+        t = re.sub(r"^geburtstag(\s+von)?\s*:?\s*", "", t, flags=re.I).strip()
+    return t or title
 
 
 def title_for(day: date) -> str:
@@ -148,19 +172,31 @@ class Briefing:
                 blocking=True, return_response=True), timeout=15)
         except Exception as err:  # noqa: BLE001 - Kalender nicht erreichbar
             return f"Kalender nicht erreichbar ({err.__class__.__name__})"
-        evs = []
+        evs, bdays, days = [], [], []
         for c in cals:
             for e in ((res or {}).get(c) or {}).get("events") or []:
                 s = str(e.get("start") or "")
+                title = str(e.get("summary") or "Termin")
+                kind = event_kind(title, c)
                 tm = None
                 if "T" in s:
                     t = dt_util.parse_datetime(s)
                     tm = dt_util.as_local(t).strftime("%H:%M") if t else None
-                evs.append((tm or "", f"{tm} {e.get('summary') or 'Termin'}" if tm else str(e.get("summary") or "Termin")))
-        if not evs:
-            return []
-        evs.sort(key=lambda x: (x[0] != "", x[0]))  # ganztägig zuerst, dann nach Uhrzeit
-        return [(INFO, "Termine: " + _names([x[1] for x in evs], 4))]
+                if kind == "birthday" and not tm:
+                    bdays.append(clean_title(title, kind))
+                elif kind in ("anniversary", "memorial") and not tm:
+                    days.append(clean_title(title, kind))
+                else:
+                    evs.append((tm or "", f"{tm} {title}" if tm else title))
+        out: list[tuple[int, str]] = []
+        if bdays:
+            out.append((TODO, "Heute Geburtstag: " + _names(bdays, 4)))
+        if days:
+            out.append((INFO, "Heute: " + _names(days, 3)))
+        if evs:
+            evs.sort(key=lambda x: (x[0] != "", x[0]))  # ganztägig zuerst, dann nach Uhrzeit
+            out.append((INFO, "Termine: " + _names([x[1] for x in evs], 4)))
+        return out
 
     def _heat(self) -> list[tuple[int, str]] | str:
         ctl = self.hd._mod(MODULE_HEATING)

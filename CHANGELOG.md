@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.108 – 20. Dezember 2026
+
+- Termine: **Geburtstage** bekommen ein eigenes Symbol (rosa Torte), Hochzeits- und Jahrestage einen Ring, Todestage eine Kerze – auf der Termine-Seite und im Bildschirmschoner. Erkannt am Titel (🎂, „Geburtstag“, 💍, „Hochzeit“, „Trauung“, 🕯️, „Todestag“) oder an einem Kalender mit „Geburt“ im Namen; ein Symbol vorn im Titel fällt dann weg.
+- Morgen-Briefing: eigene Zeile **„Heute Geburtstag: Smilla (6), …“** (wichtiger als normale Termine), Hochzeits- und Todestage unter „Heute: …“; die übrigen Termine wie bisher unter „Termine“.
+
 ## 2026.12.107 – 20. Dezember 2026
 
 - Heizwerk: **Kindersicherung** je Raum (Raum › Regelung). Hauswerk findet die Bediensperre an den Thermostaten des Raums (z. B. Homematic-IP-Wandthermostat, Heizkörperregler) und hält sie gesetzt – am Gerät lässt sich nichts verstellen, Hauswerk und die App regeln weiter. Hebt jemand die Sperre auf (CCU, App), sperrt Hauswerk sofort wieder und meldet es (neue Meldungsart „Kindersicherung aufgehoben“). Schalter aus → Sperre wird einmal aufgehoben. Die Raumkarte zeigt ein Schloss. Räume ohne Schalter werden nicht angefasst.

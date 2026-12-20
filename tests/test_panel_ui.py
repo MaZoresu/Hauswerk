@@ -4234,3 +4234,16 @@ def test_kindersicherung_raum(panel):
     p.js(f"() => {{ const e = {EL}; e._status.rooms.a1.child_lock = {{ want: true, locked: true, locks: [] }}; e._memoGen++; e._roomId = 'a1'; e._setView('room'); }}")
     p.wait(300)
     assert p.has('#room-a1 ha-icon[icon="mdi:lock"]'), "Schloss fehlt an der Raumkarte"
+
+
+def test_termine_geburtstag_symbol(panel):
+    """Termine: Geburtstag mit Torte (rosa), Hochzeitstag mit Ring, Todestag mit Kerze; Symbol vorn im Titel fällt weg."""
+    p = panel
+    assert p.js(f"{EL}._calIcon('🎂 Smilla (6)', 'calendar.geburtstage')") == ["mdi:cake-variant", "#ec4899"]
+    assert p.js(f"{EL}._calIcon('Oma', 'calendar.geburtstage')")[0] == "mdi:cake-variant"
+    assert p.js(f"{EL}._calIcon('💍 Hochzeitstag Mutti & Vati (44.)', 'calendar.geburtstage')")[0] == "mdi:ring"
+    assert p.js(f"{EL}._calIcon('🕯️ Todestag Opi (2015)', 'calendar.geburtstage')")[0] == "mdi:candle"
+    assert p.js(f"{EL}._calIcon('Zahnarzt', 'calendar.familie')")[0] == "mdi:calendar"
+    assert p.js(f"{EL}._calText('🎂 Smilla (6)', 'calendar.geburtstage')") == "Smilla (6)"
+    assert p.js(f"{EL}._calText('🕯️ Todestag Opi (2015)', '')") == "Todestag Opi (2015)"
+    assert p.js(f"{EL}._calText('Zahnarzt', 'calendar.familie')") == "Zahnarzt"
