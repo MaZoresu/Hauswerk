@@ -4041,6 +4041,7 @@ def test_schoner_stuendliche_vorhersage(tablet):
     p.js(f"{EL}._saverRender()")
     p.wait(200)
     assert p.has("#saver .sv-fc"), "keine Vorhersage"
+    assert not p.has("#saver .sv-wx span"), "Wetter-Satz soll weg sein"
     cells = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-fc span')].map((s) => s.innerText.replace(/\\s+/g, ' ').trim())")
     assert len(cells) == 8 and cells[0].startswith("Jetzt") and " Uhr" in cells[1], cells
     assert any("%" in c for c in cells), cells  # Regenrisiko im Mock ab Stunde 4

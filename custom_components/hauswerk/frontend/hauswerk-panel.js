@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.98";
+const VERSION = "2026.12.99";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3386,7 +3386,7 @@ class HauswerkPanel extends HTMLElement {
       <div class="sv-in" style="transform:translate(${dx}vw, ${dy}vh)">
         <div class="sv-time">${time}</div>
         <div class="sv-date">${esc(date)}</div>
-        ${w ? `<div class="sv-wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b><span>${esc(this._wxSentence() || w.label)}</span></div>` : ""}
+        ${w ? `<div class="sv-wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b></div>` : ""}
         ${fcHtml}
         <div class="sv-mods">${mods.length ? mods.map(([m, n]) => `<div class="sv-mod sv-err" title="${esc(MODULES.find((x) => x.id === m)?.name || "Hauswerk")}: ${n} Fehler"><span class="sv-logo">${MODULE_LOGOS[MODULES.find((x) => x.id === m)?.logo || m] || MODULE_LOGOS.wartung || ""}</span><b class="sv-n">${n}</b></div>`).join("")
           : `<div class="sv-mod sv-okk"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span class="sv-t">Alles in Ordnung</span></div>`}</div>

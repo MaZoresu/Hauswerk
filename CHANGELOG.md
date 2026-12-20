@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.99 – 20. Dezember 2026
+
+- Bildschirmschoner: Der Wetter-Satz („Heute bis 6 °C, heute Nacht …“) entfällt – neben dem Wettersymbol steht nur noch die aktuelle Temperatur, darunter die stündliche Vorhersage.
+
 ## 2026.12.98 – 20. Dezember 2026
 
 - **Tagesablauf: was Hauswerk heute vorhat.** Neue Seite unter „Mehr“ › Tagesablauf (und als Karte „Hauswerk heute“ auf der Seite Termine): alle festen Schritte des Tages auf einer Zeitleiste – Heizzeiten je Raum (gleiche Zeiten zusammengefasst), gute Lüftzeiten, Rollläden öffnen/beschatten/schließen je Profil, Licht an/aus nach Uhrzeit oder Sonne, Standby aus und Überschuss-Geräte, Gießen und Mähen, Bildschirmzeit. Eine rote Linie zeigt „jetzt“, Vergangenes ist eingeklappt, oben steht der nächste Schritt; Filter je Modul. Ein Tipp auf einen Schritt öffnet das Modul.
