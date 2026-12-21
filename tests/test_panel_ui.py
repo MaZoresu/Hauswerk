@@ -4432,3 +4432,17 @@ def test_einheitliche_abzeichen(panel):
     assert p.js(f"{EL}._badgeHtml({{ n: 0, run: true }})").count("run") == 1
     assert "alarm" in p.js(f"{EL}._badgeHtml({{ n: 2, lvl: 'alarm' }})")
     p.ok("Abzeichen")
+
+
+def test_lichtwerk_nicht_erreichbar_liste(panel):
+    """Lichtwerk: „n nicht erreichbar“ öffnet die Liste der Leuchten (mit seit wann); Antippen öffnet die Leuchte."""
+    p = panel
+    p.view("lights")
+    p.wait()
+    p.click('.mc-chip.err[data-pop="lwbad"]')
+    p.wait()
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Nicht erreichbar" in pop and "Decke" in pop and "prüfen" in pop, pop
+    p.click('#pop .srow[data-pop^="lwl:"]')
+    p.wait()
+    assert p.js(f"{EL}._pop?.id || ''").startswith("lwl:")

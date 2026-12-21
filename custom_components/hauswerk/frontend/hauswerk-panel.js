@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.119";
+const VERSION = "2026.12.120";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6069,7 +6069,7 @@ class HauswerkPanel extends HTMLElement {
       <small>${esc([`von ${lights.length}`, n0 ? `${n0.nx.action === "on" ? "an" : "aus"} ${this._lwWhen(n0.nx)}${nN > 1 ? ` (${nN} Lichter)` : ` · ${this._lwNameRoom(n0.l)}`}` : ""].filter(Boolean).join(" · "))}</small>
       <div class="mc-chips">
         ${away ? chip("mdi:home-export-outline", "Niemand zu Hause – Licht an", "warn") : ""}
-        ${bad.length ? chip("mdi:lightbulb-alert-outline", `${bad.length} nicht erreichbar`, "err", `data-action="pop-open" data-pop="lwl:${esc(bad[0].id)}"`) : ""}
+        ${bad.length ? chip("mdi:lightbulb-alert-outline", `${bad.length} nicht erreichbar`, "err", `data-action="pop-open" data-pop="lwbad"`) : ""}
         ${manual.length ? chip("mdi:hand-back-right-outline", `${manual.length} von Hand`, "", `data-action="pop-open" data-pop="lwbri:${esc(manual[0].id)}"`) : ""}
         ${on.length ? chip("mdi:lightbulb-off-outline", "Alle aus", "", `data-action="lw-cmd" data-ids="${esc(on.map((l) => l.id).join(","))}" data-a="off"`) : ""}
       </div></section>`;
@@ -8129,6 +8129,23 @@ class HauswerkPanel extends HTMLElement {
           <p class="muted small">${d.auto ? esc(this._lwProfSum(profs.find((x) => x.id === d.profile) || {})) : "Kein Profil – Lichtwerk zeigt die Leuchten des Raums nur an. HmIP-Direktverknüpfungen der CCU schalten weiter."}</p>
 `,
         foot: `<button class="secondary" data-action="pop-close">Abbrechen</button><button class="primary" data-action="lw-room-save"><ha-icon icon="mdi:content-save-outline"></ha-icon>Für ${list.length} ${list.length === 1 ? "Leuchte" : "Leuchten"} speichern</button>`,
+      };
+    }
+    if (id === "lwbad") {
+      // Liste hinter „n nicht erreichbar“: jede Leuchte mit seit wann, dazu die übrigen Störungen aus Lichtwerk
+      const lights = this._lwLights();
+      const bad = lights.filter((l) => !l.st || ["unavailable", "unknown"].includes(l.st.state));
+      const since = (l) => { const t = l.st?.last_changed; if (!t) return "meldet sich nicht"; const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 60000));
+        return `seit ${m < 60 ? `${m} Min.` : m < 1440 ? `${Math.round(m / 60)} Std.` : new Date(t).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`; };
+      const go = (lid) => `data-action="pop-open" data-pop="${this._admin ? `lwl:${esc(lid)}|dev` : `lwbri:${esc(lid)}`}"`;
+      const row = (ic, c, t, sub, act) => `<button class="srow warn" ${act}><span class="sr-ic" style="--c:${c}"><ha-icon icon="${ic}"></ha-icon></span><span class="sr-t"><b>${esc(t)}</b><small>${esc(sub)}</small></span><ha-icon class="sr-go" icon="mdi:chevron-right"></ha-icon></button>`;
+      const other = this._lwTodos().filter((h) => h.lvl === "warn" && !/nicht erreichbar$/.test(h.text) && /^lwl:/.test(h.pop || ""));
+      return {
+        icon: "mdi:lightbulb-alert-outline", c: "#ef4444", title: "Nicht erreichbar", sub: `Lichtwerk · ${bad.length} von ${lights.length} Leuchten melden sich nicht`,
+        body: `<div class="sgroup">${bad.map((l) => row(this._lwIco(l, false, true), "#ef4444", this._lwNameRoom(l), `${since(l)} · Funk, Strom oder Schalter prüfen`, go(l.id))).join("") || `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alle Leuchten erreichbar.</div>`}</div>
+          ${other.length ? `<div class="lbl">Weitere Störungen</div><div class="sgroup">${other.map((h) => row(h.icon, "#f59e0b", h.text, h.sub || "", go(h.pop.slice(4).split("|")[0]))).join("")}</div>` : ""}
+          <p class="muted small">Antippen öffnet die Leuchte. Meldet sie sich wieder, verschwindet sie hier von selbst.</p>`,
+        foot: `<button class="secondary" data-action="pop-close">Schließen</button>`,
       };
     }
     if (id === "lwlinks") {
@@ -19213,7 +19230,7 @@ const EXPERT_MOD = { house: "haus", sys: "haus", heat: "heizen", rw: "rollwerk",
 const SET_OFT = ["presence", "vacation", "notify", "plans", "tablet", "rwcovers"];
 const SET_FINE = ["calibration", "liming", "demand", "radio", "protect", "boost", "rwrecovery", "solar"];
 // Lüft-Bilanz je Raum: Ampel
-const LW_POPS = ["lwadd", "lwgeneral", "lwauto", "lwlinks", "lwsim"];
+const LW_POPS = ["lwadd", "lwgeneral", "lwauto", "lwlinks", "lwsim", "lwbad"];
 // Vorschläge beim Eintippen eines eigenen Symbols (mdi-Namen, dazu deutsche Stichworte)
 const MDI_SUGGEST = `lightbulb lightbulb-outline lightbulb-on lightbulb-on-outline lightbulb-group lightbulb-group-outline lightbulb-spot lightbulb-variant lightbulb-variant-outline lightbulb-cfl lightbulb-fluorescent-tube lightbulb-night lightbulb-night-outline ceiling-light ceiling-light-outline ceiling-light-multiple ceiling-light-multiple-outline ceiling-fan ceiling-fan-light chandelier light-recessed track-light track-light-off wall-sconce wall-sconce-outline wall-sconce-round wall-sconce-round-outline wall-sconce-flat wall-sconce-flat-outline floor-lamp floor-lamp-outline floor-lamp-dual floor-lamp-dual-outline floor-lamp-torchiere floor-lamp-torchiere-outline desk-lamp lamp lamp-outline lamps lamps-outline lava-lamp led-strip led-strip-variant led-on led-off led-outline string-lights candle candelabra candelabra-fire outdoor-lamp coach-lamp coach-lamp-variant post-lamp lighthouse globe-light globe-light-outline spotlight spotlight-beam light-flood-down light-flood-up light-switch light-switch-off motion-sensor television-ambient-light christmas-tree christmas-tree-outline pine-tree star star-outline weather-night moon-waning-crescent white-balance-sunny sun-wireless sun-wireless-outline power-socket-eu power-socket-de power-plug power-plug-outline toggle-switch toggle-switch-outline bell bell-outline bell-ring bell-ring-outline doorbell speaker speaker-wireless music music-note radio fan fan-off air-purifier air-conditioner heat-wave radiator fireplace fire television television-classic monitor laptop desktop-tower-monitor router-wireless printer fridge fridge-outline stove coffee-maker coffee-maker-outline kettle microwave washing-machine tumble-dryer dishwasher robot-vacuum water-boiler water-pump door door-open garage garage-open gate fence window-shutter window-open-variant blinds curtains home home-outline home-floor-1 home-floor-2 home-roof sofa sofa-outline bed bed-outline bed-king bunk-bed bathtub shower toilet desk chair-rolling table-furniture stairs flower flower-outline sprout tree palm-tree grass watering-can pool hot-tub umbrella-beach car car-electric ev-station bicycle dog cat paw baby-carriage teddy-bear gamepad-variant book-open-variant`.split(" ");
 const MDI_DE = { lampe: "lamp", leuchte: "light", licht: "light", birne: "lightbulb", decke: "ceiling", wand: "wall", stehlampe: "floor-lamp", tisch: "desk", schreibtisch: "desk",
