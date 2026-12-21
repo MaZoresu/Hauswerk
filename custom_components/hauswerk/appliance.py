@@ -89,6 +89,9 @@ class Appliances:
         return lambda: self._listeners.discard(cb)
 
     def _changed(self) -> None:
+        dirty = getattr(self.haus, "status_dirty", None)
+        if callable(dirty):
+            dirty("appliances")  # sonst liefert der Zwischenspeicher bis zu 30 s den alten Zustand („fertig“)
         for cb in list(self._listeners):
             cb()
 
@@ -236,9 +239,14 @@ class Appliances:
         if text is None:
             return {"ok": False, "error": "Passt gerade nicht zum Zustand"}
         name = c.get("name") or TYPES[det.kind]["label"]
-        if action == "ack" and "ha" in self.channels(c):
-            self.hass.async_create_task(self.haus._async_call(
-                "persistent_notification", "dismiss", {"notification_id": self.haus._ha_id(f"geraet_{dev_id}")}))
+        if action in ("ack", "still_running"):
+            # gesehen bzw. falsch erkannt: überall weg – Glocke, Handys, Home Assistant
+            drop = getattr(self.haus, "bell_drop", None)
+            if callable(drop):
+                drop(f"geraet_{dev_id}", pull=True)
+            elif "ha" in self.channels(c):
+                self.hass.async_create_task(self.haus._async_call(
+                    "persistent_notification", "dismiss", {"notification_id": self.haus._ha_id(f"geraet_{dev_id}")}))
         if action != "ack":
             self.log.add("appliance", f"{name}: {text.split(' – ')[0]}", text + (f" · {by}" if by else ""), module="kraftwerk")
         self._events(dev_id, c, changed=True)

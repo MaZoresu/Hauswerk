@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.119 – 21. Dezember 2026
+
+- Behoben: **„Gesehen“ bei „Waschmaschine fertig“** (Start › Zu tun) hatte gewirkt („Waschmaschine: Gesehen“), der Eintrag blieb aber stehen – das Panel bekam bis zu 30 Sekunden (bei stillstehendem Gerät länger) noch den alten Zustand aus dem Zwischenspeicher. Jetzt verschwindet er sofort; dazu wird die Nachricht auch aus der Glocke, von den Handys und aus Home Assistant genommen. Gilt ebenso für „Läuft noch“.
+
 ## 2026.12.118 – 21. Dezember 2026
 
 - **Einheitliche Abzeichen an allen Modulen**: Eine gemeinsame Liste „Meldungen“ (Nachrichten der Glocke, „Zu tun“, offene Fenster, Notbetrieb, fällige Wartung) speist Navigation unten, Modul-Leiste (Tablet), „Mehr“ und Bildschirmschoner – überall dieselbe Zahl.

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.118";
+const VERSION = "2026.12.119";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -9433,6 +9433,14 @@ class HauswerkPanel extends HTMLElement {
     try {
       const res = await this._ws({ type: "hauswerk/kraftwerk/appliance/action", device: id, action });
       const c = (this._data.settings.kw_appliances || []).find((x) => x.id === id);
+      // sofort aus „Zu tun“ nehmen – der neue Status kommt gleich vom Server
+      if (res?.ok !== false && ["ack", "still_running"].includes(action) && this._status?.appliances?.[id]) {
+        this._status.appliances[id] = { ...this._status.appliances[id], state: action === "ack" ? "idle" : "running" };
+        this._status.bell = (this._status.bell || []).filter((b) => b.key !== `geraet_${id}`);
+        this._memoGen++;
+        this._renderMain();
+        this._renderChrome();
+      }
       this._toast(action === "learn_history" ? `${c?.name}: ${res.runs} Durchläufe aus dem Verlauf gelernt` : `${c?.name}: ${res.text}`);
     } catch (err) {
       this._toast(`Das hat nicht geklappt: ${err?.message || err}`);

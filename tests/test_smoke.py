@@ -1624,8 +1624,12 @@ def test_geraet_fertig_einmal_gemeldet(hw):
         await asyncio.sleep(0)
         assert hass.sent().count("Waschmaschine fertig") == 1
         # Korrektur „Gesehen“
+        before = haus.status()["appliances"]["wm"]["state"]  # füllt den Zwischenspeicher
         res = await kw2.appliances.async_action("wm", "ack")
         assert res["ok"] and kw2.appliances.status()["wm"]["state"] == "idle"
+        # Status sofort aktuell (nicht bis zu 30 s alter Zwischenstand „fertig“), Nachricht auch aus der Glocke
+        assert before == "done" and haus.status()["appliances"]["wm"]["state"] == "idle", haus.status()["appliances"]["wm"]
+        assert "geraet_wm" not in {b["key"] for b in haus.status()["bell"]}
 
     asyncio.run(run())
 
