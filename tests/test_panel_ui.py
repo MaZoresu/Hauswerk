@@ -2019,7 +2019,7 @@ def test_handy_start_anwesenheit_leiste_mehr(panel):
         p.wait(300)
         assert p.has('#pop [data-action="presence"]') and p.has('#pop [data-action="hmode"]')
         p.js(f"{EL}._closePop()")
-    bn = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#bnav .bn')].map((b) => b.textContent.trim())")
+    bn = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#bnav .bn')].map((b) => b.querySelector(':scope > span:last-child').textContent.trim())")
     assert len(bn) == 6 and bn[0] == "Start" and bn[-1] == "Mehr", bn
     p.click('#bnav [data-pop="bnmore"]')
     p.wait(300)
@@ -2309,11 +2309,11 @@ def test_mehr_punkt_zeigt_quelle(panel):
     p.js(f"(() => {{ {EL}._status.dienste = {{ ...({EL}._status.dienste || {{}}), tasks: [{{ id: 'x', name: 'Filter', left: -2 }}, {{ id: 'y', name: 'Rauchmelder', left: 0 }}] }}; {EL}._renderChrome(); }})()")
     p.view("start")
     p.wait(300)
-    assert p.has('.bn[data-pop="bnmore"] em.dot')
+    assert p.has('.bn[data-pop="bnmore"] em.nb.todo, .bn[data-pop="bnmore"] em.nb.alarm'), "Zahl an „Mehr“ fehlt"
     p.click('.bn[data-pop="bnmore"]')
     p.wait(300)
     assert p.has('#pop .bnm.alert[data-tab="maint"] em.dot')
-    assert "2 fällig" in p.js(f"{EL}.shadowRoot.querySelector('#pop .bnm.alert').innerText")
+    assert "2 fällig" in p.js(f"{EL}.shadowRoot.querySelector('#pop .bnm.alert[data-tab=\"maint\"]').innerText")
     assert not p.has('#pop .bnm.alert[data-tab="log"]')
 
 
@@ -3582,18 +3582,18 @@ def test_tablet_wachwerk_spalten(tablet):
 
 
 def test_tablet_schoner_nur_fehler(tablet):
-    """Bildschirmschoner: Modul-Logos nur bei Fehlern, mit Anzahl; ohne Fehler „Alles in Ordnung“."""
+    """Bildschirmschoner: Modul-Logos nur mit Alarm/Zu tun (gleiche Zahl wie unten in der Navigation); sonst „Alles in Ordnung“."""
     p = tablet
     p.js("localStorage.setItem('hauswerk.tablet.saver','1')")
     p.js(f"() => {{ {EL}._lastAct = Date.now() - 61000; {EL}._saverTick(); }}")
     p.wait(400)
-    errs = p.js(f"{EL}._modErrors()")
+    errs = {k: v["n"] for k, v in p.js(f"{EL}._modBadges()").items() if v["n"]}
     shown = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-err')].map((e) => e.getAttribute('title'))")
     assert len(shown) == len([k for k, v in errs.items() if v > 0]) and shown, (errs, shown)
     nums = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-err .sv-n')].map((e) => +e.textContent)")
     assert all(n > 0 for n in nums) and sum(nums) == sum(errs.values())
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('#saver .sv-i').length") == 0     # keine Zahlen wie „heizt 6“, „85 W“ mehr
-    p.js(f"() => {{ {EL}._modErrors = () => ({{}}); {EL}._saverRender(); }}")
+    p.js(f"() => {{ {EL}._modBadges = () => ({{}}); {EL}._saverRender(); }}")
     assert "Alles in Ordnung" in p.js(f"{EL}.shadowRoot.getElementById('saver').innerText")
 
 
@@ -4403,3 +4403,32 @@ def test_glocke_nachrichten(panel):
     p.js(f"{EL}._closePop()")
     assert any(c["id"] == "bell" for c in p.js(f"{EL}._channelList ? {EL}._channelList() : []")) or "Glocke in Hauswerk" in p.js(f"JSON.stringify({EL}._chInfo('bell'))")
     p.ok("Glocke")
+
+
+def test_einheitliche_abzeichen(panel):
+    """Eine Liste für alle Abzeichen: Zahl = Alarm + Zu tun (rot/orange), Punkt = läuft; Vorschläge zählen nicht; „Zahl“ je Anlass einstellbar."""
+    p = panel
+    p.view("start")
+    p.wait(300)
+    B = p.js(f"{EL}._modBadges()")
+    M = p.js(f"{EL}._meldungen()")
+    # Zahl je Modul = Anzahl Meldungen des Moduls
+    for mod, b in B.items():
+        assert b["n"] == len([m for m in M if m["mod"] == mod and not m.get("dot")]), (mod, b)
+    assert not any("Vorschlag" in m["text"] or m["text"].startswith("Raumklima") for m in M), "Vorschläge zählen nicht"
+    # Navigation zeigt dieselbe Zahl
+    for el_id, n in p.js(f"[...{EL}.shadowRoot.querySelectorAll('.bn[data-tab]')].map((e) => [e.dataset.tab, e.querySelector('em.nb')?.textContent || ''])"):
+        mod = p.js(f"(t) => (MODULES.find((m) => m.views.includes(t)) || {{}}).id || ''", el_id)
+        if mod and B.get(mod, {}).get("n"):
+            assert n == str(B[mod]["n"]), (el_id, n, B[mod])
+    # Glocke: Anlass auf „aus“ → zählt nicht mehr
+    p.js(f"() => {{ const e = {EL}; e._status.bell = [{{ key: 'k1', title: 'Testnachricht XY', message: '', kind: 'window', important: false, at: new Date().toISOString(), actions: [] }}]; e._memoGen++; }}")
+    assert any(m["text"] == "Testnachricht XY" for m in p.js(f"{EL}._meldungen()"))
+    p.js(f"() => {{ const e = {EL}; e._data.settings.notify_badge = {{ window: 'off' }}; e._memoGen++; }}")
+    assert not any(m["text"] == "Testnachricht XY" for m in p.js(f"{EL}._meldungen()"))
+    p.js(f"() => {{ const e = {EL}; e._data.settings.notify_badge = {{ window: 'dot' }}; e._memoGen++; }}")
+    assert any(m["text"] == "Testnachricht XY" and m["dot"] for m in p.js(f"{EL}._meldungen()"))
+    # läuft: blauer Punkt ohne Zahl
+    assert p.js(f"{EL}._badgeHtml({{ n: 0, run: true }})").count("run") == 1
+    assert "alarm" in p.js(f"{EL}._badgeHtml({{ n: 2, lvl: 'alarm' }})")
+    p.ok("Abzeichen")

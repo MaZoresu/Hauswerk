@@ -251,6 +251,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_targets"): vol.All([vol.All(str, vol.Match(r"^[a-z0-9_]+$"))], vol.Length(max=10)),
         vol.Optional("notify_channels"): CHANNELS,
         vol.Optional("notify_routes"): vol.All(dict, vol.Length(max=40), {vol.All(str, vol.Match(r"^[a-z_]{2,30}$")): CHANNELS}),
+        vol.Optional("notify_badge"): vol.All(dict, vol.Length(max=60), {vol.All(str, vol.Match(r"^[a-z_]{2,30}$")): vol.In(["num", "dot", "off"])}),
         vol.Optional("notify_hours"): vol.All(dict, vol.Length(max=20), {CHANNEL: vol.All([_hm], vol.Length(min=2, max=2))}),
         vol.Optional("notify_voice_away"): bool,
         vol.Optional("notify_emoji"): bool,

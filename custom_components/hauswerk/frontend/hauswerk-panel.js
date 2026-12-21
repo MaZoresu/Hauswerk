@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.117";
+const VERSION = "2026.12.118";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1641,7 +1641,8 @@ class HauswerkPanel extends HTMLElement {
   _railHtml() {
     const mod = MODULES.find((m) => m.views.includes(this._tab));
     const f = this._facts();
-    const dot = (id) => (id === "heizen" && f.open ? `<em class="warn">${f.open}</em>` : id === "heizen" && f.heating ? `<em class="ok">${f.heating}</em>` : "");
+    const B = this._modBadges();
+    const dot = (id) => this._badgeHtml(B[id === "maint" ? "wartung" : id]);
     const item = (id, name, icon, target, on) => `<button class="ri ${on ? "on" : ""}" data-action="tab" data-tab="${target}" aria-label="${name}">${modIcon(icon)}<span>${name}</span>${dot(id)}</button>`;
     return `${item("start", "Start", "mdi:view-dashboard-outline", "start", this._tab === "start")}
       ${MODULES.map((m) => item(m.id, m.name, m.logo ? `logo:${m.logo}` : m.icon, mod?.id === m.id ? this._tab : m.views[0], mod?.id === m.id)).join("")}
@@ -1675,10 +1676,14 @@ class HauswerkPanel extends HTMLElement {
     const on = (ids) => (ids.includes(this._tab) ? "on" : "");
     const item = (tab, ids, icon, label, badge = "", act = "tab") =>
       `<button class="bn ${on(ids)}" data-action="${act}" data-tab="${tab}"><span class="bi">${modIcon(icon)}${badge}</span><span>${label}</span></button>`;
-    const badge = (m) => (m.id === "heizen" && f && (f.open || f.heating) ? `<em class="${f.open ? "warn" : ""}">${f.open || f.heating}</em>` : "");
+    const B = this._data ? this._modBadges() : {};
+    const badge = (m) => this._badgeHtml(B[m.id]);
     const { top, more } = this._bnavMods();
     const moreOn = [...more.flatMap((m) => m.views), ...SET_VIEWS, "log", "maint", "agenda", "day"].includes(this._tab);
-    const moreBadge = more.some((m) => badge(m)) || this._maintDue() ? `<em class="dot"></em>` : "";
+    // „Mehr“: Summe der Module darunter und der Wartung, Farbe nach der höchsten Stufe
+    const mb = [...more.map((m) => B[m.id]), B.wartung, B.hauswerk].filter(Boolean);
+    const moreN = mb.reduce((a, b) => a + (b.n || 0), 0);
+    const moreBadge = this._badgeHtml(mb.length ? { n: moreN, lvl: mb.some((b) => b.lvl === "alarm" && b.n) ? "alarm" : "todo", dot: mb.some((b) => b.dot), run: mb.some((b) => b.run) } : null);
     return [
       item("start", ["start"], "mdi:view-dashboard-outline", "Start"),
       ...top.map((m) => item(m.views.includes(this._tab) ? this._tab : m.views[0], m.views, m.logo ? `logo:${m.logo}` : m.icon, m.name, badge(m), "bn-mod")),
@@ -1702,7 +1707,7 @@ class HauswerkPanel extends HTMLElement {
     const tile = (tab, icon, name, sub = "", alert = false) => `<button class="bnm ${alert ? "alert" : ""}" data-action="bn-go" data-tab="${tab}"><span class="bi">${modIcon(icon)}${alert ? `<em class="dot"></em>` : ""}</span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
     const due = this._maintDue();
     return { icon: "mdi:dots-grid", c: "var(--accent)", title: "Mehr", sub: "Module und Einstellungen",
-      body: `<div class="bnm-grid">${more.map((m) => { const heat = m.id === "heizen" && (f.open || f.heating); return tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, heat ? `${f.heating} heizen${f.open ? ` · ${f.open} offen` : ""}` : "", !!heat); }).join("")}
+      body: `<div class="bnm-grid">${more.map((m) => { const b = this._modBadges()[m.id]; return tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, b?.n ? `${b.n} ${b.lvl === "alarm" ? "Alarm" : "zu tun"}` : b?.run ? "läuft" : "", !!b?.n); }).join("")}
         ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("day", "mdi:timeline-clock-outline", "Tagesablauf", this._dayNextText())}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
         <p class="muted small">Die untere Leiste zeigt die vier Module, die du auf diesem Gerät am häufigsten öffnest. Der Punkt an „Mehr“ zeigt, dass hier etwas wartet – die Kachel trägt denselben Punkt.</p>`,
       foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
@@ -3373,6 +3378,93 @@ class HauswerkPanel extends HTMLElement {
       .filter((h) => { const k = `${h.text}|${h.sub || ""}`; if (seen.has(k)) return false; seen.add(k); return true; });
   }
 
+  /** Eine gemeinsame Liste aller offenen Meldungen – Quelle für Navigation, Leiste, Bildschirmschoner, „Mehr“ und Glocke.
+   *  stufe: alarm (sofort handeln) | todo (heute erledigen); „läuft“ steht nicht hier, sondern in _modRun(). */
+  _meldungen() {
+    return this._memo("meldungen", () => {
+      const ALARM = /Rauch erkannt|Feuer|Wasser erkannt|Wasseralarm|\bAlarm\b|Einbruch|Stromausfall|Notbetrieb|Druck abgebrochen|Druckfehler|Störung|Warnung vor|Frost im/i;
+      // nur Vorschläge bzw. Info – keine Zahl (stehen weiter in ihren Modulen)
+      const INFO = /^Raumklima|Vorschlag|machen, was Hauswerk schon tut|Updates? warte|Update verfügbar/i;
+      const badge = this._data?.settings?.notify_badge || {};
+      const out = [], seen = new Set();
+      const add = (x) => {
+        const k = `${x.mod}|${String(x.text).toLowerCase()}`;
+        if (seen.has(k)) return;
+        seen.add(k);
+        out.push(x);
+      };
+      // Nachrichten (Glocke): gleiche Art wie auf dem Handy
+      const kinds = Object.fromEntries(NK_KINDS.map((k) => [k.k, k]));
+      for (const b of this._status?.bell || []) {
+        const mode = badge[b.kind] || "num";
+        if (mode === "off") continue;
+        const mod = { Heizwerk: "heizen", Rollwerk: "rollwerk", Kraftwerk: "kraftwerk", Lichtwerk: "lichtwerk", Beetwerk: "beetwerk", Wachwerk: "wachwerk",
+          Putzwerk: "putzwerk", Druckwerk: "druckwerk", Netzwerk: "netzwerk", Wartung: "wartung" }[kinds[b.kind]?.g] || "hauswerk";
+        add({ src: "bell", key: b.key, mod, kind: b.kind, text: b.title, sub: b.message, stufe: b.important || ALARM.test(b.title) ? "alarm" : "todo", dot: mode === "dot" });
+      }
+      // Zu tun (Hinweise, Störungen) – quittierte nicht
+      for (const h of this._todoAll(true)) {
+        if (this._acked(h) || INFO.test(h.text)) continue;
+        const mod = h.data?.tab === "maint" || /^Wartung fällig|^Batterie wechseln/i.test(h.text) ? "wartung" : h.mod || "hauswerk";
+        add({ src: "hint", key: this._ackKey(h), mod, text: h.text, sub: h.sub, stufe: ALARM.test(h.text) ? "alarm" : "todo", hint: h });
+      }
+      // Heizwerk: offene Fenster und Notbetrieb je Raum (falls nicht schon als Hinweis da)
+      const rs = this._status?.rooms || {};
+      for (const r of this._rooms()) {
+        if (rs[r.id]?.emergency) add({ src: "room", key: `emerg:${r.id}`, mod: "heizen", text: `Notbetrieb ${r.name}`, sub: this._emergText(rs[r.id].emergency), stufe: "alarm" });
+        if (rs[r.id]?.windows_open) add({ src: "room", key: `win:${r.id}`, mod: "heizen", text: `Fenster offen ${r.name}`, sub: "", stufe: "todo" });
+      }
+      // Wartung: fällige Aufgaben
+      const txt = out.map((x) => String(x.text).toLowerCase());
+      for (const t of (this._status?.dienste?.tasks || []).filter((t) => t.left != null && t.left <= 0)) {
+        if (txt.some((x) => x.includes(String(t.name).toLowerCase()))) continue;  // schon als Hinweis da
+        add({ src: "maint", key: `mt:${t.id}`, mod: "wartung", text: t.name, sub: t.note || "", stufe: "todo" });
+      }
+      return out;
+    });
+  }
+
+  /** Was gerade läuft (nur Punkt, keine Zahl). */
+  _modRun() {
+    return this._memo("modrun", () => {
+      const S = this._hass?.states || {};
+      const f = this._facts();
+      const ap = Object.values(this._status?.appliances || {});
+      const moving = (ids) => ids.some((e) => ["opening", "closing"].includes(S[e]?.state));
+      const any = (dom, states) => Object.keys(S).some((e) => e.startsWith(`${dom}.`) && states.includes(S[e].state));
+      return {
+        heizen: f.heating > 0,
+        rollwerk: moving([...(this._data?.settings?.rw_covers || []), ...(this._data?.settings?.rw_gates || [])]),
+        kraftwerk: ap.some((a) => a.state === "running"),
+        putzwerk: any("vacuum", ["cleaning", "returning"]),
+        beetwerk: any("lawn_mower", ["mowing"]) || any("valve", ["open", "opening"]),
+        druckwerk: ["running", "printing", "prepare"].includes(String(this._status?.druckwerk?.printer?.state || this._status?.druckwerk?.state || "").toLowerCase()),
+      };
+    });
+  }
+
+  /** Je Modul: Zahl (Alarm + Zu tun), höchste Stufe, läuft gerade. */
+  _modBadges() {
+    return this._memo("modbadges", () => {
+      const out = {};
+      for (const m of this._meldungen()) {
+        const b = (out[m.mod] ||= { n: 0, lvl: "todo", dot: false, run: false });
+        if (m.dot) b.dot = true; else b.n += 1;
+        if (m.stufe === "alarm") b.lvl = "alarm";
+      }
+      for (const [mod, on] of Object.entries(this._modRun())) if (on) (out[mod] ||= { n: 0, lvl: "todo", dot: false, run: false }).run = true;
+      return out;
+    });
+  }
+
+  /** Abzeichen an einem Modul-Symbol: rote/orange Zahl, sonst oranger Punkt (nur Punkt gewählt), sonst blauer Punkt (läuft). */
+  _badgeHtml(b) {
+    if (!b) return "";
+    if (b.n) return `<em class="nb ${b.lvl}">${b.n > 99 ? "99+" : b.n}</em>`;
+    if (b.dot) return `<em class="nb dot ${b.lvl}"></em>`;
+    return b.run ? `<em class="nb dot run"></em>` : "";
+  }
+
   /** Fehler je Modul (für den Bildschirmschoner). */
   _modErrors() {
     const out = {};
@@ -3438,7 +3530,8 @@ class HauswerkPanel extends HTMLElement {
     }
     // Module nur bei Fehlern: Logo mit Anzahl; ohne Fehler ein ruhiges „Alles in Ordnung“
     const set = this._data.settings || {};
-    const errs = this._modErrors();
+    const SB = this._modBadges();
+    const errs = Object.fromEntries(Object.entries(SB).filter(([, b]) => b.n).map(([m, b]) => [m, b.n]));
     const mods = Object.entries(errs).filter(([, n]) => n > 0).sort((a, b) => (MODULES.findIndex((m) => m.id === a[0]) + 1 || 99) - (MODULES.findIndex((m) => m.id === b[0]) + 1 || 99));
     // Vorhersage der nächsten Stunden
     let fcHtml = "";
@@ -3465,7 +3558,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="sv-date">${esc(date)}</div>
         ${w ? `<div class="sv-wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b></div>` : ""}
         ${fcHtml}
-        <div class="sv-mods">${mods.length ? mods.map(([m, n]) => `<div class="sv-mod sv-err" title="${esc(MODULES.find((x) => x.id === m)?.name || "Hauswerk")}: ${n} Fehler"><span class="sv-logo">${MODULE_LOGOS[MODULES.find((x) => x.id === m)?.logo || m] || MODULE_LOGOS.wartung || ""}</span><b class="sv-n">${n}</b></div>`).join("")
+        <div class="sv-mods">${mods.length ? mods.map(([m, n]) => `<div class="sv-mod sv-err ${SB[m]?.lvl === "alarm" ? "alarm" : "todo"}" title="${esc(MODULES.find((x) => x.id === m)?.name || "Hauswerk")}: ${n} ${SB[m]?.lvl === "alarm" ? "Alarm" : "zu tun"}"><span class="sv-logo">${MODULE_LOGOS[MODULES.find((x) => x.id === m)?.logo || m] || MODULE_LOGOS.wartung || ""}</span><b class="sv-n">${n}</b></div>`).join("")
           : `<div class="sv-mod sv-okk"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span class="sv-t">Alles in Ordnung</span></div>`}</div>
         ${urgentHtml}
         ${side.length ? `<div class="sv-side">${side.join("")}</div>` : ""}
@@ -12702,6 +12795,8 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           <button class="secondary small" data-action="nk-try" data-k="${x.k}" ${dis}><ha-icon icon="mdi:send-outline"></ha-icon>So senden</button>
           ${voice.length ? `<button class="secondary small" data-action="nk-try" data-k="${x.k}" data-voice="1" ${dis}><ha-icon icon="mdi:account-voice"></ha-icon>Probehören</button>` : ""}</div>` : ""}</div>`;
     };
+    const BADGE = [["num", "Zahl"], ["dot", "Punkt"], ["off", "aus"]];
+    const badgeSeg = (k) => `<span class="segs small">${BADGE.map(([v, l]) => `<button class="seg ${((p.notify_badge || {})[k] || "num") === v ? "on" : ""}" data-action="nk-badge" data-k="${k}" data-v="${v}" ${dis}>${l}</button>`).join("")}</span>`;
     const kindRow = (x) => {
       const key = `notify_${x.k}`;
       const mode = p[key];
@@ -12721,6 +12816,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           <div class="nk-modes">${segs(key, MODES_N, x.def).replace('class="segs small"', 'class="segs small n4"')}</div>
           ${thr[x.k] ? `<label class="field narrow"><span>${x.k === "battery" ? "Grenze" : x.k === "frost" ? "Senden" : "Ab"}</span>${thr[x.k]()}</label>` : ""}
           <p class="muted small">${esc(x.text)}</p>
+          <div class="nk-badge"><small>Zahl am Modul</small>${badgeSeg(x.k)}</div>
           ${!["off", "log"].includes(mode) ? `<label class="ch-own"><input type="checkbox" ${own ? "checked" : ""} data-action="ch-route" data-kind="${x.k}" data-on="${own ? "0" : "1"}" ${dis}> eigene Kanäle für diesen Anlass${own ? "" : ` <span class="muted">(sonst: ${esc((p.notify_channels || []).map((c) => chInfo(c).label).join(", ") || "–")})</span>`}</label>
             ${own ? this._chPicker(`route:${x.k}`, routes[x.k], { disabled: dis, test: false }) : ""}
             ${preview(x, chs)}` : ""}
@@ -12733,13 +12829,14 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const wide = (this.offsetWidth || 0) >= 700;
     const view = wide ? this._nkView || "table" : "list";
     const cols = used;
-    const table = `<div class="nk-tbl-w"><table class="nk-tbl"><thead><tr><th>Anlass</th><th>Art</th>${cols.map((c) => `<th class="${(p.notify_off || []).includes(c) ? "paused" : ""}" title="${esc(chInfo(c).sub || c)}${(p.notify_off || []).includes(c) ? " · pausiert" : ""}">${dot(c)}${esc(chInfo(c).label)}${(p.notify_off || []).includes(c) ? " ⏸" : ""}</th>`).join("")}</tr></thead><tbody>
-      ${groups.map((g) => `<tr class="nk-tg"><td colspan="${cols.length + 2}">${g}</td></tr>${NK_KINDS.filter((x) => x.g === g).map((x) => {
+    const table = `<div class="nk-tbl-w"><table class="nk-tbl"><thead><tr><th>Anlass</th><th>Art</th><th title="Zahl an den Modul-Symbolen (Navigation, Leiste, Bildschirmschoner)">Zahl</th>${cols.map((c) => `<th class="${(p.notify_off || []).includes(c) ? "paused" : ""}" title="${esc(chInfo(c).sub || c)}${(p.notify_off || []).includes(c) ? " · pausiert" : ""}">${dot(c)}${esc(chInfo(c).label)}${(p.notify_off || []).includes(c) ? " ⏸" : ""}</th>`).join("")}</tr></thead><tbody>
+      ${groups.map((g) => `<tr class="nk-tg"><td colspan="${cols.length + 3}">${g}</td></tr>${NK_KINDS.filter((x) => x.g === g).map((x) => {
         const mode = p[`notify_${x.k}`];
         const chs = this._nkChannels(x.k, p);
         const live = !["off", "log"].includes(mode);
         return `<tr><td><ha-icon icon="${x.icon}" style="color:${x.c}"></ha-icon>${esc(x.title)}</td>
           <td><select data-set="notify_${x.k}" ${dis}>${MODES_N.map(([v, l]) => `<option value="${v}" ${mode === v ? "selected" : ""}>${l}</option>`).join("")}</select></td>
+          <td><select data-action="nk-badge-sel" data-k="${x.k}" ${dis}>${BADGE.map(([v, l]) => `<option value="${v}" ${((p.notify_badge || {})[x.k] || "num") === v ? "selected" : ""}>${l}</option>`).join("")}</select></td>
           ${cols.map((c) => `<td><button class="nk-cell ${live && chs.includes(c) ? "on" : ""}" data-action="nk-cell" data-k="${x.k}" data-ch="${esc(c)}" aria-pressed="${live && chs.includes(c)}" ${dis} title="${esc(x.title)} → ${esc(chInfo(c).label)}"><ha-icon icon="mdi:check"></ha-icon></button></td>`).join("")}</tr>`;
       }).join("")}`).join("")}
     </tbody></table></div>`;
@@ -16354,6 +16451,13 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       if (isChange) this._renderMain();
       return;
     }
+    if (isChange && t.dataset.action === "nk-badge-sel") {
+      const nb = { ...(this._settings.notify_badge || {}) };
+      if (t.value === "num") delete nb[t.dataset.k]; else nb[t.dataset.k] = t.value;
+      this._settings.notify_badge = nb;
+      this._refreshSettings();
+      return;
+    }
     if (isChange && t.dataset.action === "room-plan") {
       const room = clone(this._data.rooms[t.dataset.id]);
       const old = this._data.plans?.[room.plan_id];
@@ -16527,7 +16631,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     if (!el) return;
     const a = el.dataset.action;
     if (a === "room-quick" && path.some((n) => n.tagName === "DETAILS" || n.tagName === "SUMMARY" || n.tagName === "INPUT")) return;
-    if (["room-toggle", "plan-preset", "adv", "hmode", "room-plan", "set-search", "log-search", "g-search", "net-search"].includes(a)) {
+    if (["room-toggle", "plan-preset", "adv", "hmode", "room-plan", "nk-badge-sel", "set-search", "log-search", "g-search", "net-search"].includes(a)) {
       if (a === "adv" && this._dialog) setTimeout(() => (this._dialog.advanced = el.open), 0);
       return;
     }
@@ -16804,12 +16908,17 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         if (this._pop && el.closest("#pop")) this._renderPop();
         break;
       }
-      case "now-ack":
+      case "now-ack": {
         this._ack(el.dataset.key, el.dataset.t || "");
+        // erledigt überall: dieselbe Nachricht auch aus der Glocke (und damit von den Handys)
+        const tt = String(el.dataset.t || "").toLowerCase();
+        for (const b of (this._status?.bell || []).filter((x) => tt && String(x.title).toLowerCase() === tt))
+          this._ws({ type: "hauswerk/bell", op: "seen", key: b.key }).then((r) => { if (this._status) this._status.bell = r.bell || []; this._memoGen++; this._renderChrome(); }).catch(() => {});
         this._renderMain();
         if (this._pop) this._renderPop();
         this._toast("Quittiert – auf allen Geräten bis Mitternacht");
         break;
+      }
       case "tc-set": {
         const tc = { ...this._tabClock() };
         const k = el.dataset.k, v = el.dataset.v;
@@ -16873,7 +16982,10 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       case "bell-seen":
       case "bell-run": {
         const run = el.dataset.action === "bell-run";
+        const gone = (this._status?.bell || []).filter((x) => run ? (x.actions || []).some((y) => y.token === el.dataset.token) : !el.dataset.key || x.key === el.dataset.key);
         const r = await this._ws(run ? { type: "hauswerk/bell", op: "run", token: el.dataset.token } : { type: "hauswerk/bell", op: "seen", ...(el.dataset.key ? { key: el.dataset.key } : {}) });
+        // erledigt überall: gleichlautender Eintrag unter „Zu tun“ wird mit quittiert
+        for (const b of gone) for (const m of this._meldungen().filter((m) => m.src === "hint" && String(m.text).toLowerCase() === String(b.title).toLowerCase())) this._ack(m.key, m.text);
         if (this._status) this._status.bell = r.bell || [];
         if (run && !r.ok) this._toast("Knopf nicht mehr gültig – bitte im Modul erledigen");
         this._memoGen++;
@@ -17801,6 +17913,13 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         if (ch === "ha") a.notify_ha = !has;
         a.notify = ch === "ha" ? cur : has ? cur.filter((x) => x !== ch) : [...cur, ch];
         this._settings.kw_appliances = list;
+        this._refreshSettings();
+        break;
+      }
+      case "nk-badge": {
+        const nb = { ...(this._settings.notify_badge || {}) };
+        if (el.dataset.v === "num") delete nb[el.dataset.k]; else nb[el.dataset.k] = el.dataset.v;
+        this._settings.notify_badge = nb;
         this._refreshSettings();
         break;
       }
@@ -21536,6 +21655,12 @@ button:active, .mc-tile:active, [role="button"]:active { transform:scale(.97); f
 .rail .ri.on { background:color-mix(in srgb, var(--accent) 16%, transparent); color:var(--text); box-shadow:inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
 .rail .ri em { position:absolute; top:6px; right:10px; min-width:18px; height:18px; padding:0 4px; box-sizing:border-box; border-radius:99px; font-size:11px; font-style:normal; font-weight:700; display:grid; place-items:center; color:#fff; background:#f97316; }
 .rail .ri em.warn { background:#06b6d4; }
+/* Einheitliche Abzeichen: rot = Alarm, orange = zu tun (Zahl); oranger Punkt = nur Punkt gewählt; blauer Punkt = läuft */
+em.nb { font-style:normal; }
+.rail .ri em.nb.alarm, .bn em.nb.alarm { background:var(--mc-err, #ef4444); color:#fff; }
+.rail .ri em.nb.todo, .bn em.nb.todo { background:#f59e0b; color:#1f1300; }
+.rail .ri em.nb.dot, .bn .bi em.nb.dot { min-width:9px; width:9px; height:9px; padding:0; border-radius:50%; }
+.rail .ri em.nb.dot.run, .bn .bi em.nb.dot.run { background:#38bdf8; box-shadow:0 0 0 2px var(--card2, #111); }
 .rail .grow { flex:1 1 0; min-height:4px; }
 /* viele Module: Einträge schrumpfen statt unten abgeschnitten zu werden – Einstellungen bleibt immer sichtbar */
 :host([tablet]) .rail { overflow-y:auto; scrollbar-width:none; }
@@ -21958,6 +22083,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .now-box .now-h .count { margin-left:6px; background:var(--mc-warn); color:#fff; border-radius:9px; padding:0 7px; font-size:12px; font-weight:700; }
 .now-r .sr-ic.logo { background:none; padding:0; } .now-r .sr-ic.logo svg { width:28px; height:28px; border-radius:22%; }
 .hnav.mc-info { flex:0 0 auto; min-width:40px; min-height:36px; padding-left:10px; padding-right:10px; justify-content:center; } .heatnav .grow { flex:1; }
+.sv-mod.sv-err.todo .sv-n { background:#f59e0b; color:#1f1300; }
 .sv-mod.sv-okk { opacity:.7; } .sv-mod.sv-okk ha-icon { color:var(--mc-on,#22c55e); }
 .sv-mods { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 28px; margin-bottom:min(2.4vh, 22px); }
 .sv-mod { display:flex; align-items:center; gap:12px; font-size:min(1.9vw, 2.7vh); color:#cbd5e1; }

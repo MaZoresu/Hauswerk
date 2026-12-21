@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.118 – 21. Dezember 2026
+
+- **Einheitliche Abzeichen an allen Modulen**: Eine gemeinsame Liste „Meldungen“ (Nachrichten der Glocke, „Zu tun“, offene Fenster, Notbetrieb, fällige Wartung) speist Navigation unten, Modul-Leiste (Tablet), „Mehr“ und Bildschirmschoner – überall dieselbe Zahl.
+  - **Rote Zahl = Alarm** (Wasser, Rauch, Notbetrieb, amtliche Warnung, Druckfehler …), **orange Zahl = zu tun** (Fenster offen, Gerät fertig, Batterie, Wartung fällig …), **blauer Punkt = läuft** (heizt, Rollladen fährt, Gerät läuft, Saugroboter/Mäher unterwegs, Drucker druckt) – ohne Zahl. Bisher zeigte Heizwerk „2“ für zwei heizende Räume.
+  - Vorschläge (Raumklima, Rollwerk-Vorschlag, „Automationen machen, was Hauswerk schon tut“, Updates) zählen nicht mehr.
+  - „Mehr“ zeigt die Summe der Module darunter samt Wartung als Zahl statt eines Punkts.
+- Benachrichtigungen › Anlässe: neue Einstellung **„Zahl am Modul“** je Anlass – Zahl, nur Punkt oder aus (in der Tabelle als Spalte „Zahl“).
+- **Erledigt überall**: „Gesehen“ unter „Zu tun“ nimmt die gleichlautende Nachricht auch aus der Glocke (und von den Handys) und umgekehrt.
+
 ## 2026.12.117 – 21. Dezember 2026
 
 - **Glocke = Benachrichtigungskanal „Glocke in Hauswerk“**: Die Glocke oben zeigt jetzt dieselben Nachrichten wie die Handys (statt der berechneten Hinweise) – mit Zeit, Modul und denselben Knöpfen („In 15 Min. erinnern“, „Ausgeräumt“ …). Unter Benachrichtigungen wählbar wie ein Handy: je Anlass an/aus. Einmalig bei allen Standard-Kanälen und eigenen Auswahlen ergänzt.
