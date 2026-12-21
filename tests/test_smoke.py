@@ -1471,6 +1471,30 @@ def test_schlafzimmer_nachts_fenster_offen(hw):
     asyncio.run(run())
 
 
+def test_lueften_ohne_fensterkontakt_aus(hw):
+    """Ohne Fensterkontakt im Raum gibt es kein Lüften: keine Empfehlung, kein Lüft-Zustand, keine Nachricht."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 18, 11, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("climate.bad", "heat", {"current_temperature": 21.0, "temperature": 21.0}, "Thermostat Bad")
+        hass.set("sensor.bad_t", "21.0", name="Bad Temperatur")
+        hass.set("sensor.bad_h", "80", name="Bad Feuchte")
+        hass.set("weather.home", "cloudy", {"temperature": 2.0, "humidity": 80})
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"weather_entity": "weather.home", "notify_targets": ["mobile_app_pixel"], "notify_quiet": False})
+        await ctl.async_save_settings({"vent_rh": 65, "notify_vent": "normal"})
+        await ctl.async_save_room({"id": "bad", "name": "Bad", "type": "heizkoerper", "comfort": 22, "eco": 18,
+                                   "climates": ["climate.bad"], "windows": [],
+                                   "temp_sensor": "sensor.bad_t", "humidity_sensor": "sensor.bad_h", "enabled": True, "schedule": []})
+        await ctl.async_evaluate()
+        res = ctl.status()["rooms"]["bad"]
+        assert res["vent"] is None and res["air"] is None, res
+        assert not any("Lüften" in str(m) for m in hass.sent())
+    asyncio.run(run())
+
+
 def test_lueften_ausgebaut(hw):
     """Lüften: Empfehlung mit Dauer nach Außentemperatur und Grenze je Raumart, Schimmel-Ampel, Lüft-Timer mit
     „Fenster schließen“, Bilanz nach dem Schließen, Dauerkippen mit Wärmeverlust."""

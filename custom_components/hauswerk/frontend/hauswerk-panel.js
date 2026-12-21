@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.120";
+const VERSION = "2026.12.121";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1792,7 +1792,7 @@ class HauswerkPanel extends HTMLElement {
       if (rs.vent) add("info", "mdi:weather-windy", `Jetzt ${rs.vent.minutes} Min. lüften`, `${r.name} · ${(rs.vent.reasons || []).join(", ")}${rs.vent.outside_g != null ? ` · draußen ${fmt(rs.vent.outside_g)} statt ${fmt(rs.vent.inside_g)} g/m³` : ""}`, "tab", { tab: "vent" });
       if (air.balance && air.balance.level !== "ok" && !rs.vent && !air.open) add(air.balance.level === "bad" ? "warn" : "info", "mdi:weather-windy", air.balance.level === "bad" ? "Zu selten gelüftet" : "Bald lüften", `${r.name}: ${air.balance.text}`, "tab", { tab: "vent" });
       if (air.mold?.level === "bad" && !rs.vent) add("warn", "mdi:alert-octagon-outline", "Schimmelgefahr", `${r.name} · an Außenwänden ca. ${air.mold.wall_rh} % Luftfeuchte – lüften, Möbel von Außenwänden abrücken`, "tab", { tab: "vent" });
-      else if (rs.humidity >= 70) add("info", "mdi:water-alert", `Luftfeuchte ${fmt(rs.humidity, 0)} %`, `${r.name} · Lüften bringt gerade wenig, draußen ist es ähnlich feucht`, "settings-go", { sub: "vent" });
+      else if (rs.humidity >= 70 && (r.windows || []).length) add("info", "mdi:water-alert", `Luftfeuchte ${fmt(rs.humidity, 0)} %`, `${r.name} · Lüften bringt gerade wenig, draußen ist es ähnlich feucht`, "settings-go", { sub: "vent" });
       if (rs.cold_radiator && (s.cold_rooms || []).length < 2)
         add("warn", "mdi:radiator-off", "Heizkörper bleibt kalt", `${r.name} · Ventil ${fmt(rs.cold_radiator.valve, 0)} % seit ${rs.cold_radiator.minutes} Min., nur +${fmt(rs.cold_radiator.rise)} °C – entlüften oder Ventilstift prüfen`, "room-page", { id: r.id });
       for (const c of rs.conflicts || [])
@@ -1888,7 +1888,8 @@ class HauswerkPanel extends HTMLElement {
       if (id === "plans" && f.rooms.length - f.withPlan > 0) return `<em>${f.rooms.length - f.withPlan} ohne Plan</em>`;
       return "";
     };
-    return `<nav class="heatnav">${HEAT_VIEWS.filter((v) => !v.hidden).map(
+    const anyWin = this._rooms().some((r) => r.enabled !== false && (r.windows || []).length);
+    return `<nav class="heatnav">${HEAT_VIEWS.filter((v) => !v.hidden && (v.id !== "vent" || anyWin)).map(
       (v) => `<button class="hnav ${this._tab === v.id || (v.id === "settings" && this._tab === "plans") || (v.id === "overview" && this._tab === "room") ? "on" : ""}" data-action="tab" data-tab="${v.id}"><ha-icon icon="${v.icon}"></ha-icon><span>${v.name}</span>${badge(v.id)}</button>`
     ).join("")}</nav>`;
   }
@@ -3089,7 +3090,7 @@ class HauswerkPanel extends HTMLElement {
   /** Minimal Control: Heizwerk › Lüften – Kopf mit dem, was zu tun ist, Tagesleiste, Räume als flache Kacheln (Jetzt lüften · Lüftet gerade · Alles gut). */
   _mcVent() {
     const T = this._tablet;
-    const rooms = this._rooms().filter((r) => r.enabled !== false);
+    const rooms = this._rooms().filter((r) => r.enabled !== false && (r.windows || []).length);
     const st = this._status?.rooms || {};
     const outT = this._weather()?.temp ?? null;
     const mins = outT == null ? 10 : outT < 0 ? 5 : outT < 10 ? 10 : outT < 15 ? 15 : 25;
@@ -15563,6 +15564,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       ["control", "mdi:tune-variant", "Regelung", !!(r.compensation || r.calibration || r.valve_control || r.comfort_entity || r.eco_entity || Number(r.off_above) > 0 || Number(r.aggressive_range) > 0)],
     ];
 
+    const win = !!(r.windows || []).length;
     const views = {
       basis: () => `
         <label class="field"><span>Name</span><input type="text" maxlength="60" data-room="name" value="${esc(r.name)}" placeholder="z. B. Wohnzimmer"></label>
@@ -15664,16 +15666,17 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           <label class="field"><span>wenn die Luftfeuchte steigt um</span><div class="unit"><input type="number" step="1" min="3" max="40" data-room="shower_rise" value="${r.shower_rise ?? ""}" placeholder="10"><i>%-Punkte in 15 Min.</i></div></label>
         </div>
         <p class="muted small">Steigt die Feuchte so schnell (Duschen, Baden), heizt Heizwerk den Raum für diese Zeit auf Komfort – damit Wände und Handtücher trocknen. Höchstens einmal pro Stunde.</p>` : ""}
-        <div class="sub-h"><ha-icon icon="mdi:weather-windy"></ha-icon>Lüften</div>
+        <div class="sub-h"><ha-icon icon="mdi:weather-windy"></ha-icon>${win ? "Lüften" : "Raum"}</div>
+        ${win ? "" : `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Lüften (Empfehlung, Timer, „Fenster schließen“) gibt es erst mit einem Fensterkontakt – oben unter Fenster eintragen.</p>`}
         <div class="row2">
           <label class="field"><span>Raumart</span><select data-room="use">${[["", "– aus dem Namen –"], ...WIZ_USES.map((u) => [u.id, u.label])].map(([v, l]) => `<option value="${v}" ${String(r.use || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-          <label class="field"><span>Lüften ab Luftfeuchte</span><div class="unit"><input type="number" step="1" min="40" max="90" data-room="vent_rh" value="${r.vent_rh ?? ""}" placeholder="${fmt(this._ventLimitOf(r), 0)}"><i>%</i></div></label>
+          ${win ? `<label class="field"><span>Lüften ab Luftfeuchte</span><div class="unit"><input type="number" step="1" min="40" max="90" data-room="vent_rh" value="${r.vent_rh ?? ""}" placeholder="${fmt(this._ventLimitOf(r), 0)}"><i>%</i></div></label>` : ""}
         </div>
         <div class="row2">
           <label class="field"><span>Fenster zur Sonne <span class="muted small">· Sonne mitrechnen</span></span><select data-room="sun_dir">${[["", `Automatisch${this._status?.rooms?.[r.id]?.sun?.src === "Rollwerk" ? ` (Rollwerk: ${this._dirName(this._status.rooms[r.id].sun.facing)})` : " (aus Rollwerk)"}`], ["0", "Nord"], ["45", "Nordost"], ["90", "Ost"], ["135", "Südost"], ["180", "Süd"], ["225", "Südwest"], ["270", "West"], ["315", "Nordwest"], ["-1", "Aus"]].map(([v, l]) => `<option value="${v}" ${String(r.sun_dir ?? "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-          <label class="field"><span>Nachts bei offenem Fenster schlafen</span><select data-room="vent_night">${[["", "Automatisch (Schlafzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_night == null ? "" : r.vent_night ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-          <label class="field"><span>Morgens lüften</span><select data-room="vent_morning">${[["", "Automatisch (Schlaf-/Kinderzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_morning == null ? "" : r.vent_morning ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-          <div class="field"><span><ha-icon icon="mdi:molecule-co2"></ha-icon> CO₂-Sensor <span class="muted small">· optional</span></span>${this._picker("co2_sensor", r.co2_sensor ? [r.co2_sensor] : [])}</div>
+          ${win ? `<label class="field"><span>Nachts bei offenem Fenster schlafen</span><select data-room="vent_night">${[["", "Automatisch (Schlafzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_night == null ? "" : r.vent_night ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
+          ${win ? `<label class="field"><span>Morgens lüften</span><select data-room="vent_morning">${[["", "Automatisch (Schlaf-/Kinderzimmer)"], ["1", "Ja"], ["0", "Nein"]].map(([v, l]) => `<option value="${v}" ${(r.vent_morning == null ? "" : r.vent_morning ? "1" : "0") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
+          ${win ? `<div class="field"><span><ha-icon icon="mdi:molecule-co2"></ha-icon> CO₂-Sensor <span class="muted small">· optional</span></span>${this._picker("co2_sensor", r.co2_sensor ? [r.co2_sensor] : [])}</div>` : ""}
         </div>
         `,
 

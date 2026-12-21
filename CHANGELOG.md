@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.121 – 21. Dezember 2026
+
+- Heizwerk: **Lüften nur noch in Räumen mit Fensterkontakt.** Räume ohne Kontakt bekommen keine Lüften-Empfehlung, keinen Lüft-Timer, kein „Fenster schließen“ und keine Nachricht mehr. Sie fehlen auch auf der Seite Lüften und in den Lüften-Schritten von „Raumklima heute“. In den Raum-Einstellungen sind die Lüften-Felder ausgeblendet; dort steht stattdessen ein Hinweis. Hat kein Raum einen Kontakt, verschwindet der Reiter Lüften ganz.
+
 ## 2026.12.120 – 21. Dezember 2026
 
 - Lichtwerk: **„n nicht erreichbar“** öffnet jetzt eine Liste aller Leuchten, die sich nicht melden – mit Raum und seit wann. Darunter stehen weitere Störungen (schaltet nicht, Batterie schwach). Antippen öffnet die jeweilige Leuchte; bisher ging nur die erste auf.

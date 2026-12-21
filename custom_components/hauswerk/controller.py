@@ -2142,6 +2142,11 @@ class Heizen:
             except Exception:  # noqa: BLE001 - eine Empfehlung darf den Status nie stören
                 _LOGGER.debug("Raumklima für %s nicht berechenbar", rid, exc_info=True)
                 adv = None
+            if adv and not room.get("windows"):
+                # ohne Fensterkontakt keine Lüften-Schritte
+                adv = {**adv, "steps": [x for x in adv.get("steps") or [] if x.get("kind") not in ("vent", "closed")]}
+                if not adv["steps"] and not adv.get("heat"):
+                    adv = None
             if adv:
                 rooms[rid] = {**adv, "name": room.get("name") or rid}
             self._rk_track(rid, room, res.get("room_temp"), bool(adv and adv.get("heat")), today)
@@ -2228,6 +2233,11 @@ class Heizen:
     def _air(self, room_id: str, room: dict, rt: dict, room_temp: float | None, humidity: float | None,
              out_temp: float | None, out_rh: float | None, open_since: float | None, now: float) -> dict[str, Any]:
         """Lüften: Empfehlung mit Dauer und Anlass, Lüft-Timer mit Ende, Schimmel-Ampel, Dauerkippen, Sommer-Kühlen, Bilanz."""
+        if not room.get("windows"):
+            # ohne Fensterkontakt kein Lüften: keine Empfehlung, kein Timer, keine Nachrichten
+            self.haus.clear(f"vent:{room_id}")
+            self.haus.clear(f"ventdone:{room_id}")
+            return {"vent": None, "air": None}
         name = room.get("name") or room_id
         base = float(self.settings.get("vent_rh") or 0)
         limit = vent_limit(room, base) if base else 0.0

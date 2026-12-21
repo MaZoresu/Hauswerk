@@ -2662,6 +2662,7 @@ def test_beetwerk_bewaesserung_ausbau(panel):
 def test_minimal_control_heizwerk_lueften_therme_bericht(panel):
     """Minimal Control: Lüften (Kopf, Gruppen, Fenster je Raum), Therme (Kopf mit Druck und Warmwasser), Berichte (Kopf mit Hinweisen, Energiefarben)."""
     p = panel
+    p.js(f"() => {{ {EL}._data.rooms.a1.windows = ['binary_sensor.fenster_wohnzimmer']; }}")  # Lüften nur mit Fensterkontakt
     p.js("localStorage.setItem('hauswerk.mc','1')")
     p.view("vent")
     assert "lüften" in p.js(f"{EL}.shadowRoot.querySelector('.mc-hh .mc-v').innerText") and p.has(".mc-vt.act") and p.has(".mc-vt .mc-vr")
@@ -3223,6 +3224,7 @@ def test_update_uebersicht(panel):
 def test_lueften_aktualisiert_sofort(panel):
     """Lüften: Schließt man ein Fenster, zeigt die Seite den neuen Stand sofort mit der nächsten Meldung von Heizwerk – nicht erst beim nächsten Neuaufbau."""
     p = panel
+    p.js(f"() => {{ {EL}._data.rooms.a1.windows = ['binary_sensor.fenster_wohnzimmer']; }}")  # Lüften nur mit Fensterkontakt
     p.js("localStorage.setItem('hauswerk.mc','1')")
     p.view("vent")
     p.wait()
@@ -4446,3 +4448,14 @@ def test_lichtwerk_nicht_erreichbar_liste(panel):
     p.click('#pop .srow[data-pop^="lwl:"]')
     p.wait()
     assert p.js(f"{EL}._pop?.id || ''").startswith("lwl:")
+
+
+def test_lueften_ohne_fensterkontakt_ausgeblendet(panel):
+    """Heizwerk: Räume ohne Fensterkontakt fehlen auf der Seite Lüften; in den Raum-Einstellungen stehen keine Lüften-Felder."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("vent")
+    p.wait()
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    assert "Gästebad" in txt and "Wohnzimmer" not in txt, txt
+    p.js("localStorage.removeItem('hauswerk.mc')")
