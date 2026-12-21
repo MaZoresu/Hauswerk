@@ -41,7 +41,7 @@ ENTITY_LIST = vol.All([ENTITY], vol.Length(max=20))
 SENSOR = vol.All(str, vol.Match(r"^sensor\.[a-z0-9_]+$"))
 # Benachrichtigungskanal (siehe core.Haus.send)
 CHANNEL = vol.All(str, vol.Match(
-    r"^(ha|svc:[a-z0-9_]+|ent:notify\.[a-z0-9_]+|tts:tts\.[a-z0-9_]+\|media_player\.[a-z0-9_]+|sat:assist_satellite\.[a-z0-9_]+)$"))
+    r"^(ha|bell|svc:[a-z0-9_]+|ent:notify\.[a-z0-9_]+|tts:tts\.[a-z0-9_]+\|media_player\.[a-z0-9_]+|sat:assist_satellite\.[a-z0-9_]+)$"))
 CHANNELS = vol.All([CHANNEL], vol.Length(max=12))
 MINUTES = vol.All(vol.Coerce(int), vol.Range(min=0, max=240))
 NOTIFY_MODE = vol.Any(bool, vol.In(["off", "log", "normal", "important"]))
@@ -1640,6 +1640,23 @@ async def ws_backup_import(hass: HomeAssistant, connection, msg) -> None:
     hass.async_create_task(run())
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/bell", vol.Required("op"): vol.In(["seen", "run"]),
+                                  vol.Optional("key"): vol.All(str, vol.Length(max=200)),
+                                  vol.Optional("token"): vol.All(str, vol.Match(r"^[0-9a-f]{6,32}$"))})
+@websocket_api.async_response
+async def ws_bell(hass: HomeAssistant, connection, msg) -> None:
+    """Hauswerk-Glocke: „Gesehen“ (eine bzw. alle) oder einen Knopf der Nachricht ausführen – gilt auf allen Geräten."""
+    haus = _haus(hass)
+    if haus is None:
+        return _not_ready(connection, msg)
+    if msg["op"] == "run":
+        ok = await haus.async_run_action(msg.get("token") or "", getattr(connection.user, "id", None))
+        connection.send_result(msg["id"], {"ok": ok, "bell": haus.bell_list()})
+        return
+    n = haus.bell_seen(msg.get("key"), by=_who(connection))
+    connection.send_result(msg["id"], {"seen": n, "bell": haus.bell_list()})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/notify/test", vol.Optional("channels"): CHANNELS,
                                   vol.Optional("title"): vol.All(str, vol.Length(max=80)),
                                   vol.Optional("message"): vol.All(str, vol.Length(max=300))})
@@ -2109,6 +2126,7 @@ COMMANDS = (
     ws_plan_delete,
     ws_calendar_import,
     ws_notify_test,
+    ws_bell,
     ws_live_test,
     ws_backup_export,
     ws_health_device,

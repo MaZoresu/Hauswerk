@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.117 – 21. Dezember 2026
+
+- **Glocke = Benachrichtigungskanal „Glocke in Hauswerk“**: Die Glocke oben zeigt jetzt dieselben Nachrichten wie die Handys (statt der berechneten Hinweise) – mit Zeit, Modul und denselben Knöpfen („In 15 Min. erinnern“, „Ausgeräumt“ …). Unter Benachrichtigungen wählbar wie ein Handy: je Anlass an/aus. Einmalig bei allen Standard-Kanälen und eigenen Auswahlen ergänzt.
+- **Synchron auf allen Geräten**: „Gesehen“ in der Glocke räumt die Nachricht auch auf den Handys und in Home Assistant weg (kommt erst wieder, wenn der Anlass vorbei war); ein Knopf am Handy oder Wegwischen dort entfernt sie aus der Glocke; ist der Anlass erledigt (Fenster zu …), verschwindet sie überall. „Alle gesehen“ für alles auf einmal. Die Glocke bekommt Nachrichten sofort – auch in der Ruhezeit, still.
+- Tablet: „+n“ in der Zeile „Zu tun“ öffnet jetzt die Liste „Zu tun“ statt der Glocke.
+
 ## 2026.12.116 – 21. Dezember 2026
 
 - Wartung: **Ausblenden** (Auge) bei „Gerät offline“, Integrationen, Reparaturen, Rechner-Hinweisen und nicht verfügbaren Entitäten brach mit „Ungültiger Wert bei hd_dev_ignore … does not match the expected pattern“ ab – geht jetzt; ausgeblendete Funde bleiben weg, bis du sie unter Wartung › Einstellen wieder einblendest. Die Liste „Ausgeblendet“ zeigt lesbare Namen („Gerät offline: Jonte“) statt Kennungen.

@@ -213,7 +213,7 @@ class Hass:
 
     def sent(self):
         """Gesendete Nachrichten (Titel, ohne das Emoji davor – das prüft test_benachrichtigung_emoji)."""
-        return [d["title"].split(" ", 1)[1] if d.get("title") and not d["title"][0].isalnum() else d.get("title") for dom, _s, d in self.calls if dom == "notify"]
+        return [d["title"].split(" ", 1)[1] if d.get("title") and not d["title"][0].isalnum() else d.get("title") for dom, _s, d in self.calls if dom == "notify" and d.get("message") != "clear_notification"]
 
     def set(self, eid, state, attrs=None, name=None):
         self.st[eid] = State(eid, state, attrs, name)
@@ -1702,7 +1702,7 @@ def test_benachrichtigungskanaele(hw):
         hass.services.has_service = lambda d, s: s != "mobile_app_iphone"  # Entität ohne App-Dienst (z. B. andere Integration)
         hass.set("media_player.tv", "unavailable", {}, "Fernseher")
         log, haus, ctl = await _setup(hw, hass)
-        assert haus.settings["notify_channels"] == ["svc:mobile_app_pixel", "ha"]
+        assert haus.settings["notify_channels"] == ["svc:mobile_app_pixel", "ha", "bell"]  # Glocke einmalig ergänzt
         await haus.async_save_settings({"notify_channels": ["svc:mobile_app_pixel", "ent:notify.iphone"],
                                         "notify_routes": {"vent_done": ["tts:tts.google|media_player.tablet", "tts:tts.google|media_player.tv"]},
                                         "notify_quiet": False, "notify_vent_done": "normal"})
@@ -7448,3 +7448,52 @@ def test_kalender_jaehrlich_umwandeln(hw):
         raise AssertionError("fehlender Kalender ohne Fehler")
     except ValueError:
         pass
+
+
+def test_glocke_als_kanal_synchron(hw):
+    """Hauswerk-Glocke = eigener Kanal: Nachricht liegt in der Glocke; Knopf am Handy, „Gesehen“ in der Glocke,
+    Wegwischen am Handy und erledigter Anlass räumen sie überall weg."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 22, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        assert "bell" in haus.settings["notify_channels"], "Glocke nicht als Kanal ergänzt"
+        await haus.async_save_settings({"notify_channels": ["svc:mobile_app_pixel", "bell"], "notify_quiet": False})
+        haus.notify("vent:bad", "window", "Bad lüften", "Luftfeuchte 78 %", actions=[{"title": "In 15 Min. erinnern", "do": "snooze", "minutes": 15}, {"title": "Gesehen", "do": "ack"}])
+        await asyncio.sleep(0)
+        b = haus.status()["bell"]
+        assert [x["key"] for x in b] == ["vent:bad"] and b[0]["title"] == "Bad lüften" and len(b[0]["actions"]) == 2
+        # Knopf (vom Handy oder aus der Glocke) → weg, auf dem Handy zurückgezogen
+        n = len(hass.calls)
+        assert await haus.async_run_action(b[0]["actions"][1]["token"], None)
+        await asyncio.sleep(0)
+        assert haus.status()["bell"] == []
+        assert any(c[0] == "notify" and c[2].get("message") == "clear_notification" for c in hass.calls[n:])
+        # „Gesehen“ in der Glocke → gesehen (kommt nicht wieder), Handy aufgeräumt
+        haus.clear("vent:bad")
+        haus.notify("frost", "frost", "Frost heute Nacht", "−4 °C")
+        assert [x["key"] for x in haus.status()["bell"]] == ["frost"]
+        n = len(hass.calls)
+        assert haus.bell_seen("frost", by="Test") == 1
+        await asyncio.sleep(0)
+        assert haus.status()["bell"] == [] and any(c[2].get("message") == "clear_notification" for c in hass.calls[n:] if c[0] == "notify")
+        haus.notify("frost", "frost", "Frost heute Nacht", "−4 °C")
+        assert haus.status()["bell"] == [], "gesehene Nachricht kam wieder"
+        # Wegwischen am Handy
+        haus.notify("storm", "storm", "Sturm", "80 km/h")
+        haus._on_notify_cleared(types.SimpleNamespace(data={"tag": haus._ha_id("storm")}))
+        assert haus.status()["bell"] == []
+        # Anlass erledigt → aus der Glocke
+        haus.notify("win:kz", "window", "Fenster offen", "Kinderzimmer")
+        assert [x["key"] for x in haus.status()["bell"]] == ["win:kz"]
+        haus.clear("win:kz")
+        assert haus.status()["bell"] == []
+        # nur Glocke als Kanal: nicht „kein Kanal gewählt“
+        await haus.async_save_settings({"notify_channels": ["bell"]})
+        haus.notify("x", "frost", "Nur Glocke", "Test")
+        assert [x["key"] for x in haus.status()["bell"]] == ["x"]
+        assert not [c for c in hass.calls if c[0] == "notify" and c[2].get("title", "").endswith("Nur Glocke")]
+
+    asyncio.run(run())

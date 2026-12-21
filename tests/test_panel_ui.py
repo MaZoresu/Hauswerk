@@ -2447,14 +2447,6 @@ def test_beetwerk_einstellungen_neu(panel):
 def test_minimal_control(panel):
     """Minimal Control (Test): Haken unter Darstellung, Startseite mit Kopf, Bereichen und Räumen, Raum-Fenster."""
     p = panel
-    p.js(f"() => {EL}._openPop('hints')")
-    p.wait()
-    if p.has("#pop .hint-fold"):
-        n = p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .hints').length")
-        p.click("#pop .hint-fold")
-        p.wait()
-        assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .hints').length") == n + 1
-    p.js(f"{EL}._closePop()")
     # Minimal Control ist Standard: ohne Legacy-Flag an, kein Schalter mehr unter Darstellung
     p.js("localStorage.removeItem('hauswerk.mc'); localStorage.removeItem('hauswerk.legacy')")
     p.js(f"() => {EL}._openPop('look')")
@@ -4385,3 +4377,29 @@ def test_wartung_ausblenden_alle_funde(panel):
     assert p.js(f"{EL}._mtIgnLabel('auto:off:d_jonte')") == "Gerät offline: Jonte"
     assert p.js(f"{EL}._mtIgnLabel('auto:host:disk')") == "Rechner: disk"
     assert p.js(f"{EL}._mtIgnLabel('auto:bat:sensor.x_batterie')").startswith("Batterie: ")
+
+
+def test_glocke_nachrichten(panel):
+    """Glocke oben: offene Nachrichten (wie auf dem Handy) mit Knöpfen; „Gesehen“ räumt weg; Kanal „Glocke in Hauswerk“ wählbar."""
+    p = panel
+    bell = """[{ key: 'win:kz', title: 'Fenster offen', message: 'Kinderzimmer seit 40 Min.', kind: 'window', important: false, at: new Date(Date.now() - 600000).toISOString(),
+               actions: [{ title: 'In 15 Min. erinnern', token: 'abc123' }, { title: 'Gesehen', token: 'def456' }] },
+             { key: 'frost', title: 'Frost heute Nacht', message: '−4 °C', kind: 'frost', important: true, at: new Date().toISOString(), actions: [] }]"""
+    p.js(f"() => {{ {EL}._status.bell = {bell}; {EL}._memoGen++; {EL}._renderChrome(); }}")
+    p.wait(200)
+    assert p.js(f"{EL}.shadowRoot.querySelector('.bell[data-action=\"hints-open\"] em')?.textContent") == "2"
+    p.click('.bell[data-action="hints-open"]')
+    p.wait(300)
+    t = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Fenster offen" in t and "Frost heute Nacht" in t and "In 15 Min. erinnern" in t and "gleich auf allen Geräten" in t, t
+    assert t.count("Gesehen") >= 2
+    p.click('#pop [data-action="bell-seen"][data-key="frost"]')
+    p.wait(300)
+    assert [x["key"] for x in p.js(f"{EL}._status.bell")] == ["win:kz"]
+    p.click('#pop [data-action="bell-run"][data-token="abc123"]')
+    p.wait(300)
+    assert p.js(f"{EL}._status.bell") == []
+    assert "Keine offenen Nachrichten" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
+    assert any(c["id"] == "bell" for c in p.js(f"{EL}._channelList ? {EL}._channelList() : []")) or "Glocke in Hauswerk" in p.js(f"JSON.stringify({EL}._chInfo('bell'))")
+    p.ok("Glocke")

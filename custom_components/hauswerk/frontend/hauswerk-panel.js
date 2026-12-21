@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.116";
+const VERSION = "2026.12.117";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -746,7 +746,7 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
  *  Automationen, Alarmanlage, Wartung bearbeiten – erst nach dem Entsperren. */
 const LOCKED_OK = new Set([
   // ansehen, blättern, suchen
-  "tab", "menu", "pop-open", "pop-close", "dialog-close", "dialog-tab", "help", "hints-info", "hints-open", "legend-open", "search-open", "gs-log",
+  "tab", "menu", "pop-open", "pop-close", "dialog-close", "dialog-tab", "help", "hints-info", "hints-open", "bell-seen", "bell-run", "bell-go", "legend-open", "search-open", "gs-log",
   "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
   "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
   "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
@@ -1860,10 +1860,10 @@ class HauswerkPanel extends HTMLElement {
           ${this._data ? `<button class="bell gsearch" data-action="search-open" title="Suchen (/)" aria-label="Suchen"><ha-icon icon="mdi:magnify"></ha-icon></button>` : ""}
           ${(() => {
             if (!this._data) return "";
-            const h = this._hints();
-            const warn = h.filter((x) => x.lvl === "warn").length;
-            return `<button class="bell ${warn ? "warn" : h.length ? "info" : ""}" data-action="hints-open" title="${h.length ? `${h.length} Hinweis${h.length > 1 ? "e" : ""}` : "Keine Hinweise"}" aria-label="Hinweise">
-              <ha-icon icon="${h.length ? "mdi:bell-badge-outline" : "mdi:bell-outline"}"></ha-icon>${warn ? `<em>${warn}</em>` : h.length ? "<i></i>" : ""}</button>`;
+            const b = this._status?.bell || [];
+            const imp = b.filter((x) => x.important).length;
+            return `<button class="bell ${imp ? "warn" : b.length ? "info" : ""}" data-action="hints-open" title="${b.length ? `${b.length} Nachricht${b.length > 1 ? "en" : ""}` : "Keine Nachrichten"}" aria-label="Glocke">
+              <ha-icon icon="${b.length ? "mdi:bell-badge-outline" : "mdi:bell-outline"}"></ha-icon>${b.length ? `<em>${b.length > 99 ? "99+" : b.length}</em>` : ""}</button>`;
           })()}
           ${this._data ? `<button class="bell gear ${[...SET_VIEWS, "log"].includes(this._tab) ? "on" : ""}" data-action="tab" data-tab="house" title="Hauswerk-Einstellungen (für alle Module)" aria-label="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
         </div>
@@ -3526,7 +3526,7 @@ class HauswerkPanel extends HTMLElement {
       return `<div class="hstrip now-strip"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>
         <button class="now-t grow" data-action="${h.action}" data-hint="1" ${data}><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
         ${h.data?.app ? `<button class="primary small" data-action="app-act" data-id="${esc(h.data.app)}" data-a="ack">Gesehen</button>` : `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}">Erledigt</button>`}
-        ${open.length > 1 ? `<button class="link tiny" data-action="hints-open">+${open.length - 1}</button>` : ""}</div>`;
+        ${open.length > 1 ? `<button class="link tiny" data-action="pop-open" data-pop="nowlist">+${open.length - 1}</button>` : ""}</div>`;
     }
     const row = (h) => {
       const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
@@ -12902,6 +12902,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     }
     for (const e of Object.keys(S).filter((k) => k.startsWith("assist_satellite.")))
       out.set(`sat:${e}`, { id: `sat:${e}`, group: "Sprachausgabe", label: S[e].attributes?.friendly_name || e, sub: "Sprachassistent", ok: S[e].state !== "unavailable" });
+    out.set("bell", { id: "bell", group: "Hauswerk", label: "Glocke in Hauswerk", sub: "oben rechts · auf allen Geräten gleich", ok: true });
     out.set("ha", { id: "ha", group: "Home Assistant", label: "Mitteilung (Glocke)", sub: "Seitenleiste von Home Assistant", ok: true });
     for (const id of extra) if (!out.has(id)) out.set(id, this._chInfo(id));
     return [...out.values()];
@@ -12910,6 +12911,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
   _chInfo(id) {
     const S = this._hass?.states || {};
     if (id === "ha") return { id, group: "Home Assistant", label: "Mitteilung (Glocke)", sub: "", ok: true };
+    if (id === "bell") return { id, group: "Hauswerk", label: "Glocke in Hauswerk", sub: "", ok: true };
     const [kind, rest] = [id.slice(0, 3), id.slice(4)];
     if (kind === "tts") {
       const [tts, player] = rest.split("|");
@@ -14816,19 +14818,34 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             <label class="check"><span><b>Auch in der Heizperiode</b><small>Sonst nur in der Sommerpause (oder immer, wenn keine Sommerpause genutzt wird).</small></span>${sw("liming_winter")}</label>` : ""}`,
         };
 
+      case "nowlist": {
+        const w = this._hints().filter((h) => h.lvl === "warn");
+        return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Zu tun", body: this._nowBox(w, true, { title: "" }) || `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Nichts zu tun.</div>`,
+          foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+      }
+
       case "hints": {
-        const h = this._hints();
-        const row = (x) => this._hintRow(x);
-        const warn = h.filter((x) => x.lvl === "warn"), info = h.filter((x) => x.lvl === "info");
+        // Hauswerk-Glocke: dieselben Nachrichten wie auf den Handys – „Gesehen“ hier räumt sie überall weg und umgekehrt
+        const b = this._status?.bell || [];
+        const kinds = Object.fromEntries(NK_KINDS.map((k) => [k.k, k]));
+        const ago = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? "gerade eben" : m < 60 ? `vor ${m} Min.` : m < 1440 ? `vor ${Math.round(m / 60)} Std.` : new Date(iso).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+        const row = (x) => {
+          const k = kinds[x.kind] || {};
+          const acts = (x.actions || []).filter((a) => a.token && !/^gesehen$/i.test(a.title)).slice(0, 3);
+          return `<div class="bl-row ${x.important ? "imp" : ""}"><span class="sr-ic" style="--c:${k.c || "#94a3b8"}"><ha-icon icon="${k.icon || "mdi:bell-outline"}"></ha-icon></span>
+            <span class="grow"><b>${esc(x.title)}</b><small>${esc(x.message || "")}</small><small class="bl-t">${esc(k.g || "Hauswerk")} · ${ago(x.at)}</small>
+              <span class="bl-acts">${acts.map((a) => `<button class="secondary small" data-action="bell-run" data-token="${esc(a.token)}">${esc(a.title)}</button>`).join("")}
+                ${(x.actions || []).filter((a) => a.uri).slice(0, 1).map((a) => `<button class="secondary small" data-action="bell-go" data-uri="${esc(a.uri)}" data-key="${esc(x.key)}">${esc(a.title)}</button>`).join("")}
+                <button class="primary small" data-action="bell-seen" data-key="${esc(x.key)}"><ha-icon icon="mdi:check"></ha-icon>Gesehen</button></span></span></div>`;
+        };
         return {
-          icon: h.length ? "mdi:bell-badge-outline" : "mdi:bell-check-outline", c: warn.length ? "#f59e0b" : "#34d399", title: "Hinweise",
-          sub: h.length ? `${warn.length} zu beheben · ${info.length} zur Info` : "Alles in Ordnung",
-          body: h.length
-            ? `${warn.length ? `<div class="lbl">Bitte beheben</div><div class="hints">${warn.map(row).join("")}</div>` : ""}
-               ${info.length ? `<button class="hint-fold ${this._hintsInfo ? "open" : ""}" data-action="hints-info" aria-expanded="${this._hintsInfo ? "true" : "false"}"><b>Gut zu wissen</b><span class="vsec-n">${info.length}</span><span class="grow"></span><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-                 ${this._hintsInfo ? `<div class="hints">${info.map(row).join("")}</div>` : ""}` : ""}`
-            : `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Keine Hinweise – alles läuft.</div>`,
-          foot: `<button class="secondary" data-action="pop-close">Schließen</button>`,
+          icon: b.length ? "mdi:bell-badge-outline" : "mdi:bell-check-outline", c: b.some((x) => x.important) ? "#f59e0b" : b.length ? "#38bdf8" : "#34d399", title: "Glocke",
+          sub: b.length ? `${b.length} offen · gleich auf allen Geräten` : "Keine offenen Nachrichten",
+          body: b.length ? `<div class="bl-list">${b.map(row).join("")}</div>
+              <p class="muted small">„Gesehen“ räumt die Nachricht auch auf den Handys und in Home Assistant weg; was du dort wegwischst oder per Knopf erledigst, verschwindet hier. Welche Nachrichten hier landen: Einstellungen › Benachrichtigungen › Kanal „Glocke in Hauswerk“.</p>`
+            : `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Keine offenen Nachrichten.</div>
+               <p class="muted small">Hier landen dieselben Nachrichten wie auf den Handys (Kanal „Glocke in Hauswerk“ unter Benachrichtigungen).</p>`,
+          foot: `${b.length > 1 ? `<button class="secondary" data-action="bell-seen" data-key="">Alle gesehen</button>` : ""}<button class="secondary" data-action="pop-close">Schließen</button>`,
         };
       }
 
@@ -16852,6 +16869,23 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       case "hints-info":
         this._hintsInfo = !this._hintsInfo;
         this._renderPop();
+        break;
+      case "bell-seen":
+      case "bell-run": {
+        const run = el.dataset.action === "bell-run";
+        const r = await this._ws(run ? { type: "hauswerk/bell", op: "run", token: el.dataset.token } : { type: "hauswerk/bell", op: "seen", ...(el.dataset.key ? { key: el.dataset.key } : {}) });
+        if (this._status) this._status.bell = r.bell || [];
+        if (run && !r.ok) this._toast("Knopf nicht mehr gültig – bitte im Modul erledigen");
+        this._memoGen++;
+        this._renderChrome?.();
+        if (this._pop?.id === "hints") this._renderPop();
+        break;
+      }
+      case "bell-go":
+        this._closePop();
+        this._ws({ type: "hauswerk/bell", op: "seen", key: el.dataset.key }).catch(() => {});
+        history.pushState(null, "", el.dataset.uri);
+        window.dispatchEvent(new CustomEvent("location-changed"));
         break;
       case "hints-open":
         this._hintsInfo = false;
@@ -20602,6 +20636,11 @@ summary { cursor:pointer; font-weight:600; margin-bottom:14px; }
 .pchips.left { justify-content:flex-start; }
 .wiz-lead { margin:0 0 12px; }
 .setup-card { display:flex; align-items:center; gap:12px; padding:14px 16px; }
+.bl-row { display:flex; gap:10px; padding:10px 0; border-top:1px solid var(--line, rgba(127,127,127,.15)); }
+.bl-row:first-child { border-top:0; } .bl-row.imp b { color:var(--mc-warn, #f59e0b); }
+.bl-row .grow { min-width:0; flex:1; } .bl-row b { display:block; overflow-wrap:anywhere; } .bl-row small { display:block; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+.bl-row small.bl-t { font-size:12px; opacity:.85; margin-top:2px; }
+.bl-acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
 .sug-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line, rgba(127,127,127,.15)); }
 .sug-row:first-of-type { border-top:0; }
 .sug-row .grow { min-width:0; } .sug-row b { display:block; overflow-wrap:anywhere; } .sug-row small { display:block; color:var(--muted); font-size:12.5px; }

@@ -153,6 +153,7 @@ class Haus:
         self.action_handlers: dict[str, Any] = {}  # Name → async (data, by) – von den Modulen eingetragen
         self._bundle: dict[str, dict] = {}         # Kanal → {last, items, timer}  # (Kanal, Titel, Text) → gesendet um: gegen Doppel nach Neuladen o. Ä.
         self._active: set[str] = set()
+        self._bell: dict[str, dict] = {}   # Hauswerk-Glocke: offene Nachrichten {key: {at, title, message, kind, room, actions}}
         # Wettervorhersage (Frost)
         self._fc_at = 0.0
         self.hourly: list[dict[str, Any]] = []  # Stunden-Vorhersage fürs Lüften (beste Lüftzeit)
@@ -219,6 +220,13 @@ class Haus:
         now = dt_util.utcnow().timestamp()
         self._actions = {k: v for k, v in (stored.get("notify_actions") or {}).items() if v.get("exp", 0) > now}
         self._acked = dict(stored.get("notify_acked") or {})
+        self._bell = {k: v for k, v in (stored.get("bell") or {}).items() if isinstance(v, dict)}
+        # Hauswerk-Glocke als Kanal: einmalig zu den Standard-Kanälen und allen eigenen Auswahlen je Anlass
+        if not self.settings.get("notify_bell_init"):
+            self.settings["notify_bell_init"] = True
+            if "bell" not in (self.settings.get("notify_channels") or []):
+                self.settings["notify_channels"] = [*(self.settings.get("notify_channels") or []), "bell"]
+            self.settings["notify_routes"] = {k: (v if "bell" in v or not v else [*v, "bell"]) for k, v in (self.settings.get("notify_routes") or {}).items()}
         # Quittiert (Tablet, Handy, Panel): gilt für alle Geräte bis Mitternacht {day, keys: {key: {by, dev, at, title}}}
         self.board_ack: dict[str, Any] = stored.get("board_ack") or {"day": "", "keys": {}}
         # Tagesablauf: heute übersprungene Schritte der Module {day, keys: {key: {by, at, title}}}
@@ -236,7 +244,7 @@ class Haus:
     def _data(self) -> dict:
         return {"settings": self.settings, "notify_health": self.notify_health, "notify_hist": self.notify_hist[-40:],
                 "notify_actions": self._actions, "notify_acked": self._acked, "notify_sent": self._sent, "board_ack": getattr(self, "board_ack", {}), "plan_skip": getattr(self, "plan_skip", {}), "notify_titles": getattr(self, "_sent_title", {}), "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
-                "live": getattr(self, "_live", {}), "pushes": getattr(self, "_pushes", {})}
+                "live": getattr(self, "_live", {}), "pushes": getattr(self, "_pushes", {}), "bell": getattr(self, "_bell", {})}
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 2)
@@ -249,6 +257,7 @@ class Haus:
         bus = getattr(self.hass, "bus", None)
         if bus is not None and hasattr(bus, "async_listen"):
             self._unsubs.append(bus.async_listen("mobile_app_notification_action", self._on_notify_action))
+            self._unsubs.append(bus.async_listen("mobile_app_notification_cleared", self._on_notify_cleared))
         self._unsubs.append(self.hass.bus.async_listen(EVENT_CALL_SERVICE, self._on_radio_call))
         self._track()
         self._find_workday_calendar()
@@ -786,6 +795,8 @@ class Haus:
     def channel_name(self, ch: str) -> str:
         if ch == "ha":
             return "Home Assistant"
+        if ch == "bell":
+            return "Hauswerk-Glocke"
         kind, _, rest = ch.partition(":")
         if kind == "svc":
             return rest.removeprefix("mobile_app_").replace("_", " ").title()
@@ -796,7 +807,7 @@ class Haus:
 
     def channel_ok(self, ch: str) -> bool:
         """Nutzbar? Dienst vorhanden bzw. Entität erreichbar."""
-        if ch == "ha":
+        if ch in ("ha", "bell"):
             return True
         kind, _, rest = ch.partition(":")
         if kind == "svc":
@@ -836,6 +847,11 @@ class Haus:
             if target in targets:
                 continue
             targets.add(target)
+            if ch == "bell":
+                # Glocke in Hauswerk: kein Senden, sondern offen halten bis erledigt/gesehen (überall gleich)
+                self._bell_put(key, title, message, kind, important, actions)
+                sent.append(ch)
+                continue
             if (ch, title, message) in self._recent:
                 continue
             if not self.channel_ok(ch):
@@ -1062,10 +1078,17 @@ class Haus:
         important = mode == "important"
         chosen = list(channels) if channels else self.channels_for(kind)  # z. B. nur an die zuständige Person
         targets = [c for c in chosen if c not in set(self.settings.get("notify_off") or [])]
+        to_bell = "bell" in targets and (mode != "log" or bool(quiet_why))
+        targets = [c for c in targets if c != "bell"]
+        if to_bell:
+            # die Glocke bekommt es sofort (still, auch in der Ruhezeit) – mit denselben Knöpfen wie das Handy
+            self._bell_put(key, title, message, kind, important, self._tokens(key, actions))
         if quiet_why:
             how = f"nur Glocke – {quiet_why}"
         elif mode == "log":
             how = "nur Protokoll"
+        elif not targets and to_bell:
+            how = "nur Glocke"
         elif chosen and not targets:
             how = "nur hier – alle Empfänger pausiert"
         elif not targets:
@@ -1075,7 +1098,7 @@ class Haus:
             how = f"Ruhezeit – wird um {self.settings.get('notify_quiet_to')} gesendet, falls noch aktuell"
         else:
             sent = self.send(targets, title, message, important, key, image=image, kind=kind, actions=self._tokens(key, actions))
-            how = f"{'wichtig ' if important else ''}gesendet an {', '.join(self.channel_name(c) for c in sent) or '– (kein Kanal erreichbar)'}"
+            how = f"{'wichtig ' if important else ''}gesendet an {', '.join(self.channel_name(c) for c in [*sent, *(['bell'] if to_bell else [])]) or '– (kein Kanal erreichbar)'}"
         state = "log" if mode == "log" or not targets else "held" if key in self._queued else "sent"
         self._hist(title, message, kind, state, how)
         self.log.add("notify", title, f"{message} · {how}", room, room_name)
@@ -1176,12 +1199,56 @@ class Haus:
             if str(rest).startswith("mobile_app_"):
                 self.hass.async_create_task(self._async_send(rest, {"message": "clear_notification", "data": {"tag": tag}}))
 
+    def _bell_changed(self) -> None:
+        try:
+            self.push_status()
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Glocke: Status ans Panel", exc_info=True)
+
+    def _bell_put(self, key: str | None, title: str, message: str, kind: str | None, important: bool, actions: list[dict] | None) -> None:
+        self._bell[key or f"msg:{title}"] = {"at": dt_util.utcnow().isoformat(), "title": title, "message": message, "kind": kind,
+                                             "important": important, "actions": [x for x in (actions or []) if x.get("token") or x.get("uri")]}
+        if len(self._bell) > 60:
+            for k in sorted(self._bell, key=lambda k: self._bell[k].get("at") or "")[:-60]:
+                self._bell.pop(k, None)
+        self._save()
+        self._bell_changed()
+
+    def bell_drop(self, key: str, pull: bool = False) -> bool:
+        """Aus der Glocke nehmen; pull = auch auf den Handys und in Home Assistant zurückziehen (gesehen)."""
+        had = self._bell.pop(key, None) is not None
+        if pull:
+            self._pull(key)
+        if had:
+            self._save()
+            self._bell_changed()
+        return had
+
+    def bell_seen(self, key: str | None = None, by: str = "") -> int:
+        """Glocke: „Gesehen“ (eine bzw. alle) – gilt überall: Handys und Home Assistant räumen die Nachricht weg,
+        dieselbe Nachricht kommt erst wieder, wenn der Anlass vorbei war."""
+        keys = [key] if key else list(self._bell)
+        now = dt_util.utcnow().timestamp()
+        n = 0
+        for k in keys:
+            if k in self._bell:
+                self._acked[k] = now
+                self._actions = {t: v for t, v in self._actions.items() if v.get("key") != k}
+                n += self.bell_drop(k, pull=True)
+        if n:
+            self.log.add("notify", "Glocke: gesehen", f"{n} Nachricht{'en' if n != 1 else ''}{f' · {by}' if by else ''}")
+        return n
+
+    def bell_list(self) -> list[dict]:
+        return sorted(({"key": k, **v} for k, v in self._bell.items()), key=lambda x: x.get("at") or "", reverse=True)
+
     def clear(self, key: str) -> None:
         """Anlass erledigt (z. B. Fenster zu): Nachricht darf beim nächsten Mal wieder kommen."""
         if key in self._sent and any(c == "ha" for c in self.channels_for() + [c for r in (self.settings.get("notify_routes") or {}).values() for c in r]):
             self.hass.async_create_task(self._async_call(
                 "persistent_notification", "dismiss", {"notification_id": self._ha_id(key)}))
         self._active.discard(key)
+        self.bell_drop(key)
         was_sent = self._sent.pop(key, None) is not None
         self._queued.pop(key, None)
         if (self._acked.pop(key, None) is not None) | (self._snooze.pop(key, None) is not None) | was_sent:
@@ -1229,6 +1296,16 @@ class Haus:
             return
         self.hass.async_create_task(self.async_run_action(action[3:], getattr(getattr(event, "context", None), "user_id", None)))
 
+    @callback
+    def _on_notify_cleared(self, event) -> None:
+        """Auf dem Handy weggewischt: gilt als gesehen – auch aus der Glocke."""
+        tag = str((event.data or {}).get("tag") or "")
+        if not tag.startswith("hauswerk_"):
+            return
+        for k in [k for k in self._bell if self._ha_id(k) == tag]:
+            self._acked[k] = dt_util.utcnow().timestamp()
+            self.bell_drop(k)
+
     async def async_run_action(self, token: str, user_id: str | None = None) -> bool:
         """Knopf aus einer Nachricht ausführen – einmalig, nur solange gültig. Steht im Protokoll mit Name."""
         a = self._actions.pop(token, None)
@@ -1260,6 +1337,7 @@ class Haus:
                     raise KeyError(a["do"])
                 await handler(a.get("data") or {}, by)
             self.log.add("notify", f"„{a['title']}“", f"Knopf in der Nachricht · {by}")
+            self.bell_drop(a["key"], pull=True)  # erledigt – auch auf den anderen Geräten weg
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Knopf %s fehlgeschlagen: %s", a.get("do"), err)
             self.log.add("notify", f"„{a['title']}“ fehlgeschlagen", f"{err} · {by}")
@@ -1777,6 +1855,7 @@ class Haus:
             **{k: self._timed_status(k, fn) for k, fn in self.extra_status.items()},
             "away": self.away,
             "notify": self.notify_summary(),
+            "bell": self.bell_list(),
             "acks": self.board_acks(),
             "approaching": self.approaching,
             "presence_force": self.settings.get("presence_force"),

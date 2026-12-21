@@ -156,6 +156,7 @@ HOUSE_DEFAULTS = {
     # Kanäle für alle Module: "svc:<notify-Dienst>", "ent:notify.<entität>", "tts:tts.<dienst>|media_player.<gerät>",
     # "sat:assist_satellite.<gerät>", "ha" (Mitteilung in Home Assistant). None = noch aus den alten Einstellungen übernehmen
     "notify_channels": None,
+    "notify_bell_init": False,    # Hauswerk-Glocke einmalig als Kanal ergänzt
     "notify_routes": {},          # je Anlass eigene Kanäle: {"vent_done": ["tts:…"]}; fehlt = Standard-Kanäle
     "notify_window": "normal",    # Fenster lange offen
     "notify_window_min": 30,      # … ab so vielen Minuten
