@@ -700,13 +700,14 @@ class Dienste:
         dev_items, covered = self._dev_items() if self.settings.get("hd_dev", True) else ([], set())
         out += dev_items
         # Vergebene Entitäten, die nicht verfügbar sind (z. B. die Wetter-Entität) – sonst fehlt still eine Anzeige oder Regel
+        ign = set(self.settings.get("hd_dev_ignore") or [])  # „Ausblenden“ gilt für alle automatischen Funde
         try:
-            out += self._ent_items(dt_util.utcnow().timestamp())
+            out += [x for x in self._ent_items(dt_util.utcnow().timestamp()) if x.get("id") not in ign]
         except Exception:  # noqa: BLE001
             _LOGGER.debug("Wartung: vergebene Entitäten", exc_info=True)
         # Technik: Integrationen, Reparaturen, Geräte offline, Rechner von Home Assistant
         try:
-            out += self._tech_items(dt_util.utcnow().timestamp())
+            out += [x for x in self._tech_items(dt_util.utcnow().timestamp()) if x.get("id") not in ign]
         except Exception:  # noqa: BLE001
             _LOGGER.debug("Wartung: Technik", exc_info=True)
         blades_dev = any(t.get("group") == "blades" for t in dev_items)

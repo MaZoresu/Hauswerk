@@ -7132,6 +7132,12 @@ def test_technik_integrationen_geraete_rechner(hw):
         hd._tasks_memo = None
         tasks = {t["id"]: t for t in hd.tasks()}
         assert {"auto:host:disk", "auto:host:dbgrow", "auto:host:mem"} <= set(tasks)
+        # „Ausblenden“ gilt auch für Technik-Funde (vorher: Fehler „does not match the expected pattern“)
+        hd.settings["hd_dev_ignore"] = ["auto:host:disk"]
+        hd._tasks_memo = None
+        assert "auto:host:disk" not in {t["id"] for t in hd.tasks()}
+        hd.settings["hd_dev_ignore"] = []
+        hd._tasks_memo = None
         # Nachrichten: je Gruppe eine gesammelte
         hd._check_tasks()
         titles = [h["title"] for h in haus.notify_hist]

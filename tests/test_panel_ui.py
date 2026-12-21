@@ -3280,6 +3280,7 @@ def test_weitere_seiten_folgen_der_meldung(panel):
 def test_schoner_warnung_nur_ueberschrift(tablet):
     """Bildschirmschoner: lange Warnungstexte nur als Überschrift, kurze Zusätze (z. B. „1:31 Std. · 0,70 kWh“) bleiben."""
     p = tablet
+    p.js(f"() => {{ {EL}._saverNight = () => false; }}")  # unabhängig von der Uhrzeit des Testlaufs
     p.js(f"""() => {{ {EL}._urgent = () => [
         {{ icon: "mdi:alert-outline", text: "Amtliche WARNUNG vor MARKANTER GLÄTTE", sub: "Es besteht erhöhte Glättegefahr durch gefrierenden Regen. Empfehlung: nicht notwendige Fahrten vermeiden." }},
         {{ icon: "mdi:tumble-dryer", text: "Trockner fertig", sub: "1:31 Std. · 0,70 kWh – ausräumen" }}]; {EL}._saverShow(); }}""")
@@ -4036,6 +4037,7 @@ def test_schoner_stuendliche_vorhersage(tablet):
     """Bildschirmschoner: stündliche Vorhersage (8 Stunden) mit Uhrzeit, Wetter, Temperatur und Regenrisiko ab 20 %."""
     p = tablet
     p.js("() => localStorage.setItem('hauswerk.tablet.night', 'off')")
+    p.js(f"() => {{ {EL}._saverNight = () => false; }}")  # unabhängig von der Uhrzeit des Testlaufs
     p.js(f"{EL}._saverShow()")
     p.wait(400)
     p.js(f"{EL}._saverRender()")
@@ -4374,3 +4376,12 @@ def test_notbetrieb_einstellen(panel):
     if p.js(f"!!{EL}._data.rooms.a1.temp_sensor"):
         assert p.has('[data-room="emerg_watch"]')
     p.js(f"{EL}._dialog = null")
+
+
+def test_wartung_ausblenden_alle_funde(panel):
+    """Wartung: „Ausblenden“ auch für Geräte offline usw.; die Liste „Ausgeblendet“ zeigt lesbare Namen."""
+    p = panel
+    p.js(f"() => {{ {EL}._hass.devices = {{ ...({EL}._hass.devices || {{}}), d_jonte: {{ id: 'd_jonte', name: 'Jonte' }} }}; }}")
+    assert p.js(f"{EL}._mtIgnLabel('auto:off:d_jonte')") == "Gerät offline: Jonte"
+    assert p.js(f"{EL}._mtIgnLabel('auto:host:disk')") == "Rechner: disk"
+    assert p.js(f"{EL}._mtIgnLabel('auto:bat:sensor.x_batterie')").startswith("Batterie: ")

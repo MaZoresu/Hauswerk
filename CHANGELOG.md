@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.116 – 21. Dezember 2026
+
+- Wartung: **Ausblenden** (Auge) bei „Gerät offline“, Integrationen, Reparaturen, Rechner-Hinweisen und nicht verfügbaren Entitäten brach mit „Ungültiger Wert bei hd_dev_ignore … does not match the expected pattern“ ab – geht jetzt; ausgeblendete Funde bleiben weg, bis du sie unter Wartung › Einstellen wieder einblendest. Die Liste „Ausgeblendet“ zeigt lesbare Namen („Gerät offline: Jonte“) statt Kennungen.
+
 ## 2026.12.115 – 20. Dezember 2026
 
 - Heizwerk › Einstellungen › **Notbetrieb** (neu): an/aus, „kein neuer Wert seit“ (30–240 Min., bisher fest 60), „nicht erreichbar seit“ (5–60 Min., bisher fest 10) und die Temperatur, auf die die Thermostate ohne jeden Fühler regeln (16–22 °C, bisher fest 19 °C). Darunter, welche Räume gerade im Notbetrieb sind; ist einer aktiv, steht der Eintrag orange unter „Prüfen“.

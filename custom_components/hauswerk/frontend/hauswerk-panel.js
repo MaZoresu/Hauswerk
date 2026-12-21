@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.115";
+const VERSION = "2026.12.116";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3820,6 +3820,18 @@ class HauswerkPanel extends HTMLElement {
     }
   }
 
+  /** Lesbarer Name eines ausgeblendeten Wartungs-Fundes (auto:off:<Gerät>, auto:int:<Eintrag>, auto:bat:<Gerät> …). */
+  _mtIgnLabel(id) {
+    const m = /^auto:([a-z]+):(.*)$/.exec(String(id || ""));
+    if (!m) return String(id || "");
+    const [, k, rest] = m;
+    const dev = this._hass?.devices?.[rest];
+    const devName = dev ? dev.name_by_user || dev.name : null;
+    const kind = { off: "Gerät offline", bat: "Batterie", dev: "Gerät", int: "Integration", rep: "Reparatur", host: "Rechner", ent: "Entität", act: "Aktion" }[k] || k;
+    const name = devName || (rest.includes(".") ? this._entityName(rest.split(":")[0]) : rest.replace(/^sensor\.|^binary_sensor\./, ""));
+    return `${kind}: ${name}`;
+  }
+
   /** Wetter für Minimal Control: jetzt, ein Satz, Stundenvorhersage; Warnsymbol bei amtlicher Warnung (DWD/NINA). */
   _mcWeather() {
     const w = this._weather();
@@ -4371,7 +4383,7 @@ class HauswerkPanel extends HTMLElement {
             for (const f of found) (byDev[f.device || "Gerät"] ||= []).push(f.label);
             return `<details class="mt-sec"><summary><ha-icon icon="mdi:magnify"></ha-icon><b>Gefunden: ${found.length}</b><span class="grow"></span><ha-icon icon="mdi:chevron-down"></ha-icon></summary><div class="mt-body">
               ${Object.entries(byDev).map(([d, l]) => `<div class="kv"><span>${esc(d)}</span><b>${esc([...new Set(l)].join(", "))}</b></div>`).join("") || `<p class="muted">Nichts gefunden.</p>`}</div></details>
-              ${ign.length ? `<div class="lbl">Ausgeblendet</div>${ign.map((id) => `<div class="kv"><span>${esc(id.replace(/^auto:(dev|bat):/, "").replace(/^sensor\.|^binary_sensor\./, ""))}</span><button class="link" data-action="mt-unignore" data-id="${esc(id)}">wieder anzeigen</button></div>`).join("")}` : ""}`;
+              ${ign.length ? `<div class="lbl">Ausgeblendet</div>${ign.map((id) => `<div class="kv"><span>${esc(this._mtIgnLabel(id))}</span><button class="link" data-action="mt-unignore" data-id="${esc(id)}">wieder anzeigen</button></div>`).join("")}` : ""}`;
           })()}` : ""}
         <div class="lbl">In Home Assistant</div>
         <div class="kv"><span><ha-icon icon="mdi:format-list-checks"></ha-icon> Aufgabenliste „Hauswerk Wartung“</span><b>${st["todo.hauswerk_wartung"] ? `${st["todo.hauswerk_wartung"].state} offen` : "–"}</b></div>
