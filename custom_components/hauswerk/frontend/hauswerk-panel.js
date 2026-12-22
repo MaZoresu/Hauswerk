@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.123";
+const VERSION = "2026.12.124";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -750,7 +750,7 @@ const LOCKED_OK = new Set([
   "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
   "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
   "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
-  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "net-tp", "scr-more", "now-unack", "now-ack", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
+  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "net-tp", "scr-more", "now-unack", "now-ack", "lrn-open", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
   "pw-map", "saver-test",
   // bedienen
   "presence", "lw-cmd", "lw-mood", "lw-color", "lw-bri-apply", "mc-scene", "mc-bri", "rw-cmd", "rwpos-go", "mc-temp", "rq-temp", "rq-boost", "rq-dur",
@@ -3138,7 +3138,11 @@ class HauswerkPanel extends HTMLElement {
       return `<button class="mc-lrn" data-action="pop-open" data-pop="vent:${esc(r.id)}"><span class="grow"><b>${esc(r.name)}</b>${why ? `<small>zuletzt nicht gelernt: ${esc(why)}</small>` : ""}</span>
         <span class="mc-lrn-p" style="--c:${c}">${x.humidity != null && !a2.tau ? `<i style="width:${Math.min(100, n / 3 * 100)}%"></i>` : ""}<em>${esc(txt)}</em></span><b class="mc-lrn-m">${fmt(a2.minutes, 0)} Min.</b></button>`;
     }).join("");
-    const learn = lr ? `<section class="card mc-card mc-lrn-c"><div class="mc-ch"><span>Lüftdauer je Raum</span><small class="muted">ab 3 Lüftungen gelernt</small></div>${lr}</section>` : "";
+    // standardmäßig zugeklappt: nur die Kopfzeile mit Kurzstand
+    const lrN = all.filter((x) => x.s.air), lrDone = lrN.filter((x) => x.s.air.tau).length;
+    const lrOpen = !!this._lrnOpen;
+    const learn = lr ? `<section class="card mc-card mc-lrn-c ${lrOpen ? "open" : ""}"><button class="mc-ch mc-lrn-h" data-action="lrn-open" aria-expanded="${lrOpen}"><span>Lüftdauer je Raum</span>
+      <small class="muted">${lrOpen ? "ab 3 Lüftungen gelernt" : `${lrN.length} ${lrN.length === 1 ? "Raum" : "Räume"} · ${lrDone} gelernt`}</small><ha-icon icon="mdi:chevron-${lrOpen ? "up" : "down"}"></ha-icon></button>${lrOpen ? lr : ""}</section>` : "";
     if (T) return `<div class="mc-page mc-vent-wall">${head}${strip}${body}${learn}</div>`;
     return `<div class="mc-page">${head}${body}${strip}${learn}</div>`;
   }
@@ -18978,6 +18982,10 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       case "upd-do":
         this._updDo(el.dataset.id, el.dataset.act);
         break;
+      case "lrn-open":
+        this._lrnOpen = !this._lrnOpen;
+        this._renderMain();
+        break;
       case "rk-open":
         this._rkOpen = !(this._rkOpen ?? Object.keys(this._status?.klima?.rooms || {}).length <= 3);
         this._renderMain();
@@ -19851,7 +19859,7 @@ span.mc-chip { cursor:default; }
 .mc-nas-t1 { font-size:13px; font-weight:600; fill:var(--primary-text-color); } .mc-nas-t2 { font-size:11px; fill:var(--secondary-text-color); } .mc-nas-f { margin:2px 0 6px; }
 .mc-nas-v { margin:6px 0 8px; } .mc-nas-vh { display:flex; justify-content:space-between; gap:8px; font-size:13.5px; } .mc-nas-vh small { color:var(--muted); text-align:right; }
 .mc-nas-bar { height:6px; border-radius:3px; background:var(--divider,rgba(127,127,127,.2)); overflow:hidden; margin-top:3px; } .mc-nas-bar i { display:block; height:100%; border-radius:3px; }
-.rk-card .rk-sum { margin:2px 0 6px; font-weight:600; } .rk-card.rk-one { display:flex; align-items:center; gap:12px; padding-top:10px; padding-bottom:10px; } .rk-one > .mc-heart { flex:none; white-space:nowrap; margin:0; } .rk-one .rk-sum { flex:1; min-width:0; margin:0; font-weight:500; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .rk-one .mc-chips { flex:none; flex-wrap:nowrap; margin:0; } @media (max-width:600px) { .rk-card.rk-one { flex-wrap:wrap; row-gap:6px; } .rk-one .rk-sum { order:3; flex-basis:100%; } .rk-one .mc-chips { flex:1 1 auto; flex-wrap:wrap; justify-content:flex-end; } } .rk-r { padding:6px 0; border-top:1px solid var(--divider,rgba(127,127,127,.15)); } .rk-r > b { display:flex; align-items:center; gap:6px; font-size:14px; } .rk-r > b ha-icon { --mdc-icon-size:18px; }
+.mc-lrn-h { width:100%; background:none; border:0; color:inherit; font:inherit; cursor:pointer; padding:0; text-align:left; display:flex; align-items:center; gap:8px; } .mc-lrn-h > span { flex:none; } .mc-lrn-h > small { flex:1; min-width:0; text-align:right; } .mc-lrn-h > ha-icon { --mdc-icon-size:20px; color:var(--muted); flex:none; } .mc-lrn-c:not(.open) .mc-lrn-h { margin-bottom:0; } .rk-card .rk-sum { margin:2px 0 6px; font-weight:600; } .rk-card.rk-one { display:flex; align-items:center; gap:12px; padding-top:10px; padding-bottom:10px; } .rk-one > .mc-heart { flex:none; white-space:nowrap; margin:0; } .rk-one .rk-sum { flex:1; min-width:0; margin:0; font-weight:500; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .rk-one .mc-chips { flex:none; flex-wrap:nowrap; margin:0; } @media (max-width:600px) { .rk-card.rk-one { flex-wrap:wrap; row-gap:6px; } .rk-one .rk-sum { order:3; flex-basis:100%; } .rk-one .mc-chips { flex:1 1 auto; flex-wrap:wrap; justify-content:flex-end; } } .rk-r { padding:6px 0; border-top:1px solid var(--divider,rgba(127,127,127,.15)); } .rk-r > b { display:flex; align-items:center; gap:6px; font-size:14px; } .rk-r > b ha-icon { --mdc-icon-size:18px; }
 .rk-steps { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; } .rk-s { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12.5px; background:var(--mc-chip-bg,rgba(127,127,127,.1)); } .rk-s ha-icon { --mdc-icon-size:15px; color:var(--muted); } .rk-s.shade ha-icon { color:#f97316; } .rk-s.vent ha-icon { color:#14b8a6; } .rk-s.gain ha-icon { color:#eab308; }
 .nw-tp-svg { width:100%; height:auto; display:block; margin:4px 0; } .nw-tp-b { fill:#6366f1; opacity:.75; } .nw-tp-p { fill:#6366f1; } .nw-tp-t { font-size:9px; fill:var(--muted); }
 .mc-net-mesh.nm { position:relative; width:100%; max-width:380px; margin:4px auto 2px; } .mc-net-mesh.nm svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }

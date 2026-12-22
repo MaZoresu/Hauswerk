@@ -4483,3 +4483,21 @@ def test_startseite_erledigt_stellt_wartung_zurueck(panel):
         {EL}.shadowRoot.querySelector('#main').appendChild(b); b.click(); }}""")
     p.wait()
     assert any(m.get("type") == "hauswerk/dienste/task_snooze" and m.get("task") == "auto:ent:sensor.x" and m.get("days") == 1 for m in p.sent())
+
+
+def test_lueftdauer_je_raum_zugeklappt(panel):
+    """Lüften: „Lüftdauer je Raum“ ist anfangs zugeklappt (Kurzstand in der Kopfzeile) und klappt per Tipp auf."""
+    p = panel
+    p.js(f"() => {{ {EL}._data.rooms.a1.windows = ['binary_sensor.fenster_wohnzimmer']; }}")
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("vent")
+    p.wait()
+    assert p.has(".mc-lrn-c") and not p.has(".mc-lrn-c .mc-lrn")
+    assert "gelernt" in p.js(f"{EL}.shadowRoot.querySelector('.mc-lrn-h').innerText")
+    p.click(".mc-lrn-h")
+    p.wait(200)
+    assert p.has(".mc-lrn-c.open .mc-lrn")
+    p.click(".mc-lrn-h")
+    p.wait(200)
+    assert not p.has(".mc-lrn-c .mc-lrn")
+    p.js("localStorage.removeItem('hauswerk.mc')")
