@@ -51,56 +51,59 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     except Exception:  # noqa: BLE001
         pass
     found: set[str] = set()
-    if haus is not None:
-        out["haus"] = {"settings": haus.settings, "status": haus.status()}
-        _entities(haus.settings, found)
-    if heating is not None:
-        out["heizwerk"] = {
-            "settings": heating.settings,
-            "rooms": heating.rooms,
-            "plans": heating.plans,
-            "heat_rates": heating.heat_rates,
-            "turned_off": heating.turned_off,
-            "status": heating.status(),
-            "valve_sources": getattr(heating, "_valve_src", {}),
-        }
-        _entities(heating.rooms, found)
-        _entities(heating.settings, found)
-        for ids in getattr(heating, "_valve_src", {}).values():
-            found.update(ids)
-    if shutters is not None:
-        out["rollwerk"] = {"settings": shutters.settings, "covers": shutters.covers, "profiles": shutters.profiles, "status": shutters.status()}
-        _entities(shutters.covers, found)
-        _entities(shutters.settings, found)
-    lights = data.get(MODULE_LIGHT)
-    if lights:
-        out["lichtwerk"] = {"settings": lights.settings, "lights": lights.lights, "profiles": lights.profiles, "status": lights.status()}
-        _entities(lights.lights, found)
-        _entities(lights.settings, found)
-    garden = data.get(MODULE_GARDEN)
-    if garden is not None:
-        out["beetwerk"] = {"settings": garden.settings, "status": garden.status()}
-        found.update(e for e in garden.entities().values() if e)
-    security = data.get(MODULE_SECURITY)
-    if security is not None:
-        out["wachwerk"] = {"settings": security.settings, "status": security.status()}
-    clean = data.get(MODULE_CLEAN)
-    if clean is not None:
-        out["putzwerk"] = {"settings": clean.settings, "status": clean.status()}
-    prn = data.get(MODULE_PRINT)
-    if prn is not None:
-        out["druckwerk"] = {"settings": prn.settings, "status": prn.status()}
-    services = data.get(MODULE_SERVICES)
-    if services is not None:
-        out["dienste"] = {"settings": services.settings, "status": services.status()}
-    if power is not None:
-        out["kraftwerk"] = {"settings": power.settings}
-        found.update(power.entities())
+    try:
+        if haus is not None:
+            out["haus"] = {"settings": haus.settings, "status": haus.status()}
+            _entities(haus.settings, found)
+        if heating is not None:
+            out["heizwerk"] = {
+                "settings": heating.settings,
+                "rooms": heating.rooms,
+                "plans": heating.plans,
+                "heat_rates": heating.heat_rates,
+                "turned_off": heating.turned_off,
+                "status": heating.status(),
+                "valve_sources": getattr(heating, "_valve_src", {}),
+            }
+            _entities(heating.rooms, found)
+            _entities(heating.settings, found)
+            _entities(list(getattr(heating, "_valve_src", {}).values()), found)
+        if shutters is not None:
+            out["rollwerk"] = {"settings": shutters.settings, "covers": shutters.covers, "profiles": shutters.profiles, "status": shutters.status()}
+            _entities(shutters.covers, found)
+            _entities(shutters.settings, found)
+        lights = data.get(MODULE_LIGHT)
+        if lights:
+            out["lichtwerk"] = {"settings": lights.settings, "lights": lights.lights, "profiles": lights.profiles, "status": lights.status()}
+            _entities(lights.lights, found)
+            _entities(lights.settings, found)
+        garden = data.get(MODULE_GARDEN)
+        if garden is not None:
+            out["beetwerk"] = {"settings": garden.settings, "status": garden.status()}
+            _entities(list(garden.entities().values()), found)
+        security = data.get(MODULE_SECURITY)
+        if security is not None:
+            out["wachwerk"] = {"settings": security.settings, "status": security.status()}
+        clean = data.get(MODULE_CLEAN)
+        if clean is not None:
+            out["putzwerk"] = {"settings": clean.settings, "status": clean.status()}
+        prn = data.get(MODULE_PRINT)
+        if prn is not None:
+            out["druckwerk"] = {"settings": prn.settings, "status": prn.status()}
+        services = data.get(MODULE_SERVICES)
+        if services is not None:
+            out["dienste"] = {"settings": services.settings, "status": services.status()}
+        if power is not None:
+            out["kraftwerk"] = {"settings": power.settings}
+            _entities(power.entities(), found)
+    except Exception as err:  # noqa: BLE001 - Diagnose trotzdem liefern, Fehler benennen
+        import traceback
 
+        out["fehler"] = "".join(traceback.format_exception(err)[-3:])
     ent_reg = er.async_get(hass)
     dev_reg = dr.async_get(hass)
     states = {}
-    for entity_id in sorted(found):
+    for entity_id in sorted(e for e in found if isinstance(e, str)):
         state = hass.states.get(entity_id)
         entry_ = ent_reg.async_get(entity_id)
         device = dev_reg.async_get(entry_.device_id) if entry_ is not None and entry_.device_id else None
@@ -113,5 +116,5 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         }
     out["entities"] = states
     if log is not None:
-        out["log"] = log.entries[-LOG_ENTRIES:]
+        out["log"] = list(log.entries)[-LOG_ENTRIES:]
     return async_redact_data(out, TO_REDACT)
