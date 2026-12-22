@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.122";
+const VERSION = "2026.12.123";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3326,10 +3326,17 @@ class HauswerkPanel extends HTMLElement {
     const hp = this._data?.rollwerk?.settings?.rw_heat_protect;
     const row = ([id, r]) => { const m = MODE[r.mode] || MODE.mild; return `<div class="rk-r"><b><ha-icon icon="${m[0]}" style="color:${m[1]}"></ha-icon>${esc(r.name)}</b>
       <div class="rk-steps">${(r.steps || []).map((x) => `<span class="rk-s ${x.kind}"><ha-icon icon="${x.icon}"></ha-icon>${esc(x.t)}</span>`).join("")}</div></div>`; };
+    const chips = `${rooms.length > 3 ? `<button class="mc-chip" data-action="rk-open"><span>${open ? "Zuklappen" : `Alle ${rooms.length} Räume`}</span></button>` : ""}${rooms.some(([, r]) => r.heat) ? `<button class="mc-chip ${hp ? "on" : ""}" data-action="pop-open" data-pop="rwheat"><ha-icon icon="mdi:blinds"></ha-icon><span>${hp ? "Rollwerk beschattet selbst" : "Hitzeschutz in Rollwerk: aus"}</span></button>` : ""}`;
+    const info = `${rooms.length} ${rooms.length === 1 ? "Raum" : "Räume"}${rooms[0][1].t_max != null ? ` · bis ${fmt(rooms[0][1].t_max, 0)} °C` : ""}`;
+    if (!open) {
+      // zugeklappt: alles in einer Zeile – Titel, Kurzfassung, Knöpfe
+      return `<section class="card mc-card rk-card rk-one"><span class="mc-heart"><ha-icon icon="${m0[0]}" style="color:${m0[1]}"></ha-icon>Raumklima heute</span>
+        <span class="rk-sum" title="${esc(k.summary || info)}">${esc(k.summary || info)}</span><div class="mc-chips">${chips}</div></section>`;
+    }
     return `<section class="card mc-card rk-card"><div class="mc-ch"><span class="mc-heart"><ha-icon icon="${m0[0]}" style="color:${m0[1]}"></ha-icon>Raumklima heute</span><small>${rooms.length} ${rooms.length === 1 ? "Raum" : "Räume"}${rooms[0][1].t_max != null ? ` · bis ${fmt(rooms[0][1].t_max, 0)} °C` : ""}</small></div>
       ${k.summary ? `<p class="rk-sum">${esc(k.summary)}</p>` : ""}
       ${open ? rooms.map(row).join("") : ""}
-      <div class="mc-chips">${rooms.length > 3 ? `<button class="mc-chip" data-action="rk-open"><span>${open ? "Zuklappen" : `Alle ${rooms.length} Räume`}</span></button>` : ""}${rooms.some(([, r]) => r.heat) ? `<button class="mc-chip ${hp ? "on" : ""}" data-action="pop-open" data-pop="rwheat"><ha-icon icon="mdi:blinds"></ha-icon><span>${hp ? "Rollwerk beschattet selbst" : "Hitzeschutz in Rollwerk: aus"}</span></button>` : ""}</div></section>`;
+      ${chips ? `<div class="mc-chips">${chips}</div>` : ""}</section>`;
   }
 
   _extraTodos() {
@@ -19844,7 +19851,7 @@ span.mc-chip { cursor:default; }
 .mc-nas-t1 { font-size:13px; font-weight:600; fill:var(--primary-text-color); } .mc-nas-t2 { font-size:11px; fill:var(--secondary-text-color); } .mc-nas-f { margin:2px 0 6px; }
 .mc-nas-v { margin:6px 0 8px; } .mc-nas-vh { display:flex; justify-content:space-between; gap:8px; font-size:13.5px; } .mc-nas-vh small { color:var(--muted); text-align:right; }
 .mc-nas-bar { height:6px; border-radius:3px; background:var(--divider,rgba(127,127,127,.2)); overflow:hidden; margin-top:3px; } .mc-nas-bar i { display:block; height:100%; border-radius:3px; }
-.rk-card .rk-sum { margin:2px 0 6px; font-weight:600; } .rk-r { padding:6px 0; border-top:1px solid var(--divider,rgba(127,127,127,.15)); } .rk-r > b { display:flex; align-items:center; gap:6px; font-size:14px; } .rk-r > b ha-icon { --mdc-icon-size:18px; }
+.rk-card .rk-sum { margin:2px 0 6px; font-weight:600; } .rk-card.rk-one { display:flex; align-items:center; gap:12px; padding-top:10px; padding-bottom:10px; } .rk-one > .mc-heart { flex:none; white-space:nowrap; margin:0; } .rk-one .rk-sum { flex:1; min-width:0; margin:0; font-weight:500; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .rk-one .mc-chips { flex:none; flex-wrap:nowrap; margin:0; } @media (max-width:600px) { .rk-card.rk-one { flex-wrap:wrap; row-gap:6px; } .rk-one .rk-sum { order:3; flex-basis:100%; } .rk-one .mc-chips { flex:1 1 auto; flex-wrap:wrap; justify-content:flex-end; } } .rk-r { padding:6px 0; border-top:1px solid var(--divider,rgba(127,127,127,.15)); } .rk-r > b { display:flex; align-items:center; gap:6px; font-size:14px; } .rk-r > b ha-icon { --mdc-icon-size:18px; }
 .rk-steps { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; } .rk-s { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:999px; font-size:12.5px; background:var(--mc-chip-bg,rgba(127,127,127,.1)); } .rk-s ha-icon { --mdc-icon-size:15px; color:var(--muted); } .rk-s.shade ha-icon { color:#f97316; } .rk-s.vent ha-icon { color:#14b8a6; } .rk-s.gain ha-icon { color:#eab308; }
 .nw-tp-svg { width:100%; height:auto; display:block; margin:4px 0; } .nw-tp-b { fill:#6366f1; opacity:.75; } .nw-tp-p { fill:#6366f1; } .nw-tp-t { font-size:9px; fill:var(--muted); }
 .mc-net-mesh.nm { position:relative; width:100%; max-width:380px; margin:4px auto 2px; } .mc-net-mesh.nm svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }

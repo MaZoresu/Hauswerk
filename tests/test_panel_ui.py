@@ -3843,6 +3843,16 @@ def test_raumklima_und_backup_je_ziel(panel):
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.rk-card .rk-r').length") == 2
     assert "Hitzeschutz in Rollwerk: aus" in card
     assert any("Raumklima:" in (t.get("text") or "") for t in p.js(f"{EL}._extraTodos()"))
+    # mehr als drei Räume: zugeklappt in einer Zeile
+    p.js(f"""() => {{ const r = {EL}._status.klima.rooms; const a = Object.values(r)[0];
+        for (const i of [1, 2, 3, 4, 5, 6, 7]) r['x' + i] = {{ ...a, name: 'Raum ' + i, heat: false }}; {EL}._rkOpen = undefined; {EL}._memoGen++; {EL}._renderMain(); }}""")
+    p.wait(300)
+    assert p.has(".rk-card.rk-one") and not p.has(".rk-card .rk-r")
+    hh = p.js(f"() => {{ const c = {EL}.shadowRoot.querySelector('.rk-one'); const h = c.querySelector('.mc-heart').getBoundingClientRect(), b = c.querySelector('.mc-chip').getBoundingClientRect(); return [Math.abs(h.top + h.height / 2 - b.top - b.height / 2), c.getBoundingClientRect().height]; }}")
+    assert (hh[0] < 6 and hh[1] < 80) if p.js("innerWidth") > 600 else hh[1] < 140, hh  # Handy: Kurzfassung darunter
+    p.click('.rk-one [data-action="rk-open"]')
+    p.wait(200)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.rk-card .rk-r').length") == 9
     p.view("maint")
     p.wait(400)
     line = p.js(f"{EL}.shadowRoot.querySelector('.mc-upd .upd-bk').innerText")

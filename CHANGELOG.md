@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.123 – 22. Dezember 2026
+
+- Heizwerk: **„Raumklima heute“ zugeklappt in einer Zeile.** Titel, Kurzfassung und die Knöpfe („Alle 9 Räume“, Hitzeschutz) stehen in einer Zeile; ist die Kurzfassung zu lang, wird sie gekürzt. Das spart auf dem Tablet eine ganze Kachelreihe. Auf dem Handy rückt die Kurzfassung darunter.
+
 ## 2026.12.122 – 22. Dezember 2026
 
 - Behoben: **„Erledigt“ auf der Startseite** (auch auf dem Tablet) bei einem Punkt aus der Wartung, z. B. „Entität nicht verfügbar“, hat ihn nur auf der Startseite ausgeblendet; unter Wartung stand er weiter als fällig. Jetzt wird er auch in der Wartung bis morgen zurückgestellt. Ist das Problem dann noch da, kommt er wieder.
