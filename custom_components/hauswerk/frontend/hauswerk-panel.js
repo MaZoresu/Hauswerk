@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.126";
+const VERSION = "2026.12.127";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -754,7 +754,7 @@ const LOCKED_OK = new Set([
   "pw-map", "saver-test",
   // bedienen
   "presence", "lw-cmd", "lw-mood", "lw-color", "lw-bri-apply", "mc-scene", "mc-bri", "rw-cmd", "rwpos-go", "mc-temp", "rq-temp", "rq-boost", "rq-dur",
-  "tk-status", "tk-person", "tk-note", "tk-new", "tk-draft-person",
+  "tk-status", "tk-person", "tk-note", "tk-new", "tk-draft-person", "tk-draft-room",
   "rq-apply", "boost", "room-quick", "mc-resume", "ww-prep", "bw-busy", "rw-scene", "pw-clean", "pw-room", "pw-room-clear",
 ]);
 
@@ -4288,7 +4288,9 @@ class HauswerkPanel extends HTMLElement {
       const d = this._pop.draft || (this._pop.draft = {});
       return { icon: "mdi:ticket-outline", c: "#14b8a6", title: "Neues Ticket", sub: "Wartung · etwas ist kaputt oder zu erledigen", open: true,
         body: `<label class="field"><span>Was ist los?</span><input type="text" id="tk-title" maxlength="120" placeholder="z. B. Dachrinne verstopft" value="${esc(d.title || "")}"></label>
-          <label class="field"><span>Wo (optional)</span><input type="text" id="tk-room" maxlength="60" placeholder="Raum oder Ort" value="${esc(d.room || "")}"></label>
+          <label class="field"><span>Wo (optional)</span><input type="text" id="tk-room" maxlength="60" placeholder="Raum oder Ort" list="tk-rooms" autocomplete="off" value="${esc(d.room || "")}"></label>
+          <datalist id="tk-rooms">${this._tkPlaces().map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
+          <div class="rq-quick tk-places">${this._tkPlaces().map((n) => `<button class="pill ${d.room === n ? "on" : ""}" data-action="tk-draft-room" data-v="${esc(n)}">${esc(n)}</button>`).join("")}</div>
           <div class="lbl">Zuständig</div><div class="segs">${[["", "Niemand"], ...persons.map((x) => [x.entity_id, pName(x.entity_id)])].map(([v, n]) => `<button class="seg ${(d.person || "") === v ? "on" : ""}" data-action="tk-draft-person" data-v="${esc(v)}">${esc(n)}</button>`).join("")}</div>
           <label class="field"><span>Notiz (optional)</span><textarea id="tk-note" rows="3" maxlength="500" placeholder="Was ist passiert, was wurde schon versucht?">${esc(d.note || "")}</textarea></label>`,
         foot: `<button class="secondary" data-action="pop-close">Abbrechen</button><button class="primary" data-action="tk-new"><ha-icon icon="mdi:ticket-outline"></ha-icon>Anlegen</button>` };
@@ -4316,6 +4318,16 @@ class HauswerkPanel extends HTMLElement {
       <div class="mc-tk-tl">${notes.map((n) => `<div class="mc-tk-n"><ha-icon icon="${nIc[n.kind] || "mdi:circle-small"}"></ha-icon><span class="grow"><b>${esc(n.text)}</b>${n.cost ? ` <em>${fmt(n.cost, 2)} €</em>` : ""}<small>${when(n.at)}${n.by ? ` · ${esc(n.by)}` : ""}</small></span></div>`).join("")}</div>`;
     return { icon: t.icon || "mdi:ticket-outline", c, title: t.title, sub: `Ticket · ${lab}`, open: true, body,
       foot: `${this._admin ? `<button class="link danger" data-action="tk-del" data-id="${esc(t.id)}"><ha-icon icon="mdi:delete-outline"></ha-icon>Löschen</button>` : ""}<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+  }
+
+  /** Vorauswahl „Wo“: Räume aus Heizwerk, Bereiche aus Home Assistant, dazu Orte draußen – ohne Doppelte. */
+  _tkPlaces() {
+    const out = [];
+    const add = (n) => { n = String(n || "").trim(); if (n && !out.some((x) => x.toLowerCase() === n.toLowerCase())) out.push(n); };
+    this._rooms().filter((r) => r.enabled !== false).forEach((r) => add(r.name));
+    Object.values(this._hass?.areas || {}).map((a) => a.name).sort((a, b) => String(a).localeCompare(String(b), "de")).forEach(add);
+    ["Garten", "Garage", "Keller", "Dach", "Außen"].forEach(add);
+    return out.slice(0, 40);
   }
 
   _tkDonePop() {
@@ -18434,6 +18446,14 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._memoGen++;
         this._renderMain();
         break;
+      case "tk-draft-room": {
+        const d = this._pop.draft || (this._pop.draft = {});
+        d.title = this.shadowRoot.getElementById("tk-title")?.value ?? d.title;
+        d.note = this.shadowRoot.getElementById("tk-note")?.value ?? d.note;
+        d.room = d.room === el.dataset.v ? "" : el.dataset.v;
+        this._renderPop();
+        break;
+      }
       case "tk-draft-person": {
         const d = this._pop.draft || (this._pop.draft = {});
         d.title = this.shadowRoot.getElementById("tk-title")?.value ?? d.title;
@@ -19892,7 +19912,7 @@ span.mc-chip { cursor:default; }
 .mc-mt-tx { min-width:0; display:flex; flex-direction:column; gap:2px; } .mc-mt-tx[role="button"] { cursor:pointer; }
 .mc-mt-tx b { font-size:15px; font-weight:600; overflow-wrap:anywhere; } .mc-mt-tx small { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
 .mc-mt-n { display:flex; align-items:center; gap:4px; } .mc-mt-n ha-icon { --mdc-icon-size:14px; } .mc-mt-n.warn ha-icon { color:var(--mc-warn); } .mc-mt-n.ok ha-icon { color:var(--mc-on); }
-.mc-tk-r { cursor:pointer; } .segs.tk-segs { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); } .segs.tk-segs .seg { min-width:0; padding-left:4px; padding-right:4px; } .mc-tk-st { font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 15%, transparent); padding:3px 8px; border-radius:8px; white-space:nowrap; align-self:center; }
+.mc-tk-r { cursor:pointer; } .tk-places { margin:-4px 0 10px; } .tk-places .pill.on { background:color-mix(in srgb, #14b8a6 18%, transparent); border-color:#14b8a6; } .segs.tk-segs { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); } .segs.tk-segs .seg { min-width:0; padding-left:4px; padding-right:4px; } .mc-tk-st { font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 15%, transparent); padding:3px 8px; border-radius:8px; white-space:nowrap; align-self:center; }
 .mc-tk-sub { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:10px 0 2px; } .mc-tk-none { display:flex; gap:6px; align-items:center; margin:4px 0; }
 .mc-tk-tl { display:flex; flex-direction:column; gap:8px; } .mc-tk-n { display:flex; gap:10px; align-items:flex-start; } .mc-tk-n > ha-icon { --mdc-icon-size:18px; color:var(--muted); margin-top:2px; flex:none; }
 .mc-tk-n b { font-weight:600; } .mc-tk-n em { font-style:normal; color:#14b8a6; font-weight:700; } .mc-tk-n small { display:block; color:var(--muted); font-size:12px; }
@@ -20459,6 +20479,7 @@ p ha-icon { --mdc-icon-size:16px; vertical-align:-3px; color:var(--accent); marg
 select { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:12px; padding:11px 13px; width:100%; color-scheme:dark; }
 input[type=time] { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:12px; padding:10px 13px; width:100%; color-scheme:dark; }
 .timebox input[type=time] { border:none; padding:9px 0; background:none; width:76px; font-size:20px; font-weight:700; box-shadow:none; }
+#pop textarea#tk-note { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:12px; padding:11px 13px; width:100%; box-sizing:border-box; resize:vertical; }
 input[type=text], input[type=number], input[type=date], input[type=search] { font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line2); border-radius:12px; padding:11px 13px; min-width:0; width:100%; color-scheme:dark; }
 /* iOS Safari: Datumsfelder haben sonst eine feste Mindestbreite und Höhe und ragen aus dem Fenster */
 input[type=date], input[type=datetime-local] { -webkit-appearance:none; appearance:none; display:block; max-width:100%; min-height:44px; }

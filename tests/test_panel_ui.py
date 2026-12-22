@@ -4532,10 +4532,15 @@ def test_wartung_tickets(panel):
     # neues Ticket von Hand
     p.click('[data-pop="tk:new"]')
     p.wait(300)
+    # Vorauswahl „Wo“: Räume als Knöpfe und als Vorschläge im Feld
+    assert p.has('#pop .tk-places [data-action="tk-draft-room"][data-v="Wohnzimmer"]') and p.has('#pop datalist#tk-rooms option[value="Garten"]')
     p.js(f"{EL}.shadowRoot.getElementById('tk-title').value = 'Tür klemmt'")
+    p.click('#pop .tk-places [data-v="Wohnzimmer"]')
+    p.wait(200)
+    assert p.js(f"{EL}.shadowRoot.getElementById('tk-room').value") == "Wohnzimmer" and p.js(f"{EL}.shadowRoot.getElementById('tk-title').value") == "Tür klemmt"
     p.click('#pop [data-action="tk-new"]')
     p.wait(400)
-    assert any(m.get("type") == "hauswerk/dienste/ticket" and m.get("title") == "Tür klemmt" for m in p.sent())
+    assert any(m.get("type") == "hauswerk/dienste/ticket" and m.get("title") == "Tür klemmt" and m.get("room") == "Wohnzimmer" for m in p.sent())
     assert "Tür klemmt" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
     # erledigt als Fenster

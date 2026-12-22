@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.127 – 22. Dezember 2026
+
+- Wartung › Neues Ticket: **Vorauswahl bei „Wo“.** Unter dem Feld stehen die Räume aus Heizwerk, die Bereiche aus Home Assistant sowie Garten, Garage, Keller, Dach und Außen als Knöpfe; ein Tipp übernimmt den Ort, ein zweiter nimmt ihn wieder heraus. Beim Tippen ins Feld werden dieselben Orte vorgeschlagen, ein eigener Ort geht weiterhin. Das Notizfeld sieht jetzt aus wie die anderen Felder.
+
 ## 2026.12.126 – 22. Dezember 2026
 
 - Neu: **Tickets in der Wartung.** Störungen, die Hauswerk selbst findet, bekommen ein Ticket: Heizkörper bleibt kalt, Entität oder Gerät nicht erreichbar, Aktion fehlt, Integration gestört, Rechner, Mäher-Verschleiß (Draht, WLAN, Akku). Verbrauchsteile und Pflege aus den Geräten (Filter, Messer, Batterien, Melder) sowie Garantie-Hinweise bleiben einfache Aufgaben. Über „Ticket“ meldest du außerdem selbst etwas.
