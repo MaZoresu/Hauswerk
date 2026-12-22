@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py", "technik.py", "kalender.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py", "technik.py", "kalender.py", "tickets.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -123,6 +123,7 @@ def hw(tmp_path_factory):
         geraet=importlib.import_module("hw.geraet"),
         updates=importlib.import_module("hw.updates"),
         perf=importlib.import_module("hw.perf"),
+        tickets=importlib.import_module("hw.tickets"),
         light=importlib.import_module("hw.light_logic"),
         const=importlib.import_module("hw.const"),
     )
@@ -6785,6 +6786,80 @@ def test_quittieren_fuer_alle_geraete(hw):
     asyncio.run(run())
 
 
+def test_tickets_logik(hw):
+    """Tickets: Fund → Ticket; Fund weg → unberührtes Ticket schließt; derselbe Fund binnen 30 Tagen → wieder offen
+    (zählt mit); „wartet“ bleibt bei verschwundenem Fund offen (nur Vermerk); Batterien und Garantie ohne Ticket."""
+    T = hw.tickets
+    now = datetime(2026, 12, 22, 18, 0, tzinfo=timezone.utc)
+    p = {}
+    tk = T.Tickets(p)
+    f = {"id": "auto:bleed:k1", "name": "Heizkörper entlüften: Küche", "auto": True, "left": 0, "room": "Küche", "derived": True}
+    bat = {"id": "auto:sensor.x_bat", "name": "Batterie wechseln: X", "auto": True, "left": 0}
+    war = {"id": "auto:warranty:1", "name": "Garantie endet: Y", "auto": True, "left": 0}
+    new, again = tk.sync([f, bat, war], now)
+    assert len(tk.items) == 1 and new == []  # erster Abgleich: bestehende Funde ohne Meldung
+    t = tk.items[0]
+    assert t["status"] == "open" and t["key"] == "auto:bleed:k1" and t["room"] == "Küche"
+    new, again = tk.sync([f], now + timedelta(minutes=5))
+    assert len(tk.items) == 1 and not new and not again
+    tk.sync([], now + timedelta(hours=1))
+    assert t["status"] == "done" and t["closed"]
+    new, again = tk.sync([f], now + timedelta(days=3))
+    assert again == [t] and t["status"] == "open" and t["reopens"] == 1 and len(tk.items) == 1
+    tk.set_status(t, "wait", now + timedelta(days=3), by="Jens", text="wartet auf Heizungsbauer")
+    tk.sync([], now + timedelta(days=4))
+    assert t["status"] == "wait" and t.get("gone")
+    assert tk.waiting_keys() == {"auto:bleed:k1"}
+    tk.set_status(t, "done", now + timedelta(days=5), by="Jens")
+    new, again = tk.sync([f], now + timedelta(days=40))  # nach mehr als 30 Tagen: neues Ticket
+    assert len(new) == 1 and len(tk.items) == 2 and new[0]["status"] == "open"
+    m = tk.create(now, "Dachrinne verstopft", room="Garten", by="Julia")
+    assert m["source"] == "manual" and tk.items[0] is m
+    tk.sync([f], now + timedelta(days=41))
+    assert m["status"] == "open"  # von Hand: bleibt, egal was die Wartung findet
+
+
+def test_tickets_in_der_wartung(hw):
+    """Wartung: Fund bekommt ein Ticket (im Status), „wartet“ stellt den Fund zurück (nicht fällig, keine Meldung),
+    neues Ticket nach dem ersten Abgleich wird gemeldet, „Quittieren“ erledigt das Ticket."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 22, 18, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_targets": ["mobile_app_pixel"], "notify_quiet": False,
+                                        "notify_routes": {"maint": {"targets": ["svc:mobile_app_pixel"], "mode": "normal"}}})
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        hass.data.setdefault("hauswerk", {}).update({"dienste": hd, "heizen": ctl})
+        hd._tasks()  # erster Abgleich (ohne Fund)
+        hd._persist["derived"] = {"bleed:k1": {"name": "Heizkörper entlüften: Küche", "room": "Küche", "note": "blieb kalt"}}
+        hd._tasks_memo = None
+        tasks = hd.tasks()
+        f = next(t for t in tasks if t["id"] == "auto:bleed:k1")
+        assert f.get("ticket") and f["ticket_status"] == "open" and f["left"] == 0
+        st = hd.status()["tickets"]
+        assert len(st) == 1 and st[0]["title"] == "Heizkörper entlüften: Küche"
+        hd._check_tasks()
+        assert any(e["title"] == "Neues Ticket" for e in log.entries) or any("Neues Ticket" in str(m) for m in hass.sent())
+        tid = st[0]["id"]
+        r = await hd.async_ticket_save({"id": tid, "status": "wait", "text": "wartet auf Heizungsbauer"}, by="Jens")
+        assert r["ok"]
+        hd._tasks_memo = None
+        f = next(t for t in hd.tasks() if t["id"] == "auto:bleed:k1")
+        assert f["left"] == 1 and f.get("ticket_wait")
+        r = await hd.async_ticket_note(tid, "Termin am 5.1.", cost=89.5, by="Jens")
+        assert r["ok"] and hd.costs()["years"].get("2026") == 89.5
+        await hd.async_ticket_save({"id": tid, "status": "work"}, by="Jens")
+        await hd.async_task_done("auto:bleed:k1", by="Jens")
+        t = hd._tk.get(tid)
+        assert t["status"] == "done" and any(n["kind"] == "status" and n["text"].startswith("erledigt") for n in t["notes"])
+        r = await hd.async_ticket_save({"title": "Dachrinne verstopft", "room": "Garten", "person": "person.julia"}, by="Jens")
+        assert r["ok"] and hd._tk.get(r["id"])["source"] == "manual"
+    asyncio.run(run())
+
+
 def test_wartung_stromloser_drucker_nicht_gemeldet(hw):
     """Wartung: Ist die Steckdose des 3D-Druckers aus, sind seine Entitäten zwangsläufig nicht verfügbar – keine Aufgabe.
     Nach dem Einschalten zählt die Wartezeit neu; bleibt er dann weg, kommt die Aufgabe wie gewohnt."""
@@ -6841,16 +6916,17 @@ def test_vergebene_entitaet_nicht_verfuegbar(hw):
         assert t["left"] == 0 and t["dev"]
         hd._check_tasks()
         await asyncio.sleep(0)
-        hist = [h for h in haus.notify_hist if "Entität nicht verfügbar" in str(h)]
-        assert len(hist) == 1 and "Wetter Zuhause" in str(hist[0]) and "Wartung fällig" not in str(hist[0]), hist
-        # zweite Entität: eine gemeinsame Nachricht mit beiden
+        # seit 2026.12.126 ein Ticket je Fund; beim ersten Abgleich still übernommen (keine Sammelmeldung mehr)
+        assert [x for x in hd.status()["tickets"] if x["key"] == "auto:ent:weather.home" and x["status"] == "open"]
+        assert not [h for h in haus.notify_hist if "Entität nicht verfügbar" in str(h) and h.get("title") != "Neues Ticket"]
+        # zweite Entität: neues Ticket wird gemeldet
         hass.set("climate.bad", "unavailable", {}, "Thermostat Bad")
         hass.st["climate.bad"].last_changed = NOW[0] - timedelta(hours=2)
         hd.settings["hd_extra_test"] = ["climate.bad"]
         hd._ent_used = None
         hd._check_tasks()
-        last = [h for h in haus.notify_hist if "Entität nicht verfügbar" in str(h)][-1]
-        assert "Thermostat Bad" in str(last) and "Wetter Zuhause" in str(last), last
+        last = [h for h in haus.notify_hist if h.get("title") == "Neues Ticket"][-1]
+        assert "Thermostat Bad" in str(last), last
         B = importlib.import_module("hw.briefing")
         br = B.Briefing(hd)._waste()
         assert ("Entität nicht verfügbar: Thermostat Bad, Wetter Zuhause" in [t for _l, t in br]), br
@@ -7194,10 +7270,12 @@ def test_technik_integrationen_geraete_rechner(hw):
         assert "auto:host:disk" not in {t["id"] for t in hd.tasks()}
         hd.settings["hd_dev_ignore"] = []
         hd._tasks_memo = None
-        # Nachrichten: je Gruppe eine gesammelte
+        # Nachrichten: seit 2026.12.126 je Fund ein Ticket statt einer Sammelmeldung je Gruppe
         hd._check_tasks()
+        keys = {x["key"] for x in hd.status()["tickets"] if x["status"] != "done"}
+        assert {"auto:host:dbgrow", "auto:host:mem"} <= keys and any(k.startswith("auto:int:") for k in keys), keys
         titles = [h["title"] for h in haus.notify_hist]
-        assert "Integration gestört" in titles and "Home-Assistant-Rechner" in titles
+        assert "Integration gestört" not in titles and "Home-Assistant-Rechner" not in titles
         # Prognose ohne akuten Engpass: 20 GB frei, −1 GB pro Tag → voll in ca. 20 Tagen
         h2 = {(NOW[0] - timedelta(days=9 - i)).date().isoformat(): {"free": (29 - i) * gb, "total": 64 * gb, "db": None} for i in range(10)}
         f, info = T.host_findings(hass, {"free": 20 * gb, "total": 64 * gb, "db": None}, h2, now, {})

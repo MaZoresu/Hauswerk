@@ -1001,6 +1001,50 @@ async def ws_task_snooze(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {"status": hd.status()})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/ticket",
+                                  vol.Optional("ticket"): vol.All(str, vol.Length(max=20)),
+                                  vol.Optional("title"): vol.All(str, vol.Length(max=120)),
+                                  vol.Optional("room"): vol.All(str, vol.Length(max=60)),
+                                  vol.Optional("note"): vol.All(str, vol.Length(max=500)),
+                                  vol.Optional("text"): vol.All(str, vol.Length(max=200)),
+                                  vol.Optional("person"): vol.Any(None, vol.All(str, vol.Match(r"^person\.[a-z0-9_]+$"))),
+                                  vol.Optional("status"): vol.In(["open", "work", "wait", "done"])})
+@websocket_api.async_response
+async def ws_ticket(hass: HomeAssistant, connection, msg) -> None:
+    """Ticket anlegen oder ändern (Status, zuständig) – wie „Erledigt“ für alle Benutzer."""
+    hd = _hd(hass)
+    if hd is None:
+        return _not_ready(connection, msg)
+    data = {k: v for k, v in msg.items() if k not in ("type", "id", "ticket")}
+    if msg.get("ticket"):
+        data["id"] = msg["ticket"]
+    res = await hd.async_ticket_save(data, by=_who(connection))
+    connection.send_result(msg["id"], {**res, "status": hd.status()})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/ticket_note", vol.Required("ticket"): vol.All(str, vol.Length(max=20)),
+                                  vol.Optional("text", default=""): vol.All(str, vol.Length(max=500)),
+                                  vol.Optional("cost"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100000)))})
+@websocket_api.async_response
+async def ws_ticket_note(hass: HomeAssistant, connection, msg) -> None:
+    hd = _hd(hass)
+    if hd is None:
+        return _not_ready(connection, msg)
+    res = await hd.async_ticket_note(msg["ticket"], msg.get("text") or "", cost=msg.get("cost"), by=_who(connection))
+    connection.send_result(msg["id"], {**res, "status": hd.status()})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/ticket_delete", vol.Required("ticket"): vol.All(str, vol.Length(max=20))})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ticket_delete(hass: HomeAssistant, connection, msg) -> None:
+    hd = _hd(hass)
+    if hd is None:
+        return _not_ready(connection, msg)
+    res = await hd.async_ticket_delete(msg["ticket"], by=_who(connection))
+    connection.send_result(msg["id"], {**res, "status": hd.status()})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/update",
                                   vol.Required("entity_id"): vol.All(str, vol.Match(r"^update\.[a-z0-9_]+$")),
                                   vol.Required("action"): vol.In(["install", "skip", "clear"])})
@@ -2153,6 +2197,9 @@ COMMANDS = (
     ws_hd_get,
     ws_task_done,
     ws_task_snooze,
+    ws_ticket,
+    ws_ticket_note,
+    ws_ticket_delete,
     ws_update,
     ws_task_photo,
     ws_weekly,

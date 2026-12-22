@@ -289,7 +289,13 @@ const status = {
         { t: t(9, 3), k: "warn", x: "Amtliche Warnung vor Sturmböen" }, { t: t(11, 20), k: "bell", x: "Es hat geklingelt" }, { t: t(11, 22), k: "door_open", x: "Haustür geöffnet" },
         { t: t(11, 24), k: "door_close", x: "Haustür geschlossen" }, { t: t(15, 2), k: "door_open", x: "Garagentor geöffnet" }]; })(),
     fire: false, water_alarm: false, leave: [{ entity: "binary_sensor.kuche_tur", name: "Küche Tür", what: "offen" }] },
-  dienste: { autos: [{ id: "automation.heizung_wohnzimmer", name: "Heizung Wohnzimmer", last: new Date(Date.now() - 5 * 3600e3).toISOString(), hits: [{ entity: "climate.wohnzimmer", mod: "heizen", module: "Heizwerk", what: "regelt die Heizung in Wohnzimmer", name: "Wohnzimmer Thermostat" }] },
+  dienste: { tickets: [
+      { id: "tk1", key: "auto:bleed:k1", source: "auto", title: "Heizkörper entlüften: Küche", sub: "Heizkörper blieb trotz offenem Ventil kalt", room: "Küche", icon: "mdi:radiator", status: "open", person: null, created: new Date(Date.now() - 2 * 86400e3).toISOString(), updated: new Date().toISOString(), closed: null, reopens: 1, by: "Hauswerk",
+        notes: [{ at: new Date(Date.now() - 20 * 86400e3).toISOString(), by: "Hauswerk", text: "von Hauswerk erkannt", kind: "open" }, { at: new Date(Date.now() - 2 * 86400e3).toISOString(), by: "Hauswerk", text: "wieder aufgetreten (2. Mal)", kind: "status", status: "open" }] },
+      { id: "tk2", key: null, source: "manual", title: "Dachrinne verstopft", sub: "", room: "Garten", icon: "mdi:ticket-outline", status: "wait", person: "person.jens", created: new Date(Date.now() - 6 * 86400e3).toISOString(), updated: new Date().toISOString(), closed: null, reopens: 0, by: "Jens",
+        notes: [{ at: new Date(Date.now() - 6 * 86400e3).toISOString(), by: "Jens", text: "gemeldet", kind: "open" }, { at: new Date(Date.now() - 1 * 86400e3).toISOString(), by: "Jens", text: "Offen → Wartet", kind: "status", status: "wait" }] },
+      { id: "tk3", key: "auto:ent:sensor.x", source: "auto", title: "Entität nicht verfügbar: Sensor X", room: "", icon: "mdi:link-variant-off", status: "done", created: new Date(Date.now() - 9 * 86400e3).toISOString(), closed: new Date(Date.now() - 8 * 86400e3).toISOString(), reopens: 0, by: "Hauswerk", notes: [] }],
+    autos: [{ id: "automation.heizung_wohnzimmer", name: "Heizung Wohnzimmer", last: new Date(Date.now() - 5 * 3600e3).toISOString(), hits: [{ entity: "climate.wohnzimmer", mod: "heizen", module: "Heizwerk", what: "regelt die Heizung in Wohnzimmer", name: "Wohnzimmer Thermostat" }] },
       { id: "automation.klingeltest", name: "🔔 Haustürklingel – MP3P + Pushover", last: null, hits: [{ entity: "event.s_klingeltaster_ch1", mod: "wachwerk", module: "Wachwerk", what: "reagiert auf die Klingel (Nachricht, Gong, Licht)", name: "S_Klingeltaster ch1" }, { entity: "siren.a_klingelmp3", mod: "wachwerk", module: "Wachwerk", what: "spielt den Gong beim Klingeln", name: "A_KlingelMP3" }] }], autos_ignored: 0,
     brief_last: { at: new Date(Date.now() - 2 * 3600e3).toISOString(), title: "Guten Morgen", text: "", how: "gesendet an Pixel 8", test: false },
     ai_entity: "ai_task.openai_ai_task",
@@ -545,6 +551,16 @@ const hass = {
     if (msg.type === "hauswerk/dienste/task_snooze") return { status: status.dienste };
     if (msg.type === "hauswerk/dienste/update") { if (msg.action === "skip") status.dienste.updates.items = status.dienste.updates.items.filter((u) => u.id !== msg.entity_id); return { backup: msg.action === "install" && msg.entity_id.includes("home_assistant"), status: status.dienste }; }
     if (msg.type === "update/release_notes") return "## Neu\n- Schnellere Suche\n\n## Breaking Changes\n- Alte Option entfernt";
+    if (msg.type === "hauswerk/dienste/ticket") {
+      const L = status.dienste.tickets;
+      let t = msg.ticket ? L.find((x) => x.id === msg.ticket) : null;
+      if (!t) { t = { id: "tk" + (L.length + 10), source: "manual", title: msg.title, room: msg.room || "", status: "open", person: msg.person || null, created: new Date().toISOString(), reopens: 0, by: "Test", notes: [{ at: new Date().toISOString(), by: "Test", text: msg.note || "gemeldet", kind: "open" }] }; L.unshift(t); }
+      if (msg.status) { t.notes.push({ at: new Date().toISOString(), by: "Test", text: `→ ${msg.status}`, kind: "status" }); t.status = msg.status; }
+      if ("person" in msg) t.person = msg.person;
+      return { ok: true, id: t.id, status: status.dienste };
+    }
+    if (msg.type === "hauswerk/dienste/ticket_note") { const t = status.dienste.tickets.find((x) => x.id === msg.ticket); t.notes.push({ at: new Date().toISOString(), by: "Test", text: msg.text, kind: "note", cost: msg.cost }); return { ok: true, status: status.dienste }; }
+    if (msg.type === "hauswerk/dienste/ticket_delete") { status.dienste.tickets = status.dienste.tickets.filter((x) => x.id !== msg.ticket); return { ok: true, status: status.dienste }; }
     if (msg.type === "hauswerk/dienste/task_done") { const t = status.dienste.tasks.find((x) => x.id === msg.task); if (t) t.left = t.days; return { status: status.dienste }; }
     if (msg.type === "hauswerk/dienste/year") { const y = msg.year || new Date().getFullYear(); return { year: y, running: y === new Date().getFullYear(), label: "1. Januar bis 05.12." + y, vs: "Vergleich: 01.01." + (y - 1) + " – 05.12." + (y - 1), title: "Jahresrückblick " + y,
       lines: ["🔥 Heizen: 9.840 kWh (1.180 €) – wetterbereinigt 8 % sparsamer als im Vorjahr", "☀️ Solar: 4.210 kWh, Vorteil ca. 1.020 €, 58 % autark"], text: "",

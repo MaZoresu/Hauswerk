@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.125";
+const VERSION = "2026.12.126";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -750,10 +750,11 @@ const LOCKED_OK = new Set([
   "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
   "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
   "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
-  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "net-tp", "scr-more", "now-unack", "now-ack", "lrn-open", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
+  "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "net-tp", "scr-more", "now-unack", "now-ack", "lrn-open", "tk-wait-fold", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
   "pw-map", "saver-test",
   // bedienen
   "presence", "lw-cmd", "lw-mood", "lw-color", "lw-bri-apply", "mc-scene", "mc-bri", "rw-cmd", "rwpos-go", "mc-temp", "rq-temp", "rq-boost", "rq-dur",
+  "tk-status", "tk-person", "tk-note", "tk-new", "tk-draft-person",
   "rq-apply", "boost", "room-quick", "mc-resume", "ww-prep", "bw-busy", "rw-scene", "pw-clean", "pw-room", "pw-room-clear",
 ]);
 
@@ -4167,16 +4168,18 @@ class HauswerkPanel extends HTMLElement {
   /** Wartung im MC-Stil: Kopf mit Logo, Fällig und Demnächst als flache Zeilen, Später zugeklappt; Kosten und Zuletzt erledigt. */
   _mcMaint(hd) {
     const T = this._tablet;
-    const tasks = hd.tasks || [];
+    const tasks = (hd.tasks || []).filter((t) => !t.ticket);  // Funde mit Ticket stehen in der Karte „Tickets“
+    const tks = hd.tickets || [];
+    const tOpen = tks.filter((t) => t.status === "open" || t.status === "work"), tWait = tks.filter((t) => t.status === "wait"), tDone = tks.filter((t) => t.status === "done");
     const due = tasks.filter((t) => t.left != null && t.left <= 0);
     const soon = tasks.filter((t) => !due.includes(t) && ((t.left != null && t.left <= 30) || t.book));
     const rest = tasks.filter((t) => !due.includes(t) && !soon.includes(t));
     const late = due.filter((t) => t.left < -14 && !(t.season && new Date(`${t.season[1]}T23:59`) >= new Date()));
     const col = late.length ? "var(--mc-err)" : due.length ? "var(--mc-warn)" : soon.length ? "#1D9E75" : "var(--mc-on)";
-    const big = due.length ? `${due.length} fällig` : soon.length ? `${soon.length} bald` : tasks.length ? "Alles erledigt" : "Keine Aufgaben";
+    const big = due.length ? `${due.length} fällig` : tOpen.length ? `${tOpen.length} ${tOpen.length === 1 ? "Ticket" : "Tickets"} offen` : soon.length ? `${soon.length} bald` : tasks.length ? "Alles erledigt" : "Keine Aufgaben";
     const yr = String(new Date().getFullYear());
     const costs = hd.costs || {};
-    const line = [due.length ? due.slice(0, 2).map((t) => t.name).join(" · ") + (due.length > 2 ? " …" : "") : "",
+    const line = [due.length && tOpen.length ? `${tOpen.length} ${tOpen.length === 1 ? "Ticket" : "Tickets"} offen` : "", due.length ? due.slice(0, 2).map((t) => t.name).join(" · ") + (due.length > 2 ? " …" : "") : "",
       late.length ? `${late.length} länger als 2 Wochen überfällig` : "",
       !due.length && soon.length ? `als Nächstes: ${soon[0].name} ${this._maintWhen(soon[0])}` : "",
       `${tasks.filter((t) => !t.auto).length} eigene Aufgaben`, costs.years?.[yr] ? `${fmt(costs.years[yr], 0)} € in ${yr}` : ""].filter(Boolean).join(" · ");
@@ -4187,6 +4190,7 @@ class HauswerkPanel extends HTMLElement {
       <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
       <div class="mc-chips">
         ${book.length ? chip("mdi:phone-outline", `${book.length} Termin${book.length > 1 ? "e" : ""} vereinbaren`, "warn", `data-action="mc-mt-jump" data-to="soon"`) : ""}
+        ${chip("mdi:ticket-outline", "Ticket", "", `data-action="pop-open" data-pop="tk:new"`)}
         ${this._admin ? chip("mdi:plus", "Aufgabe", "", `data-action="pop-open" data-pop="mtask:new"`) : ""}
         ${(hd.history || []).length ? chip("mdi:history", "Zuletzt erledigt", "", `data-action="pop-open" data-pop="mchist"`) : ""}
         ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="pop-open" data-pop="mset"`) : ""}
@@ -4201,7 +4205,8 @@ class HauswerkPanel extends HTMLElement {
     const ok = !due.length && tasks.length ? `<section class="card mc-card mc-mt-ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span><b>Nichts fällig</b><small>${soon.length ? `${soon.length} in den nächsten 30 Tagen` : "auch in den nächsten 30 Tagen nichts"}</small></span></section>` : "";
     const empty = !tasks.length ? `<section class="card mc-card mc-mt-ok"><ha-icon icon="mdi:wrench-clock"></ha-icon><span><b>Wartung im Haus</b><small>Aufgaben nach Zeit, Saison oder Nutzung – Batterien, Melder und Mähermesser kommen automatisch dazu.</small></span>
       ${this._admin ? `<button class="mc-chip on" data-action="pop-open" data-pop="mtask:new"><ha-icon icon="mdi:plus"></ha-icon><span>Erste Aufgabe</span></button>` : ""}</section>` : "";
-    const dueC = [ok, empty, card("due", "Fällig", due)].join(""), soonC = card("soon", "Demnächst · 30 Tage", soon);
+    const tkC = this._tkCard(tOpen, tWait, tDone);
+    const dueC = [tkC, ok, empty, card("due", "Fällig", due)].join(""), soonC = card("soon", "Demnächst · 30 Tage", soon);
     const healthC = this._mcHealth(hd.health);
     const updC = this._mcUpdates(hd.updates);
     if (T) return `<div class="mc-page mc-mt-wall">${head}<div class="mc-mt2"><div>${dueC}${healthC}</div><div>${updC}${soonC}${restC}${costC}</div></div></div>`;
@@ -4241,6 +4246,82 @@ class HauswerkPanel extends HTMLElement {
         ${!detail ? `<button class="mc-chip" data-action="pop-open" data-pop="mdone:${esc(t.id)}" title="${label} mit Notiz, Kosten oder Foto"><ha-icon icon="mdi:clipboard-text-outline"></ha-icon></button>` : ""}
         ${t.dev && this._admin ? `<button class="mc-chip" data-action="mt-ignore" data-id="${esc(t.id)}" title="Nicht mehr anzeigen"><ha-icon icon="mdi:eye-off-outline"></ha-icon></button>` : ""}</div>
     </div>`;
+  }
+
+  /** Wartung › Tickets: offene und in Arbeit, darunter „Wartet“ (eingeklappt) und „Erledigt“ als Fenster. */
+  _tkCard(open, wait, done) {
+    if (!open.length && !wait.length && !done.length) return "";
+    const rows = (list) => list.map((t) => this._tkRow(t)).join("");
+    const waitC = wait.length ? (this._tkWaitOpen ? `<div class="mc-tk-sub">Wartet</div>${rows(wait)}` : "")
+      + `<button class="link mc-mt-more" data-action="tk-wait-fold"><ha-icon icon="mdi:chevron-${this._tkWaitOpen ? "up" : "down"}"></ha-icon>${this._tkWaitOpen ? "Wartende ausblenden" : `${wait.length} wartet`}</button>` : "";
+    return `<section class="card mc-card mc-mt-c mc-tk-c" id="mc-mt-tickets"><div class="mc-ch"><span>Tickets</span>
+      <small>${open.length} offen${done.length ? ` · <button class="link" data-action="pop-open" data-pop="tkdone">${done.length} erledigt</button>` : ""}</small></div>
+      ${open.length ? rows(open) : `<p class="muted small mc-tk-none"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Kein offenes Ticket.</p>`}${waitC}</section>`;
+  }
+
+  _tkStatus(s) {
+    return { open: ["Offen", "var(--mc-warn)", "mdi:alert-circle-outline"], work: ["In Arbeit", "#0ea5e9", "mdi:progress-wrench"],
+      wait: ["Wartet", "#a78bfa", "mdi:timer-sand"], done: ["Erledigt", "var(--mc-ok, #22c55e)", "mdi:check-circle-outline"] }[s] || [s, "var(--muted)", "mdi:ticket-outline"];
+  }
+
+  _tkAgo(iso) {
+    if (!iso) return "";
+    const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86400000);
+    return d <= 0 ? "heute" : d === 1 ? "gestern" : d < 30 ? `seit ${d} Tagen` : new Date(iso).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+  }
+
+  _tkRow(t) {
+    const [lab, c] = this._tkStatus(t.status);
+    const who = t.person ? this._hass.states[t.person]?.attributes?.friendly_name || t.person.replace("person.", "") : "";
+    const info = [t.room, t.status === "done" ? `erledigt ${this._tkAgo(t.closed).replace("seit ", "vor ")}` : this._tkAgo(t.created), who, t.reopens ? `${t.reopens + 1}× aufgetreten` : "", t.gone ? "nicht mehr gemeldet" : ""].filter(Boolean).join(" · ");
+    return `<div class="mc-mt-r mc-tk-r" style="--c:${c}" role="button" data-action="pop-open" data-pop="tk:${esc(t.id)}">
+      <span class="mc-mt-ic"><ha-icon icon="${esc(t.icon || "mdi:ticket-outline")}"></ha-icon></span>
+      <span class="mc-mt-tx"><b>${esc(t.title)}</b>${info ? `<small>${esc(info)}</small>` : ""}</span>
+      <span class="mc-tk-st" style="--c:${c}">${lab}</span></div>`;
+  }
+
+  /** Fenster: ein Ticket – Status, zuständig, Verlauf, Notiz/Kosten. ``tk:new`` = neues Ticket von Hand. */
+  _tkPop(id) {
+    const persons = Object.keys(this._hass?.states || {}).filter((k) => k.startsWith("person.")).map((k) => ({ entity_id: k }));
+    const pName = (pid) => this._hass.states[pid]?.attributes?.friendly_name || String(pid || "").replace("person.", "");
+    if (id === "new") {
+      const d = this._pop.draft || (this._pop.draft = {});
+      return { icon: "mdi:ticket-outline", c: "#14b8a6", title: "Neues Ticket", sub: "Wartung · etwas ist kaputt oder zu erledigen", open: true,
+        body: `<label class="field"><span>Was ist los?</span><input type="text" id="tk-title" maxlength="120" placeholder="z. B. Dachrinne verstopft" value="${esc(d.title || "")}"></label>
+          <label class="field"><span>Wo (optional)</span><input type="text" id="tk-room" maxlength="60" placeholder="Raum oder Ort" value="${esc(d.room || "")}"></label>
+          <div class="lbl">Zuständig</div><div class="segs">${[["", "Niemand"], ...persons.map((x) => [x.entity_id, pName(x.entity_id)])].map(([v, n]) => `<button class="seg ${(d.person || "") === v ? "on" : ""}" data-action="tk-draft-person" data-v="${esc(v)}">${esc(n)}</button>`).join("")}</div>
+          <label class="field"><span>Notiz (optional)</span><textarea id="tk-note" rows="3" maxlength="500" placeholder="Was ist passiert, was wurde schon versucht?">${esc(d.note || "")}</textarea></label>`,
+        foot: `<button class="secondary" data-action="pop-close">Abbrechen</button><button class="primary" data-action="tk-new"><ha-icon icon="mdi:ticket-outline"></ha-icon>Anlegen</button>` };
+    }
+    const t = (this._status?.dienste?.tickets || []).find((x) => x.id === id);
+    if (!t) return { icon: "mdi:ticket-outline", c: "#64748b", title: "Ticket", body: `<p class="muted">Ticket nicht mehr vorhanden.</p>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
+    const [lab, c, ic] = this._tkStatus(t.status);
+    const nIc = { open: "mdi:ticket-outline", status: "mdi:swap-horizontal", note: "mdi:note-text-outline", person: "mdi:account-outline", seen: "mdi:robot-outline" };
+    const when = (iso) => new Date(iso).toLocaleString("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const notes = [...(t.notes || [])].reverse();
+    const body = `
+      ${t.sub && t.sub !== t.title ? `<p class="muted">${esc(t.sub)}</p>` : ""}
+      <div class="rq-facts"><span style="--c:${c}"><ha-icon icon="${ic}"></ha-icon>${lab}</span>${t.room ? `<span><ha-icon icon="mdi:map-marker-outline"></ha-icon>${esc(t.room)}</span>` : ""}
+        <span><ha-icon icon="${t.source === "auto" ? "mdi:robot-outline" : "mdi:account-edit-outline"}"></ha-icon>${t.source === "auto" ? "von Hauswerk erkannt" : `gemeldet${t.by ? ` von ${esc(t.by)}` : ""}`}</span>
+        ${t.reopens ? `<span style="--c:var(--mc-err)"><ha-icon icon="mdi:repeat"></ha-icon>${t.reopens + 1}× aufgetreten${t.reopens >= 2 ? " – Fachmann fragen?" : ""}</span>` : ""}</div>
+      ${t.gone && t.status !== "done" ? `<p class="note"><ha-icon icon="mdi:information-outline"></ha-icon>Hauswerk meldet das Problem nicht mehr – wenn es behoben ist: Erledigt.</p>` : ""}
+      <div class="lbl">Status</div>
+      <div class="segs tk-segs">${["open", "work", "wait", "done"].map((s) => `<button class="seg ${t.status === s ? "on" : ""}" data-action="tk-status" data-id="${esc(t.id)}" data-s="${s}">${this._tkStatus(s)[0]}</button>`).join("")}</div>
+      <div class="lbl">Zuständig</div>
+      <div class="segs">${[["", "Niemand"], ...persons.map((x) => [x.entity_id, pName(x.entity_id)])].map(([v, n]) => `<button class="seg ${(t.person || "") === v ? "on" : ""}" data-action="tk-person" data-id="${esc(t.id)}" data-v="${esc(v)}">${esc(n)}</button>`).join("")}</div>
+      <div class="lbl">Notiz</div>
+      <div class="hd-add"><input type="text" id="tk-text" maxlength="500" placeholder="z. B. entlüftet, viel Luft drin"><div class="unit"><input type="number" id="tk-cost" min="0" step="0.01" placeholder="Kosten"><span>€</span></div>
+        <button class="secondary" data-action="tk-note" data-id="${esc(t.id)}">Speichern</button></div>
+      <div class="lbl">Verlauf</div>
+      <div class="mc-tk-tl">${notes.map((n) => `<div class="mc-tk-n"><ha-icon icon="${nIc[n.kind] || "mdi:circle-small"}"></ha-icon><span class="grow"><b>${esc(n.text)}</b>${n.cost ? ` <em>${fmt(n.cost, 2)} €</em>` : ""}<small>${when(n.at)}${n.by ? ` · ${esc(n.by)}` : ""}</small></span></div>`).join("")}</div>`;
+    return { icon: t.icon || "mdi:ticket-outline", c, title: t.title, sub: `Ticket · ${lab}`, open: true, body,
+      foot: `${this._admin ? `<button class="link danger" data-action="tk-del" data-id="${esc(t.id)}"><ha-icon icon="mdi:delete-outline"></ha-icon>Löschen</button>` : ""}<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+  }
+
+  _tkDonePop() {
+    const done = (this._status?.dienste?.tickets || []).filter((t) => t.status === "done");
+    return { icon: "mdi:ticket-confirmation-outline", c: "#14b8a6", title: "Erledigte Tickets", sub: `${done.length} im letzten Jahr`, open: true,
+      body: done.length ? done.map((t) => this._tkRow(t)).join("") : `<p class="muted">Noch nichts erledigt.</p>`, foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
   }
 
   /** Fenster: Zuletzt erledigt (MC). */
@@ -4607,6 +4688,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   async _maintReload(status) {
+    this._memoGen = (this._memoGen || 0) + 1;
     if (status && this._status) this._status.dienste = status;
     else {
       try {
@@ -14269,6 +14351,8 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       body: `<div class="cam-big"><img src="${esc(this._pop.src || "")}" alt="Standbild"></div>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     if (id === "agenda") return this._agendaPop();
     if (id === "mchist") return this._mcMaintHistPop();
+    if (id === "tkdone") return this._tkDonePop();
+    if (String(id).startsWith("tk:")) return this._tkPop(id.slice(3));
     if (id.startsWith("msnooze:")) {
       const tid = id.slice(8);
       const t = (this._status?.dienste?.tasks || []).find((x) => x.id === tid);
@@ -18345,6 +18429,61 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._closePop();
         this._setView("maint");
         break;
+      case "tk-wait-fold":
+        this._tkWaitOpen = !this._tkWaitOpen;
+        this._memoGen++;
+        this._renderMain();
+        break;
+      case "tk-draft-person": {
+        const d = this._pop.draft || (this._pop.draft = {});
+        d.title = this.shadowRoot.getElementById("tk-title")?.value ?? d.title;
+        d.room = this.shadowRoot.getElementById("tk-room")?.value ?? d.room;
+        d.note = this.shadowRoot.getElementById("tk-note")?.value ?? d.note;
+        d.person = el.dataset.v || "";
+        this._renderPop();
+        break;
+      }
+      case "tk-new": {
+        const R = this.shadowRoot;
+        const title = (R.getElementById("tk-title")?.value || "").trim();
+        if (!title) { this._toast("Bitte kurz beschreiben, was los ist"); break; }
+        const msg = { type: "hauswerk/dienste/ticket", title, room: (R.getElementById("tk-room")?.value || "").trim(), note: (R.getElementById("tk-note")?.value || "").trim() };
+        if (this._pop?.draft?.person) msg.person = this._pop.draft.person;
+        const res = await this._ws(msg);
+        this._toast("Ticket angelegt");
+        await this._maintReload(res.status);
+        if (res.id) this._openPop(`tk:${res.id}`); else this._closePop();
+        break;
+      }
+      case "tk-status":
+      case "tk-person": {
+        const msg = { type: "hauswerk/dienste/ticket", ticket: el.dataset.id };
+        if (a === "tk-status") msg.status = el.dataset.s; else msg.person = el.dataset.v || null;
+        const res = await this._ws(msg);
+        if (a === "tk-status") this._toast(`Ticket: ${this._tkStatus(el.dataset.s)[0]}`);
+        await this._maintReload(res.status);
+        this._renderPop();
+        break;
+      }
+      case "tk-note": {
+        const R = this.shadowRoot;
+        const text = (R.getElementById("tk-text")?.value || "").trim();
+        const cost = Number(R.getElementById("tk-cost")?.value) || null;
+        if (!text && !cost) { this._toast("Notiz oder Kosten eintragen"); break; }
+        const res = await this._ws({ type: "hauswerk/dienste/ticket_note", ticket: el.dataset.id, text, ...(cost ? { cost } : {}) });
+        this._toast("Notiz gespeichert");
+        await this._maintReload(res.status);
+        this._renderPop();
+        break;
+      }
+      case "tk-del": {
+        if (!confirm("Ticket endgültig löschen?")) break;
+        const res = await this._ws({ type: "hauswerk/dienste/ticket_delete", ticket: el.dataset.id });
+        this._closePop();
+        this._toast("Ticket gelöscht");
+        await this._maintReload(res.status);
+        break;
+      }
       case "maint-done": {
         const res = await this._ws({ type: "hauswerk/dienste/task_done", task: el.dataset.id });
         const t = (this._data.settings.hd_tasks || []).find((x) => x.id === el.dataset.id);
@@ -19753,6 +19892,11 @@ span.mc-chip { cursor:default; }
 .mc-mt-tx { min-width:0; display:flex; flex-direction:column; gap:2px; } .mc-mt-tx[role="button"] { cursor:pointer; }
 .mc-mt-tx b { font-size:15px; font-weight:600; overflow-wrap:anywhere; } .mc-mt-tx small { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
 .mc-mt-n { display:flex; align-items:center; gap:4px; } .mc-mt-n ha-icon { --mdc-icon-size:14px; } .mc-mt-n.warn ha-icon { color:var(--mc-warn); } .mc-mt-n.ok ha-icon { color:var(--mc-on); }
+.mc-tk-r { cursor:pointer; } .segs.tk-segs { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); } .segs.tk-segs .seg { min-width:0; padding-left:4px; padding-right:4px; } .mc-tk-st { font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 15%, transparent); padding:3px 8px; border-radius:8px; white-space:nowrap; align-self:center; }
+.mc-tk-sub { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:10px 0 2px; } .mc-tk-none { display:flex; gap:6px; align-items:center; margin:4px 0; }
+.mc-tk-tl { display:flex; flex-direction:column; gap:8px; } .mc-tk-n { display:flex; gap:10px; align-items:flex-start; } .mc-tk-n > ha-icon { --mdc-icon-size:18px; color:var(--muted); margin-top:2px; flex:none; }
+.mc-tk-n b { font-weight:600; } .mc-tk-n em { font-style:normal; color:#14b8a6; font-weight:700; } .mc-tk-n small { display:block; color:var(--muted); font-size:12px; }
+.mc-tk-c .mc-ch small .link { font:inherit; padding:0; }
 .mc-mt-when { font-size:12.5px; font-weight:600; color:var(--c); white-space:nowrap; text-align:right; padding-top:2px; } .mc-mt-r:not(.due) .mc-mt-when { color:var(--muted); }
 .mc-mt-r.due .mc-mt-when { color:var(--text); background:color-mix(in srgb, var(--c) 16%, transparent); padding:3px 8px; border-radius:8px; }
 .mc-mt-btns { grid-column:2 / -1; display:flex; flex-wrap:wrap; gap:6px; } .mc-mt-btns .mc-chip { padding:6px 10px; font-size:13px; }

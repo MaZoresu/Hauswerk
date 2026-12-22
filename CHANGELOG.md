@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.126 – 22. Dezember 2026
+
+- Neu: **Tickets in der Wartung.** Störungen, die Hauswerk selbst findet, bekommen ein Ticket: Heizkörper bleibt kalt, Entität oder Gerät nicht erreichbar, Aktion fehlt, Integration gestört, Rechner, Mäher-Verschleiß (Draht, WLAN, Akku). Verbrauchsteile und Pflege aus den Geräten (Filter, Messer, Batterien, Melder) sowie Garantie-Hinweise bleiben einfache Aufgaben. Über „Ticket“ meldest du außerdem selbst etwas.
+  - **Status:** Offen, In Arbeit, Wartet oder Erledigt. Steht ein Ticket auf „Wartet“ (z. B. auf den Handwerker), erinnert Hauswerk nicht mehr daran; auf der Startseite und in den Zahlen taucht es nicht auf.
+  - **Zuständig:** Jens, Julia oder niemand.
+  - **Verlauf:** Notizen und Kosten (die Kosten zählen in die Wartungskosten des Jahres), dazu jeder Statuswechsel mit Zeit und Person.
+  - **Wiederholung:** Meldet Hauswerk dasselbe Problem innerhalb von 30 Tagen nach dem Schließen erneut, öffnet sich das alte Ticket wieder („2× aufgetreten“). Ab dem 3. Mal kommt der Hinweis „Fachmann fragen?“.
+  - **Von selbst erledigt:** Ein unberührtes Ticket schließt sich, wenn Hauswerk das Problem nicht mehr findet. Ist es „In Arbeit“ oder „Wartet“, bekommt es nur einen Vermerk.
+  - **Benachrichtigung:** nur bei neuen oder wieder geöffneten Tickets. Viele auf einmal kommen als eine Nachricht. Die bisherigen Sammelmeldungen („Entität nicht verfügbar“ usw.) entfallen dafür. Beim ersten Start werden vorhandene Funde still übernommen.
+  - **Erledigen:** „Quittieren“ an einem Fund erledigt auch sein Ticket.
+  - **Wartung:** neue Karte „Tickets“ mit den offenen Tickets, „n wartet“ zum Aufklappen und „n erledigt“ als Liste. Funde mit Ticket stehen nicht mehr zusätzlich unter „Fällig“.
+
 ## 2026.12.125 – 22. Dezember 2026
 
 - Behoben: **Diagnose herunterladen** (Geräte & Dienste › Hauswerk › ⋮) brach mit einem Fehler (TypeError) ab. Die Diagnose sammelt Entitäten jetzt robust ein. Geht in einem Modul trotzdem etwas schief, kommt die Diagnose trotzdem; die Ursache steht dann unter „fehler“.

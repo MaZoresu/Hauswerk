@@ -4501,3 +4501,45 @@ def test_lueftdauer_je_raum_zugeklappt(panel):
     p.wait(200)
     assert not p.has(".mc-lrn-c .mc-lrn")
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_wartung_tickets(panel):
+    """Wartung: Karte „Tickets“ (offen, wartet eingeklappt, erledigt als Fenster); Ticket-Fenster mit Status, zuständig,
+    Notiz; neues Ticket von Hand."""
+    p = panel
+    p.view("maint")
+    p.wait()
+    assert p.has("#mc-mt-tickets .mc-tk-r"), "Karte Tickets fehlt"
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#mc-mt-tickets').innerText")
+    assert "Heizkörper entlüften: Küche" in txt and "2× aufgetreten" in txt and "1 wartet" in txt and "Dachrinne" not in txt, txt
+    p.click('#mc-mt-tickets [data-action="tk-wait-fold"]')
+    p.wait(200)
+    assert "Dachrinne" in p.js(f"{EL}.shadowRoot.querySelector('#mc-mt-tickets').innerText")
+    p.click('#mc-mt-tickets [data-pop="tk:tk1"]')
+    p.wait(300)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Status" in pop and "In Arbeit" in pop and "Zuständig" in pop and "Verlauf" in pop and "wieder aufgetreten" in pop, pop
+    p.click('#pop [data-action="tk-status"][data-s="work"]')
+    p.wait(300)
+    assert any(m.get("type") == "hauswerk/dienste/ticket" and m.get("ticket") == "tk1" and m.get("status") == "work" for m in p.sent())
+    assert p.has('#pop [data-action="tk-status"][data-s="work"].on')
+    p.js(f"{EL}.shadowRoot.getElementById('tk-text').value = 'entlüftet, viel Luft'")
+    p.click('#pop [data-action="tk-note"]')
+    p.wait(300)
+    assert "entlüftet, viel Luft" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.ok("Ticket-Fenster")
+    p.js(f"{EL}._closePop()")
+    # neues Ticket von Hand
+    p.click('[data-pop="tk:new"]')
+    p.wait(300)
+    p.js(f"{EL}.shadowRoot.getElementById('tk-title').value = 'Tür klemmt'")
+    p.click('#pop [data-action="tk-new"]')
+    p.wait(400)
+    assert any(m.get("type") == "hauswerk/dienste/ticket" and m.get("title") == "Tür klemmt" for m in p.sent())
+    assert "Tür klemmt" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
+    # erledigt als Fenster
+    p.click('#mc-mt-tickets [data-pop="tkdone"]')
+    p.wait(300)
+    assert "Sensor X" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")

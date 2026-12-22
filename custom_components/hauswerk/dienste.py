@@ -20,6 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import perf
+from .tickets import Tickets, eligible as ticket_eligible
 from . import geraet
 from .const import (DOMAIN, MODULE_CLEAN, MODULE_PRINT, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY, MODULE_NETWORK,
                     MODULE_SHUTTER, SERVICES_STORAGE_KEY)
@@ -792,7 +793,126 @@ class Dienste:
             if s and s > today.isoformat() and (t.get("left") or 0) <= 0:
                 t["left"] = (date.fromisoformat(s) - today).days
                 t["snoozed"] = True
+        # Tickets: Störungen bekommen ein Ticket (Status, Verlauf, Wiederholung); „wartet“ stellt den Fund zurück
+        try:
+            self._ticket_sync(out)
+        except Exception:  # noqa: BLE001 - Tickets dürfen die Wartungsliste nicht stören
+            _LOGGER.debug("Wartung: Tickets", exc_info=True)
         return sorted(out, key=lambda t: (t["left"] is None, t["left"] if t["left"] is not None else 0, t["name"]))
+
+    # ---- Tickets
+    @property
+    def _tk(self) -> Tickets:
+        tk = getattr(self, "_tk_obj", None)
+        if tk is None or tk.persist is not self._persist:
+            tk = self._tk_obj = Tickets(self._persist)
+        return tk
+
+    def _ticket_sync(self, out: list[dict[str, Any]]) -> None:
+        now = dt_util.utcnow()
+        before = [(t["id"], t.get("status"), t.get("updated")) for t in self._tk.items]
+        new, reopened = self._tk.sync(out, now)
+        ev = getattr(self, "_tk_events", None)
+        if not isinstance(ev, dict):
+            ev = self._tk_events = {"new": [], "reopened": []}
+        ev["new"] += [t["id"] for t in new]
+        ev["reopened"] += [t["id"] for t in reopened]
+        by_key = {t["key"]: t for t in self._tk.items if t.get("key") and t.get("status") != "done"}
+        for t in out:
+            tk = by_key.get(t["id"])
+            if tk is None:
+                continue
+            t["ticket"], t["ticket_status"] = tk["id"], tk["status"]
+            if tk["status"] == "wait" and (t.get("left") is None or t["left"] <= 0):
+                t["left"], t["ticket_wait"] = 1, True
+        for t in self._tk.items:  # erledigt oder zurückgestellt: Nachricht weg (Handy, Glocke)
+            if t.get("status") != "open":
+                self.haus.clear(f"ticket:{t['id']}")
+        if before != [(t["id"], t.get("status"), t.get("updated")) for t in self._tk.items]:
+            self._store.async_delay_save(self._data, 5)
+
+    def _ticket_notify(self) -> None:
+        """Neue und wieder geöffnete Tickets melden (Benachrichtigungen › Wartung) – je Ticket eine Nachricht,
+        viele auf einmal (z. B. nach einem Neustart) als eine."""
+        ev = getattr(self, "_tk_events", None) or {}
+        new = [t for t in (self._tk.get(i) for i in ev.get("new") or []) if t and t.get("status") == "open"]
+        again = [t for t in (self._tk.get(i) for i in ev.get("reopened") or []) if t and t.get("status") == "open"]
+        self._tk_events = {"new": [], "reopened": []}
+        acts = [{"title": "Ansehen", "uri": "/hauswerk/wartung"}]
+        if len(new) > 3:
+            self.haus.notify("ticket:batch", "maint", f"{len(new)} neue Tickets", ", ".join(t["title"] for t in new[:6]) + (" …" if len(new) > 6 else ""), actions=acts)
+        else:
+            for t in new:
+                self.haus.notify(f"ticket:{t['id']}", "maint", "Neues Ticket", " · ".join(x for x in (t["title"], t.get("room")) if x), actions=acts)
+        for t in again:
+            self.haus.notify(f"ticket:{t['id']}", "maint", "Ticket wieder offen",
+                             f"{t['title']} – {int(t.get('reopens') or 0) + 1}. Mal" + (" · Fachmann fragen?" if int(t.get("reopens") or 0) >= 2 else ""), actions=acts)
+
+    def _person_name(self, pid: str | None) -> str | None:
+        st = self.hass.states.get(pid) if pid else None
+        return (st.attributes.get("friendly_name") if st is not None else None) or pid
+
+    async def async_ticket_save(self, data: dict[str, Any], by: str | None = None) -> dict[str, Any]:
+        """Ticket von Hand anlegen (ohne ``id``) oder ändern: Status, zuständige Person, Titel/Raum (nur eigene)."""
+        now = dt_util.utcnow()
+        tid = data.get("id")
+        if not tid:
+            title = str(data.get("title") or "").strip()
+            if not title:
+                return {"ok": False, "error": "Titel fehlt"}
+            t = self._tk.create(now, title, room=data.get("room"), by=by, note=(data.get("note") or "").strip() or None,
+                                person=data.get("person") or None)
+            self.log.add("settings", f"Ticket angelegt: {title}", by or "", module="haus")
+        else:
+            t = self._tk.get(tid)
+            if t is None:
+                return {"ok": False, "error": "Ticket nicht gefunden"}
+            if t.get("source") == "manual":
+                for k in ("title", "room"):
+                    if data.get(k) is not None and str(data[k]).strip():
+                        t[k] = str(data[k]).strip()[:120]
+            if "person" in data and (data.get("person") or None) != t.get("person"):
+                t["person"] = data.get("person") or None
+                self._tk._note(t, now, f"zuständig: {self._person_name(t['person']) or 'niemand'}", by=by, kind="person")
+            st = data.get("status")
+            if st and self._tk.set_status(t, st, now, by=by, text=(data.get("text") or None)):
+                self.log.add("settings", f"Ticket {t['title']}: {st}", by or "", module="haus")
+                key = t.get("key")
+                if st == "done" and key:  # Fund quittieren: 3 Tage Ruhe; besteht er danach noch, öffnet das Ticket wieder
+                    self._persist.setdefault("acks", {})[key] = dt_util.now().date().isoformat()
+                    self.haus.clear(f"maint:{key}")
+                    if key.startswith("auto:"):
+                        self._persist.get("derived", {}).pop(key[5:], None)
+                if st != "open":
+                    self.haus.clear(f"ticket:{t['id']}")
+        self._save()
+        self._changed()
+        return {"ok": True, "id": t["id"]}
+
+    async def async_ticket_note(self, tid: str, text: str, cost: float | None = None, by: str | None = None) -> dict[str, Any]:
+        t = self._tk.get(tid)
+        if t is None:
+            return {"ok": False, "error": "Ticket nicht gefunden"}
+        text = (text or "").strip()[:500]
+        if not text and not cost:
+            return {"ok": False, "error": "Notiz fehlt"}
+        self._tk._note(t, dt_util.utcnow(), text or "Kosten", by=by, kind="note", cost=round(float(cost), 2) if cost else None)
+        if cost:
+            self._hist(t["title"], t.get("icon"), by, what="Ticket", cost=round(float(cost), 2))
+        self._save()
+        self._changed()
+        return {"ok": True}
+
+    async def async_ticket_delete(self, tid: str, by: str | None = None) -> dict[str, Any]:
+        t = self._tk.get(tid)
+        if t is None:
+            return {"ok": False, "error": "Ticket nicht gefunden"}
+        self._tk.items.remove(t)
+        self.haus.clear(f"ticket:{tid}")
+        self.log.add("settings", f"Ticket gelöscht: {t['title']}", by or "", module="haus")
+        self._save()
+        self._changed()
+        return {"ok": True}
 
     def _hist(self, name: str, icon: str | None, by: str | None, what: str = "erledigt", **extra) -> None:
         h = self._persist.setdefault("history", [])
@@ -1226,13 +1346,14 @@ class Dienste:
         today = dt_util.now().date()
         local = dt_util.now()
         tasks = self.tasks()
+        self._ticket_notify()
         # nicht verfügbare Entitäten bzw. fehlende Aktionen: je eine gemeinsame Nachricht statt je Eintrag
         told = getattr(self, "_ent_told", None)
         if not isinstance(told, dict):
             told = self._ent_told = {}
         for grp, title in (("ent", "Entität nicht verfügbar"), ("act", "Aktion fehlt"), ("int", "Integration gestört"),
                            ("devoff", "Gerät offline"), ("host", "Home-Assistant-Rechner")):
-            ents = [t for t in tasks if t.get("group") == grp and t.get("left") == 0]
+            ents = [t for t in tasks if t.get("group") == grp and t.get("left") == 0 and not t.get("ticket")]
             for t in tasks:
                 if t.get("group") == grp:
                     self.haus.clear(f"maint:{t['id']}")
@@ -1249,7 +1370,7 @@ class Dienste:
                 continue
             if t.get("dev") and not t.get("bat"):
                 key = f"maint:{t['id']}"
-                if t.get("left") == 0:
+                if t.get("left") == 0 and not t.get("ticket"):
                     self.haus.notify(key, "maint", "Wartung fällig", f"{t['name']} – {t.get('note') or ''}".strip(" –"),
                                      actions=[{"title": "Erledigt", "do": "hd_done", "data": {"id": t["id"]}}])
                 else:
@@ -1288,6 +1409,18 @@ class Dienste:
 
     async def async_task_done(self, task_id: str, by: str | None = None, note: str | None = None, cost: float | None = None,
                               reading: float | None = None, photo: str | None = None) -> None:
+        """Aufgabe erledigen bzw. Fund quittieren – hat der Fund ein Ticket, wird es mit erledigt (nach dem Quittieren,
+        damit der Abgleich es nicht gleich wieder öffnet)."""
+        tk = self._tk.by_key(task_id)
+        await self._async_task_done(task_id, by=by, note=note, cost=cost, reading=reading, photo=photo)
+        if tk is not None and tk.get("status") != "done":
+            self._tk.set_status(tk, "done", dt_util.utcnow(), by=by, text=f"erledigt{': ' + note if note else ''}")
+            self.haus.clear(f"ticket:{tk['id']}")
+            self._save()
+            self._changed()
+
+    async def _async_task_done(self, task_id: str, by: str | None = None, note: str | None = None, cost: float | None = None,
+                               reading: float | None = None, photo: str | None = None) -> None:
         pid = None
         if photo:
             pid = uuid.uuid4().hex[:10]
@@ -1939,6 +2072,7 @@ class Dienste:
     def status(self) -> dict[str, Any]:
         return {
             "tasks": self.tasks(),
+            "tickets": self._tk.status(),
             "history": (self._persist.get("history") or [])[:60],
             "costs": self.costs(),
             "dev_found": self.dev_found(),
