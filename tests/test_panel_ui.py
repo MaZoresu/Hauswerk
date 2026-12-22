@@ -3849,7 +3849,7 @@ def test_raumklima_und_backup_je_ziel(panel):
     p.wait(300)
     assert p.has(".rk-card.rk-one") and not p.has(".rk-card .rk-r")
     hh = p.js(f"() => {{ const c = {EL}.shadowRoot.querySelector('.rk-one'); const h = c.querySelector('.mc-heart').getBoundingClientRect(), b = c.querySelector('.mc-chip').getBoundingClientRect(); return [Math.abs(h.top + h.height / 2 - b.top - b.height / 2), c.getBoundingClientRect().height]; }}")
-    assert (hh[0] < 6 and hh[1] < 80) if p.js("innerWidth") > 600 else hh[1] < 140, hh  # Handy: Kurzfassung darunter
+    assert (hh[0] < 6 and hh[1] < 80) if p.js("innerWidth") > 600 else hh[1] < 220, hh  # Handy: Kurzfassung darunter (CI-Schrift breiter)
     p.click('.rk-one [data-action="rk-open"]')
     p.wait(200)
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.rk-card .rk-r').length") == 9
