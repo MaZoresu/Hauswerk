@@ -6785,6 +6785,34 @@ def test_quittieren_fuer_alle_geraete(hw):
     asyncio.run(run())
 
 
+def test_wartung_stromloser_drucker_nicht_gemeldet(hw):
+    """Wartung: Ist die Steckdose des 3D-Druckers aus, sind seine Entitäten zwangsläufig nicht verfügbar – keine Aufgabe.
+    Nach dem Einschalten zählt die Wartezeit neu; bleibt er dann weg, kommt die Aufgabe wie gewohnt."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 19, 18, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("sensor.drucker_druckstatus", "unavailable", {}, "Drucker Druckstatus")
+        hass.st["sensor.drucker_druckstatus"].last_changed = NOW[0] - timedelta(hours=5)
+        hass.set("switch.drucker", "off", {}, "Steckdose Drucker")
+        log, haus, ctl = await _setup(hw, hass)
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        dw = type("DW", (), {"settings": {"dw_printer": "sensor.drucker_druckstatus", "dw_plug": "switch.drucker"}})()
+        hass.data.setdefault("hauswerk", {}).update({"dienste": hd, "heizen": ctl, "druckwerk": dw})
+        assert not [x for x in hd.tasks() if x["id"] == "auto:ent:sensor.drucker_druckstatus"]
+        hass.set("switch.drucker", "on", {}, "Steckdose Drucker")
+        hd._tasks_memo = None
+        hd._ent_used = None
+        assert not [x for x in hd.tasks() if x["id"] == "auto:ent:sensor.drucker_druckstatus"]  # gerade erst eingeschaltet
+        NOW[0] += timedelta(hours=2)
+        hd._tasks_memo = None
+        hd._ent_used = None
+        assert [x for x in hd.tasks() if x["id"] == "auto:ent:sensor.drucker_druckstatus"]
+    asyncio.run(run())
+
+
 def test_vergebene_entitaet_nicht_verfuegbar(hw):
     """Wartung: eine in Hauswerk eingetragene Entität (Wetter, Raumfühler …) ist seit 30 Min. nicht verfügbar oder gelöscht
     → Aufgabe „Entität nicht verfügbar“ mit Ort, Nachricht über Wartung; „Erledigt“ = einen Tag Ruhe; wieder da = weg."""

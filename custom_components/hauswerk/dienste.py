@@ -951,7 +951,10 @@ class Dienste:
             found += vergeben.bad(self.hass, {e: w for e, w in ha[0].items() if e not in own}, now,
                                   self._persist.setdefault("ent_missing_ha", {}), vergeben.GRACE_HA_S)
         w_ents, _w_devs = self._watched(now)
+        off_ents, _off_devs = self._unpowered()
         for b in found:
+            if b["entity"] in off_ents:
+                continue  # stromlos (Steckdose aus) – kein Fehler
             if b["entity"] in ack or (b["entity"] in w_ents and self.hass.states.get(b["entity"]) is not None):
                 continue  # quittiert bzw. meldet das Modul selbst („Thermostat/Leuchte/Rollladen nicht erreichbar“)
             out.append({"id": f"auto:ent:{b['entity']}", "name": f"Entität nicht verfügbar: {b['name']}", "ent_name": b["name"], "icon": "mdi:link-variant-off",
@@ -965,6 +968,31 @@ class Dienste:
                             "auto": True, "dev": True, "left": 0, "group": "act",
                             "note": f"gibt es nicht (mehr) {since_txt(a['since'])} · genutzt in {where_txt(a['where'])}"})
         return out
+
+    def _unpowered(self) -> tuple[set[str], set[str]]:
+        """Was gerade bewusst stromlos ist – (Entitäten, Geräte): der 3D-Drucker samt Zubehör (z. B. AMS), solange seine
+        Steckdose aus ist. Die sind dann zwangsläufig „nicht verfügbar“ und gehören nicht in die Wartung – ebenso in der ersten halben
+        Stunde nach dem Einschalten."""
+        dw = self._mod(MODULE_PRINT)
+        st = getattr(dw, "settings", None) or {}
+        plug, printer = st.get("dw_plug"), st.get("dw_printer")
+        pst = self.hass.states.get(plug) if plug else None
+        from . import vergeben  # noqa: PLC0415
+        # aus – oder eben erst eingeschaltet (der Drucker braucht eine Weile, bis er sich meldet)
+        fresh = pst is not None and pst.state == "on" and dt_util.utcnow().timestamp() - pst.last_changed.timestamp() < vergeben.GRACE_S
+        if not printer or pst is None or not (pst.state == "off" or fresh):
+            return set(), set()
+        dev = geraet.device_of(self.hass, printer)
+        devs = {dev} if dev else set()
+        try:
+            devs |= {d.id for d in dr.async_get(self.hass).devices.values() if dev and d.via_device_id == dev}
+        except Exception:  # noqa: BLE001 - ohne Geräteregister nur der Drucker selbst
+            pass
+        ents = {printer}
+        for d in devs:
+            ents.update(geraet.device_entities(self.hass, d))
+        ents.discard(plug)
+        return ents, devs
 
     def _watched(self, now: float) -> tuple[set[str], set[str]]:
         """Was die Module schon selbst als „nicht erreichbar“ melden – (Entitäten, Geräte): Thermostate (Heizwerk),
@@ -1028,6 +1056,7 @@ class Dienste:
             hours = float(self.settings.get("hd_off_hours") or 6)
             dreg = dr.async_get(self.hass)
             _w_ents, w_devs = self._watched(now)
+            w_devs = w_devs | self._unpowered()[1]  # stromlos (3D-Drucker, Steckdose aus) zählt nicht als offline
             for d in (self.health() or {}).get("offline") or []:
                 if not d.get("since") or now - d["since"] < hours * 3600 or f"off:{d['id']}" in ack:
                     continue

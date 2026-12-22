@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.121";
+const VERSION = "2026.12.122";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -16940,6 +16940,11 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._ack(el.dataset.key, el.dataset.t || "");
         // erledigt überall: dieselbe Nachricht auch aus der Glocke (und damit von den Handys)
         const tt = String(el.dataset.t || "").toLowerCase();
+        // kommt der Punkt aus der Wartung: dort bis morgen zurückstellen, damit er nicht in Wartung stehen bleibt
+        for (const t of (this._status?.dienste?.tasks || []).filter((t) => t.left != null && t.left <= 0
+          && [String(t.name).toLowerCase(), `wartung fällig: ${String(t.name).toLowerCase()}`].includes(tt)))
+          this._ws({ type: "hauswerk/dienste/task_snooze", task: t.id, days: 1 })
+            .then((r) => { if (r?.status && this._status) { this._status.dienste = r.status; this._memoGen++; this._renderMain(); this._renderChrome(); } }).catch(() => {});
         for (const b of (this._status?.bell || []).filter((x) => tt && String(x.title).toLowerCase() === tt))
           this._ws({ type: "hauswerk/bell", op: "seen", key: b.key }).then((r) => { if (this._status) this._status.bell = r.bell || []; this._memoGen++; this._renderChrome(); }).catch(() => {});
         this._renderMain();

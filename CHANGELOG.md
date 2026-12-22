@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.122 – 22. Dezember 2026
+
+- Behoben: **„Erledigt“ auf der Startseite** (auch auf dem Tablet) bei einem Punkt aus der Wartung, z. B. „Entität nicht verfügbar“, hat ihn nur auf der Startseite ausgeblendet; unter Wartung stand er weiter als fällig. Jetzt wird er auch in der Wartung bis morgen zurückgestellt. Ist das Problem dann noch da, kommt er wieder.
+- Wartung: **3D-Drucker ohne Strom ist kein Fehler.** Ist die Steckdose des Druckers aus (Druckwerk), erscheinen seine Entitäten und sein Zubehör (z. B. AMS) nicht mehr als „Entität nicht verfügbar“ oder „Gerät offline“. Das gilt auch für die erste halbe Stunde nach dem Einschalten, bis er sich meldet.
+
 ## 2026.12.121 – 21. Dezember 2026
 
 - Heizwerk: **Lüften nur noch in Räumen mit Fensterkontakt.** Räume ohne Kontakt bekommen keine Lüften-Empfehlung, keinen Lüft-Timer, kein „Fenster schließen“ und keine Nachricht mehr. Sie fehlen auch auf der Seite Lüften und in den Lüften-Schritten von „Raumklima heute“. In den Raum-Einstellungen sind die Lüften-Felder ausgeblendet; dort steht stattdessen ein Hinweis. Hat kein Raum einen Kontakt, verschwindet der Reiter Lüften ganz.

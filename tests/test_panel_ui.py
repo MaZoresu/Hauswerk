@@ -4459,3 +4459,17 @@ def test_lueften_ohne_fensterkontakt_ausgeblendet(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     assert "Gästebad" in txt and "Wohnzimmer" not in txt, txt
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_startseite_erledigt_stellt_wartung_zurueck(panel):
+    """Startseite: „Erledigt“ bei einem Punkt aus der Wartung stellt ihn auch in der Wartung bis morgen zurück."""
+    p = panel
+    p.js("localStorage.removeItem('hauswerk.ack')")
+    p.js(f"""() => {{ const t = {{ id: 'auto:ent:sensor.x', name: 'Entität nicht verfügbar: Sensor X', auto: true, dev: true, left: 0, icon: 'mdi:link-variant-off' }};
+        {EL}._status.dienste = {{ ...({EL}._status.dienste || {{}}), tasks: [t, ...(({EL}._status.dienste || {{}}).tasks || [])] }}; {EL}._memoGen++; }}""")
+    p.view("start")
+    p.wait()
+    p.js(f"""() => {{ const b = document.createElement('button'); b.dataset.action = 'now-ack'; b.dataset.key = 'k-test'; b.dataset.t = 'Entität nicht verfügbar: Sensor X';
+        {EL}.shadowRoot.querySelector('#main').appendChild(b); b.click(); }}""")
+    p.wait()
+    assert any(m.get("type") == "hauswerk/dienste/task_snooze" and m.get("task") == "auto:ent:sensor.x" and m.get("days") == 1 for m in p.sent())
