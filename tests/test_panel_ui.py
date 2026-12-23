@@ -4720,3 +4720,17 @@ def test_startseite_belohnung_streifen(panel):
     assert p.has(".now-r.ack-out")
     p.wait(700)
     assert "Alles erledigt" in p.js(f"{EL}.shadowRoot.querySelector('.ok-card').textContent") and p.has(".ok-card .confetti")
+
+
+def test_startseite_geburtstag_heute(panel):
+    """Geburtstag heute aus dem Kalender: groß „🎂 Heute: Name (Alter)“ im Kopf, Konfetti einmal je Tag."""
+    p = panel
+    p.view("start")
+    p.wait()
+    p.js(f"""() => {{ const e = {EL}; const iso = new Date().toISOString().slice(0, 10); e._allCals = () => ['calendar.geburtstage'];
+        e._calCache = {{ 'calendar.geburtstage|2': {{ at: Date.now(), busy: false, list: [{{ title: '🎂 Jonte', start: iso, allDay: true, cal: 'calendar.geburtstage', desc: 'Jahrgang 2018' }}] }} }};
+        e._memoGen++; e._renderMain(); }}""")
+    p.wait(200)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-bday')?.textContent || ''")
+    assert "Heute: Jonte" in txt and "(" in txt, txt
+    assert p.has(".mc-bday .confetti")

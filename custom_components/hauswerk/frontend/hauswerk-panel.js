@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.137";
+const VERSION = "2026.12.138";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3730,6 +3730,15 @@ class HauswerkPanel extends HTMLElement {
     return { cls: `sky sky-${ph} wx-${wx}`, html };
   }
 
+  /** Geburtstage heute aus den Kalendern („🎂 Heute: Jonte (8)“). */
+  _bdayToday() {
+    const today = new Date().toDateString();
+    return this._calFetch(this._allCals(), 2)
+      .filter((e) => this._calKind(e.title, e.cal) === "birthday" && new Date(e.allDay ? `${String(e.start).slice(0, 10)}T12:00:00` : e.start).toDateString() === today)
+      .map((e) => this._calText(e.title, e.cal, e).replace(/^\s*geburtstag\s*(von\s*)?:?\s*/i, ""))
+      .filter((t, i, a) => t && a.indexOf(t) === i);
+  }
+
   /** Urlaub für die Startseite: läuft er (bis wann, woher) oder beginnt er in den nächsten 3 Tagen? */
   _vacInfo() {
     const st = this._status || {}, set = this._data?.settings || {};
@@ -3785,9 +3794,20 @@ class HauswerkPanel extends HTMLElement {
     const warn = this._hints().filter((h) => h.lvl === "warn").filter((h) => { const k = String(h.text); if (seen.has(k) || [...secTxt].some((t) => k.includes(t) || t.includes(k))) return false; seen.add(k); return true; });
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
     const sky = this._sky();
+    const bdays = this._bdayToday();
+    // Konfetti einmal je Tag und Gerät
+    let bdayFx = "";
+    if (bdays.length) {
+      const k = `hw-bday-${new Date().toDateString()}`;
+      let seen = this._bdayFxDay === k;
+      try { seen = seen || localStorage.getItem(k) === "1"; if (!seen) localStorage.setItem(k, "1"); } catch (e) { /* ohne Speicher */ }
+      if (!seen || (this._bdayFxAt && Date.now() - this._bdayFxAt < 5000)) { if (!this._bdayFxAt || this._bdayFxDay !== k) this._bdayFxAt = Date.now(); bdayFx = this._confetti(24); }
+      this._bdayFxDay = k;
+    }
     const head = `<section class="mc-head ${sky.cls}">${sky.html}
       <div class="mc-hr"><div class="mc-clock"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
 </div>
+      ${bdays.length ? `<p class="mc-bday">${bdayFx}<span>🎂 Heute: ${bdays.map(esc).join(", ")}</span></p>` : ""}
       <p class="mc-greet">${esc(this._greeting(wws))}</p>
       <div class="mc-chips">
         ${chip(pres[0], pres[1], pres[2], `data-action="pop-open" data-pop="presq"`)}
@@ -20270,6 +20290,8 @@ ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; tra
 .confetti { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:2; }
 .confetti i { position:absolute; top:-12px; width:7px; height:11px; border-radius:2px; opacity:0; animation:mcConfetti 2.4s cubic-bezier(.2,.6,.4,1) forwards; }
 @keyframes mcConfetti { 0% { transform:translate(0, 0) rotate(0); opacity:1; } 100% { transform:translate(var(--dx), 170px) rotate(calc(var(--r) + 540deg)); opacity:0; } }
+.mc-bday { grid-column:1 / -1; position:relative; margin:2px 0 0; font-size:1.25rem; font-weight:700; color:var(--mc-sky-fg, inherit); }
+.mc-bday .confetti { inset:-40px -20px -120px; }
 @media (prefers-reduced-motion: reduce) { .confetti { display:none; } .now-r.ack-out { animation:none !important; } }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
