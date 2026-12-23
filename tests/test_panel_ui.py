@@ -4734,3 +4734,21 @@ def test_startseite_geburtstag_heute(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-bday')?.textContent || ''")
     assert "Heute: Jonte" in txt and "(" in txt, txt
     assert p.has(".mc-bday .confetti")
+
+
+def test_putzwerk_bild_und_garagentor(panel):
+    """Putzwerk: Saugroboter als Bild (wie der Mäher) je Zustand; Garage als Tor-Bild wie in Rollwerk, fährt mit."""
+    p = panel
+    for k in ("docked", "cleaning", "error"):
+        assert f"st-{k}" in p.js(f"{EL}._pwArt('{k}', '#0891b2', {{ mop: true }})")
+    assert "mop" in p.js(f"{EL}._pwArt('cleaning', '#0891b2', {{ mop: true }})")
+    p.view("vacrobot")
+    p.wait()
+    assert p.has(".mc-pw-r .pw-art")
+    if p.has(".mc-pw-g"):
+        assert p.has(".mc-pw-g .pw-gate .gt-svg")
+        gid = p.js(f"({EL}._status.putzwerk || {{}}).garage?.entity || ''")
+        if gid:
+            p.js(f"() => {{ const e = {EL}; e._hass.states['{gid}'] = {{ ...(e._hass.states['{gid}'] || {{ entity_id: '{gid}', attributes: {{}} }}), state: 'opening' }}; e._memoGen++; e._renderMain(); }}")
+            p.wait(200)
+            assert p.has(".mc-pw-g .gt-svg.up")

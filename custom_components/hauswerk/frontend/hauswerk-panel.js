@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.139";
+const VERSION = "2026.12.140";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6693,11 +6693,11 @@ class HauswerkPanel extends HTMLElement {
       return `<label class="field"><span>${esc(x.label)}</span><select data-pw-select="${esc(x.entity)}">${opts.map((o) => `<option value="${esc(o)}" ${o === cur ? "selected" : ""}>${esc(({ standard: "Standard", deep: "gründlich", deep_plus: "sehr gründlich", fast: "schnell", custom: "eigen", off: "aus", mild: "sanft", moderate: "mittel", intense: "stark", low: "wenig", medium: "mittel", high: "viel" })[o] || o)}</option>`).join("")}</select></label>`; }).join("");
     const att = [ps.mop != null ? `Mopp ${ps.mop ? "dran" : "ab"}` : "", ps.water_box != null ? `Wassertank ${ps.water_box ? "drin" : "fehlt"}` : ""].filter(Boolean).join(" · ");
     const robot = `<section class="card mc-card mc-pw-r"><div class="mc-ch"><span>${esc(ps.name)}</span><small>${esc(v.status || S[0])}</small></div>
-      <div class="mc-pw-bat"><ha-icon icon="${moving ? "mdi:robot-vacuum" : v.state === "docked" ? "mdi:robot-vacuum-variant" : "mdi:robot-vacuum-off"}" style="color:${S[1]}"></ha-icon>
+      <div class="mc-pw-bat">${this._pwArt(err.length ? "error" : v.state, S[1], { mop: !!ps.mop, charging: v.state === "docked" && (v.bat ?? 100) < 100 })}
         <span class="grow"><b>${v.bat != null ? `${fmt(v.bat, 0)} %` : "–"}</b><i class="mc-pw-bar"><i style="width:${v.bat ?? 0}%;background:${(v.bat ?? 100) < 20 ? "var(--mc-err)" : "var(--mc-on)"}"></i></i><small>${esc(att)}</small></span></div>
       ${fans}${sels}</section>`;
     const garage = g ? `<section class="card mc-card mc-ww-c mc-pw-g"><div class="mc-ch"><span>Garage</span><small>${g.auto ? g.close_out ? "öffnet zum Aus- und Einfahren, sonst zu" : "öffnet vor dem Start · schließt nach der Rückkehr" : "nur von Hand"}</small></div>
-      <div class="mc-ww-li ${gOpen ? "" : "ok"}"><ha-icon icon="${gOpen ? "mdi:garage-open-variant" : "mdi:garage-variant"}"></ha-icon><span><b>${esc(g.name)} ${gOpen ? "offen" : "zu"}</b><small>${esc(this._hass.states[g.entity]?.state === "opening" ? "öffnet gerade" : this._hass.states[g.entity]?.state === "closing" ? "schließt gerade" : "")}</small></span>
+      <div class="mc-ww-li mc-pw-gl ${gOpen ? "" : "ok"}"><span class="pw-gate">${this._gateSvg({ state: ((x) => x === "on" ? "open" : x === "off" ? "closed" : x)(this._hass.states[g.entity]?.state ?? g.state) || (gOpen ? "open" : "closed"), pos: this._hass.states[g.entity]?.attributes?.current_position })}</span><span><b>${esc(g.name)} ${gOpen ? "offen" : "zu"}</b><small>${esc(this._hass.states[g.entity]?.state === "opening" ? "öffnet gerade" : this._hass.states[g.entity]?.state === "closing" ? "schließt gerade" : "")}</small></span>
         ${gOpen ? chip("mdi:arrow-down", "Schließen", "", `data-action="pw-cmd" data-v="garage_close" ${v.state !== "docked" && moving ? "disabled" : ""}`) : chip("mdi:arrow-up", "Öffnen", "", `data-action="pw-cmd" data-v="garage_open"`)}</div></section>` : "";
     const cons = (ps.consumables || []).length ? `<section class="card mc-card"><div class="mc-ch"><span>Verbrauchsmaterial</span><small>Restzeit</small></div>
       ${ps.consumables.map((c) => `<div class="mc-mt-cost mc-pw-c"><span>${esc(c.label)}</span><i><i style="width:${c.pct}%;background:${c.hours <= 0 ? "var(--mc-err)" : c.pct < 15 ? "var(--mc-warn)" : "var(--mc-on)"}"></i></i><b style="color:${c.hours <= 0 ? "var(--mc-err)" : "inherit"}">${c.hours <= 0 ? "fällig" : `${fmt(c.hours, 0)} Std.`}</b></div>`).join("")}
@@ -7871,6 +7871,29 @@ class HauswerkPanel extends HTMLElement {
         <g class="wheel f" style="transform-origin:112px 77px"><circle cx="112" cy="77" r="6"></circle></g>
       </g>
     </svg>${mv.badge ? `<span class="bw-art-b"><ha-icon icon="${mv.badge}"></ha-icon></span>` : ""}</span>`;
+  }
+
+  /** Bild des Saugroboters (wie der Mäher in Beetwerk): bewegt sich je Zustand – saugt (Bürste dreht, Staub),
+   *  fährt zurück, steht in der Station (lädt), Fehler (blinkt rot). */
+  _pwArt(state, c, o = {}) {
+    const k = state === "cleaning" ? "cleaning" : state === "returning" ? "returning" : state === "docked" ? "docked" : state === "error" ? "error" : state === "paused" ? "paused" : "idle";
+    const badge = k === "error" ? "mdi:alert" : o.charging ? "mdi:lightning-bolt" : k === "paused" ? "mdi:pause" : "";
+    return `<span class="pw-art st-${k}" style="--c:${c}"><svg viewBox="0 0 140 92" aria-hidden="true">
+      <ellipse class="sh" cx="64" cy="85" rx="52" ry="4.5"></ellipse>
+      ${k === "docked" ? `<g class="dock"><path d="M100 84 V30 a10 10 0 0 1 10 -10 h14 a10 10 0 0 1 10 10 V84 Z"></path><rect x="108" y="30" width="18" height="6" rx="3"></rect></g>` : ""}
+      <g class="dust">${[10, 26, 44, 70, 92, 118].map((x, i) => `<circle cx="${x}" cy="${83 - (i % 2)}" r="${1.2 + (i % 3) * 0.4}"></circle>`).join("")}</g>
+      <g class="bob">
+        ${o.mop ? `<rect class="mop" x="38" y="76" width="52" height="4" rx="2"></rect>` : ""}
+        <path class="body" d="M14 56 C14 50 20 47 30 47 H98 C108 47 114 50 114 56 V70 C114 76 108 78 98 78 H30 C20 78 14 76 14 70 Z"></path>
+        <ellipse class="top" cx="64" cy="48" rx="50" ry="8"></ellipse>
+        <rect class="lidar" x="51" y="33" width="26" height="12" rx="5"></rect>
+        <ellipse class="lidar-cap" cx="64" cy="33" rx="13" ry="3"></ellipse>
+        <circle class="led" cx="64" cy="39" r="2.2"></circle>
+        <rect class="strip" x="14" y="60" width="16" height="10" rx="4"></rect>
+        <g class="brush" style="transform-origin:22px 80px"><path d="M22 80 l-10 2 M22 80 l6 -8 M22 80 l5 9"></path><circle cx="22" cy="80" r="2"></circle></g>
+        <g class="wheel" style="transform-origin:72px 79px"><circle cx="72" cy="79" r="6"></circle><path d="M72 74v10M67 79h10"></path></g>
+      </g>
+    </svg>${badge ? `<span class="bw-art-b"><ha-icon icon="${badge}"></ha-icon></span>` : ""}</span>`;
   }
 
   _bwAgo(iso) {
@@ -20293,6 +20316,29 @@ ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; tra
 .mc-bday { grid-column:1 / -1; position:relative; margin:2px 0 0; font-size:1.25rem; font-weight:700; color:var(--mc-sky-fg, inherit); }
 .mc-bday .confetti { inset:-40px -20px -120px; }
 @media (prefers-reduced-motion: reduce) { .confetti { display:none; } .now-r.ack-out { animation:none !important; } }
+.mc-pw-gl .pw-gate { flex:none; display:grid; place-items:center; } .mc-pw-gl .pw-gate .gt-svg { width:38px; height:32px; }
+.mc-pw-gl.ok .pw-gate .gt-svg { color:var(--mc-on); } .mc-pw-gl:not(.ok) .pw-gate .gt-svg { color:var(--mc-warn); }
+/* Putzwerk: Bild des Saugroboters */
+.pw-art { position:relative; display:inline-block; width:120px; flex:none; } .pw-art svg { width:100%; height:auto; display:block; overflow:visible; }
+.pw-art .sh { fill:color-mix(in srgb, var(--fg, #000) 14%, transparent); }
+.pw-art .body { fill:var(--c); } .pw-art .top { fill:color-mix(in srgb, var(--c) 55%, #fff); }
+.pw-art .lidar { fill:#1e293b; } .pw-art .lidar-cap { fill:#334155; } .pw-art .led { fill:#22c55e; }
+.pw-art .strip { fill:#0f172a; opacity:.3; } .pw-art .mop { fill:#e2e8f0; opacity:.85; }
+.pw-art .wheel circle { fill:#1e293b; } .pw-art .wheel path { stroke:#64748b; stroke-width:2; }
+.pw-art .brush path { stroke:#94a3b8; stroke-width:1.6; stroke-linecap:round; } .pw-art .brush circle { fill:#475569; }
+.pw-art .dust circle { fill:color-mix(in srgb, var(--fg, #94a3b8) 35%, transparent); opacity:0; }
+.pw-art .dock path { fill:color-mix(in srgb, var(--fg, #000) 18%, transparent); } .pw-art .dock rect { fill:var(--c); opacity:.7; }
+.pw-art.st-cleaning .brush { animation:bwspin .5s linear infinite; } .pw-art.st-cleaning .wheel { animation:bwspin 1.2s linear infinite; }
+.pw-art.st-cleaning .bob { animation:bwbob 1s ease-in-out infinite; } .pw-art.st-cleaning .dust circle { opacity:1; animation:pwDust 1.4s linear infinite; }
+.pw-art.st-cleaning .led { animation:pwLed 1s steps(2) infinite; }
+.pw-art.st-returning .wheel { animation:bwspin 2s linear infinite; } .pw-art.st-returning .led { fill:#0ea5e9; }
+.pw-art.st-docked .led { fill:#0ea5e9; animation:pwLed 3s ease-in-out infinite; }
+.pw-art.st-error .body { animation:bwerr 1s ease-in-out infinite; } .pw-art.st-error .led { fill:#ef4444; }
+.pw-art.st-paused .led { fill:#f59e0b; } .pw-art.st-idle svg { opacity:.85; }
+.pw-art .bw-art-b { color:var(--c); } .pw-art.st-docked .bw-art-b { animation:bwpulse 1.6s ease-in-out infinite; }
+@keyframes pwDust { from { transform:translateX(0); } to { transform:translateX(-26px); opacity:0; } }
+@keyframes pwLed { 50% { opacity:.3; } }
+@media (prefers-reduced-motion: reduce) { .pw-art * { animation:none !important; } }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
 @media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }

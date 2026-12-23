@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.140 – 23. Dezember 2026
+
+- Putzwerk: Der Saugroboter erscheint als Bild, wie der Mäher in Beetwerk. Beim Saugen drehen sich Seitenbürste und Rad und Staub fliegt. In der Station steht er vor der Ladestation und lädt (Blitz). Bei einem Fehler blinkt er rot, bei Pause leuchtet die LED orange. Mit Mopp ist das Wischpad zu sehen.
+- Putzwerk: Die Garage des Saugroboters wird als Tor-Bild wie die Garagentore in Rollwerk gezeigt. Beim Öffnen und Schließen bewegt sich das Tor; zu ist sie grün, offen orange.
+
 ## 2026.12.139 – 23. Dezember 2026
 
 - Startseite: Im Himmel hinter der Uhr fallen kein Regen und Schnee mehr, auch Wolken und Nebel sind weg – das Wetter zeigt die Wetterkachel. Die Himmelsfarbe nach Tageszeit sowie Sonne und Sterne bei klarem Himmel bleiben.
