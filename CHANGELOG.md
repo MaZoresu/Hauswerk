@@ -2,6 +2,17 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.133 – 23. Dezember 2026
+
+- Noch mehr Bewegung, wenn etwas passiert (alles still bei „Bewegung reduzieren“):
+  - **Rollläden und Tore:** Die Lamellen eines fahrenden Rollladens laufen in Fahrtrichtung, das Fenster leuchtet blau. Das Garagentor-Bild hebt bzw. senkt sich, solange das Tor fährt.
+  - **Heizwerk:** Bei Boost steigen Wärmewellen aus der Raumkachel. Beim Lüften zählt ein blauer Ring die Lüftdauer, dazu wehen Windlinien. Ist ein Fenster bei Frost (unter 5 °C) offen, wachsen Eiskristalle von den Ecken herein.
+  - **Kraftwerk:** Der Akku auf der Kachel füllt sich beim Laden und leert sich beim Entladen. Bei Einspeisung pulsieren Punkte zum Strommast. Trockner taumelt, Spülmaschine spritzt, Waschmaschine dreht sich. Meldet der Wächter ein Gerät wie den Kühlschrank, dreht sich eine Schneeflocke.
+  - **Lichtwerk:** Eine eingeschaltete Lampe glimmt in ihrer Farbe und so hell wie eingestellt. Bei Licht über Bewegungsmelder schrumpft ein Ring bis „aus“.
+  - **Beetwerk und Druckwerk:** Ein Sprinkler sprüht, solange bewässert wird. Beim Drucken wächst ein Teil Schicht für Schicht in der Farbe der aktiven Spule; trocknet das AMS, steigen Hitzewellen.
+  - **Wachwerk und Termine:** Die Glocke wackelt 5 Minuten nach dem Klingeln. Ist die Alarmanlage scharf, pulsiert das Schild; bei Rauch oder Wasser pulsiert die Kachel rot. Die Mülltonne wackelt, wenn heute Abfuhr ist.
+  - **Glocke und Zu tun:** Kommt eine neue Nachricht, schwingt die Glocke oben zweimal. Eine neue Zeile in „Zu tun“ rutscht sanft herein.
+
 ## 2026.12.132 – 23. Dezember 2026
 
 - Startseite lebhafter:

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.132";
+const VERSION = "2026.12.133";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1866,7 +1866,10 @@ class HauswerkPanel extends HTMLElement {
             if (!this._data) return "";
             const b = this._status?.bell || [];
             const imp = b.filter((x) => x.important).length;
-            return `<button class="bell ${imp ? "warn" : b.length ? "info" : ""}" data-action="hints-open" title="${b.length ? `${b.length} Nachricht${b.length > 1 ? "en" : ""}` : "Keine Nachrichten"}" aria-label="Glocke">
+            const keys = b.map((x) => x.key).join("|");
+            const ring = this._bellSeen !== undefined && b.some((x) => !String(this._bellSeen).split("|").includes(x.key));
+            this._bellSeen = keys;
+            return `<button class="bell ${imp ? "warn" : b.length ? "info" : ""} ${ring ? "ring" : ""}" data-action="hints-open" title="${b.length ? `${b.length} Nachricht${b.length > 1 ? "en" : ""}` : "Keine Nachrichten"}" aria-label="Glocke">
               <ha-icon icon="${b.length ? "mdi:bell-badge-outline" : "mdi:bell-outline"}"></ha-icon>${b.length ? `<em>${b.length > 99 ? "99+" : b.length}</em>` : ""}</button>`;
           })()}
           ${this._data ? `<button class="bell gear ${[...SET_VIEWS, "log"].includes(this._tab) ? "on" : ""}" data-action="tab" data-tab="house" title="Hauswerk-Einstellungen (für alle Module)" aria-label="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
@@ -3622,6 +3625,11 @@ class HauswerkPanel extends HTMLElement {
   }
 
   _nowBox(warn, full = false, opt = {}) {
+    // je Liste merken, welche Zeilen schon zu sehen waren – neue rutschen beim nächsten Zeichnen sanft herein
+    const boxId = `${full ? 1 : 0}${opt.mods ? 1 : 0}${this._tablet ? 1 : 0}`;
+    const seenMap = this._nowSeenMap || (this._nowSeenMap = {});
+    const prevSeen = seenMap[boxId] || null;
+    const nextSeen = new Set();
     const open = warn.filter((h) => !this._acked(h));
     const title = opt.title ?? "Zu tun";
     if (!open.length) return opt.all ? this._ackedRows(warn) : "";
@@ -3641,7 +3649,11 @@ class HauswerkPanel extends HTMLElement {
         ? `<button class="primary small" data-action="app-act" data-id="${esc(h.data.app)}" data-a="ack"><ha-icon icon="mdi:check"></ha-icon>Gesehen</button>`
         : `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}" title="Für heute auf allen Geräten ausblenden"><ha-icon icon="mdi:check"></ha-icon>Erledigt</button>`;
       const logo = opt.mods && h.mod && h.mod !== "hauswerk" ? MODULE_LOGOS[MODULES.find((m) => m.id === h.mod)?.logo || h.mod] : "";
-      return `<div class="now-r"><span class="sr-ic ${logo ? "logo" : ""}" ${logo ? `title="${esc(MODULES.find((m) => m.id === h.mod)?.name || "")}"` : ""}>${logo || `<ha-icon icon="${h.icon}"></ha-icon>`}</span>
+      const nk = this._ackKey(h);
+      const fresh = prevSeen && !prevSeen.has(nk);
+      nextSeen.add(nk);
+      seenMap[boxId] = nextSeen;
+      return `<div class="now-r ${fresh ? "fresh" : ""}"><span class="sr-ic ${logo ? "logo" : ""}" ${logo ? `title="${esc(MODULES.find((m) => m.id === h.mod)?.name || "")}"` : ""}>${logo || `<ha-icon icon="${h.icon}"></ha-icon>`}</span>
         <button class="now-t" ${can ? `data-action="${h.action}" data-hint="1" ${data}` : "disabled"}><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</button>${done}</div>`;
     };
     if (opt.all) return open.map(row).join("") + this._ackedRows(warn);
@@ -3850,9 +3862,23 @@ class HauswerkPanel extends HTMLElement {
       .sort((x, y) => x.a.run.eta - y.a.run.eta)[0];
     // Bewegung, wenn etwas läuft (ruht sonst; bei „Bewegung reduzieren“ ganz aus)
     const flowNow = this._kwFlow?.() || {};
+    const apKind = (c) => { const n = `${c?.name || ""} ${c?.icon || ""}`.toLowerCase(); return /trock|dryer|tumble/.test(n) ? ["mdi:tumble-dryer", "tumble"] : /spül|dish/.test(n) ? ["mdi:dishwasher", "drops"] : ["mdi:washing-machine", "spin"]; };
     for (const m of mods) {
       if (m.tab === "kwflow" && flowNow.solar > 20) m.anim = `<span class="mc-anim sunflow" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
-      if (m.tab === "kwflow" && apRun) m.anim = (m.anim || "") + `<span class="mc-anim drum" aria-hidden="true"><ha-icon icon="mdi:washing-machine"></ha-icon></span>`;
+      if (m.tab === "kwflow" && flowNow.grid < -20) m.anim = (m.anim || "") + `<span class="mc-anim export" aria-hidden="true"><ha-icon icon="mdi:transmission-tower-export"></ha-icon><i></i><i></i></span>`;
+      if (m.tab === "kwflow" && flowNow.batt != null && Math.abs(flowNow.batt) > 20 && flowNow.soc != null) m.anim = (m.anim || "") + `<span class="mc-anim batt ${flowNow.batt < 0 ? "chg" : "dis"}" aria-hidden="true" style="--soc:${Math.max(4, Math.min(100, flowNow.soc))}%"><i></i></span>`;
+      if (m.tab === "kwflow" && this._hints().some((h) => /braucht mehr Strom/.test(h.text || ""))) m.anim = (m.anim || "") + `<span class="mc-anim frost" aria-hidden="true"><ha-icon icon="mdi:snowflake"></ha-icon></span>`;
+      if (m.tab === "kwflow" && apRun) { const [ic, k] = apKind(apRun.c); m.anim = (m.anim || "") + `<span class="mc-anim drum ${k}" aria-hidden="true"><ha-icon icon="${ic}"></ha-icon></span>`; }
+      if (m.tab === "garden" && st.beetwerk?.watering) m.anim = (m.anim || "") + `<span class="mc-anim spray" aria-hidden="true"><ha-icon icon="mdi:sprinkler-variant"></ha-icon><i></i><i></i><i></i></span>`;
+      if (m.tab === "print" && m.on) { const as = (st.druckwerk?.ams || []).flatMap((u) => u.slots || []).find((x) => x.active); m.anim = (m.anim || "") + `<span class="mc-anim build" aria-hidden="true" style="--fc:${esc(as?.color || "#7c3aed")}"><i></i></span>`; }
+      if (m.tab === "print" && (st.druckwerk?.ams || []).some((u) => u.drying)) m.anim = (m.anim || "") + `<span class="mc-anim heatw" aria-hidden="true"><i></i><i></i><i></i></span>`;
+      if (m.tab === "security") {
+        const bl = st.wachwerk?.bell?.last;
+        if (bl && Date.now() - new Date(bl).getTime() < 5 * 60000) m.anim = (m.anim || "") + `<span class="mc-anim dbell" aria-hidden="true"><ha-icon icon="mdi:bell-ring"></ha-icon></span>`;
+        if (wws?.tone === "warn") m.cls = "alarm";
+        else if (/armed/.test(String(this._hass.states[st.wachwerk?.entities?.alarm || ""]?.state || st.wachwerk?.alarm?.state || ""))) m.cls = "armed";
+      }
+      if (m.tab === "agenda" && st.waste_due?.when === "heute") m.anim = (m.anim || "") + `<span class="mc-anim bin" aria-hidden="true"><ha-icon icon="mdi:delete-variant"></ha-icon></span>`;
       if (m.tab === "garden" && /mäht|mows|mowing/i.test(String(m.val))) m.anim = `<span class="mc-anim rover" aria-hidden="true"><ha-icon icon="mdi:robot-mower-outline"></ha-icon></span>`;
       if (m.tab === "vacuum" && m.val === "saugt") m.anim = `<span class="mc-anim rover" aria-hidden="true"><ha-icon icon="mdi:robot-vacuum"></ha-icon></span>`;
     }
@@ -3863,7 +3889,7 @@ class HauswerkPanel extends HTMLElement {
         m.prog = [pc, `${apRun.c.name}: ${pc} %, fertig gegen ${new Date(apRun.a.run.eta * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`, "var(--en-home, var(--mc-power))"];
       }
     }
-    const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" ${m.pop ? `data-action="pop-open" data-pop="${m.pop}"` : `data-action="tab" data-tab="${m.tab}"`} title="${m.name}" aria-label="${m.name}">
+    const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""} ${m.cls || ""}" style="--mc:${m.c}" ${m.pop ? `data-action="pop-open" data-pop="${m.pop}"` : `data-action="tab" data-tab="${m.tab}"`} title="${m.name}" aria-label="${m.name}">
       ${m.anim || ""}${m.logo ? `<span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span>` : `<span class="mc-corner badge" aria-hidden="true"><ha-icon icon="${m.icon}"></ha-icon></span>`}<b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small>${m.spark ? this._spark(m.spark[0], m.spark[1]) : ""}${m.prog ? `<span class="mc-prog" role="progressbar" aria-valuenow="${m.prog[0]}" aria-label="${esc(m.prog[1])}" title="${esc(m.prog[1])}" style="--p:${m.prog[0]}%${m.prog[2] ? `;--pc:${m.prog[2]}` : ""}"><i></i></span>` : ""}</button>`).join("");
     // Räume, nach Stockwerk gruppiert
     const rooms = this._mcRooms();
@@ -4903,7 +4929,10 @@ class HauswerkPanel extends HTMLElement {
       const em = s.emergency;
       if (em) flags.unshift(["mdi:thermometer-alert", "var(--mc-warn)", this._emergText(em)]);
       const diff = s.room_temp != null && s.target != null ? s.room_temp - s.target : null;
-      return `<button class="mc-tile mc-heat-t ${s.heating ? "on" : ""} ${mode === "aus" ? "off" : ""} ${em ? "emerg" : ""}" style="--mc:var(--mc-heat); --mm:${m.c}" data-action="room-quick" data-id="${room.id}"${em ? ` title="${esc(this._emergText(em))}"` : ""}>${em ? `<span class="em-badge">Notbetrieb</span>` : ""}
+      const vo = s.air?.open && !s.air.open.night ? s.air.open : null;
+      const icy = s.windows_open && (this._status?.outside_temp ?? 99) < 5;
+      const fx = `${mode === "boost" ? `<span class="fx-heat" aria-hidden="true"><i></i><i></i><i></i></span>` : ""}${vo ? `<span class="fx-vent" aria-hidden="true" style="--f:${Math.min(1, (vo.minutes || 0) / (vo.target || 10))}"><i></i><i></i><i></i></span>` : ""}${icy ? `<span class="fx-ice" aria-hidden="true"></span>` : ""}`;
+      return `<button class="mc-tile mc-heat-t ${s.heating ? "on" : ""} ${mode === "aus" ? "off" : ""} ${em ? "emerg" : ""} ${fx ? "fx" : ""}" style="--mc:var(--mc-heat); --mm:${m.c}" data-action="room-quick" data-id="${room.id}"${em ? ` title="${esc(this._emergText(em))}"` : ""}>${fx}${em ? `<span class="em-badge">Notbetrieb</span>` : ""}
         <span class="mc-rh"><ha-icon class="mc-ri" icon="${esc(roomIcon(room))}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(room.name)}</span>
         <span class="mc-ht"><b class="mc-v">${em && s.room_temp != null ? "≈" : ""}${fmt(s.room_temp)}°</b><span class="mc-soll ${diff != null && diff <= -0.5 ? "low" : ""}">${s.target != null ? `${fmt(s.target)}°` : "–"}</span></span>
@@ -6263,7 +6292,8 @@ class HauswerkPanel extends HTMLElement {
       const nx = l.cfg.auto !== false ? l.ls.next : null;
       // subHtml ist schon HTML (Ablauftimer mit live laufender Restzeit), alles andere wird maskiert
       const subHtml = b ? "nicht erreichbar" : isOn && l.ls.off ? this._lwOffTxt(l.ls.off) : esc(l.cfg.auto === false ? "kein Profil" : l.ls.reason || this._lwProfName(l.cfg.profile));
-      const lamp = `<button class="mc-lamp ${isOn ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>`;
+      const ring = isOn && l.ls.off?.at && l.ls.off?.while ? Math.max(0, Math.min(1, (new Date(l.ls.off.at) - Date.now()) / 1000 / l.ls.off.while)).toFixed(3) : "";
+      const lamp = `<button class="mc-lamp ${isOn ? "on" : ""} ${ring ? "ring" : ""}" style="--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}${ring ? `;--rf:${ring}` : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>`;
       const fl = flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("");
       if (T)
         return `<div class="mc-tile mc-lw-r ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
@@ -6272,7 +6302,7 @@ class HauswerkPanel extends HTMLElement {
         <b class="mc-lw-v">${b ? `<ha-icon icon="mdi:alert-outline"></ha-icon>` : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
         ${dim && isOn ? `<span class="mc-lbar"><i style="width:${pct ?? 0}%"></i></span>` : ""}</div>`;
       return `<div class="mc-tile mc-lw-t ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
-        <span class="mc-rh"><button class="mc-lamp ${isOn ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>
+        <span class="mc-rh"><button class="mc-lamp ${isOn ? "on" : ""} ${ring ? "ring" : ""}" style="--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}${ring ? `;--rf:${ring}` : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>
           <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(this._lwNameRoom(l))}</span>
         <b class="mc-v">${b ? "–" : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
@@ -11239,7 +11269,7 @@ class HauswerkPanel extends HTMLElement {
       const auto = c.cfg.auto === false ? ["mdi:robot-off-outline", "Automatik aus", "off"] : c.rs.manual ? ["mdi:hand-back-right-outline", c.rs.blocked ? "von Hand · wartet" : "von Hand", "hand"] : ["mdi:robot-outline", c.rs.reason || "Automatik", "on"];
       const nx = c.cfg.auto !== false ? this._rwNextShort(c.rs.next) : "";
       return `<div class="mc-tile mc-rw-t ${bad ? "off" : ""} ${moving ? "on" : ""}" role="button" tabindex="0" data-action="pop-open" data-pop="rwpos:${esc(c.id)}">
-        <span class="mc-rh"><span class="mc-rwin">${bad ? `<ha-icon icon="mdi:window-shutter-alert"></ha-icon>` : this._rwWin(c, p)}</span><span class="mc-fl">${flags.map(([i, k, t]) => `<ha-icon icon="${i}" style="color:${k}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
+        <span class="mc-rh"><span class="mc-rwin">${bad ? `<ha-icon icon="mdi:window-shutter-alert"></ha-icon>` : this._rwWin(c, p, c.st?.state === "opening" ? "mv-up" : c.st?.state === "closing" ? "mv-down" : "")}</span><span class="mc-fl">${flags.map(([i, k, t]) => `<ha-icon icon="${i}" style="color:${k}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(this._entityName(c.id))}</span>
         <b class="mc-v">${esc(bad ? "nicht erreichbar" : val)}</b>
         <small class="mc-auto ${auto[2]}"><ha-icon icon="${auto[0]}"></ha-icon><span>${esc(auto[1])}</span>${nx ? `<span class="mc-nx">${nx}</span>` : ""}</small>
@@ -20154,6 +20184,55 @@ ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; tra
 .mc-anim.rover { left:12px; right:12px; bottom:4px; height:22px; } .mc-anim.rover ha-icon { position:absolute; left:0; --mdc-icon-size:20px; color:var(--mc); animation:mcRove 7s ease-in-out infinite; }
 @keyframes mcRove { 0% { left:0; transform:scaleX(1); } 48% { left:calc(100% - 20px); transform:scaleX(1); } 50% { left:calc(100% - 20px); transform:scaleX(-1); } 98% { left:0; transform:scaleX(-1); } 100% { left:0; transform:scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .mc-sky *, ha-icon.flame, .flame ha-icon, .mc-anim, .mc-anim * { animation:none !important; } .mc-anim { display:none; } }
+/* Lebhafter II */
+.bell.ring ha-icon { animation:mcBellRing 1.1s ease-in-out 2; transform-origin:50% 10%; }
+@keyframes mcBellRing { 0%, 100% { transform:rotate(0); } 15% { transform:rotate(18deg); } 30% { transform:rotate(-16deg); } 45% { transform:rotate(12deg); } 60% { transform:rotate(-8deg); } 75% { transform:rotate(4deg); } }
+.now-r.fresh { animation:mcSlideIn .6s cubic-bezier(.2,.8,.2,1); } @keyframes mcSlideIn { from { opacity:0; transform:translateY(-10px); background:color-mix(in srgb, var(--mc-warn, #f59e0b) 18%, transparent); } }
+.rwm-win.mv-up i, .rwm-win.mv-down i { background-size:100% 5px; animation:mcSlatDown .5s linear infinite; } .rwm-win.mv-up i { animation-name:mcSlatUp; }
+@keyframes mcSlatDown { from { background-position:0 0; } to { background-position:0 5px; } } @keyframes mcSlatUp { from { background-position:0 5px; } to { background-position:0 0; } }
+.rwm-win.mv-up, .rwm-win.mv-down { box-shadow:0 0 0 3px color-mix(in srgb, var(--mc-shutter, #0ea5e9) 35%, transparent); }
+.gt-svg.up .gt-door, .gt-svg.down .gt-door { transform-box:fill-box; transform-origin:top; animation:mcGate 1.4s ease-in-out infinite; } .gt-svg.down .gt-door { animation-direction:reverse; }
+.gt-svg.up .gt-slat, .gt-svg.down .gt-slat { animation:mcGateSlat 1.4s ease-in-out infinite; }
+@keyframes mcGate { 0% { transform:scaleY(1); } 100% { transform:scaleY(.78); } } @keyframes mcGateSlat { 50% { opacity:.4; } }
+.mc-heat-t.fx { position:relative; overflow:hidden; } .mc-heat-t > .fx-heat, .mc-heat-t > .fx-vent, .mc-heat-t > .fx-ice { position:absolute; inset:0; pointer-events:none; z-index:0; } .mc-heat-t.fx > :not([class^="fx-"]) { position:relative; z-index:1; }
+.fx-heat i { position:absolute; bottom:-20px; width:3px; height:38px; border-radius:3px; background:linear-gradient(0deg, transparent, color-mix(in srgb, #f97316 55%, transparent), transparent); filter:blur(1px); animation:mcHeatWave 2.2s ease-in infinite; }
+.fx-heat i:nth-child(1) { left:22%; } .fx-heat i:nth-child(2) { left:50%; animation-delay:.7s; } .fx-heat i:nth-child(3) { left:76%; animation-delay:1.4s; }
+@keyframes mcHeatWave { 0% { transform:translateY(0) scaleX(1); opacity:0; } 30% { opacity:1; } 100% { transform:translateY(-120px) scaleX(2.5); opacity:0; } }
+.fx-vent::before { content:""; position:absolute; right:58px; top:12px; width:24px; height:24px; border-radius:50%; background:conic-gradient(#38bdf8 calc(var(--f) * 360deg), color-mix(in srgb, #38bdf8 18%, transparent) 0); -webkit-mask:radial-gradient(circle, transparent 8px, #000 9px); mask:radial-gradient(circle, transparent 8px, #000 9px); }
+.fx-vent i { position:absolute; left:-30%; height:2px; width:40%; border-radius:2px; background:linear-gradient(90deg, transparent, color-mix(in srgb, #38bdf8 60%, transparent), transparent); animation:mcWind 2.6s linear infinite; }
+.fx-vent i:nth-child(1) { top:38%; } .fx-vent i:nth-child(2) { top:55%; animation-delay:.9s; } .fx-vent i:nth-child(3) { top:72%; animation-delay:1.7s; }
+@keyframes mcWind { to { left:110%; } }
+.fx-ice { border-radius:inherit; box-shadow:inset 0 0 18px color-mix(in srgb, #bae6fd 85%, transparent); background:radial-gradient(circle at 0 0, rgba(224,242,254,.85) 0, transparent 26%), radial-gradient(circle at 100% 100%, rgba(224,242,254,.75) 0, transparent 24%), radial-gradient(circle at 100% 0, rgba(224,242,254,.55) 0, transparent 18%); animation:mcIce 6s ease-in-out infinite alternate; }
+@keyframes mcIce { from { opacity:.55; } to { opacity:1; } }
+.mc-lamp.on ha-icon { filter:drop-shadow(0 0 calc(4px + 10px * var(--lb, 1)) color-mix(in srgb, var(--lc, #fbbf24) calc(40% + 50% * var(--lb, 1)), transparent)); animation:mcGlow 3.5s ease-in-out infinite; }
+@keyframes mcGlow { 50% { filter:drop-shadow(0 0 calc(2px + 6px * var(--lb, 1)) color-mix(in srgb, var(--lc, #fbbf24) 40%, transparent)); } }
+.mc-lamp.ring { position:relative; } .mc-lamp.ring::after { content:""; position:absolute; inset:-4px; border-radius:50%; background:conic-gradient(var(--lc, #fbbf24) calc(var(--rf) * 360deg), transparent 0); -webkit-mask:radial-gradient(circle, transparent calc(50% - 3px), #000 calc(50% - 2px)); mask:radial-gradient(circle, transparent calc(50% - 3px), #000 calc(50% - 2px)); pointer-events:none; }
+.mc-anim.export { right:62px; top:10px; display:flex; align-items:center; gap:2px; } .mc-anim.export ha-icon { --mdc-icon-size:18px; color:var(--mc); }
+.mc-anim.export i { width:5px; height:5px; border-radius:50%; background:var(--mc); animation:mcPing 1.2s ease-in-out infinite; } .mc-anim.export i:nth-of-type(2) { animation-delay:.4s; }
+@keyframes mcPing { 0%, 100% { opacity:.2; transform:translateX(0); } 50% { opacity:1; transform:translateX(4px); } }
+.mc-anim.batt { right:14px; bottom:16px; width:12px; height:22px; border:2px solid color-mix(in srgb, var(--mc) 70%, transparent); border-radius:3px; } .mc-anim.batt::before { content:""; position:absolute; left:3px; right:3px; top:-4px; height:3px; border-radius:1px; background:color-mix(in srgb, var(--mc) 70%, transparent); }
+.mc-anim.batt i { position:absolute; left:1px; right:1px; bottom:1px; height:calc(var(--soc) - 2px); border-radius:1px; background:var(--mc); }
+.mc-anim.batt.chg i { animation:mcCharge 2s ease-in-out infinite; } .mc-anim.batt.dis i { animation:mcDischarge 2s ease-in-out infinite; }
+@keyframes mcCharge { 0% { clip-path:inset(100% 0 0 0); } 100% { clip-path:inset(0 0 0 0); } } @keyframes mcDischarge { 0% { clip-path:inset(0 0 0 0); } 100% { clip-path:inset(60% 0 0 0); } }
+.mc-anim.drum.tumble ha-icon { animation:mcTumble 1.6s ease-in-out infinite; } @keyframes mcTumble { 0%, 100% { transform:rotate(-12deg); } 50% { transform:rotate(12deg) translateY(-2px); } }
+.mc-anim.drum.drops ha-icon { animation:mcDrops 1.2s ease-in-out infinite; } @keyframes mcDrops { 50% { transform:translateY(-2px); filter:drop-shadow(0 3px 0 #38bdf8); } }
+.mc-anim.spray { left:12px; bottom:6px; } .mc-anim.spray ha-icon { --mdc-icon-size:20px; color:var(--mc); }
+.mc-anim.spray i { position:absolute; left:8px; bottom:16px; width:4px; height:4px; border-radius:50%; background:#38bdf8; animation:mcSpray 1.4s ease-out infinite; }
+.mc-anim.spray i:nth-of-type(2) { animation-delay:.45s; --dx:22px; } .mc-anim.spray i:nth-of-type(3) { animation-delay:.9s; --dx:-14px; }
+@keyframes mcSpray { 0% { transform:translate(0, 0); opacity:1; } 100% { transform:translate(var(--dx, 34px), 6px); opacity:0; } }
+.mc-anim.spray i { animation-timing-function:cubic-bezier(.3,0,.7,1); }
+.mc-anim.build { right:64px; bottom:12px; width:22px; height:22px; } .mc-anim.build i { position:absolute; left:0; right:0; bottom:0; border-radius:3px 3px 1px 1px; background:repeating-linear-gradient(0deg, var(--fc) 0 3px, color-mix(in srgb, var(--fc) 70%, #fff) 3px 4px); animation:mcBuild 4s steps(6) infinite; }
+@keyframes mcBuild { from { height:0; } to { height:100%; } }
+.mc-anim.heatw { right:66px; top:8px; width:24px; height:20px; } .mc-anim.heatw i { position:absolute; bottom:0; width:2px; height:16px; background:linear-gradient(0deg, transparent, #f97316, transparent); animation:mcHeatWave2 1.6s ease-in-out infinite; }
+.mc-anim.heatw i:nth-child(1) { left:3px; } .mc-anim.heatw i:nth-child(2) { left:11px; animation-delay:.5s; } .mc-anim.heatw i:nth-child(3) { left:19px; animation-delay:1s; }
+@keyframes mcHeatWave2 { 0% { transform:translateY(4px) scaleY(.6); opacity:0; } 50% { opacity:1; } 100% { transform:translateY(-6px) scaleY(1.1); opacity:0; } }
+.mc-anim.dbell { right:64px; top:10px; } .mc-anim.dbell ha-icon { --mdc-icon-size:22px; color:#0ea5e9; animation:mcBellRing 1.1s ease-in-out infinite; transform-origin:50% 10%; }
+.mc-mod.armed .mc-corner { animation:mcArmed 3s ease-in-out infinite; } @keyframes mcArmed { 50% { filter:drop-shadow(0 0 8px color-mix(in srgb, var(--mc) 70%, transparent)); } }
+.mc-mod.alarm { animation:mcAlarm 1.2s ease-in-out infinite; } @keyframes mcAlarm { 0%, 100% { box-shadow:0 0 0 0 color-mix(in srgb, var(--mc-err, #ef4444) 55%, transparent); } 60% { box-shadow:0 0 0 12px transparent; } }
+.mc-anim.frost { left:12px; top:10px; } .mc-anim.frost ha-icon { --mdc-icon-size:18px; color:#38bdf8; animation:mcFrost 3s ease-in-out infinite; } @keyframes mcFrost { 50% { transform:rotate(60deg) scale(1.15); filter:drop-shadow(0 0 6px #7dd3fc); } }
+.mc-anim.bin { right:64px; top:10px; } .mc-anim.bin ha-icon { --mdc-icon-size:22px; color:var(--mc); animation:mcBin 2.4s ease-in-out infinite; transform-origin:50% 100%; }
+@keyframes mcBin { 0%, 70%, 100% { transform:rotate(0); } 76% { transform:rotate(-10deg); } 84% { transform:rotate(9deg); } 92% { transform:rotate(-5deg); } }
+@media (prefers-reduced-motion: reduce) { .bell.ring ha-icon, .now-r.fresh, .rwm-win i, .gt-svg *, .fx-heat, .fx-vent i, .fx-ice, .mc-lamp.on ha-icon, .mc-mod.armed .mc-corner, .mc-mod.alarm { animation:none !important; } .fx-heat, .fx-vent i { display:none; } }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
 @media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }

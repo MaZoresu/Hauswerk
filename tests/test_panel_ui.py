@@ -4659,3 +4659,38 @@ def test_startseite_lebhaft(panel):
     assert "gradient" in bg, bg
     assert p.has(".mc-mod .mc-anim.rover") or p.has(".mc-mod .mc-anim")
     assert p.has("ha-icon.flame")
+
+
+def test_startseite_lebhaft_mehr(panel):
+    """Mehr Bewegung: Rollladen fährt, Boost-Wärme, Lüften-Ring, Eis am offenen Fenster, Lampe glimmt, Akku/Einspeisung,
+    Klingel, Alarm, Müll heute, Glocke schwingt bei neuer Nachricht, neue Zeile in „Zu tun“ rutscht herein."""
+    p = panel
+    # Heizwerk: Boost, Lüften, Eis
+    p.js(f"""() => {{ const e = {EL}; const ids = Object.keys(e._status.rooms); const [a, b] = ids;
+        e._status.rooms[a] = {{ ...e._status.rooms[a], mode: "boost" }};
+        e._status.rooms[b] = {{ ...e._status.rooms[b], windows_open: true, air: {{ open: {{ minutes: 4, target: 10, since: new Date().toISOString() }} }} }};
+        e._status.outside_temp = 1; e._memoGen++; }}""")
+    p.view("overview")
+    p.wait()
+    assert p.has(".mc-heat-t .fx-heat") and p.has(".mc-heat-t .fx-vent") and p.has(".mc-heat-t .fx-ice")
+    # Rollwerk: fährt
+    p.js(f"""() => {{ const e = {EL}; const c = e._rwCovers()[0]; e._hass.states[c.id] = {{ ...e._hass.states[c.id], state: "closing" }}; e._memoGen++; }}""")
+    p.view("shutters")
+    p.wait()
+    assert p.has(".rwm-win.mv-down")
+    # Lichtwerk: Lampe glimmt
+    p.view("lights")
+    p.wait()
+    if p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-lamp.on').length"):
+        assert "--lb" in p.js(f"{EL}.shadowRoot.querySelector('.mc-lamp.on').getAttribute('style')")
+    # Start: Glocke schwingt bei neuer Nachricht
+    p.view("start")
+    p.wait()
+    p.js(f"() => {{ {EL}._status.bell = [...({EL}._status.bell || []), {{ key: 'neu1', kind: 'maint', title: 'Neu', message: 'x' }}]; {EL}._renderChrome(); }}")
+    assert p.has(".bell.ring")
+    p.js(f"() => {{ {EL}._renderChrome(); }}")
+    assert not p.has(".bell.ring")
+    # Müll heute
+    p.js(f"() => {{ {EL}._status.waste_due = {{ when: 'heute', types: ['Restabfall'] }}; {EL}._memoGen++; {EL}._renderMain(); }}")
+    p.wait(200)
+    assert p.has(".mc-mod .mc-anim.bin")
