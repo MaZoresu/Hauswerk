@@ -4652,9 +4652,9 @@ def test_startseite_lebhaft(panel):
     c = sky(-20, False, "clear-night")
     assert "sky-night" in c and p.has(".mc-head .mc-sky .stars")
     c = sky(2, False, "rainy")
-    assert "sky-dusk" in c and "wx-rain" in c and p.has(".mc-head .mc-sky .pr.rain")
+    assert "sky-dusk" in c and "wx-rain" in c and not p.has(".mc-head .mc-sky .pr") and not p.has(".mc-head .mc-sky .cl")
     c = sky(2, True, "snowy")
-    assert "sky-dawn" in c and p.has(".mc-head .mc-sky .pr.snow")
+    assert "sky-dawn" in c and not p.has(".mc-head .mc-sky .pr")
     bg = p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.mc-tile.mc-mod')).backgroundImage")
     assert "gradient" in bg, bg
     assert p.has(".mc-mod .mc-anim.rover") or p.has(".mc-mod .mc-anim")

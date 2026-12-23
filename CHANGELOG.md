@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.139 – 23. Dezember 2026
+
+- Startseite: Im Himmel hinter der Uhr fallen kein Regen und Schnee mehr, auch Wolken und Nebel sind weg – das Wetter zeigt die Wetterkachel. Die Himmelsfarbe nach Tageszeit sowie Sonne und Sterne bei klarem Himmel bleiben.
+
 ## 2026.12.138 – 23. Dezember 2026
 
 - Geburtstagszeile wieder da: Hat jemand laut Kalender heute Geburtstag, steht groß „🎂 Heute: Name (Alter)“ oben auf der Startseite, einmal am Tag je Gerät mit Konfetti. Advent-Schnee und Ostereier bleiben weg.

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.138";
+const VERSION = "2026.12.139";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3725,8 +3725,8 @@ class HauswerkPanel extends HTMLElement {
     const id = this._data?.settings?.weather_entity || Object.keys(this._hass?.states || {}).find((e) => e.startsWith("weather."));
     const c = String(this._hass?.states?.[id]?.state || "");
     const wx = /snow/.test(c) ? "snow" : /rain|pour|hail|lightning-rainy/.test(c) ? "rain" : /fog/.test(c) ? "fog" : /cloudy|partly/.test(c) ? (c === "partlycloudy" ? "part" : "clouds") : "clear";
-    const clouds = ["part", "clouds", "rain", "snow"].includes(wx) ? `<i class="cl c1"></i><i class="cl c2"></i>${wx !== "part" ? `<i class="cl c3"></i>` : ""}` : "";
-    const html = `<span class="mc-sky" aria-hidden="true">${ph === "night" && ["clear", "part"].includes(wx) ? `<i class="stars"></i>` : ""}${ph === "day" && ["clear", "part"].includes(wx) ? `<i class="sunb"></i>` : ""}${clouds}${wx === "rain" || wx === "snow" ? `<i class="pr ${wx}"></i>` : ""}${wx === "fog" ? `<i class="fog"></i>` : ""}</span>`;
+    // Wetter selbst zeigt die Wetterkachel – hier nur Tageszeit (Sonne bzw. Sterne bei klarem Himmel)
+    const html = `<span class="mc-sky" aria-hidden="true">${ph === "night" && ["clear", "part"].includes(wx) ? `<i class="stars"></i>` : ""}${ph === "day" && ["clear", "part"].includes(wx) ? `<i class="sunb"></i>` : ""}</span>`;
     return { cls: `sky sky-${ph} wx-${wx}`, html };
   }
 
