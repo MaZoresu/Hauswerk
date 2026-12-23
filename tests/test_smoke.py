@@ -5481,6 +5481,65 @@ def test_druckwerk_druck_strom_steckdose_und_meldungen(hw):
     asyncio.run(run())
 
 
+def test_druckwerk_spulen_verbrauch_und_lager(hw):
+    """Druckwerk: Spulen am RFID erkennen, Filament eines zweifarbigen Drucks nach Rückgang des Rests verteilen,
+    Spule raus = nicht im AMS, Lager zählt, „Bald leer“ mit Ersatz, Zeitraffer im Druckbuch."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        P = "sensor.keller_p2s_x_"
+        hass.set(P + "druckstatus", "idle", {}, "P2S Druckstatus")
+        for k, v in (("druckfortschritt", "0"), ("name_der_aufgabe", "Haken"), ("gewicht_des_drucks", "100"), ("letzter_zeitraffer", "video_a.mp4")):
+            hass.set(P + k, v, {}, k)
+        def slot(n, uid, rem, active, name="Bambu PLA Basic", color="#000000FF"):
+            hass.set(f"sensor.p2s_x_ams_1_slot_{n}", name, {"active": active, "remain": rem, "color": color, "color_name": "Black" if n == 1 else "White",
+                                                          "type": "PLA", "name": name, "tray_uuid": uid, "tray_weight": "1000"}, f"Slot {n}")
+        slot(1, "U1", 50, True)
+        slot(2, "U2", 80, False, color="#FFFFFFFF")
+        log, haus, ctl = await _setup(hw, hass)
+        dw = hw.druckwerk.Druckwerk(hass, log, haus)
+        await dw.async_load()
+        await dw.async_start()
+        sp = {x["uuid"]: x for x in dw.status()["spools"]}
+        assert set(sp) == {"U1", "U2"} and sp["U1"]["in_ams"] and sp["U1"]["rest_g"] == 500
+        hass.set(P + "druckstatus", "running", {}, "P2S Druckstatus")
+        await dw.async_evaluate()
+        NOW[0] += timedelta(minutes=20)
+        slot(1, "U1", 47, False)
+        slot(2, "U2", 79, True)
+        await dw.async_evaluate()
+        NOW[0] += timedelta(minutes=20)
+        slot(2, "U2", 79, False)
+        hass.set(P + "letzter_zeitraffer", "video_b.mp4", {}, "Zeitraffer")
+        hass.set(P + "druckstatus", "finish", {}, "P2S Druckstatus")
+        await dw.async_evaluate()
+        r = dw.status()["runs"][-1]
+        use = {u["u"]: u["g"] for u in r["spools"]}
+        assert use == {"U1": 75.0, "U2": 25.0}, use   # 3 % zu 1 % Rückgang
+        assert r["video"] == "video_b.mp4"
+        sp = {x["uuid"]: x for x in dw.status()["spools"]}
+        assert sp["U1"]["used_g"] == 75.0 and sp["U1"]["prints"] == 1
+        # Spule 2 raus → nicht im AMS
+        hass.st.pop("sensor.p2s_x_ams_1_slot_2", None)
+        dw._parts = None
+        await dw.async_evaluate()
+        assert dw.status()["spools"][-1]["uuid"] == "U2" and not dw.status()["spools"][-1]["in_ams"]
+        # Lager und „Bald leer“
+        res = await dw.async_stock("add", {"name": "Bambu PLA Basic", "type": "PLA", "color": "#000000", "count": 2}, by="Test")
+        assert res["ok"]
+        slot(1, "U1", 12, False)
+        st = dw.status()
+        assert st["reorder"] and st["reorder"][0]["stock_n"] == 2
+        sid = st["stock"][0]["id"]
+        await dw.async_stock("count", {"id": sid, "delta": -2})
+        assert dw.status()["reorder"][0]["stock"] is None
+        await dw.async_stock("del", {"id": sid})
+        assert dw.status()["stock"] == []
+    asyncio.run(run())
+
+
 def test_druckwerk_hilfen(hw):
     d = hw.druckwerk
     assert d.fault_pause("paused_filament_runout") and not d.fault_pause("paused_user") and not d.fault_pause("printing")

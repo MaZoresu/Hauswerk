@@ -231,7 +231,12 @@ const status = {
         { key: "1:4", no: 4, type: "PLA", name: "PLA", color: "#FFFFFF", remain: 12, active: false, empty: false }] }], ext: "Empty",
       maint: [{ id: "plate", label: "Druckplatte reinigen", every: 50, left: -2, pct: 0, due: true }, { id: "rods", label: "Führungsstangen reinigen und ölen", every: 200, left: 144, pct: 72, due: false }],
       stats: { d30: { n: 6, ok: 5, min: 520, g: 410, kwh: 1.32, cost: 8.6, rate: 83 }, all: { n: 14, ok: 12 }, standby_kwh7: 0.21, standby_days: 7 },
-      runs: [{ t0: Math.floor(Date.now() / 1000) - 3 * 86400, t: Math.floor(Date.now() / 1000) - 3 * 86400 + 5400, min: 90, task: "Kabelhalter", ok: true, res: "finish", prog: 100, g: 52, m: 17, wh: 210, cost: 0.06, fil: 1.04 },
+      spools: [{ uuid: "u1", name: "Bambu PLA Basic", type: "PLA", color: "#000000", color_name: "Black", weight: 1000, remain: 12, slot: "1:3", in_ams: true, used_g: 412.5, prints: 9, rest_g: 120 },
+        { uuid: "u2", name: "Bambu PLA Matte", type: "PLA", color: "#F7D959", color_name: "Lemon Yellow", weight: 1000, remain: 92, slot: "1:2", in_ams: true, used_g: 80, prints: 2, rest_g: 920 },
+        { uuid: "u3", name: "Bambu PETG HF", type: "PETG", color: "#2850E0", color_name: "Blue", weight: 1000, remain: 40, slot: null, in_ams: false, used_g: 600, prints: 7, rest_g: 400 }],
+      stock: [{ id: "s1", name: "Bambu PLA Basic", type: "PLA", color: "#000000", color_name: "Black", count: 2, weight: 1000 }],
+      reorder: [{ slot: "1:3", name: "Bambu PLA Basic", color: "#000000", color_name: "Black", remain: 12, stock: "s1", stock_n: 2 }],
+      runs: [{ t0: Math.floor(Date.now() / 1000) - 3 * 86400, t: Math.floor(Date.now() / 1000) - 3 * 86400 + 5400, min: 90, task: "Kabelhalter", ok: true, res: "finish", prog: 100, g: 52, m: 17, spools: [{ u: "u1", g: 40, color: "#000000" }, { u: "u2", g: 12, color: "#F7D959" }], video: "video_1.mp4", wh: 210, cost: 0.06, fil: 1.04 },
         { t0: Math.floor(Date.now() / 1000) - 86400, t: Math.floor(Date.now() / 1000) - 86400 + 1200, min: 20, task: "Testwürfel", ok: false, res: "failed", prog: 35, g: 8, wh: 40, cost: 0.01, fil: 0.06 }],
       events: [{ t: Math.floor(Date.now() / 1000) - 2400, x: "Druck gestartet – Gridfinity Base" }] },
   wachwerk: { prep: { key: "storm:x", kind: "storm", title: "Draußen sichern: Sturmböen bis 85 km/h ab 18:00 Uhr", items: ["Gartenmöbel und Auflagen rein", "Sonnenschirm zu und festbinden", "Trampolin sichern", "Pool abdecken", "Mülltonnen sichern"], done: [1], t: 0 },
@@ -522,6 +527,14 @@ const hass = {
     if (msg.type === "hauswerk/dienste/photo") return { data: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#14b8a6"/><text x="200" y="160" font-size="40" text-anchor="middle" fill="#fff">1,6 bar</text></svg>') };
     if (msg.type === "hauswerk/putzwerk/cmd") return { status: status.putzwerk };
     if (msg.type === "hauswerk/druckwerk/cmd") return { status: status.druckwerk };
+    if (msg.type === "hauswerk/druckwerk/stock") {
+      const st = status.druckwerk.stock;
+      if (msg.op === "add") st.push({ id: "s" + (st.length + 5), name: msg.name, type: msg.ftype || "", color: msg.color, color_name: msg.color_name || "", count: msg.count || 1, weight: 1000 });
+      const it = st.find((x) => x.id === msg.item);
+      if (msg.op === "count" && it) it.count = Math.max(0, it.count + (msg.delta || 0));
+      if (msg.op === "del") status.druckwerk.stock = st.filter((x) => x.id !== msg.item);
+      return { ok: true, status: status.druckwerk };
+    }
     if (msg.type === "hauswerk/wachwerk/security") return { security: status.wachwerk.security };
     if (msg.type === "hauswerk/wachwerk/network") {
       const now = Math.floor(Date.now() / 1000);

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.130";
+const VERSION = "2026.12.131";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -754,7 +754,7 @@ const LOCKED_OK = new Set([
   "pw-map", "saver-test",
   // bedienen
   "presence", "lw-cmd", "lw-mood", "lw-color", "lw-bri-apply", "mc-scene", "mc-bri", "rw-cmd", "rwpos-go", "mc-temp", "rq-temp", "rq-boost", "rq-dur",
-  "tk-status", "tk-person", "tk-note", "tk-new", "tk-draft-person", "tk-draft-room",
+  "tk-status", "tk-person", "tk-note", "tk-new", "tk-draft-person", "tk-draft-room", "dw-stock",
   "rq-apply", "boost", "room-quick", "mc-resume", "ww-prep", "bw-busy", "rw-scene", "pw-clean", "pw-room", "pw-room-clear",
 ]);
 
@@ -10571,7 +10571,47 @@ class HauswerkPanel extends HTMLElement {
         ${u.slots.map(slot).join("")}
         ${u.level === "wet" ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Über ${lim} % zieht Filament Wasser – Trockenmittel wechseln oder in der Bambu-App „Trocknen“ starten.</p>` : ""}</section>`; };
     const ext = ds.ext && ds.ext !== "Empty" ? `<section class="card mc-card"><div class="mc-ch"><span>Externe Spule</span></div><div class="mc-dw-slot"><i class="sp" style="--fc:#888"></i><span class="grow"><b>${esc(ds.ext)}</b></span></div></section>` : "";
-    return units.length ? units.map(card).join("") + ext : `<section class="card mc-card"><p class="muted small">Kein AMS gefunden.</p></section>${ext}`;
+    const base = units.length ? units.map(card).join("") + ext : `<section class="card mc-card"><p class="muted small">Kein AMS gefunden.</p></section>${ext}`;
+    return base + this._dwSpools(ds);
+  }
+
+  /** Filament › Bald leer, Spulen (Verbrauch je Spule) und Lager (originalverpackt, mit Anzahl). */
+  _dwSpools(ds) {
+    const sp = ds.spools || [], stock = ds.stock || [], ro = ds.reorder || [];
+    const dot = (c) => `<i class="sp" style="--fc:${esc(c || "#888")}"></i>`;
+    const kg = (g) => g >= 1000 ? `${fmt(g / 1000, 2)} kg` : `${fmt(g, 0)} g`;
+    const roC = ro.length ? `<section class="card mc-card mc-dw-ro"><div class="mc-ch"><span>Bald leer</span><small>${ro.length} ${ro.length === 1 ? "Spule" : "Spulen"} ≤ 20 %</small></div>
+      ${ro.map((r) => `<div class="mc-dw-slot">${dot(r.color)}<span class="grow"><b>${esc(r.name || "Spule")}${r.color_name ? ` · ${esc(r.color_name)}` : ""}</b><small>Slot ${esc(String(r.slot).split(":")[1] || r.slot)} · noch ${fmt(r.remain, 0)} %</small></span>
+        ${r.stock ? `<em class="mc-dw-tag" style="--c:var(--mc-on)">${r.stock_n}× im Lager</em>` : `<em class="mc-dw-tag" style="--c:var(--mc-err)">nachkaufen</em>`}</div>`).join("")}</section>` : "";
+    const used = sp.filter((x) => x.used_g || !x.in_ams);
+    const spRow = (x) => `<div class="mc-dw-slot ${x.in_ams ? "" : "off"}">${dot(x.color)}<span class="grow"><b>${esc(x.name || x.type || "Spule")}${x.color_name ? ` · ${esc(x.color_name)}` : ""}</b>
+      <small>${esc([x.in_ams ? `im AMS · Slot ${String(x.slot || "").split(":")[1] || "?"}` : "nicht im AMS", x.rest_g != null ? `Rest ca. ${kg(x.rest_g)}` : "", x.used_g ? `${kg(x.used_g)} in ${x.prints} ${x.prints === 1 ? "Druck" : "Drucken"}` : ""].filter(Boolean).join(" · "))}</small></span></div>`;
+    const spC = sp.length ? `<section class="card mc-card mc-dw-sp"><div class="mc-ch"><span>Spulen</span><small>Verbrauch je Spule (RFID)</small></div>
+      ${(used.length ? used : sp).slice(0, 12).map(spRow).join("")}
+      <p class="muted small">Jede Bambu-Spule wird am RFID-Chip erkannt. Hauswerk rechnet das Gewicht jedes Drucks der benutzten Spule zu, bei mehreren Farben nach dem Rückgang ihres Rests.</p></section>` : "";
+    const stRow = (x) => `<div class="mc-dw-slot">${dot(x.color)}<span class="grow"><b>${esc(x.name)}${x.color_name ? ` · ${esc(x.color_name)}` : ""}</b><small>${esc([x.type, x.weight ? kg(x.weight) : ""].filter(Boolean).join(" · "))}</small></span>
+      <span class="mc-dw-cnt"><button class="icon" data-action="dw-stock" data-op="count" data-id="${esc(x.id)}" data-d="-1" aria-label="weniger">−</button><b>${x.count}</b><button class="icon" data-action="dw-stock" data-op="count" data-id="${esc(x.id)}" data-d="1" aria-label="mehr">+</button></span>
+      ${this._admin ? `<button class="icon" data-action="dw-stock" data-op="del" data-id="${esc(x.id)}" title="Entfernen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ""}</div>`;
+    const stC = `<section class="card mc-card mc-dw-st"><div class="mc-ch"><span>Lager</span><small>${stock.reduce((n, x) => n + (x.count || 0), 0)} originalverpackt</small></div>
+      ${stock.length ? stock.map(stRow).join("") : `<p class="muted small">Noch nichts eingetragen. Neue Spulen hier zählen – dann sagt Hauswerk bei „Bald leer“, ob Ersatz da ist.</p>`}
+      <button class="secondary" data-action="pop-open" data-pop="dwstock"><ha-icon icon="mdi:plus"></ha-icon>Spule ins Lager</button></section>`;
+    return roC + spC + stC;
+  }
+
+  /** Fenster: Spule ins Lager – Vorschläge aus den bekannten Spulen, sonst frei. */
+  _dwStockPop() {
+    const ds = this._status?.druckwerk || {};
+    const known = [];
+    for (const x of ds.spools || []) if (!known.some((k) => k.name === x.name && k.color === x.color)) known.push(x);
+    const d = this._pop.draft || (this._pop.draft = { count: 1 });
+    return { icon: "mdi:printer-3d-nozzle", c: "#7c3aed", title: "Spule ins Lager", sub: "Druckwerk · originalverpackt", open: true,
+      body: `${known.length ? `<div class="lbl">Wie eine bekannte Spule</div><div class="rq-quick">${known.slice(0, 12).map((k, i) => `<button class="pill ${d.name === k.name && d.color === k.color ? "on" : ""}" data-action="dw-stock-pick" data-i="${i}"><i class="sp" style="--fc:${esc(k.color || "#888")}"></i>${esc(k.name)}${k.color_name ? ` · ${esc(k.color_name)}` : ""}</button>`).join("")}</div>` : ""}
+        <label class="field"><span>Name</span><input type="text" id="dws-name" maxlength="60" placeholder="z. B. Bambu PLA Basic" value="${esc(d.name || "")}"></label>
+        <div class="row2"><label class="field"><span>Farbe</span><input type="color" id="dws-color" value="${esc((d.color || "#888888").slice(0, 7))}"></label>
+          <label class="field"><span>Farbname</span><input type="text" id="dws-cname" maxlength="30" placeholder="z. B. Black" value="${esc(d.color_name || "")}"></label></div>
+        <div class="row2"><label class="field"><span>Material</span><input type="text" id="dws-type" maxlength="20" placeholder="PLA" value="${esc(d.type || "")}"></label>
+          <label class="field"><span>Anzahl</span><input type="number" id="dws-count" min="1" max="99" value="${esc(String(d.count || 1))}"></label></div>`,
+      foot: `<button class="secondary" data-action="pop-close">Abbrechen</button><button class="primary" data-action="dw-stock-add"><ha-icon icon="mdi:plus"></ha-icon>Ins Lager</button>` };
   }
 
   _dwHist(ds) {
@@ -10582,7 +10622,8 @@ class HauswerkPanel extends HTMLElement {
     const runs = [...(ds.runs || [])].reverse().slice(0, 12);
     const row = (r) => { const c = (r.cost || 0) + (r.fil || 0);
       return `<div class="mc-wwd"><ha-icon icon="${r.ok ? "mdi:check-circle-outline" : "mdi:close-circle-outline"}" style="color:${r.ok ? "var(--mc-on)" : "var(--mc-err)"}"></ha-icon>
-      <span class="grow"><b>${esc(r.task || "Druck")}</b><small>${esc([when(r.t), this._dwDur(r.min), r.ok ? "" : `abgebrochen${r.prog != null ? ` bei ${r.prog} %` : ""}`].filter(Boolean).join(" · "))}</small></span>
+      <span class="grow"><b>${esc(r.task || "Druck")}</b><small>${esc([when(r.t), this._dwDur(r.min), r.ok ? "" : `abgebrochen${r.prog != null ? ` bei ${r.prog} %` : ""}`].filter(Boolean).join(" · "))}</small>
+        ${(r.spools || []).length || r.video ? `<small class="mc-dw-use">${(r.spools || []).map((u) => `<i class="sp" style="--fc:${esc(u.color || "#888")}"></i>${fmt(u.g, 0)} g`).join(" ")}${r.video ? ` <ha-icon icon="mdi:filmstrip"></ha-icon>Zeitraffer` : ""}</small>` : ""}</span>
       <b>${[r.g ? `${fmt(r.g, 0)} g` : "", r.wh ? `${fmt(r.wh / 1000, 2)} kWh` : "", c ? `${fmt(c, 2)} €` : ""].filter(Boolean).join(" · ")}</b></div>`; };
     return `<section class="card mc-card"><div class="mc-ch"><span>30 Tage</span><small>${S.all?.n ? `insgesamt ${S.all.n} Drucke` : ""}</small></div>
       <div class="mc-pw-kp">${kp(fmt(M.n || 0, 0), "Drucke")}${kp(M.rate != null ? `${M.rate} %` : "–", "gelungen")}${kp(fmt((M.min || 0) / 60, 1), "Stunden")}${kp(M.g ? `${fmt(M.g / 1000, 2)} kg` : "–", "Filament")}</div>
@@ -14424,6 +14465,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     if (id === "agenda") return this._agendaPop();
     if (id === "mchist") return this._mcMaintHistPop();
     if (id === "tkdone") return this._tkDonePop();
+    if (id === "dwstock") return this._dwStockPop();
     if (String(id).startsWith("tk:")) return this._tkPop(id.slice(3));
     if (id.startsWith("msnooze:")) {
       const tid = id.slice(8);
@@ -18531,6 +18573,33 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._closePop();
         this._setView("maint");
         break;
+      case "dw-stock-pick": {
+        const ds = this._status?.druckwerk || {};
+        const known = [];
+        for (const x of ds.spools || []) if (!known.some((k) => k.name === x.name && k.color === x.color)) known.push(x);
+        const k = known[Number(el.dataset.i)];
+        if (k) this._pop.draft = { ...(this._pop.draft || {}), name: k.name, color: (k.color || "").slice(0, 7), color_name: k.color_name, type: k.type };
+        this._renderPop();
+        break;
+      }
+      case "dw-stock-add": {
+        const R = this.shadowRoot, v = (id) => (R.getElementById(id)?.value || "").trim();
+        if (!v("dws-name")) { this._toast("Bitte einen Namen eintragen"); break; }
+        const res = await this._ws({ type: "hauswerk/druckwerk/stock", op: "add", name: v("dws-name"), ftype: v("dws-type"), color: v("dws-color") || undefined, color_name: v("dws-cname"), count: Number(v("dws-count")) || 1 });
+        if (res?.status) this._status = { ...this._status, druckwerk: res.status };
+        this._closePop();
+        this._toast("Im Lager");
+        this._memoGen++;
+        this._renderMain();
+        break;
+      }
+      case "dw-stock": {
+        const res = await this._ws({ type: "hauswerk/druckwerk/stock", op: el.dataset.op, item: el.dataset.id, ...(el.dataset.op === "count" ? { delta: Number(el.dataset.d) } : {}) });
+        if (res?.status) this._status = { ...this._status, druckwerk: res.status };
+        this._memoGen++;
+        this._renderMain();
+        break;
+      }
       case "tk-wait-fold":
         this._tkWaitOpen = !this._tkWaitOpen;
         this._memoGen++;
@@ -20013,6 +20082,9 @@ span.mc-chip { cursor:default; }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
 @media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }
+.mc-dw-slot.off { opacity:.7; } .mc-dw-tag { font-style:normal; font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 14%, transparent); padding:3px 8px; border-radius:8px; white-space:nowrap; } .mc-dw-cnt { display:flex; align-items:center; gap:6px; } .mc-dw-cnt b { min-width:20px; text-align:center; } .mc-dw-cnt .icon { width:34px; height:34px; font-size:18px; font-weight:700; }
+.mc-dw-use { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; } .mc-dw-use .sp { width:10px; height:10px; } .mc-dw-use ha-icon { --mdc-icon-size:14px; }
+.rq-quick .pill .sp { width:10px; height:10px; display:inline-block; margin-right:4px; vertical-align:-1px; }
 .mc-tk-r { cursor:pointer; } .tk-places { margin:-4px 0 10px; } .tk-places .pill.on { background:color-mix(in srgb, #14b8a6 18%, transparent); border-color:#14b8a6; } .segs.tk-segs { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); } .segs.tk-segs .seg { min-width:0; padding-left:4px; padding-right:4px; } .mc-tk-st { font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 15%, transparent); padding:3px 8px; border-radius:8px; white-space:nowrap; align-self:center; }
 .mc-tk-sub { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:10px 0 2px; } .mc-tk-none { display:flex; gap:6px; align-items:center; margin:4px 0; }
 .mc-tk-tl { display:flex; flex-direction:column; gap:8px; } .mc-tk-n { display:flex; gap:10px; align-items:flex-start; } .mc-tk-n > ha-icon { --mdc-icon-size:18px; color:var(--muted); margin-top:2px; flex:none; }

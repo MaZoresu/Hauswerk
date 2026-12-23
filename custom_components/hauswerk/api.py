@@ -767,6 +767,23 @@ def _dw(hass: HomeAssistant):
     return (hass.data.get(DOMAIN) or {}).get(MODULE_PRINT)
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/druckwerk/stock", vol.Required("op"): vol.In(["add", "count", "del"]),
+                                  vol.Optional("item"): vol.All(str, vol.Length(max=12)), vol.Optional("name"): vol.All(str, vol.Length(max=60)),
+                                  vol.Optional("ftype"): vol.All(str, vol.Length(max=20)), vol.Optional("color"): vol.All(str, vol.Match(r"^#[0-9A-Fa-f]{6,8}$")),
+                                  vol.Optional("color_name"): vol.All(str, vol.Length(max=30)), vol.Optional("count"): vol.All(vol.Coerce(int), vol.Range(min=0, max=99)),
+                                  vol.Optional("delta"): vol.All(vol.Coerce(int), vol.Range(min=-99, max=99)), vol.Optional("weight"): vol.All(vol.Coerce(float), vol.Range(min=50, max=5000))})
+@websocket_api.async_response
+async def ws_dw_stock(hass: HomeAssistant, connection, msg) -> None:
+    """Druckwerk › Spulen-Lager: anlegen, Anzahl ändern, löschen."""
+    dw = hass.data.get(DOMAIN, {}).get("druckwerk")
+    if dw is None:
+        return _not_ready(connection, msg)
+    data = {"id": msg.get("item"), "name": msg.get("name"), "type": msg.get("ftype"), "color": msg.get("color"), "color_name": msg.get("color_name"),
+            "count": msg.get("count"), "delta": msg.get("delta"), "weight": msg.get("weight")}
+    res = await dw.async_stock(msg["op"], data, by=_who(connection))
+    connection.send_result(msg["id"], {**res, "status": dw.status()})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/druckwerk/cmd",
                                   vol.Required("action"): vol.In(["pause", "resume", "stop", "light", "plug_on", "plug_off", "mt_done"]),
                                   vol.Optional("task"): vol.All(str, vol.Length(max=20))})
@@ -2159,6 +2176,7 @@ COMMANDS = (
     ws_get,
     ws_pw_cmd,
     ws_dw_cmd,
+    ws_dw_stock,
     ws_ww_security,
     ws_ww_network,
     ws_subscribe,

@@ -2,6 +2,16 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.131 – 23. Dezember 2026
+
+- Druckwerk › Filament: **Verbrauch je Spule und Spulen-Lager.**
+  - **Spulen:** Jede Bambu-Spule wird an ihrem RFID-Chip erkannt und einmal angelegt; das Protokoll meldet „Neue Spule …“. Zu jeder Spule zeigt Druckwerk den Rest in Gramm, das bisher verbrauchte Filament und die Zahl der Drucke. Wurde eine Spule aus dem AMS genommen, steht sie als „nicht im AMS“ weiter in der Liste.
+  - **Verbrauch je Druck:** Das Gewicht jedes Drucks geht an die benutzte Spule. Bei mehreren Farben wird es nach dem Rückgang des Rests aufgeteilt, ohne messbaren Rückgang zu gleichen Teilen; ein abgebrochener Druck zählt anteilig. Im Druckbuch steht dazu je Druck ein Farbpunkt mit Gramm.
+  - **Lager:** Originalverpackte Spulen mit Anzahl (+/−) eintragen. „Spule ins Lager“ bietet die bekannten Spulen als Vorlage an.
+  - **Bald leer:** Spulen im AMS mit höchstens 20 % Rest, jeweils mit „2× im Lager“ (gleicher Name und Farbe) oder „nachkaufen“.
+  - **Zeitraffer:** Hat der Drucker beim Druck einen Zeitraffer aufgenommen, steht „Zeitraffer“ im Druckbuch. Das Video selbst liegt auf dem Drucker bzw. in Bambu Handy.
+- Kamera: Die Karte erscheint, sobald die Kamera erreichbar ist; das ist sie inzwischen. Pause, Fortsetzen und Abbrechen kommen weiterhin erst mit dem LAN-Modus des Druckers.
+
 ## 2026.12.130 – 23. Dezember 2026
 
 - **Schwache Batterien nur noch in der Wartung.** Auf der Startseite steht nur noch „Batterie wechseln: …“ (Wartung, mit „Erledigt“), nicht mehr zusätzlich „Batterie schwach“ unter Heizwerk oder Lichtwerk. Die Zahl am Heizwerk-Symbol zählt sie nicht mehr. Die Handy-Nachricht „Batterie schwach“ bleibt (mit „Gewechselt“). Sie gehört jetzt zu Hauswerk/Wartung, auch unter Einstellungen › Benachrichtigungen, und zählt nicht doppelt.

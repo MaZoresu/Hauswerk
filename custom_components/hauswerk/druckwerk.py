@@ -11,6 +11,7 @@ Drucks, einer Pause oder einer Trocknung im AMS.
 from __future__ import annotations
 
 import re
+import uuid
 from datetime import timedelta
 from typing import Any
 
@@ -94,6 +95,7 @@ PARTS = {
     "light": r"^light\..*",
     "camera": r"^camera\..*",
     "cover": r"^image\..*_(titelbild|cover_image)$",
+    "timelapse": r"^sensor\..*_(letzter_zeitraffer|last_timelapse|timelapse)$",
     "pause": r"^button\..*_(pause|pausieren|anhalten)$",
     "resume": r"^button\..*_(resume|fortsetzen)$",
     "stop": r"^button\..*_(stop|stopp|abbrechen)$",
@@ -403,12 +405,14 @@ class Druckwerk:
                 pr = self._num("progress")
                 if pr is not None:
                     run["prog"] = pr
+                self._run_trays(run)
             self._persist.pop("off_at", None)
         elif run is not None:
             if status in ("finish", "failed", "idle"):
                 await self._finished(status)
             elif now - float(run.get("seen") or run.get("t0") or now) > 2 * 3600:
                 await self._finished(None)   # Drucker länger weg (Steckdose aus, offline): Druck abschließen
+        self._spools_update(now)
         self._alerts(status, now)
         await self._auto_off(status, now)
         self._live(status)
@@ -419,7 +423,9 @@ class Druckwerk:
         start = dt_util.parse_datetime(self._val("start") or "") if self._val("start") else None
         t0 = start.timestamp() if start is not None and abs(now - start.timestamp()) < 12 * 3600 else now
         self._persist["run"] = {"t0": round(t0), "seen": round(now), "task": self._val("task") or "", "wh": 0.0, "cost": 0.0,
-                                "weight": self._num("weight"), "length": self._num("length"), "layers": self._num("layers")}
+                                "weight": self._num("weight"), "length": self._num("length"), "layers": self._num("layers"),
+                                "trays": {}, "video0": self._val("timelapse")}
+        self._run_trays(self._persist["run"])
         self._sample = (now, self._watts() or 0) if self._watts() is not None else None
         self.log.add("info", f"{self._name()} druckt", self._val("task") or "", module="druckwerk")
         self._event(f"Druck gestartet{' – ' + self._val('task') if self._val('task') else ''}")
@@ -439,6 +445,12 @@ class Druckwerk:
                "prog": round(prog) if prog is not None else None, "g": g, "m": run.get("length"), "wh": round(run.get("wh", 0), 1),
                "cost": round(run.get("cost", 0), 3) if run.get("cost") else None,
                "fil": round((g or 0) / 1000 * price * ((prog or 100) / 100 if not ok else 1), 3) if g and price else None}
+        use = self._spool_usage(run, g, prog if not ok else 100)
+        if use:
+            rec["spools"] = use
+        vid = self._val("timelapse")
+        if vid and vid != run.get("video0"):
+            rec["video"] = vid
         runs = [r for r in self._persist.get("runs") or [] if r.get("t", 0) >= now - 730 * DAY]
         runs.append(rec)
         self._persist["runs"] = runs[-RUNS_KEEP:]
@@ -470,6 +482,112 @@ class Druckwerk:
             self.log.add("info", f"{name}: Druck ohne Rückmeldung beendet", f"{task} · {txt}", module="druckwerk")
             self._event(f"Ohne Rückmeldung beendet – {task}")
         self._clear_prefix(("dw_pause:", "dw_low:"))
+
+    # ------------------------------------------------------------ Spulen
+    def _run_trays(self, run: dict[str, Any]) -> None:
+        """Merkt sich je Druck, welche Spulen benutzt wurden, und ihren Rest (%) beim ersten Mal."""
+        trays = run.setdefault("trays", {})
+        slots = self._ams()["slots_flat"]
+        if "r0" not in run:  # Rest aller Spulen beim Start – zählt auch für Spulen, die erst später drankommen
+            run["r0"] = {x["uuid"]: x.get("remain") for x in slots if x.get("uuid")}
+        for s in slots:
+            if s.get("active") and s.get("uuid") and s["uuid"] not in trays:
+                trays[s["uuid"]] = run["r0"].get(s["uuid"], s.get("remain"))
+
+    def _spool_usage(self, run: dict[str, Any], g: float | None, prog: float | None) -> list[dict[str, Any]]:
+        """Filament eines Drucks auf die Spulen verteilen: eine Spule bekommt alles; mehrere nach dem Rückgang ihres
+        Rests (%), ohne messbaren Rückgang zu gleichen Teilen. Abgebrochene Drucke anteilig nach Fortschritt."""
+        trays = run.get("trays") or {}
+        if not g or not trays:
+            return []
+        g = float(g) * (min(100.0, max(0.0, float(prog))) / 100 if prog is not None else 1.0)
+        if g <= 0:
+            return []
+        sp = self._persist.setdefault("spools", {})
+        drop = {u: max(0.0, float(r0) - float((sp.get(u) or {}).get("remain") or r0)) if r0 is not None else 0.0 for u, r0 in trays.items()}
+        tot = sum(drop.values())
+        share = {u: (drop[u] / tot if tot > 0 else 1 / len(trays)) for u in trays}
+        out = []
+        for u, f in share.items():
+            gg = round(g * f, 1)
+            rec = sp.get(u)
+            if rec is not None:
+                rec["used_g"] = round(float(rec.get("used_g") or 0) + gg, 1)
+                rec["prints"] = int(rec.get("prints") or 0) + 1
+            out.append({"u": u, "g": gg, "name": (rec or {}).get("name") or "", "color": (rec or {}).get("color")})
+        return out
+
+    def _spools_update(self, now: float) -> None:
+        """Spulen-Buch: jede Spule mit RFID (Bambu) einmal anlegen, Rest/Slot nachführen; fehlt sie im AMS, liegt sie im Lager."""
+        sp = self._persist.setdefault("spools", {})
+        seen = set()
+        for s in self._ams()["slots_flat"]:
+            u = s.get("uuid")
+            if not u or s.get("empty"):
+                continue
+            seen.add(u)
+            rec = sp.get(u)
+            if rec is None:
+                rec = sp[u] = {"uuid": u, "first": round(now), "used_g": 0.0, "prints": 0}
+                self._event(f"Neue Spule: {s.get('name') or s.get('type')}{' ' + s['color_name'] if s.get('color_name') else ''} in Slot {s.get('no')}")
+            rec.update({"name": s.get("name") or rec.get("name") or "", "type": s.get("type") or rec.get("type") or "", "color": s.get("color") or rec.get("color"),
+                        "color_name": s.get("color_name") or rec.get("color_name") or "", "weight": s.get("weight") or rec.get("weight"),
+                        "remain": s.get("remain") if s.get("remain") is not None else rec.get("remain"), "slot": s.get("key"), "in_ams": True, "last": round(now)})
+        for u, rec in sp.items():
+            if u not in seen and rec.get("in_ams"):
+                rec["in_ams"] = False
+                rec["slot"] = None
+        if len(sp) > 60:  # älteste aussortierte zuerst weg
+            for u in sorted((u for u, r in sp.items() if not r.get("in_ams")), key=lambda u: sp[u].get("last") or 0)[: len(sp) - 60]:
+                sp.pop(u, None)
+
+    def spools(self) -> list[dict[str, Any]]:
+        sp = (self._persist.get("spools") or {}).values()
+        out = []
+        for r in sp:
+            w = r.get("weight")
+            rest = round(float(w) * float(r["remain"]) / 100) if w and r.get("remain") is not None else None
+            out.append({**r, "rest_g": rest})
+        return sorted(out, key=lambda r: (not r.get("in_ams"), r.get("slot") or "", -(r.get("last") or 0)))
+
+    def _stock(self) -> list[dict[str, Any]]:
+        return self._persist.setdefault("stock", [])
+
+    async def async_stock(self, op: str, data: dict[str, Any], by: str | None = None) -> dict[str, Any]:
+        """Spulen-Lager (originalverpackt): anlegen, Anzahl ändern, löschen."""
+        st = self._stock()
+        if op == "add":
+            name = str(data.get("name") or "").strip()[:60]
+            if not name:
+                return {"ok": False, "error": "Name fehlt"}
+            item = {"id": uuid.uuid4().hex[:8], "name": name, "type": str(data.get("type") or "")[:20], "color": str(data.get("color") or "")[:9] or None,
+                    "color_name": str(data.get("color_name") or "")[:30], "count": max(0, int(data.get("count") or 1)), "weight": _f(data.get("weight")) or 1000}
+            st.append(item)
+            self.log.add("settings", f"Spulen-Lager: {name} +{item['count']}", by or "", module="druckwerk")
+        else:
+            item = next((x for x in st if x.get("id") == data.get("id")), None)
+            if item is None:
+                return {"ok": False, "error": "nicht gefunden"}
+            if op == "del":
+                st.remove(item)
+            elif op == "count":
+                item["count"] = max(0, min(99, int(item.get("count") or 0) + int(data.get("delta") or 0)))
+        self._save()
+        self.haus.status_dirty("druckwerk")
+        self._push()
+        return {"ok": True}
+
+    def _reorder(self) -> list[dict[str, Any]]:
+        """Spulen im AMS, die bald leer sind (≤ 20 %) – mit Ersatz aus dem Lager (gleicher Name und Farbe) oder „nachkaufen“."""
+        out = []
+        for s in self._ams()["slots_flat"]:
+            if s.get("empty") or s.get("remain") is None or s["remain"] > 20:
+                continue
+            match = next((x for x in self._stock() if x.get("count") and x.get("name", "").lower() == str(s.get("name") or "").lower()
+                          and (not x.get("color") or not s.get("color") or x["color"][:7].lower() == str(s["color"])[:7].lower())), None)
+            out.append({"slot": s["key"], "name": s.get("name") or s.get("type"), "color": s.get("color"), "color_name": s.get("color_name"),
+                        "remain": s["remain"], "stock": match["id"] if match else None, "stock_n": match["count"] if match else 0})
+        return out
 
     def _clear_prefix(self, prefixes: tuple[str, ...]) -> None:
         for k in [k for k in getattr(self.haus, "_active", set()) if str(k).startswith(prefixes)]:
@@ -702,7 +820,10 @@ class Druckwerk:
                 rem = _f(a.get("remain"))
                 color = str(a.get("color") or "")[:7] or None
                 empty = bool(a.get("empty")) or (st is not None and str(st.state).lower() in ("empty", "leer"))
+                uid = str(a.get("tray_uuid") or a.get("tag_uid") or "").strip()
+                uid = None if not uid or set(uid) <= {"0"} else uid
                 s = {"key": f"{no}:{sn}", "no": sn, "entity": eid, "type": a.get("type") or "", "name": a.get("name") or (st.state if st is not None else ""),
+                     "uuid": uid, "weight": _f(a.get("tray_weight")), "color_name": a.get("color_name") or "",
                      "color": color, "remain": rem if rem is not None and rem >= 0 else None, "active": bool(a.get("active")), "empty": empty,
                      "dry_temp": _f(a.get("dry_temp")), "dry_time": _f(a.get("dry_time"))}
                 s["label"] = f"Slot {sn} ({s['name'] or s['type']})"
@@ -754,5 +875,7 @@ class Druckwerk:
             "power": self._watts(), "price": self._price, "filament_price": float(self.settings.get("dw_filament_price") or 0),
             "run": {"t0": run.get("t0"), "kwh": round(run.get("wh", 0) / 1000, 3), "cost": round(run.get("cost", 0), 3)} if run else None,
             "ams": self._ams()["units"], "ext": (self._st(p.get("ext")).state if self._st(p.get("ext")) is not None else None) if p.get("ext") else None,
+            "spools": self.spools(), "stock": self._stock(), "reorder": self._reorder(),
+            "timelapse": self._val("timelapse"),
             "maint": self._maint(), "stats": self.stats(), "runs": (self._persist.get("runs") or [])[-20:], "events": (self._persist.get("events") or [])[-20:],
         }

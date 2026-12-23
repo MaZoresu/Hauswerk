@@ -3304,7 +3304,7 @@ def test_druckwerk_seiten_und_einstellungen(panel):
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     for w in ("AMS 1", "35 %", "knapp", "Generic ABS", "in Benutzung", "47 %", "Rest ?"):
         assert w in page, (w, page)
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-dw-slot').length") == 4
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-dw-ams .mc-dw-slot').length") == 4
     p.view("printhist")
     p.wait()
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
@@ -4609,3 +4609,30 @@ def test_batterie_schwach_nur_in_wartung(panel):
     bat = [x for x in m if "atterie" in x["text"]]
     assert len(bat) == 1 and bat[0]["mod"] == "wartung", bat
     p.js(f"() => {{ {EL}._status.bell = []; {EL}._memoGen++; }}")
+
+
+def test_druckwerk_spulen_und_lager(panel):
+    """Druckwerk › Filament: Bald leer (mit Ersatz im Lager), Verbrauch je Spule, Lager mit +/−, Spule ins Lager;
+    Verlauf zeigt Gramm je Spule und Zeitraffer."""
+    p = panel
+    p.view("printams")
+    p.wait()
+    main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    for t in ("Bald leer", "2× im Lager", "Spulen", "in 9 Drucken", "nicht im AMS", "Lager", "2 originalverpackt"):
+        assert t in main, (t, main)
+    p.click('.mc-dw-st [data-action="dw-stock"][data-op="count"][data-d="1"]')
+    p.wait(300)
+    assert any(m.get("type") == "hauswerk/druckwerk/stock" and m.get("op") == "count" and m.get("delta") == 1 for m in p.sent())
+    assert "3 originalverpackt" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    p.click('.mc-dw-st [data-pop="dwstock"]')
+    p.wait(300)
+    p.click('#pop [data-action="dw-stock-pick"][data-i="2"]')
+    p.wait(200)
+    assert p.js(f"{EL}.shadowRoot.getElementById('dws-name').value") == "Bambu PETG HF"
+    p.click('#pop [data-action="dw-stock-add"]')
+    p.wait(300)
+    assert any(m.get("type") == "hauswerk/druckwerk/stock" and m.get("op") == "add" and m.get("name") == "Bambu PETG HF" and m.get("ftype") == "PETG" for m in p.sent())
+    p.ok("Filament")
+    p.view("printhist")
+    p.wait()
+    assert "Zeitraffer" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
