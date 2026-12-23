@@ -1111,7 +1111,7 @@ async def ws_autos(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {"autos": res, "ignored": len(hd._persist.get("auto_ignore") or [])})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "hauswerk/ack", vol.Required("key"): vol.All(str, vol.Length(min=1, max=200)),
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/ack", vol.Required("key"): vol.All(str, vol.Length(min=1, max=400)),
                                   vol.Optional("on", default=True): bool, vol.Optional("title", default=""): vol.All(str, vol.Length(max=200)),
                                   vol.Optional("dev", default=""): vol.All(str, vol.Length(max=40)),
                                   vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=240))})
@@ -1138,7 +1138,7 @@ async def ws_tagesplan(hass: HomeAssistant, connection, msg) -> None:
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/tagesplan/skip",
-                                  vol.Required("keys"): vol.All([vol.All(str, vol.Length(min=3, max=200))], vol.Length(min=1, max=60)),
+                                  vol.Required("keys"): vol.All([vol.All(str, vol.Length(min=3, max=400))], vol.Length(min=1, max=60)),
                                   vol.Optional("on", default=True): bool, vol.Optional("title", default=""): vol.All(str, vol.Length(max=200))})
 @require_editor
 @websocket_api.async_response

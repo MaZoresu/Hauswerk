@@ -5347,6 +5347,17 @@ def test_amtliche_warnung_inhalt(hw):
         await ww._async_warn_details(b)
         t, d = ww._warn_text(b)
         assert t == "Amtliche WARNUNG vor MARKANTER GLÄTTE" and "überfrierende Nässe" in d and "Empfehlung: Vorsicht" in d
+        # HTML-Reste der Stadt-Warnungen (<br/>, wörtliches \\n, &amp;) werden bereinigt
+        hass.nina = {b: {"headline": "Rauchentwicklung durch Brand - Ortslage Borsdorf", "description": "Es folgt eine Information der Stadt<br/>Durch einen Brand &amp; Rauch.<br/>Die Feuerwehr ist im Einsatz.\\nWeiteres folgt",
+                         "recommended_actions": "Fenster schließen.", "id": "mow.3"}}
+        hass.set(b, "on", {"device_class": "safety", "id": "mow.3"}, "Wurzen Warnung 1")
+        await ww._async_warn_details(b)
+        t, d = ww._warn_text(b)
+        assert "<br" not in d and "\\n" not in d and "&amp;" not in d and "Stadt\nDurch einen Brand & Rauch." in d and "Empfehlung: Fenster" in d, d
+        hass.nina = {b: {"headline": "Amtliche WARNUNG vor MARKANTER GLÄTTE", "description": "Gebietsweise tritt Glätte durch überfrierende Nässe auf.",
+                         "recommended_actions": "Vorsicht auf Straßen und Wegen.", "sender": "Deutscher Wetterdienst", "id": "dwd.2"}}
+        hass.set(b, "on", {"device_class": "safety", "id": "dwd.2"}, "Wurzen Warnung 1")
+        await ww._async_warn_details(b)
         n = len([c for c in hass.calls if c[:2] == ("nina", "get_details")])
         await ww._async_warn_details(b)  # dieselbe Warnung: nicht noch einmal fragen
         assert len([c for c in hass.calls if c[:2] == ("nina", "get_details")]) == n

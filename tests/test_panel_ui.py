@@ -4694,3 +4694,13 @@ def test_startseite_lebhaft_mehr(panel):
     p.js(f"() => {{ {EL}._status.waste_due = {{ when: 'heute', types: ['Restabfall'] }}; {EL}._memoGen++; {EL}._renderMain(); }}")
     p.wait(200)
     assert p.has(".mc-mod .mc-anim.bin")
+
+
+def test_quittieren_langer_hinweis(panel):
+    """Amtliche Warnungen mit langem Text: Quittier-Schlüssel bleibt unter 200 Zeichen und eindeutig."""
+    p = panel
+    long = "Es folgt eine Information der Stadt. " * 20
+    k1 = p.js(f"{EL}._ackKey({{ text: 'Rauchentwicklung', sub: {long!r} }})")
+    k2 = p.js(f"{EL}._ackKey({{ text: 'Rauchentwicklung', sub: {long!r} + 'x' }})")
+    assert len(k1) <= 200 and k1 != k2 and k1 == p.js(f"{EL}._ackKey({{ text: 'Rauchentwicklung', sub: {long!r} }})")
+    assert p.js(f"{EL}._ackKey({{ text: 'Kurz', sub: 'seit 2 Std.' }})") == "Kurz|seit # Std."

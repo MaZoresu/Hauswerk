@@ -951,7 +951,24 @@ class Wachwerk:
                     out[k] = st.state
         return out
 
+    @staticmethod
+    def _plain(v: Any) -> str:
+        """Warntexte (NINA/DWD) bereinigen: <br/> und wörtliche „\\n“ als Zeilenumbruch, übrige HTML-Tags und
+        -Entitäten weg, doppelte Leerzeichen zusammen."""
+        import html  # noqa: PLC0415
+        import re  # noqa: PLC0415
+        t = str(v or "").replace("\\r\\n", "\n").replace("\\n", "\n")
+        t = re.sub(r"(?i)<br\s*/?>|</p>", "\n", t)
+        t = html.unescape(re.sub(r"<[^>]+>", "", t))
+        t = re.sub(r"[ \t]+", " ", t)
+        return re.sub(r"\s*\n\s*", "\n", t).strip()
+
     def _warn_text(self, eid: str) -> tuple[str, str]:
+        """Überschrift und Text bereinigt (siehe _plain)."""
+        title, text = self._warn_text_raw(eid)
+        return self._plain(title)[:160], self._plain(text)[:600]
+
+    def _warn_text_raw(self, eid: str) -> tuple[str, str]:
         """Überschrift und Text einer Warnung – NINA (Attribute bzw. ab 2026.11 Aktion und Sensoren) oder DWD (warning_N_…)."""
         st = self.hass.states.get(eid)
         a = st.attributes if st is not None else {}

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.133";
+const VERSION = "2026.12.134";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2743,7 +2743,12 @@ class HauswerkPanel extends HTMLElement {
 
   _ackKey(h) {
     // Zahlen und Uhrzeiten zählen nicht – „seit 2 Std.“ und „seit 3 Std.“ sind derselbe Hinweis
-    return h.key || `${h.text}|${String(h.sub || "").replace(/\d+([.,:]\d+)*/g, "#")}`;
+    const k = h.key || `${h.text}|${String(h.sub || "").replace(/\d+([.,:]\d+)*/g, "#")}`;
+    if (k.length <= 180) return k;
+    // lange Texte (z. B. amtliche Warnungen) kürzen – Quittieren erlaubt höchstens 200 Zeichen; Prüfsumme hält ihn eindeutig
+    let x = 0;
+    for (let i = 0; i < k.length; i++) x = (Math.imul(x, 31) + k.charCodeAt(i)) | 0;
+    return `${k.slice(0, 160)}~${(x >>> 0).toString(36)}`;
   }
 
   _acked(h) {
