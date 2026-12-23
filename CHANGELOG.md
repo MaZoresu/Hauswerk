@@ -2,6 +2,16 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.136 – 23. Dezember 2026
+
+- **Belohnung beim Erledigen:** „Erledigt“ in „Zu tun“ wird grün mit Haken, die Zeile wischt zur Seite. War es der letzte Punkt, erscheint kurz „Alles erledigt ✨“ mit Konfetti.
+- **Anlässe im Kopf der Startseite:**
+  - Vom 1. bis 26. Dezember fällt leiser Schnee (wenn es nicht ohnehin regnet oder schneit).
+  - Von Karfreitag bis Ostermontag wackeln vier bunte Ostereier.
+  - Hat jemand laut Kalender heute Geburtstag, steht groß „🎂 Heute: Name (Alter)“ oben. Einmal am Tag je Gerät gibt es Konfetti dazu.
+- **Farbiger Streifen bei „Zu tun“:** Jede Zeile hat links einen schmalen Streifen in der Farbe ihres Moduls, z. B. Orange für Heizwerk oder Grün für Wartung.
+- Bei „Bewegung reduzieren“ bleibt alles still.
+
 ## 2026.12.135 – 23. Dezember 2026
 
 - Startseite: Die Modulfarbe der Bereichs-Kacheln ist deutlich zurückhaltender (etwa halb so kräftig, im hellen und dunklen Design).

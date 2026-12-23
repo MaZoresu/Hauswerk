@@ -4704,3 +4704,29 @@ def test_quittieren_langer_hinweis(panel):
     k2 = p.js(f"{EL}._ackKey({{ text: 'Rauchentwicklung', sub: {long!r} + 'x' }})")
     assert len(k1) <= 200 and k1 != k2 and k1 == p.js(f"{EL}._ackKey({{ text: 'Rauchentwicklung', sub: {long!r} }})")
     assert p.js(f"{EL}._ackKey({{ text: 'Kurz', sub: 'seit 2 Std.' }})") == "Kurz|seit # Std."
+
+
+def test_startseite_belohnung_anlaesse_streifen(panel):
+    """Zu tun: Streifen in Modulfarbe, Erledigt mit Wisch-Animation, letzter Punkt → „Alles erledigt ✨“;
+    Anlässe im Kopf: Advent-Schnee, Ostereier, Geburtstag heute groß mit Konfetti."""
+    p = panel
+    p.view("start")
+    p.wait()
+    assert p.has(".now-r.mstripe")
+    assert "--ms" in p.js(f"{EL}.shadowRoot.querySelector('.now-r.mstripe').getAttribute('style')")
+    # alle bis auf einen quittieren, dann den letzten per Klick
+    p.js(f"() => {{ const e = {EL}; const open = e._todoAll().filter((h) => !e._acked(h)); for (const h of open.slice(1)) e._ack(e._ackKey(h), h.text); e._memoGen++; e._renderMain(); }}")
+    p.wait(200)
+    p.click('.now-box [data-action="now-ack"]')
+    assert p.has(".now-r.ack-out")
+    p.wait(700)
+    assert "Alles erledigt" in p.js(f"{EL}.shadowRoot.querySelector('.ok-card').textContent") and p.has(".ok-card .confetti")
+    # Ostern 2027: 28. März
+    assert p.js(f"{EL}._easter(2027).toDateString()") == p.js("new Date(2027, 2, 28).toDateString()")
+    # Geburtstag heute
+    p.js(f"""() => {{ const e = {EL}; const iso = new Date().toISOString().slice(0, 10); e._allCals = () => ['calendar.geburtstage'];
+        e._calCache = {{ 'calendar.geburtstage|2': {{ at: Date.now(), busy: false, list: [{{ title: '🎂 Jonte', start: iso, allDay: true, cal: 'calendar.geburtstage', desc: 'Jahrgang 2018' }}] }} }};
+        e._memoGen++; e._renderMain(); }}""")
+    p.wait(200)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-bday')?.textContent || ''")
+    assert "Heute: Jonte" in txt and "(" in txt, txt

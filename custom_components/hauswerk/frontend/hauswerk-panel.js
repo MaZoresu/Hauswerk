@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.135";
+const VERSION = "2026.12.136";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -656,6 +656,9 @@ const KW_VIEWS = [
 ];
 // Einstellungsseiten der Module: nur noch über Einstellungen (Zahnrad) erreichbar, nicht in der Unterleiste der Module
 const SET_VIEWS = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset", "plans"];
+// Farbe je Modul für den Streifen links an „Zu tun“
+const MOD_STRIPE = { heizen: "var(--mc-heat)", rollwerk: "var(--mc-shutter)", kraftwerk: "var(--mc-power)", lichtwerk: "var(--mc-light)", beetwerk: "var(--mc-garden)",
+  wachwerk: "var(--mc-err)", putzwerk: "var(--mc-clean)", druckwerk: "var(--mc-print)", netzwerk: "var(--mc-net)", wartung: "#1D9E75", hauswerk: "#1D9E75", termine: "var(--mc-cal)" };
 const MODULES = [
   { id: "heizen", no: 1, name: "Heizwerk", icon: "mdi:radiator", logo: "heizen", views: HEAT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "rollwerk", no: 2, name: "Rollwerk", icon: "mdi:window-shutter", logo: "rollwerk", views: SHUT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
@@ -3615,7 +3618,19 @@ class HauswerkPanel extends HTMLElement {
     const h = new Date().getHours();
     const line = h >= 5 && h < 10 ? "Guten Start in den Tag." : h >= 10 && h < 17 ? "Alles läuft von selbst." : h >= 17 && h < 22 ? "Genieß den Abend." : "Gute Nacht.";
     const svg = `<svg class="ok-svg" viewBox="0 0 64 64" aria-hidden="true"><path class="ok-house" d="M10 30 L32 11 L54 30 V53 a3 3 0 0 1 -3 3 H13 a3 3 0 0 1 -3 -3 Z"/><path class="ok-check" d="M22 36 L29 43 L43 28"/></svg>`;
+    // gerade den letzten Punkt erledigt: kurz feiern
+    if (this._allDoneAt && Date.now() - this._allDoneAt < 6000)
+      return `<div class="ok-card all-done${compact ? " compact" : ""}">${this._confetti()}${svg}<div><b>Alles erledigt ✨</b><small>${line}</small></div></div>`;
     return `<div class="ok-card${compact ? " compact" : ""}">${svg}<div><b>Nichts zu tun</b><small>${line}</small></div></div>`;
+  }
+
+  /** Konfetti: ein paar bunte Schnipsel, die einmal herunterfallen (bei „Bewegung reduzieren“ ausgeblendet). */
+  _confetti(n = 18) {
+    const cols = ["#f97316", "#eab308", "#22c55e", "#0ea5e9", "#a855f7", "#ec4899"];
+    let out = "";
+    for (let i = 0; i < n; i++)
+      out += `<i style="left:${(i * 53) % 100}%;background:${cols[i % cols.length]};animation-delay:${(i % 6) * 0.08}s;--dx:${((i * 37) % 60) - 30}px;--r:${(i * 97) % 360}deg"></i>`;
+    return `<span class="confetti" aria-hidden="true">${out}</span>`;
   }
 
   /** Heute quittiert: ausgegraut mit wer/wo/wann und „wieder anzeigen“. */
@@ -3658,7 +3673,8 @@ class HauswerkPanel extends HTMLElement {
       const fresh = prevSeen && !prevSeen.has(nk);
       nextSeen.add(nk);
       seenMap[boxId] = nextSeen;
-      return `<div class="now-r ${fresh ? "fresh" : ""}"><span class="sr-ic ${logo ? "logo" : ""}" ${logo ? `title="${esc(MODULES.find((m) => m.id === h.mod)?.name || "")}"` : ""}>${logo || `<ha-icon icon="${h.icon}"></ha-icon>`}</span>
+      const mc = MOD_STRIPE[h.mod] || "";
+      return `<div class="now-r ${fresh ? "fresh" : ""} ${mc ? "mstripe" : ""}" ${mc ? `style="--ms:${mc}"` : ""}><span class="sr-ic ${logo ? "logo" : ""}" ${logo ? `title="${esc(MODULES.find((m) => m.id === h.mod)?.name || "")}"` : ""}>${logo || `<ha-icon icon="${h.icon}"></ha-icon>`}</span>
         <button class="now-t" ${can ? `data-action="${h.action}" data-hint="1" ${data}` : "disabled"}><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</button>${done}</div>`;
     };
     if (opt.all) return open.map(row).join("") + this._ackedRows(warn);
@@ -3711,7 +3727,33 @@ class HauswerkPanel extends HTMLElement {
     const wx = /snow/.test(c) ? "snow" : /rain|pour|hail|lightning-rainy/.test(c) ? "rain" : /fog/.test(c) ? "fog" : /cloudy|partly/.test(c) ? (c === "partlycloudy" ? "part" : "clouds") : "clear";
     const clouds = ["part", "clouds", "rain", "snow"].includes(wx) ? `<i class="cl c1"></i><i class="cl c2"></i>${wx !== "part" ? `<i class="cl c3"></i>` : ""}` : "";
     const html = `<span class="mc-sky" aria-hidden="true">${ph === "night" && ["clear", "part"].includes(wx) ? `<i class="stars"></i>` : ""}${ph === "day" && ["clear", "part"].includes(wx) ? `<i class="sunb"></i>` : ""}${clouds}${wx === "rain" || wx === "snow" ? `<i class="pr ${wx}"></i>` : ""}${wx === "fog" ? `<i class="fog"></i>` : ""}</span>`;
-    return { cls: `sky sky-${ph} wx-${wx}`, html };
+    // Anlässe: im Advent leiser Schneefall (wenn es nicht ohnehin regnet oder schneit), an Ostern ein paar Eier
+    const d = new Date(), mo = d.getMonth() + 1, dy = d.getDate();
+    let season = "";
+    if (mo === 12 && dy <= 26 && !["rain", "snow"].includes(wx)) season = "advent";
+    const eo = this._easter(d.getFullYear());
+    const diff = Math.round((new Date(d.getFullYear(), mo - 1, dy) - eo) / 86400e3);
+    if (diff >= -2 && diff <= 1) season = "easter";
+    const extra = season === "advent" ? `<i class="pr snow soft"></i>` : season === "easter"
+      ? `<span class="eggs">${["#f472b6", "#facc15", "#60a5fa", "#4ade80"].map((c, i) => `<i style="--ec:${c};--ei:${i}"></i>`).join("")}</span>` : "";
+    return { cls: `sky sky-${ph} wx-${wx}${season ? ` season-${season}` : ""}`, html: extra ? html.replace(/<\/span>$/, `${extra}</span>`) : html };
+  }
+
+  /** Ostersonntag (Gauß/Meeus). */
+  _easter(y) {
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mo = Math.floor((h + l - 7 * m + 114) / 31), dy = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(y, mo - 1, dy);
+  }
+
+  /** Geburtstage heute aus den Kalendern („🎂 Heute: Jonte (8)“). */
+  _bdayToday() {
+    const today = new Date().toDateString();
+    return this._calFetch(this._allCals(), 2)
+      .filter((e) => this._calKind(e.title, e.cal) === "birthday" && new Date(e.allDay ? `${String(e.start).slice(0, 10)}T12:00:00` : e.start).toDateString() === today)
+      .map((e) => this._calText(e.title, e.cal, e).replace(/^\s*geburtstag\s*(von\s*)?:?\s*/i, ""))
+      .filter((t, i, a) => t && a.indexOf(t) === i);
   }
 
   /** Urlaub für die Startseite: läuft er (bis wann, woher) oder beginnt er in den nächsten 3 Tagen? */
@@ -3769,9 +3811,20 @@ class HauswerkPanel extends HTMLElement {
     const warn = this._hints().filter((h) => h.lvl === "warn").filter((h) => { const k = String(h.text); if (seen.has(k) || [...secTxt].some((t) => k.includes(t) || t.includes(k))) return false; seen.add(k); return true; });
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
     const sky = this._sky();
+    const bdays = this._bdayToday();
+    // Konfetti einmal je Tag und Gerät
+    let bdayFx = "";
+    if (bdays.length) {
+      const k = `hw-bday-${new Date().toDateString()}`;
+      let seen = this._bdayFxDay === k;
+      try { seen = seen || localStorage.getItem(k) === "1"; if (!seen) localStorage.setItem(k, "1"); } catch (e) { /* ohne Speicher */ }
+      if (!seen || (this._bdayFxAt && Date.now() - this._bdayFxAt < 5000)) { if (!this._bdayFxAt || this._bdayFxDay !== k) this._bdayFxAt = Date.now(); bdayFx = this._confetti(24); }
+      this._bdayFxDay = k;
+    }
     const head = `<section class="mc-head ${sky.cls}">${sky.html}
       <div class="mc-hr"><div class="mc-clock"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
 </div>
+      ${bdays.length ? `<p class="mc-bday">${bdayFx}<span>🎂 Heute: ${bdays.map(esc).join(", ")}</span></p>` : ""}
       <p class="mc-greet">${esc(this._greeting(wws))}</p>
       <div class="mc-chips">
         ${chip(pres[0], pres[1], pres[2], `data-action="pop-open" data-pop="presq"`)}
@@ -17218,7 +17271,13 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         break;
       }
       case "now-ack": {
+        // Belohnung: Haken und Wisch-Animation, war es der letzte Punkt: „Alles erledigt“ mit Konfetti
+        const lastOne = this._todoAll().filter((h) => !this._acked(h)).length === 1;
+        const rowEl = el.closest(".now-r");
+        const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
         this._ack(el.dataset.key, el.dataset.t || "");
+        if (lastOne) this._allDoneAt = Date.now();
+        if (rowEl && !calm) { rowEl.classList.add("ack-out"); el.classList.add("ack-ok"); }
         // erledigt überall: dieselbe Nachricht auch aus der Glocke (und damit von den Handys)
         const tt = String(el.dataset.t || "").toLowerCase();
         // kommt der Punkt aus der Wartung: dort bis morgen zurückstellen, damit er nicht in Wartung stehen bleibt
@@ -17228,8 +17287,8 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             .then((r) => { if (r?.status && this._status) { this._status.dienste = r.status; this._memoGen++; this._renderMain(); this._renderChrome(); } }).catch(() => {});
         for (const b of (this._status?.bell || []).filter((x) => tt && String(x.title).toLowerCase() === tt))
           this._ws({ type: "hauswerk/bell", op: "seen", key: b.key }).then((r) => { if (this._status) this._status.bell = r.bell || []; this._memoGen++; this._renderChrome(); }).catch(() => {});
-        this._renderMain();
-        if (this._pop) this._renderPop();
+        const redraw = () => { this._renderMain(); if (this._pop) this._renderPop(); };
+        if (rowEl && !calm) setTimeout(redraw, 420); else redraw();
         this._toast("Quittiert – auf allen Geräten bis Mitternacht");
         break;
       }
@@ -20238,6 +20297,23 @@ ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; tra
 .mc-anim.bin { right:64px; top:10px; } .mc-anim.bin ha-icon { --mdc-icon-size:22px; color:var(--mc); animation:mcBin 2.4s ease-in-out infinite; transform-origin:50% 100%; }
 @keyframes mcBin { 0%, 70%, 100% { transform:rotate(0); } 76% { transform:rotate(-10deg); } 84% { transform:rotate(9deg); } 92% { transform:rotate(-5deg); } }
 @media (prefers-reduced-motion: reduce) { .bell.ring ha-icon, .now-r.fresh, .rwm-win i, .gt-svg *, .fx-heat, .fx-vent i, .fx-ice, .mc-lamp.on ha-icon, .mc-mod.armed .mc-corner, .mc-mod.alarm { animation:none !important; } .fx-heat, .fx-vent i { display:none; } }
+/* Belohnung, Anlässe, Modulstreifen */
+.now-r.mstripe { position:relative; } .now-r.mstripe::before { content:""; position:absolute; left:-10px; top:8px; bottom:8px; width:4px; border-radius:4px; background:var(--ms); }
+.now-r.ack-out { animation:mcAckOut .42s ease-in forwards; } .now-r.ack-out .ack-ok { background:var(--mc-on, #16a34a); color:#fff; border-color:transparent; }
+.now-r.ack-out .ack-ok ha-icon { animation:mcPop .3s ease-out; }
+@keyframes mcAckOut { 0% { transform:none; opacity:1; } 35% { transform:translateX(6px); } 100% { transform:translateX(110%); opacity:0; max-height:0; } }
+@keyframes mcPop { 0% { transform:scale(.4); } 70% { transform:scale(1.3); } 100% { transform:scale(1); } }
+.ok-card.all-done { position:relative; overflow:hidden; } .ok-card.all-done b { color:var(--mc-on, #16a34a); }
+.confetti { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:2; }
+.confetti i { position:absolute; top:-12px; width:7px; height:11px; border-radius:2px; opacity:0; animation:mcConfetti 2.4s cubic-bezier(.2,.6,.4,1) forwards; }
+@keyframes mcConfetti { 0% { transform:translate(0, 0) rotate(0); opacity:1; } 100% { transform:translate(var(--dx), 170px) rotate(calc(var(--r) + 540deg)); opacity:0; } }
+.mc-bday { grid-column:1 / -1; position:relative; margin:2px 0 0; font-size:1.25rem; font-weight:700; color:var(--mc-sky-fg, inherit); }
+.mc-bday .confetti { inset:-40px -20px -120px; }
+.mc-sky .pr.snow.soft { opacity:.55; background-size:260px 200px; animation-duration:16s; }
+.mc-sky .eggs { position:absolute; right:12px; bottom:6px; display:flex; gap:6px; }
+.mc-sky .eggs i { width:16px; height:21px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; background:repeating-linear-gradient(170deg, var(--ec) 0 5px, color-mix(in srgb, var(--ec) 60%, #fff) 5px 8px); animation:mcEgg 3s ease-in-out infinite; animation-delay:calc(var(--ei) * .4s); transform-origin:50% 100%; }
+@keyframes mcEgg { 0%, 80%, 100% { transform:rotate(0); } 86% { transform:rotate(-12deg); } 93% { transform:rotate(9deg); } }
+@media (prefers-reduced-motion: reduce) { .confetti { display:none; } .now-r.ack-out, .mc-sky .eggs i { animation:none !important; } }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
 @media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }
