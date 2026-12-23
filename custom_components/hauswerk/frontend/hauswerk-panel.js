@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.129";
+const VERSION = "2026.12.130";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -137,7 +137,7 @@ const NK_KINDS = [
   { k: "window", g: "Heizwerk", icon: "mdi:window-open-variant", c: C.air, title: "Fenster lange offen", def: "normal", ex: ["Fenster lange offen", "Wohnzimmer: seit 30 Min. offen"], text: "Steht ein Fenster so lange offen, kommt eine Nachricht – einmal je Öffnen." },
   { k: "offline", g: "Heizwerk", icon: "mdi:thermostat", c: C.alert, title: "Thermostat nicht erreichbar", def: "normal", ex: ["Thermostat nicht erreichbar", "Heizkörper Bad (Bad) seit 15 Min."], text: "Meldet sich ein Thermostat so lange nicht (Funk, Batterie). Kommt es zurück, ist die Sache erledigt." },
   { k: "frost", g: "Heizwerk", icon: "mdi:snowflake-thermometer", c: C.cool, title: "Frost erwartet", def: "normal", ex: ["Frost erwartet", "Tiefstwert −4 °C morgen (Grenze 0 °C)"], text: "Die Vorhersage der nächsten 3 Tage liegt unter der Grenze „Kälteeinbruch“ (Hauswerk › Wetter)." },
-  { k: "battery", g: "Heizwerk", icon: "mdi:battery-alert-variant-outline", c: C.alert, title: "Batterie schwach", def: "normal", ex: ["Batterie schwach", "Fensterkontakt Bad (Bad): 12 %"], text: "Batterien an Thermostaten, Fensterkontakten und Raumsensoren. Die Grenze gilt auch für die Glocke." },
+  { k: "battery", g: "Hauswerk", icon: "mdi:battery-alert-variant-outline", c: C.alert, title: "Batterie schwach", def: "normal", ex: ["Batterie schwach", "Fensterkontakt Bad (Bad): 12 %"], text: "Batterien an Thermostaten, Fensterkontakten und Raumsensoren. Die Grenze gilt auch für die Glocke." },
   { k: "cold", g: "Heizwerk", icon: "mdi:radiator-off", c: C.alert, title: "Heizkörper bleibt kalt", def: "normal", ex: ["Heizkörper bleibt kalt", "Küche: Ventil seit 1 Std. offen, Raum wird nicht wärmer"], text: "Ventil eine Stunde ≥ 90 % offen, Raum unter Soll und wird nicht wärmer – Luft, Ventilstift oder Heizung prüfen." },
   { k: "childlock", g: "Heizwerk", icon: "mdi:lock-alert-outline", c: C.alert, title: "Kindersicherung aufgehoben", def: "normal", ex: ["Kindersicherung aufgehoben", "Kinderzimmer: Bediensperre am Wandthermostat wurde aufgehoben – Hauswerk sperrt wieder."], text: "Räume mit Kindersicherung (Raum › Regelung): Jemand hebt die Bediensperre am Thermostat auf, Hauswerk setzt sie gleich wieder." },
   { k: "curve", g: "Heizwerk", icon: "mdi:chart-bell-curve-cumulative", c: C.warm, title: "Heizkurve: Test beendet", def: "normal", ex: ["Heizkurve: Test beendet", "Steilheit 1,1 passt – alle Räume werden so warm wie vorher."], text: "Eine Woche nach dem Ändern der Heizkurve (Heizwerk › Therme): passt sie, oder wird ein Raum seltener warm?" },
@@ -1785,8 +1785,7 @@ class HauswerkPanel extends HTMLElement {
       for (const w of r.windows || []) if (bad(w)) add("info", "mdi:window-shutter-alert", "Fensterkontakt nicht erreichbar", `${r.name} · ${this._entityName(w)}`, "room-edit", { id: r.id, rtab: "devices" });
       if (r.schedule_entity && bad(r.schedule_entity)) add("warn", "mdi:calendar-remove", "Zeitplan nicht erreichbar", `${r.name} · ${this._entityName(r.schedule_entity)}`, "room-edit", { id: r.id });
       else if (!r.schedule_entity && !this._data.plans?.[r.plan_id] && !(r.schedule || []).length) add("info", "mdi:calendar-blank-outline", "Kein Heizplan – bleibt auf Eco", r.name, "plan-open", { id: r.id });
-      for (const b of rs.battery_low || [])
-        add("warn", b.level === 0 ? "mdi:battery-alert-variant-outline" : "mdi:battery-10", `Batterie schwach${b.level ? ` · ${fmt(b.level, 0)} %` : ""}`, `${r.name} · ${b.name}`, "room-edit", { id: r.id, rtab: "devices" });
+      // schwache Batterien stehen nur in der Wartung („Batterie wechseln“), nicht zusätzlich als Heizwerk-Hinweis
       const air = rs.air || {};
       if (air.open?.done) add("warn", "mdi:window-closed-variant", "Fenster schließen – genug gelüftet", `${r.name} · ${air.open.done}`, "tab", { tab: "vent" });
       else if (air.long) add("info", "mdi:window-open-variant", "Fenster lange offen – Kippen kostet Wärme", `${r.name} · ${air.long.minutes} Min., ca. ${fmt(air.long.kwh)} kWh – lieber kurz stoßlüften`, "tab", { tab: "vent" });
@@ -1821,7 +1820,6 @@ class HauswerkPanel extends HTMLElement {
       const nm = (id) => this._lwLights().find((x) => x.id === id) ? this._lwName(this._lwLights().find((x) => x.id === id)) : this._entityName(id);
       for (const [id, h] of Object.entries(R?.health || {})) {
         if (h.fail) add("warn", "mdi:lightbulb-alert-outline", `${nm(id)} schaltet nicht`, `Lichtwerk wollte ${h.fail.want === "on" ? "an" : "aus"} – Funk, Strom oder Schalter prüfen`, "tab", { tab: "lwrep" });
-        if (h.battery_low) add("warn", "mdi:battery-alert-variant-outline", `Batterie schwach · ${nm(id)}`, h.battery != null ? `${h.battery} % – bald wechseln` : "bald wechseln", "tab", { tab: "lwrep" });
       }
       for (const sg of R?.suggestions || []) add("info", "mdi:lightbulb-question-outline", sg.text.split(" – ")[0], `Lichtwerk · ${sg.text.split(" – ")[1] || ""}`, "tab", { tab: "lwrep" });
     }
@@ -3408,10 +3406,12 @@ class HauswerkPanel extends HTMLElement {
       };
       // Nachrichten (Glocke): gleiche Art wie auf dem Handy
       const kinds = Object.fromEntries(NK_KINDS.map((k) => [k.k, k]));
+      const batDue = new Set((this._status?.dienste?.tasks || []).filter((t) => String(t.id).startsWith("auto:bat:") && t.left != null && t.left <= 0).map((t) => t.id.slice(9)));
       for (const b of this._status?.bell || []) {
         const mode = badge[b.kind] || "num";
         if (mode === "off") continue;
-        const mod = { Heizwerk: "heizen", Rollwerk: "rollwerk", Kraftwerk: "kraftwerk", Lichtwerk: "lichtwerk", Beetwerk: "beetwerk", Wachwerk: "wachwerk",
+        if (b.kind === "battery" && batDue.has(String(b.key).replace(/^battery:/, ""))) continue;  // steht schon als „Batterie wechseln“ in der Wartung
+        const mod = ["battery", "maint"].includes(b.kind) ? "wartung" : { Heizwerk: "heizen", Rollwerk: "rollwerk", Kraftwerk: "kraftwerk", Lichtwerk: "lichtwerk", Beetwerk: "beetwerk", Wachwerk: "wachwerk",
           Putzwerk: "putzwerk", Druckwerk: "druckwerk", Netzwerk: "netzwerk", Wartung: "wartung" }[kinds[b.kind]?.g] || "hauswerk";
         add({ src: "bell", key: b.key, mod, kind: b.kind, text: b.title, sub: b.message, stufe: b.important || ALARM.test(b.title) ? "alarm" : "todo", dot: mode === "dot" });
       }

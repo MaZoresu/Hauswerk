@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.130 – 23. Dezember 2026
+
+- **Schwache Batterien nur noch in der Wartung.** Auf der Startseite steht nur noch „Batterie wechseln: …“ (Wartung, mit „Erledigt“), nicht mehr zusätzlich „Batterie schwach“ unter Heizwerk oder Lichtwerk. Die Zahl am Heizwerk-Symbol zählt sie nicht mehr. Die Handy-Nachricht „Batterie schwach“ bleibt (mit „Gewechselt“). Sie gehört jetzt zu Hauswerk/Wartung, auch unter Einstellungen › Benachrichtigungen, und zählt nicht doppelt.
+
 ## 2026.12.129 – 23. Dezember 2026
 
 - Startseite: **Urlaubsmodus mit Palme.** Solange Urlaub ist, steht oben eine eigene Karte „Urlaubsmodus“ mit wiegender Palme. Sie zeigt den Namen des Zeitraums oder Kalendertermins, bis wann der Urlaub geht und wie viele Tage noch, die Urlaubstemperatur der Heizung und ob Lichtwerk Anwesenheit vortäuscht. Auf dem Handy steht sie über allem anderen, auf dem Tablet links unter der Begrüßung. Beginnt ein Urlaub in den nächsten 3 Tagen, erscheint sie gestrichelt als „Urlaub in Sicht · beginnt Sa., 3.1.“. Ein Tipp öffnet die Urlaubs-Einstellungen; Benutzer ohne Admin-Rechte sehen den Hausmodus. Der Knopf „Urlaub“ oben ist dann grün.

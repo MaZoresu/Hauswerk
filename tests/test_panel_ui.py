@@ -1277,7 +1277,7 @@ def test_lichtwerk_bericht(panel):
     """Lichtwerk › Bericht: Vorschläge mit Profil öffnen, Gerätezustand, 7 Tage je Leuchte; Hinweise; Leistung eintragen."""
     p = panel
     hints = p.js(f"{EL}._hints()")
-    assert any(h["text"] == "Batterie schwach · Flur OG" for h in hints)
+    assert not any(h["text"].startswith("Batterie schwach") for h in hints)  # steht nur in der Wartung (2026.12.130)
     assert any("20 Min. früher einschalten" in h["sub"] for h in hints)
     p.view("lwrep")
     p.wait()
@@ -4594,3 +4594,18 @@ def test_startseite_urlaubsmodus(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-vac')?.innerText || ''")
     assert "Urlaub in Sicht" in txt and "Ski" in txt and "beginnt" in txt, txt
     p.js(f"() => {{ {EL}._data.settings.vacation_periods = []; {EL}._memoGen++; {EL}._renderMain(); }}")
+
+
+def test_batterie_schwach_nur_in_wartung(panel):
+    """Schwache Batterie: kein Hinweis unter Heizwerk/Lichtwerk; die Glocken-Nachricht zählt zur Wartung und nicht doppelt,
+    wenn „Batterie wechseln“ schon fällig ist."""
+    p = panel
+    p.js(f"""() => {{ const e = {EL}; const r = Object.keys(e._status.rooms)[0]; e._status.rooms[r].battery_low = [{{ name: "Fenster Bad", level: 10 }}];
+        e._status.bell = [{{ key: "battery:dev1", kind: "battery", title: "Batterie schwach", message: "Fenster Bad (Bad): 10 %" }}];
+        e._status.dienste = {{ ...(e._status.dienste || {{}}), tasks: [{{ id: "auto:bat:dev1", name: "Batterie wechseln: Fenster Bad", auto: true, left: 0, bat: true }}] }}; e._memoGen++; }}""")
+    hints = p.js(f"{EL}._hints()")
+    assert not any(h["text"].startswith("Batterie schwach") for h in hints)
+    m = p.js(f"{EL}._meldungen()")
+    bat = [x for x in m if "atterie" in x["text"]]
+    assert len(bat) == 1 and bat[0]["mod"] == "wartung", bat
+    p.js(f"() => {{ {EL}._status.bell = []; {EL}._memoGen++; }}")
