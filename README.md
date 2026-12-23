@@ -5,29 +5,49 @@
 
 # Hauswerk
 
-Haussteuerung für Home Assistant mit eigenem Seitenmenü-Panel. Die Startseite ist das Dashboard von Hauswerk und fasst die Informationen aller Module zusammen. Einstellungen, die für alle Module gelten (Anwesenheit, Urlaub, Wetter, Startseite, Berechtigungen), stehen zentral unter Hauswerk; alles andere steht im jeweiligen Modul. Hauswerk ist in Module gegliedert:
+**Das ganze Haus in einem Panel für Home Assistant** – Heizung, Rollläden, Energie, Licht, Garten, Sicherheit, Saugroboter, 3D-Drucker und Netzwerk, dazu Wartung mit Tickets, Morgen-Briefing und Wochenbericht. Ohne YAML, ohne Blueprints, alles im Seitenmenü-Panel – auf dem Handy, am PC und als Wand-Tablet.
 
-| Modul | Stand |
+[![Prüfen](https://github.com/MaZoresu/Hauswerk/actions/workflows/ci.yml/badge.svg)](https://github.com/MaZoresu/Hauswerk/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/MaZoresu/Hauswerk)](https://github.com/MaZoresu/Hauswerk/releases)
+[![HACS](https://img.shields.io/badge/HACS-Benutzerdefiniert-41BDF5)](https://hacs.xyz/)
+
+## Auf einen Blick
+
+- **Eine Startseite für alles:** Uhr, Wetter, „Zu tun“ aus allen Modulen mit „Erledigt“, Urlaubsmodus, Kacheln je Modul mit Live-Wert – und an jedem Modul eine Zahl, wenn dort etwas zu tun ist.
+- **Erklärt, was es tut:** Jede Entscheidung (warum heizt der Raum, warum ist der Rollladen zu) steht an der Kachel und im Protokoll.
+- **Benachrichtigungen an einer Stelle:** Handy (App, Pushover, Telegram, E-Mail), Sprachausgabe, Tablet und die **Hauswerk-Glocke** – je Anlass Aus, Protokoll, Normal oder Wichtig, mit Ruhezeit und Knöpfen wie „Gesehen“ oder „Gewechselt“. Was an einer Stelle erledigt wird, verschwindet überall.
+- **Wand-Tablet:** eigener Tabletmodus ohne Scrollen, Bildschirmschoner, Aufwecken bei Bewegung, Sperre gegen Verstellen.
+- **Lernt mit:** Aufheizzeiten je Raum, Lüftdauer, wann Waschmaschine & Co. fertig sind, wie lange das Licht nach Bewegung brennt.
+- **Läuft lokal** in Home Assistant, ohne Cloud; Daten bleiben in `config/.storage`.
+
+## Module
+
+| Modul | Was es macht |
 |---|---|
-| <img src="docs/icons/heizwerk.svg" height="20"> **Heizwerk** | fertig – raumweise Heizungsregelung (früher eine eigene Integration) |
-| <img src="docs/icons/rollwerk.svg" height="20"> **Rollwerk** | Rollläden mit Profilen wie die Cover Control Automation: Zeiten, Sonne, Helligkeit, Beschattung, Lüften, Bewohner, Sturm |
-| <img src="docs/icons/kraftwerk.svg" height="20"> **Kraftwerk** | Energiefluss live – Solar, Netz, Batterie, Hausverbrauch und Verbraucher; Tageswerte, Autarkie und Kosten aus dem Energie-Dashboard; **lernende Fertigerkennung** für Waschmaschine, Trockner & Co. |
-| <img src="docs/icons/lichtwerk.svg" height="20"> **Lichtwerk** | Licht nach dem Vorbild des Blueprints „Smart Light“: Sonne, Helligkeit, Uhrzeit, Entität, Bewegung, Nachtlicht, dynamisches Licht, von Hand, Anwesenheit und Urlaubs-Simulation |
-| <img src="docs/icons/beetwerk.svg" height="20"> **Beetwerk** | Garten: Mähroboter (Start, Pause, Station, Feierabend, Winterpause) mit Mähpause bei Regen, nassem Boden, Frost und Bewässerung; Bewässerung (Ventil, Bodenfeuchte, Smart Irrigation); Fehler- und Wartungs-Hinweise |
-| **Wachwerk** | Sicherheit: Rauch-, CO- und Wassermelder (bei Rauch Rollläden hoch, Licht an), amtliche Warnungen (NINA, DWD), Türen und Tore, Alarmanlage (z. B. Alarmo), Klingel mit Kamerabild, Check beim Verlassen |
+| <img src="docs/icons/heizwerk.svg" height="20"> **Heizwerk** | Raumweise Heizungsregelung für Heizkörper und Flächenheizung: Heizpläne, Vorheizen (lernend, nach Wetter), Fensterpause, Anwesenheit und Urlaub, Lüften mit Schimmelschutz (nur in Räumen mit Fensterkontakt), Raumklima-Empfehlung, Kindersicherung, Notbetrieb bei ausgefallenem Fühler, Heizleistung je Raum, Wärmeanforderung an die Therme |
+| <img src="docs/icons/rollwerk.svg" height="20"> **Rollwerk** | Rollläden mit Profilen wie die Cover Control Automation: Zeiten, Sonne, Helligkeit, Beschattung, Hitzeschutz, Lüften, Bewohner schläft, Sturm; **Garagentore** als eigene Kachel mit Öffnung in % und Verlauf |
+| <img src="docs/icons/kraftwerk.svg" height="20"> **Kraftwerk** | Energiefluss live (Solar, Netz, Batterie, Haus, Verbraucher), Tageswerte, Autarkie und Kosten aus dem Energie-Dashboard, **lernende Fertig-Erkennung** für Waschmaschine, Trockner und Spülmaschine, Überschuss-Regeln, Grundlast und Kühlschrank-Wächter |
+| <img src="docs/icons/lichtwerk.svg" height="20"> **Lichtwerk** | Licht nach dem Vorbild von „Smart Light“: Sonne, Helligkeit, Uhrzeit, Bewegung, Nachtlicht, Tageszeiten-Szenen, Urlaubs-Simulation; Bericht mit Brenndauer, Vorschlägen und Liste nicht erreichbarer Leuchten |
+| <img src="docs/icons/beetwerk.svg" height="20"> **Beetwerk** | Garten: Mähroboter mit Pause bei Regen, Nässe und Frost, Bewässerung (Ventile, Bodenfeuchte, Smart Irrigation), Verschleiß-Hinweise |
+| **Wachwerk** | Sicherheit: Rauch-, CO- und Wassermelder (Fluchtweg: Rollläden hoch, Licht an), amtliche Warnungen (NINA, DWD), Türen und Tore, Alarmanlage, Klingel mit Kamerabild, Check beim Verlassen, Sicherheits-Check des Systems |
 | **Putzwerk** | Saugroboter mit Garage: Räume von der Karte mit Ampel, Raumreinigung, Garage öffnen und schließen, Verbrauchsmaterial |
-| **Druckwerk** | 3D-Drucker (Bambu Lab): Druck live mit Fortschritt, Schicht, Temperaturen und Titelbild, AMS mit Filament, Restmenge und Feuchte, Druckbuch mit Strom und Kosten je Druck, Steckdose nach dem Abkühlen aus, Wartung nach Druckstunden |
+| **Druckwerk** | 3D-Drucker (Bambu Lab): Druck live mit Kamera, AMS mit Restmenge und Feuchte, Druckbuch mit Strom und Kosten, **Verbrauch je Spule (RFID) und Spulen-Lager**, Steckdose nach dem Abkühlen aus, Wartung nach Druckstunden |
+| **Netzwerk** | Heimnetz über die FRITZ!Box: Geräte nach Netz und WLAN-Band, neue und verschwundene Geräte, Internet-Ausfälle und Durchsatz, NAS-Wächter (QNAP) und Backups |
 
-Dazu kommen **Hausdienste** im Kern – ohne eigenes Modul: **Wartung** (eigener Bereich: Aufgaben nach Zeit, Saison oder Nutzung, Fachbetrieb mit Termin, Kosten und Verlauf, dazu automatische Aufgaben – auch als Aufgabenliste und Kalender in Home Assistant) der **Wochenbericht** als Nachricht und der **Jahresrückblick**.
+Dazu kommen die **Hausdienste** im Kern: **Wartung** mit Tickets, **Morgen-Briefing**, **Wochenbericht**, **Jahresrückblick**, **Tagesablauf**, Geburtstage und Termine aus Kalendern, Urlaub und Anwesenheit für alle Module.
 
 ## Installation
 
-1. Ordner `custom_components/hauswerk` nach `config/custom_components/hauswerk` kopieren (oder dieses Repo in HACS als benutzerdefiniertes Repository vom Typ „Integration“ hinzufügen).
+1. In HACS › ⋮ › **Benutzerdefinierte Repositories** `https://github.com/MaZoresu/Hauswerk` als **Integration** hinzufügen und **Hauswerk** installieren – oder den Ordner `custom_components/hauswerk` nach `config/custom_components/hauswerk` kopieren.
 2. Home Assistant neu starten.
-3. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Hauswerk**.
-4. Im Seitenmenü **Hauswerk** öffnen und **„Hauswerk einrichten“** auf der Startseite antippen: Personen, Wetter, Räume, Rollläden und Energie in einem Durchgang (später unter Einstellungen › Einrichtung).
+3. **Einstellungen › Geräte & Dienste › Integration hinzufügen › Hauswerk**.
+4. Im Seitenmenü **Hauswerk** öffnen und auf der Startseite **„Hauswerk einrichten“** antippen: Personen, Wetter, Räume, Rollläden und Energie in einem Durchgang (später unter Einstellungen › Einrichtung).
 
-Voraussetzung: Home Assistant 2024.11 oder neuer. Das eigene Logo unter Geräte & Dienste und in HACS zeigt Home Assistant ab 2026.3 (Ordner `brand/` der Integration); ältere Versionen zeigen dort einen Platzhalter. Räume, Heizpläne und Einstellungen ändern dürfen Admins – oder alle Benutzer, wenn ein Admin das unter Einstellungen › Berechtigungen freigibt (z. B. für ein Wand-Tablet). Die Temperatur ±0,5 °C und Boost dürfen immer alle.
+**Voraussetzung:** Home Assistant 2024.11 oder neuer. Das eigene Logo unter Geräte & Dienste und in HACS zeigt Home Assistant ab 2026.3.
+
+**Berechtigungen:** Einstellungen ändern dürfen Admins – oder alle Benutzer, wenn ein Admin das unter Einstellungen › Berechtigungen freigibt (z. B. für ein Wand-Tablet). Temperatur ±0,5 °C, Boost, „Erledigt“ und Tickets dürfen immer alle.
+
+**Updates:** Neue Versionen kommen über HACS; die Änderungen stehen in der [CHANGELOG.md](CHANGELOG.md) und als Update-Notizen in Home Assistant. Nach einem Update Home Assistant neu starten und die App einmal neu laden.
 
 ### Umstieg von Heizwerk
 
@@ -36,86 +56,40 @@ Hauswerk ersetzt die frühere Integration „Heizwerk“. Räume, Heizpläne, Ei
 1. Hauswerk wie oben installieren und einrichten.
 2. Die alte Integration **Heizwerk** unter Geräte & Dienste löschen und den Ordner `config/custom_components/heizwerk` entfernen – sonst regeln beide gleichzeitig dieselben Thermostate.
 3. Home Assistant neu starten.
-4. Automationen und Dashboards auf die neuen Entitäten umstellen: aus `switch.heizwerk_…` wird `switch.hauswerk_…`, aus `sensor.heizwerk_…` wird `sensor.hauswerk_…`.
+4. Automationen und Dashboards umstellen: aus `switch.heizwerk_…` wird `switch.hauswerk_…`, aus `sensor.heizwerk_…` wird `sensor.hauswerk_…`.
 
-> **Prüfung:** Bei jedem Push laufen auf GitHub die Tests, hassfest und die HACS-Prüfung (Workflow „Prüfen“).
+# Bedienung
 
-# Modul Heizwerk
-
-Raumweise Heizungsregelung.
-
-- **Heizkörper und Flächenheizung** werden unterschiedlich geregelt (siehe unten)
-- **Fensterpause**: Thermostat auf Frostschutz oder aus, solange ein Fenster offen ist
-- **Heizpläne**: gemeinsame Pläne für mehrere Räume oder ein eigener Plan je Raum, Komfortzeiten je Wochentag (auch über Mitternacht), Import aus einem Home-Assistant-Kalender
-- **Anwesenheit & Urlaub** (für das ganze Haus): Absenken, wenn alle weg sind; Urlaub per Schalter, Zeitraum oder aus einem Kalender mit Stichworten
-- **Raumsensor & Bericht**: externer Temperatur-/Feuchtesensor je Raum, Heizdauer, Komfortzeit, Fensterpausen und Ø-Temperatur der letzten 7/14/30 Tage
-
-## Aufbau des Panels
-
-```
-Start                       Hauswerk-Dashboard: Widgets aller Module
-Heizwerk                    Modul Heizen
-  ├─ Räume                  /hauswerk/heizen/raeume  (Raumseite: /hauswerk/heizen/raum/<id>)
-  ├─ Bericht                /hauswerk/heizen/bericht
-  └─ Einstellungen          /hauswerk/heizen/einstellungen  (nur Heizwerk, Heizpläne darunter)
-Rollwerk                    Modul Rollläden
-  ├─ Rollläden              /hauswerk/rollwerk/rolllaeden
-  └─ Einstellungen          /hauswerk/rollwerk/einstellungen
-Kraftwerk                   Modul Energie
-  ├─ Energiefluss           /hauswerk/kraftwerk/energiefluss
-  ├─ Verlauf                /hauswerk/kraftwerk/verlauf
-  └─ Einstellungen          /hauswerk/kraftwerk/einstellungen
-Lichtwerk                   Modul Licht
-  ├─ Licht                  /hauswerk/lichtwerk/licht
-  └─ Einstellungen          /hauswerk/lichtwerk/einstellungen
-Beetwerk                    Modul Garten
-  ├─ Garten                 /hauswerk/beetwerk/garten
-  └─ Einstellungen          /hauswerk/beetwerk/einstellungen
-Druckwerk                   Modul 3D-Drucker
-  ├─ Drucker                /hauswerk/druckwerk/drucker
-  ├─ Filament               /hauswerk/druckwerk/filament
-  ├─ Verlauf                /hauswerk/druckwerk/verlauf
-  └─ Einstellungen          /hauswerk/druckwerk/einstellungen
-⚙ Einstellungen            /hauswerk/einstellungen  (zentral, für alle Module)
-  └─ Protokoll              /hauswerk/protokoll  (was wann warum entschieden wurde)
-🔔 Hinweise                 Pop-up mit allem, was zu beheben oder gut zu wissen ist
-```
-
-- **Start (Dashboard von Hauswerk):** Zustand des Hauses und frei wählbare **Widgets** aus allen Modulen: Heizwerk, Anwesenheit (mit Personen, Ort und Entfernung nach Hause), Wetter, Räume, Shortcuts (Szenen, Skripte, Schalter, Lichter), Fenster, Komfortzeiten, Heizdauer, Werte (beliebige Sensoren) und Wetterprognose (nächste Stunden oder Tage, Frost-Hinweis). Über „Anpassen“ hinzufügen (mit Vorschau in allen Größen), am Griff ziehen zum Verschieben, umbenennen, entfernen und in drei Größen stellen: **klein** (nur das Wichtigste), **mittel** (Kennzahlen bzw. Liste) und **groß** (volle Breite mit allen Einzelheiten) – gilt für alle Benutzer.
-- **Einstellungen (Zahnrad oben rechts):** ein Einstieg mit den Reitern Haus · Heizwerk · Rollwerk · Kraftwerk · Lichtwerk · System. Oben „Prüfen“, „Zuletzt geändert“ und „Oft gebraucht“, unten zugeklappt „Feinheiten“; jede Zeile zeigt ihren Wert rechts. Schalter und Auswahl speichern sofort (mit Rückgängig). Am PC öffnet eine Einstellung rechts neben der Liste.
-- **Haus und System:** gelten für ganz Hauswerk und alle Module – **Anwesenheit** (Personen per Tipp wählen mit Status „da“ oder Abstand in Metern; weitere Personen oder Handys/Tracker hinzufügen oder eine neue Person direkt in Home Assistant anlegen; Wohnungs-Zone, Wartezeiten beim Gehen und Heimkommen, Urlaub, Gäste, Heimweg-Grenze in Metern, Entfernungs-Sensoren), **Urlaub** (von Hand, Zeitraum oder Kalender mit Stichworten), **Wetter**, **Darstellung**, **Widgets** der Startseite, **Module** im Überblick, **Funk-Auslastung** (Duty Cycle), **Protokoll** und **Berechtigungen**.
-- **Benachrichtigungen:** Nachrichten aufs Handy über die Home-Assistant-App (`notify.mobile_app_…`, mehrere Geräte wählbar, mit Testnachricht): **Fenster lange offen** (ab X Min., einmal je Öffnen), **Thermostat nicht erreichbar** (seit X Min.), **Frost erwartet** (Tiefstwert der Vorhersage der nächsten 3 Tage unter der Grenze „Kälteeinbruch“) und **Batterie schwach**. Je Anlass wählbar: **Aus**, **Protokoll** (kein Push), **Normal** oder **Wichtig** (sofort auch in der Ruhezeit, durchbricht „Nicht stören“ auf dem iPhone, hohe Priorität auf Android). Auf Wunsch zusätzlich als **Mitteilung in Home Assistant**, die von selbst verschwindet, wenn der Anlass erledigt ist. **Ruhezeit** (z. B. 22:00–07:00): Nachrichten werden zurückgehalten und danach gesendet, falls der Anlass noch besteht. Jede Nachricht steht auch im Protokoll unter „Nachrichten“.
-- **Wetter:** Wetterquelle, Außentemperatur (eigene Wetterstation statt Wetterdienst) und **Sonnenstand** (Entität der Integration „Sonne“, Standard `sun.sun`) wählen; dazu die aktuellen Werte (Wetterlage, gefühlte Temperatur, Feuchte, Wind, Sonne, Sonnenauf- und -untergang) und Grenzwerte: **Heizgrenze** (aus Heizwerk › Saison), **Kälteeinbruch** (Tiefstwert der nächsten 3 Tage) und **Sturm** (Böen der nächsten 24 Stunden). Wird eine Grenze erreicht, erscheint ein Hinweis unter der Glocke. Jede Zeile erklärt sich per „?“.
-- **Protokoll:** was wann warum entschieden wurde, 14 Tage lang und live – Nachrichten (gesendet oder in der Ruhezeit zurückgehalten), Anwesenheit, Saison (Sommerpause, Entkalken), Ziel & Heizung je Raum mit Begründung, Fenster, Von Hand (Thermostat, Home Assistant, Panel, Boost), Geräte (nicht/wieder erreichbar), Thermostat-Befehle und Einstellungen (mit Benutzer). Filter nach Raum und Kategorie (je Gerät gemerkt, Thermostat-Befehle standardmäßig aus) und Suche.
-- **Darstellung:** Design (wie Home Assistant, hell oder dunkel), Akzentfarbe (Auswahl oder eigene Farbe, auch fürs Logo), Hintergrund (Muster, **Tageszeit** – die Kopfzeile zeigt Nacht, Sonnenaufgang, Tag oder Sonnenuntergang nach `sun.sun` – oder schlicht) sowie Wetter und Uhrzeit oben rechts. Änderungen sind im Pop-up sofort als Vorschau zu sehen und gelten nach dem Speichern für alle. Die **Größe** (kompakt, normal, groß) merkt sich jedes Gerät selbst, z. B. groß auf dem Wand-Tablet.
-- **Heizwerk › Einstellungen:** nur was das Heizen betrifft – **Abwesenheit & Urlaub** (welche Temperatur, wenn niemand da ist oder Urlaub ist; Frostschutz nach langer Abwesenheit), **Saison**, **Heizpläne**, **Vorheizen** (auch nach Wetter), **Lüften & Schimmelschutz**, **Frostschutz**, **Boost**, **Entkalkungsschutz**, **Kalibrierung** und die **Räume**. Ganz oben führt ein Eintrag zu den zentralen Einstellungen.
-- Beide Einstellungsseiten sind Listen mit Suche; ein Tipp öffnet die Einzelheiten als Pop-up.
-- **Entitätssuche** (überall, wo Geräte gewählt werden): gewählte Entitäten als Karten mit aktuellem Wert und Raum; darunter **Vorschläge** mit Trefferquote und Begründung (Geräteklasse, Name, Raum aus Home Assistant, erreichbar), **Nach Raum** gruppiert und **Filter** nach Art und Erreichbarkeit. Temperaturunterschiede zeigt Hauswerk überall in °C.
-- **Kopfzeile:** schrumpft beim Scrollen auf eine Zeile mit Logo, Reitern, Glocke und Zahnrad. Auf dem Handy gibt es stattdessen unten eine Leiste **Start · Heizwerk · Rollwerk · Kraftwerk · Lichtwerk · Einstellungen**; im Modul Heizwerk bleibt dessen Unterleiste **Räume · Bericht · Einstellungen** sichtbar.
-- **Raumseite:** Ein Tipp auf den Raumnamen öffnet eine eigene Seite mit Raumkarte, Verlauf der letzten 24 Stunden (Raumtemperatur, Soll, Heizzeiten, offene Fenster), Geräten mit Live-Werten, Einstellungen im Überblick und den letzten 7 Tagen.
-- **Suche über alles:** Lupe oben (am Computer `/` oder Strg+K) – Seiten, Räume, Geräte, Heizpläne, Rollläden, Profile, Verbraucher, alle Einstellungen und das Protokoll.
-- **Hinweise:** Glocke oben rechts mit Zahl. Ein Tipp listet alles, was zu beheben ist (z. B. Thermostat nicht erreichbar, **zweite Regelung** am selben Thermostat, **Funk ausgelastet**, **Batterie schwach** an Thermostat, Fensterkontakt oder Sensor, Raum ohne Thermostat, Kalender nicht lesbar) und was gut zu wissen ist (z. B. Fenster lange offen, **Jetzt lüften**, Fenster vermutlich offen) – jeweils mit Sprung an die richtige Stelle.
-- **Räume:** schmales Banner mit Ø-Temperatur, Kurzurteil (z. B. „2 Räume unter Soll“), Wetter und Kennzahlen (heizende Räume, Fenster, Außen, Luftfeuchte, heute geheizt). Raumkacheln **detailliert** (Boost und „⋯“-Menü für Heizplan, Bearbeiten und Automatik; heutiger Zeitplan; nur der wichtigste Hinweis) oder **kompakt** (Übersicht vieler Räume); die Wahl merkt sich jedes Gerät. Symbole an der Kachel: Fenster offen, Präsenz, Ventilöffnung in %, Fußbodenheizung (nur solange sie heizt) und Luftfeuchte – Details als Quickinfo. **Ein Tipp auf die Kachel** öffnet das Schnellmenü für manuelle Änderungen: Wunschtemperatur (± oder Komfort/Eco), Dauer (bis Planwechsel, 1/2/4/8 h), Boost, zurück zum Plan, Raumseite, Heizplan und Automatik.
-- Hell oder dunkel folgt dem Design von Home Assistant.
+- **Start:** Uhr, Begrüßung mit Hausstand, **Urlaubsmodus** (mit Palme, Ende und Urlaubstemperatur; „Urlaub in Sicht“ drei Tage vorher), **Zu tun** aus allen Modulen, Wetter mit Stundenvorhersage und je Modul eine Kachel.
+- **Zahlen an den Modulen:** gleiche Regeln für alle Module – rote Zahl bei Alarm, Zahl bei „zu tun“, Punkt bei „läuft gerade“. Je Benachrichtigungsart einstellbar: Zahl, Punkt oder aus.
+- **Glocke:** die Hauswerk-Glocke ist ein eigener Empfänger wie das Handy; „Gesehen“ an einer Stelle nimmt die Nachricht überall weg (Glocke, Handys, Home Assistant).
+- **Suche** (Lupe, am PC `/` oder Strg+K): Seiten, Räume, Geräte, Heizpläne, Rollläden, Profile, Verbraucher, Einstellungen und Protokoll – auch mit Synonymen.
+- **Einstellungen:** ein Einstieg für Haus und alle Module, mit Suche; Punkte, die geprüft werden sollten, sind orange markiert und nennen den Grund.
+- **Protokoll:** was wann warum entschieden wurde, 14 Tage lang, mit Filter nach Modul, Raum und Kategorie.
+- **Urlaub:** Schalter, Zeitraum oder Kalender mit Stichworten – dazu beliebig viele **eigene Zeiträume**, die zusätzlich gelten.
+- **Hell oder dunkel** folgt Home Assistant oder (am Tablet) dem Sonnenstand.
 
 ## Tabletmodus (Wand-Tablet)
 
 Unter *Einstellungen › Darstellung › Tabletmodus* je Gerät einschalten – oder als Start-Adresse `…/hauswerk?tablet` eintragen (z. B. in Fully Kiosk; `?tablet=0` schaltet ihn wieder aus).
 
-- **Modul-Leiste links:** große Tasten für Start, Module und Einstellungen; die Unterseiten eines Moduls (z. B. Räume · Bericht · Einstellungen) stehen oben als Umschalter.
-- **Wand-Kacheln im festen Raster:** Räume, Rollläden und Lichter in 2–4 Spalten × 1–3 Reihen, keine Kachel angeschnitten, gleichmäßig auf die Seiten verteilt; je Kachel Name, eine große Zahl und eine Statuszeile, eingefärbt nach Zustand – Einzelheiten beim Antippen.
-- **Kein Scrollen:** Jede Seite passt sich der Auflösung an. Passt es nicht auf eine Seite, gibt es weitere zum Wischen (Punkte und „Seite 1 von 2“ unten).
-- **Wand-Startseite:** Uhr, Wetter, „Jetzt wichtig“ und je Modul eine große Kachel – oder wie bisher Widgets.
-- **Wand und Details:** große Kacheln bis zur ersten Berührung, dann alle Details (oder fest eingestellt); Rollläden und Lichter je Raum zusammengefasst.
-- **Zurück zur Startseite** nach 2 Min. ohne Berührung, danach der Bildschirmschoner.
-- **Hell/Dunkel nach Sonnenstand** (Standard am Tablet, je Gerät umstellbar) – Fully meldet den Dunkelmodus des Geräts meist nicht.
-- **Bildschirmschoner** nach 1–10 Minuten ohne Berührung: abgedunkelt mit großer Uhr, Datum, Wetter, Hausstand und Hinweisen; nachts noch dunkler, der Inhalt wandert gegen Einbrennen; neue Hinweise leuchten auf. Dabei geht es zurück zur Startseite. Antippen weckt auf, ohne etwas zu schalten.
-- **Seitenleiste:** Die Seitenleiste von Home Assistant wird im Tabletmodus ausgeblendet (☰ öffnet sie kurz); ohne Tabletmodus kommt sie wie vorher zurück.
-- **Eigene Startseite:** Im Anpassen-Modus am Tablet „Eigene“ wählen – Handy und PC bleiben unverändert.
-- **Aufwecken bei Bewegung** über Bewegungsmelder aus Home Assistant oder die Kamera in Fully; **nachts** abgedunkelt, schwarz mit kleiner Uhr oder Display aus (Fully).
-- **Im Bildschirmschoner** zusätzlich: Vorhersage, nächste Rollladen-Fahrten, Termine (z. B. Müllabfuhr); Warnungen groß, neue machen den Schoner hell.
-- **Tablet sperren:** nur bedienen, nichts einstellen – 3 Sekunden auf das Logo drücken entsperrt für 10 Minuten.
-- **Fully Kiosk:** „Bildschirm anlassen“ einschalten; mit eingeschalteter JavaScript-Schnittstelle dunkelt Hauswerk das Display im Bildschirmschoner zusätzlich ab.
+- **Modul-Leiste links**, Unterseiten oben als Umschalter; **Wand-Kacheln im festen Raster**, kein Scrollen – passt es nicht auf eine Seite, gibt es weitere zum Wischen.
+- **Zurück zur Startseite** nach 2 Min. ohne Berührung, danach der **Bildschirmschoner** mit Uhr, Wetter (Regen und Schnee als Animation), Hinweisen, nächsten Rollladen-Fahrten und Terminen; nachts dunkler, der Inhalt wandert gegen Einbrennen.
+- **Aufwecken bei Bewegung** über Bewegungsmelder oder die Kamera in Fully; **Tablet sperren:** nur bedienen, nichts einstellen – 3 Sekunden auf das Logo entsperrt für 10 Minuten.
+- **Fully Kiosk:** „Bildschirm anlassen“ einschalten; mit JavaScript-Schnittstelle dunkelt Hauswerk das Display im Bildschirmschoner zusätzlich ab. Den Bildschirmschoner von Fully besser ausschalten – Hauswerk hat einen eigenen.
+
+# Modul Heizwerk
+
+Raumweise Heizungsregelung.
+
+- **Heizkörper und Flächenheizung** werden unterschiedlich geregelt (siehe unten), auch gemischt in einem Raum.
+- **Fensterpause:** Thermostat auf Frostschutz oder aus, solange ein Fenster offen ist.
+- **Heizpläne:** gemeinsame Pläne für mehrere Räume oder ein eigener Plan je Raum, Komfortzeiten je Wochentag, Import aus einem Kalender; Feiertage wie Wochenende.
+- **Anwesenheit & Urlaub** (für das ganze Haus): Absenken, wenn alle weg sind; auf dem Heimweg vorheizen.
+- **Lüften:** „Jetzt lüften“ mit Dauer, Lüft-Timer, Schimmel-Ampel, gelernte Lüftdauer je Raum – nur in Räumen mit Fensterkontakt.
+- **Raumklima heute:** Empfehlungen gegen Hitze und Kälte (Sonne aufs Fenster, Beschattung durch Rollwerk).
+- **Sicherheit:** Kindersicherung (Bediensperre der Thermostate), **Notbetrieb**, wenn ein Raumfühler ausfällt (Temperatur vom Thermostat oder fest 19 °C, einstellbar).
+- **Bericht:** Heizdauer, Komfortzeit, Fensterpausen, Ø-Temperatur, Heizleistung je Raum mit Urteil, Ventilverlauf als Wärmekarte.
 
 ## Heizkörper oder Flächenheizung
 
@@ -163,7 +137,7 @@ Alle Werte lassen sich je Raum ändern; seltene Feinheiten (Absenkgrenze, Fenste
 | Ventil direkt steuern | Raum › Erweitert | Ventil-Entität (`number.*valve*`/`*position*`) proportional zum Abstand zum Soll |
 | Vorheizen nach Wetter | Heizwerk › Einstellungen › Vorheizen | Bezug 5 °C außen: je Grad kälter 4 % mehr Vorlauf, je Grad wärmer 4 % weniger (0,6- bis 1,8-fach). Lernende Räume rechnen ihre Aufheizgeschwindigkeit auf 5 °C um |
 | Feiertage wie Wochenende | Hauswerk › Einstellungen › Kalender | Kalender der Integration „Arbeitstag“ (workday, ersatzweise ihr Sensor): fehlt an einem Werktag der Arbeitstag, gelten die Zeiten von Samstag oder Sonntag – in Heizwerk für alle Heizpläne (auch in der Vorschau), in Rollwerk fürs Öffnen und Schließen |
-| Lüften & Schimmelschutz | Heizwerk › Einstellungen › Lüften | Hinweis „Jetzt lüften“, wenn drinnen ab X % Luftfeuchte und die Luft draußen trockener ist (absolute Feuchte, Taupunkt) |
+| Lüften & Schimmelschutz | Heizwerk › Einstellungen › Lüften | Hinweis „Jetzt lüften“, wenn drinnen ab X % Luftfeuchte und die Luft draußen trockener ist (absolute Feuchte, Taupunkt) – nur in Räumen mit Fensterkontakt |
 | Nach dem Duschen nachheizen | Raum › Geräte (mit Feuchtesensor) | Steigt die Luftfeuchte in 15 Min. um X Prozentpunkte, heizt der Raum für X Min. auf Komfort (höchstens einmal pro Stunde) |
 | Fenster ohne Kontakt erkennen | Raum › Vorheizen & Fenster | Fällt die Raumtemperatur in 5 Min. um X °C (Standard 1 °C), Fensterpause für X Min. (Standard 15) |
 | Weitere Geräte nur anzeigen | Raum › Geräte | Z. B. Heizkörper-Thermostat, Stellantrieb oder Schalter der Fußbodenheizung neben dem Wandthermostat, das Heizwerk einstellt: Symbole an Raumkarte und kompakter Kachel – Ventil mit Öffnung in % (höchster Wert; gelesen aus dem Thermostat oder automatisch aus einem %-Sensor wie „Ventilöffnungsgrad“ am selben Gerät), Fußbodenheizung an/aus – und alle Werte auf der Raumseite |
@@ -175,9 +149,9 @@ Alle Werte lassen sich je Raum ändern; seltene Feinheiten (Absenkgrenze, Fenste
 | Wärmeanforderung | Heizwerk › Einstellungen › Wärmeanforderung | Wärmeerzeuger (z. B. Zone der Vaillant-Anlage) absenken oder ausschalten, wenn X Min. kein Raum Wärme braucht (Ventil unter X %, kein Vorheizen/Boost); sofort zurück, sobald ein Raum Wärme braucht; beim Vorheizen optional anheben. Gemerkte Werte werden wiederhergestellt |
 | Heizleistung je Raum | Heizwerk › Bericht | Urteil (Passt, Reserve, Knapp, Reicht nicht, Messung prüfen) aus „Komfort erreicht“, Ø Abweichung, Ø Ventil und „ganz auf“, Aufheizgeschwindigkeit, überheizt und kalten/milden Tagen – mit Ursachen und Tipps (Heizkörper/Vorlauf, Thermostat misst falsch, Heizkurve bei Frost, Reserve für niedrigere Vorlauftemperatur) |
 | Ventilverlauf | Heizwerk › Bericht | Ø Ventilöffnung je Raum und Stunde als Wärmekarte (inkl. Fußbodenheizung an/aus) |
-| Diagnose | Geräte & Dienste › Hauswerk › ⋮ › Diagnose herunterladen | Einstellungen, Räume, Zustände aller beteiligten Entitäten (mit Gerätemodell) und die letzten 1500 Protokolleinträge als Datei |
+| Diagnose | Geräte & Dienste › Hauswerk › ⋮ › Diagnose herunterladen | Einstellungen, Räume, Zustände aller beteiligten Entitäten (mit Gerätemodell) und die letzten 1500 Protokolleinträge als Datei; Fehler eines Moduls stehen unter „fehler“ |
 | Homematic-Verknüpfungen | Heizwerk › Einstellungen, Raum › Geräte; Lichtwerk › Einstellungen, Leuchte | Direktverknüpfungen der CCU (Integration „Homematic(IP) Local“, nur lesen): Kopplung Wandthermostat/Heizkörper, Fensterpause der CCU überlassen, Hinweise bei fehlenden Verknüpfungen oder freien Aktor-Kanälen; Lichtwerk erkennt Leuchten, die ein Melder oder Taster direkt schaltet (nicht „von Hand“, Warnung bei doppeltem Schalten) |
-| Batterie-Warnung | Hauswerk › Einstellungen › Benachrichtigungen | Batterie-Sensoren an den Geräten von Thermostaten, Fensterkontakten und Raumsensoren; unter X % Hinweis unter der Glocke und auf Wunsch Nachricht |
+| Batterie-Warnung | Wartung, Einstellungen › Benachrichtigungen | Laut Battery Notes: Aufgabe „Batterie wechseln“ in der Wartung (mit Batterietyp und „Gewechselt“) und auf Wunsch Nachricht; Hauswerk erkennt den Wechsel auch selbst |
 
 ## Vorrang der Betriebsarten
 
@@ -189,16 +163,6 @@ Danach kann **Warm genug** einen Raum noch abschalten (außer beim Boost).
 - **Abwesend** senkt nur ab und hebt nie an.
 - Thermostate, die vom Nutzer ausgeschaltet wurden (`off`), lässt Hauswerk in Ruhe.
 - Thermostate, die Hauswerk wegen eines offenen Fensters ausgeschaltet hat, schaltet es danach wieder in den vorherigen Modus, auch nach einem Neustart.
-
-## Entitäten
-
-| Entität | Inhalt |
-|---|---|
-| `switch.hauswerk_urlaub` | Urlaub an/aus, für Automationen |
-| `switch.hauswerk_gaste` / `switch.hauswerk_party` / `switch.hauswerk_entkalken` | Gäste, Party, Entkalkungsschutz |
-| `switch.hauswerk_<raum>_automatik` | Automatik des Raums |
-| `sensor.hauswerk_<raum>_soll` | Solltemperatur, Attribute: Betriebsart, Raumtemperatur, Luftfeuchte, Fenster offen, heizt |
-| `sensor.hauswerk_<raum>_heizdauer_heute` | Heizminuten heute |
 
 # Modul Rollwerk
 
@@ -214,6 +178,7 @@ Rollläden mit **Profilen** nach dem Vorbild der [Cover Control Automation (CCA)
 - **Assistent „Rollladen hinzufügen“:** Rollläden wählen, Richtung am Kompass, Kontakte (im Bereich gefunden), Raum-Art und Sonnenschutz – passendes Profil wird vorgeschlagen oder neu angelegt (Name frei wählbar).
 - **Tagesleiste:** je Profil und Rollladen – heute öffnen, Beschattung möglich, schließen – und „Als Nächstes“.
 - **Je Rollladen:** Profil, Raum aus Heizwerk (automatisch über den Bereich), Kontakte (aus dem Heizwerk-Raum: Türen = ganz offen, Fenster = gekippt – oder eigene), Automatik und Sturmschutz an/aus. Die Raumtemperatur aus Heizwerk zählt beim Sonnenschutz als Innentemperatur.
+- **Garagentore:** eigene Kachel mit Tor-Bild in der Größe der Rollläden, Öffnung in %, „offen seit“ und ⚠ solange offen; ein Tipp zeigt Kontakt, Taster und die Fahrten der letzten 7 Tage. Tore ohne eigene Stellung lassen sich mit einer Template-Vorlage (Taster + Kontakt + Fahrzeit) als `cover` mit Lage in % einbinden.
 - **Sturmschutz:** ab der Sturmgrenze aus Hauswerk › Wetter hoch, Ende nach 15 Min. unter 80 %; Böen vom Wetterdienst oder dem Böen-Sensor unter Hauswerk › Wetter.
 - **Nach Neustart:** nichts, verpasste Wechsel nachholen oder immer auf Sollstellung.
 
@@ -234,6 +199,9 @@ Zeigt, woher der Strom kommt und wohin er fließt (Kraftwerk › Energiefluss):
 - **Solar-Prognose** aus dem Energie-Dashboard (z. B. Forecast.Solar): Stundenbalken mit Grundlast-Linie und „Heute ab 11 Uhr ca. 1,8 kW Überschuss“.
 - **Grundlast** (Verlauf): niedrigster Verbrauch nachts, Kosten im Jahr, welche Verbraucher dazu beitragen.
 - **Akku-Rest:** gespeicherte Energie und „reicht bis ca. 04:30“ – rot, wenn er vor Sonnenaufgang leer ist.
+- **Fertig-Erkennung:** Waschmaschine, Trockner, Spülmaschine & Co. an einer Steckdose mit Messung – Hauswerk lernt das Muster je Gerät, meldet „fertig“ mit Dauer und kWh (Knöpfe „Ausgeräumt“, „Läuft noch“) und zeigt auf der Startseite „fertig um …“.
+- **Steuern:** Überschuss nutzen („laufen lassen“ mit Mindestlaufzeit oder „einmal starten“ für Spülmaschine & Co.), Standby nachts aus, Akku-Reserve vor schlechter Solar-Prognose.
+- **Wächter:** Stromfresser (z. B. Kühlschrank mit vereister Dichtung), gestiegene Grundlast, Wechselrichter liefert nichts, Akku wird nicht mehr voll, Zähler sendet nicht.
 
 # Modul Lichtwerk
 
@@ -248,7 +216,7 @@ Licht mit **Profilen** nach dem Vorbild des Blueprints [🔆 Smart Light](https:
 - **Tageszeiten:** je Profil Szenen ab Uhrzeit mit eigener Helligkeit und Farbtemperatur (z. B. Morgen kühl, Abend warm, Nacht gedimmt) – in der Tagesleiste farbig; beim Wechsel wird übergeblendet.
 - **Ansicht „Räume“:** je Raum eine Kachel mit allen an/aus, den Leuchten als Zeilen und einem gemeinsamen Profil für den Raum.
 - **Bericht** (Lichtwerk › Bericht): Brenndauer je Leuchte und Tag (7 Tage), Energie aus der Messung am Gerät oder der eingetragenen Leistung, wie oft von Hand geschaltet; **Vorschläge** wie „Profil „Abendlicht“: 4× von Hand eingeschaltet, im Mittel 20 Min. vor dem Plan – früher einschalten?“ oder „brennt 6 Std. am Tag – Bewegungsmelder?“.
-- **Gerätezustand:** Batterie schwach, Funk schwach und „schaltet nicht“ (Lichtwerk prüft 30 s nach jedem Befehl) – an der Kachel, unter der Glocke und im Protokoll.
+- **Gerätezustand:** Funk schwach und „schaltet nicht“ (Lichtwerk prüft 30 s nach jedem Befehl) – an der Kachel, unter „Zu tun“ und im Protokoll; „n nicht erreichbar“ öffnet die Liste mit „seit wann“. Schwache Batterien stehen in der Wartung.
 - **Ablauftimer:** Licht über Bewegungsmelder zeigt „aus in 0:42“ – bei HmIP-Direktverknüpfungen mit der Einschaltdauer aus der CCU, nach einigen Schaltungen mit der gelernten tatsächlichen Zeit.
 - **Vorrang:** Automatik aus › Pause-Schalter › von Hand (Automatik wartet bis zum nächsten Wechsel oder eine feste Zeit) › niemand zu Hause (aus; im Urlaub optional Anwesenheits-Simulation mit zufälligen Zeiten) › Bewegung › Profil. Die Ursache steht an jeder Kachel.
 - **Vorlagen:** Abendlicht, Außenlicht, Flur mit Bewegung, Fernsehlicht, Deko/Weihnachten, Morgenlicht.
@@ -265,29 +233,73 @@ Wachwerk findet die Sicherheitsgeräte selbst (Einstellungen › Wachwerk, dort 
 - **Türen & Tore:** Hinweis, wenn länger offen als eingestellt; beim Verlassen des Hauses ein **Check**, was noch offen (Türen, Fenster aus Heizwerk) oder an ist (Lichter aus Lichtwerk).
 - **Alarmanlage** (ohne Code, z. B. Alarmo): scharf abwesend / zu Hause / Nacht oder unscharf – auf der Seite und als Wand-Kachel.
 - **Klingel:** Nachricht mit Kamerabild, Zähler der Woche.
+- **Sicherheits-Check:** Admins ohne Zwei-Faktor, alte Zugangstoken, Fernzugriff, Cloud-Integrationen mit lokaler Alternative, Sicherheits-Updates, Backup-Alter – dazu eine Checkliste zum Abhaken.
+
+# Modul Beetwerk
+
+- **Mähroboter:** Start, Pause, Station, Feierabend und Winterpause; Mähpause bei Regen, nassem Boden, Frost und während der Bewässerung; „Garten belegt“ für Grillabende.
+- **Bewässerung:** Ventile, Bodenfeuchte und Smart Irrigation; Alarm, wenn ein Ventil zu lange offen ist.
+- **Verschleiß:** Messer, Begrenzungsdraht, WLAN, Akku und Feuchte als Wartung bzw. Ticket.
+
+# Modul Putzwerk
+
+- **Saugroboter mit Garage:** Räume von der Karte mit Ampel (wann zuletzt gereinigt), Raumreinigung in gewählter Reihenfolge und Anzahl, Garage vor dem Start öffnen und danach schließen.
+- **Verbrauchsmaterial** (Bürsten, Filter, Sensoren) als Wartung mit „Erledigt“, das den Zähler im Gerät zurücksetzt.
+
+# Modul Netzwerk
+
+Für die FRITZ!Box (Integration „FRITZ!Box Tools“) und QNAP-NAS.
+
+- **Geräte:** nach Heim- und Gastnetz, WLAN-Band oder LAN, Repeater, zuletzt online, zugehöriges Gerät in Home Assistant; neue Geräte mit „Kenne ich“, verschwundene Geräte, Internetzugang je Gerät.
+- **Internet:** Ausfälle der letzten 30 Tage, Durchsatz 24 Std./7 Tage.
+- **NAS & Backups:** Volumes mit „voll in …“, Plattenzustand und Temperaturen, Backups von Home Assistant je Ziel.
 
 # Modul Druckwerk
 
 Für 3D-Drucker von Bambu Lab mit der Integration „Bambu Lab“ (HACS). Unter Einstellungen › Druckwerk den Sensor „Druckstatus“ des Druckers und seine Steckdose wählen; alles Übrige findet Druckwerk am Gerät (auch das AMS).
 
-- **Drucker:** Fortschrittsring, Schicht, fertig um, Restzeit, Gewicht, Strom bisher; Düse, Bett und Druckraum mit Ziel; Kamera bzw. Titelbild; Druckraumlicht und Steckdose. Pause und Abbrechen nur, wenn die Integration dafür Knöpfe hat (nicht bei Bambu-Cloud mit Autorisierung).
-- **Filament:** AMS-Slots mit Farbe, Typ, Restmenge und „in Benutzung“, Feuchte-Ampel mit Grenze, Trocknung mit Restzeit.
-- **Verlauf:** 30 Tage (Drucke, Erfolgsquote, Stunden, Filament, Strom, Kosten, Bereitschaft), jeder Druck mit Dauer, Gewicht, kWh und € (Strompreis aus dem Energie-Dashboard, Filament je kg einstellbar), Wartung nach Druckstunden mit „Erledigt“.
-- **Nachrichten:** fertig mit Titelbild, Fehler (HMS, Druckfehler), abgebrochen, vom Drucker angehalten (z. B. Filament leer), AMS zu feucht, Filament fast leer, Wartung fällig; Live-Kachel auf dem iPhone während des Drucks.
-- **Steckdose aus nach dem Druck** (auf Wunsch): sobald Düse und Bett unter der Grenze sind (Standard 40 °C) und die Wartezeit um ist – nie während Druck, Pause oder Trocknung.
+- **Drucker:** Fortschrittsring, Schicht, fertig um, Restzeit, Gewicht, Strom bisher; Düse, Bett und Druckraum mit Ziel; Kamera bzw. Titelbild; Druckraumlicht und Steckdose. Pause und Abbrechen nur, wenn die Integration dafür Knöpfe hat (LAN-Entwicklermodus; nicht bei Bambu-Cloud mit MQTT-Verschlüsselung).
+- **Filament:** AMS-Slots mit Farbe, Typ, Restmenge und „in Benutzung“, Feuchte-Ampel, Trocknung mit Restzeit.
+- **Spulen und Lager:** jede Bambu-Spule am RFID-Chip erkannt – Rest in Gramm, verbrauchtes Filament und Zahl der Drucke je Spule (mehrfarbige Drucke nach Rückgang des Rests aufgeteilt). Originalverpackte Spulen mit Anzahl im Lager; „Bald leer“ zeigt Ersatz im Lager oder „nachkaufen“.
+- **Verlauf:** 30 Tage (Drucke, Erfolgsquote, Stunden, Filament, Strom, Kosten, Bereitschaft), jeder Druck mit Dauer, Gewicht je Spule, kWh, € und Zeitraffer; Wartung nach Druckstunden mit „Erledigt“.
+- **Nachrichten:** fertig mit Titelbild, Fehler, abgebrochen, vom Drucker angehalten (z. B. Filament leer), AMS zu feucht, Filament fast leer, Wartung fällig; Live-Kachel auf dem iPhone während des Drucks.
+- **Steckdose aus nach dem Druck** (auf Wunsch): sobald Düse und Bett abgekühlt sind – nie während Druck, Pause oder Trocknung. Solange die Steckdose aus ist, meldet die Wartung die Entitäten des Druckers nicht als „nicht verfügbar“.
 
 # Hausdienste
 
-- **Wartung** (eigener Bereich, Widget, unter „Mehr“): Aufgaben aus Vorlagen oder eigene – fällig nach **Intervall**, nach **Saison** (z. B. Gartenwasser abstellen im Okt/Nov) oder nach **Nutzung** (Durchläufe der Fertigerkennung, Betriebsstunden, Zählerstand). Je Aufgabe Raum, **zuständige Person** (Erinnerung nur an ihr Handy), **Gerät** (Modell, Kaufdatum, Garantie, Ersatzteil, Anleitung) und **Fachbetrieb** („Termin vereinbaren“ mit Telefonnummer, Termin landet im gewählten Kalender, Erinnerung am Tag). Beim Erledigen optional Notiz, Kosten, Messwert (z. B. Anlagendruck) und Foto; Kosten je Jahr. Automatisch dabei: schwache Batterien, Melder am Lebensende, Verschleiß des Mähers, **aus Meldungen** (Heizkörper blieb kalt → entlüften, Kühlschrank braucht mehr Strom → abtauen) und auslaufende Garantien.
-- **Wartung aus den Geräten:** Hauswerk findet Verschleiß und Verbrauchsmaterial in Home Assistant – Bürsten, Filter und Sensoren von Saugrobotern, Messer von Mährobotern, Salz/Klarspüler, Entkalken, Batterien je Gerät (auch mit Battery Notes) – und legt je Gerät eine Aufgabe an; „Erledigt“ drückt den Knopf zum Zurücksetzen im Gerät, wenn es einen gibt.
-- **In Home Assistant:** Aufgabenliste `todo.hauswerk_wartung` (fällig in 30 Tagen; abhaken = erledigt, neue Einträge = einmalige Aufgaben, auch mit Assist) und Kalender `calendar.hauswerk_wartung` mit allen Fälligkeiten und Terminen.
-- **Wochenbericht:** einmal pro Woche (Standard Sonntag 18:00) je Modul eine Zeile – Heizstunden und Lüften, Energie aus dem Energie-Dashboard, Licht, Mähen, Klingel und Warnungen, fällige Wartung. Vorschau und „Jetzt senden“ im Fenster.
+## Wartung und Tickets
+
+- **Aufgaben** aus Vorlagen oder eigene – fällig nach **Intervall**, **Saison**, **Termin** oder **Nutzung** (Durchläufe der Fertig-Erkennung, Betriebsstunden, Zählerstand). Je Aufgabe Raum, zuständige Person, Gerät (Modell, Kaufdatum, Garantie, Ersatzteil, Anleitung) und Fachbetrieb mit „Termin vereinbaren“. Beim Erledigen Notiz, Kosten, Messwert und Foto; Kosten je Jahr.
+- **Automatisch:** schwache Batterien (Battery Notes), Verbrauchsmaterial aus den Geräten (Saug- und Mähroboter, Spülmaschine …), Melder am Lebensende, Garantie-Ende, Updates, Technik-Prüfung (nicht verfügbare Entitäten, fehlende Aktionen in Automationen, Skripten und Dashboards, gestörte Integrationen, Rechner).
+- **Tickets** für Störungen, die Hauswerk findet (Heizkörper bleibt kalt, Gerät offline, Integration gestört, Mäher-Verschleiß), und für eigene Meldungen mit Ort-Vorauswahl: Status **Offen · In Arbeit · Wartet · Erledigt**, zuständige Person, Verlauf mit Notizen und Kosten. Tritt ein Problem binnen 30 Tagen wieder auf, öffnet sich das alte Ticket („2× aufgetreten“, ab dem 3. Mal „Fachmann fragen?“). „Wartet“ stellt die Erinnerung ruhig. Nachricht nur bei neuen oder wieder geöffneten Tickets.
+- **„Erledigt“ auf der Startseite** stellt den Punkt auch in der Wartung zurück.
+- **In Home Assistant:** Aufgabenliste `todo.hauswerk_wartung` und Kalender `calendar.hauswerk_wartung`.
+
+## Briefing, Berichte und Kalender
+
+- **Morgen-Briefing:** eine Nachricht zur gewählten Uhrzeit (Werktag/Wochenende getrennt) mit bis zu 6 Zeilen aus Warnungen, Wetter, Terminen und **Geburtstagen**, Heizung und Fenstern, Strom und Geräten, Müll und Wartung, Garten, Putzen und Technik.
+- **Wochenbericht** (Standard Sonntag 18:00) je Modul eine Zeile, auf Wunsch von einer KI formuliert; **Jahresrückblick**.
+- **Tagesablauf:** was Hauswerk heute noch tut (Rollläden, Licht, Heizen, Mähen …), mit „Auslassen“ für heute.
+- **Geburtstage, Hochzeits- und Todestage** aus einem Kalender mit eigenem Symbol und Alter. Dienst `hauswerk.kalender_jaehrlich` fasst einzelne ganztägige Termine zu jährlichen Serien zusammen.
+
+# Entitäten und Dienste
+
+| Entität / Dienst | Inhalt |
+|---|---|
+| `switch.hauswerk_urlaub` | Urlaub an/aus (von Hand), für Automationen |
+| `switch.hauswerk_gaste` / `switch.hauswerk_party` / `switch.hauswerk_eco_erzwingen` / `switch.hauswerk_entkalken` | Gäste, Party, Eco erzwingen, Entkalkungsschutz |
+| `switch.hauswerk_<raum>_automatik` | Automatik des Raums |
+| `sensor.hauswerk_<raum>_soll` | Solltemperatur, Attribute: Betriebsart, Raumtemperatur, Luftfeuchte, Fenster offen, heizt, manuell bis |
+| `sensor.hauswerk_<raum>_heizdauer_heute` | Heizminuten heute |
+| `sensor.hauswerk_leistung` | Leistung des Hauses (Kraftwerk) |
+| `todo.hauswerk_wartung` / `calendar.hauswerk_wartung` | Wartung als Aufgabenliste und Kalender |
+| `hauswerk.kalender_jaehrlich` | Einzelne ganztägige Termine eines Kalenders zu Jahresserien zusammenfassen (`probe: true` = nur berichten) |
 
 # Aufbau des Projekts
 
 ```
 custom_components/hauswerk/
-  __init__.py       Einstieg, Panel, Module (hass.data["hauswerk"]: "log", "haus", "heizen", "rollwerk", "kraftwerk", "lichtwerk")
+  __init__.py       Einstieg, Panel, Module (hass.data["hauswerk"]: "log", "haus", "heizen", "rollwerk", "kraftwerk", "lichtwerk", …)
   core.py           Hauswerk-Kern für alle Module: Anwesenheit, Urlaub (auch Kalender), Wetter (Frost-Vorhersage),
                     Benachrichtigungen mit Ruhezeit, Darstellung, Widgets, Berechtigungen (config/.storage/hauswerk.haus)
   logic.py          Modul Heizwerk: Regel-Logik ohne Home-Assistant-Abhängigkeit (getestet)
@@ -297,6 +309,8 @@ custom_components/hauswerk/
   kraftwerk.py      Modul Kraftwerk: Sensoren für den Energiefluss (config/.storage/hauswerk.kraftwerk)
   light_logic.py    Modul Lichtwerk: Regel-Logik (Auslöser, Vorausrechnung, Nachtlicht, Vorrang), getestet
   lichtwerk.py      Modul Lichtwerk: Lichter und Profile (config/.storage/hauswerk.lichtwerk)
+  beetwerk.py, wachwerk.py, putzwerk.py, druckwerk.py, netzwerk_modul.py   weitere Module
+  dienste.py        Hausdienste: Wartung, Wochenbericht, Briefing (briefing.py), Tickets (tickets.py), Kalender (kalender.py)
   diagnostics.py    Diagnose-Download (Geräte & Dienste › Hauswerk › Diagnose herunterladen)
   api.py            WebSocket-Befehle fürs Panel (hauswerk/heizen/get, /subscribe, /room/save …, hauswerk/log/get, /subscribe, hauswerk/notify/test)
   sensor.py, switch.py, entity.py
@@ -318,4 +332,8 @@ Tests: `pip install pytest`, dann im Projektordner `python -m pytest tests` (Hom
 
 Vorschau: `dev/vorschau.html` direkt im Browser öffnen. Alle Daten sind erfunden, Speichern wirkt nur bis zum Neuladen.
 
-Speicher: zentrale Einstellungen in `config/.storage/hauswerk.haus`, Daten des Moduls Heizwerk in `config/.storage/hauswerk.heizen`. Beim ersten Start mit 0.18 übernimmt der Kern Anwesenheit, Urlaub, Wetter, Darstellung, Widgets und Berechtigungen automatisch aus den bisherigen Heizwerk-Einstellungen.
+Speicher: alle Daten in `config/.storage/hauswerk.*` (Kern `hauswerk.haus`, Heizwerk `hauswerk.heizen`, je Modul eine eigene Datei).
+
+## Mitmachen
+
+Fehler und Wünsche bitte als [Issue](https://github.com/MaZoresu/Hauswerk/issues). Bei jedem Push laufen Tests, hassfest und die HACS-Prüfung (Workflow „Prüfen“).
