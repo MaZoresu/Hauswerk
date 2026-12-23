@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.131";
+const VERSION = "2026.12.132";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3681,6 +3681,22 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Startseite Minimal Control: Kopf (Zeit, Wetter, Anwesenheit, Sicherheit, Licht, Warnungen), Bereiche, Räume nach Stockwerk. */
+  /** Himmel hinter Uhr und Begrüßung: Tageszeit aus dem Sonnenstand, Wetter aus der Wetter-Entität. */
+  _sky() {
+    const sunId = this._data?.settings?.sun_entity || "sun.sun";
+    const sun = this._hass?.states?.[sunId];
+    const el = Number(sun?.attributes?.elevation);
+    const rising = sun?.attributes?.rising;
+    const h = new Date().getHours();
+    const ph = isFinite(el) ? (el < -6 ? "night" : el < 8 ? (rising ?? h < 12 ? "dawn" : "dusk") : "day") : h < 6 || h >= 21 ? "night" : h < 9 ? "dawn" : h >= 17 ? "dusk" : "day";
+    const id = this._data?.settings?.weather_entity || Object.keys(this._hass?.states || {}).find((e) => e.startsWith("weather."));
+    const c = String(this._hass?.states?.[id]?.state || "");
+    const wx = /snow/.test(c) ? "snow" : /rain|pour|hail|lightning-rainy/.test(c) ? "rain" : /fog/.test(c) ? "fog" : /cloudy|partly/.test(c) ? (c === "partlycloudy" ? "part" : "clouds") : "clear";
+    const clouds = ["part", "clouds", "rain", "snow"].includes(wx) ? `<i class="cl c1"></i><i class="cl c2"></i>${wx !== "part" ? `<i class="cl c3"></i>` : ""}` : "";
+    const html = `<span class="mc-sky" aria-hidden="true">${ph === "night" && ["clear", "part"].includes(wx) ? `<i class="stars"></i>` : ""}${ph === "day" && ["clear", "part"].includes(wx) ? `<i class="sunb"></i>` : ""}${clouds}${wx === "rain" || wx === "snow" ? `<i class="pr ${wx}"></i>` : ""}${wx === "fog" ? `<i class="fog"></i>` : ""}</span>`;
+    return { cls: `sky sky-${ph} wx-${wx}`, html };
+  }
+
   /** Urlaub für die Startseite: läuft er (bis wann, woher) oder beginnt er in den nächsten 3 Tagen? */
   _vacInfo() {
     const st = this._status || {}, set = this._data?.settings || {};
@@ -3735,7 +3751,8 @@ class HauswerkPanel extends HTMLElement {
     const seen = new Set();
     const warn = this._hints().filter((h) => h.lvl === "warn").filter((h) => { const k = String(h.text); if (seen.has(k) || [...secTxt].some((t) => k.includes(t) || t.includes(k))) return false; seen.add(k); return true; });
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
-    const head = `<section class="mc-head">
+    const sky = this._sky();
+    const head = `<section class="mc-head ${sky.cls}">${sky.html}
       <div class="mc-hr"><div class="mc-clock"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
 </div>
       <p class="mc-greet">${esc(this._greeting(wws))}</p>
@@ -3831,6 +3848,14 @@ class HauswerkPanel extends HTMLElement {
     const nowS = Date.now() / 1000;
     const apRun = (kwS.kw_appliances || []).map((c) => ({ c, a: apSt[c.id] })).filter((x) => x.a?.state === "running" && x.a.run?.eta && x.a.run.start)
       .sort((x, y) => x.a.run.eta - y.a.run.eta)[0];
+    // Bewegung, wenn etwas läuft (ruht sonst; bei „Bewegung reduzieren“ ganz aus)
+    const flowNow = this._kwFlow?.() || {};
+    for (const m of mods) {
+      if (m.tab === "kwflow" && flowNow.solar > 20) m.anim = `<span class="mc-anim sunflow" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
+      if (m.tab === "kwflow" && apRun) m.anim = (m.anim || "") + `<span class="mc-anim drum" aria-hidden="true"><ha-icon icon="mdi:washing-machine"></ha-icon></span>`;
+      if (m.tab === "garden" && /mäht|mows|mowing/i.test(String(m.val))) m.anim = `<span class="mc-anim rover" aria-hidden="true"><ha-icon icon="mdi:robot-mower-outline"></ha-icon></span>`;
+      if (m.tab === "vacuum" && m.val === "saugt") m.anim = `<span class="mc-anim rover" aria-hidden="true"><ha-icon icon="mdi:robot-vacuum"></ha-icon></span>`;
+    }
     for (const m of mods) {
       if (m.tab === "kwflow" && (kwS.kw_home || kwS.kw_grid)) m.spark = [kwS.kw_home || kwS.kw_grid, "var(--mc-power)"];
       if (m.tab === "kwflow" && apRun) {
@@ -3839,7 +3864,7 @@ class HauswerkPanel extends HTMLElement {
       }
     }
     const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""}" style="--mc:${m.c}" ${m.pop ? `data-action="pop-open" data-pop="${m.pop}"` : `data-action="tab" data-tab="${m.tab}"`} title="${m.name}" aria-label="${m.name}">
-      ${m.logo ? `<span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span>` : `<span class="mc-corner badge" aria-hidden="true"><ha-icon icon="${m.icon}"></ha-icon></span>`}<b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small>${m.spark ? this._spark(m.spark[0], m.spark[1]) : ""}${m.prog ? `<span class="mc-prog" role="progressbar" aria-valuenow="${m.prog[0]}" aria-label="${esc(m.prog[1])}" title="${esc(m.prog[1])}" style="--p:${m.prog[0]}%${m.prog[2] ? `;--pc:${m.prog[2]}` : ""}"><i></i></span>` : ""}</button>`).join("");
+      ${m.anim || ""}${m.logo ? `<span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span>` : `<span class="mc-corner badge" aria-hidden="true"><ha-icon icon="${m.icon}"></ha-icon></span>`}<b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small>${m.spark ? this._spark(m.spark[0], m.spark[1]) : ""}${m.prog ? `<span class="mc-prog" role="progressbar" aria-valuenow="${m.prog[0]}" aria-label="${esc(m.prog[1])}" title="${esc(m.prog[1])}" style="--p:${m.prog[0]}%${m.prog[2] ? `;--pc:${m.prog[2]}` : ""}"><i></i></span>` : ""}</button>`).join("");
     // Räume, nach Stockwerk gruppiert
     const rooms = this._mcRooms();
     const loose = this._mcRooms(true).filter((x) => !x.name);
@@ -3862,7 +3887,7 @@ class HauswerkPanel extends HTMLElement {
       const val = rs.room_temp != null ? `${em ? "≈" : ""}${fmt(rs.room_temp)}°` : em ? "–" : x.lights.length ? (lo ? `${lo} an` : "aus") : cp.length ? `${fmt(avg(cp), 0)} %` : "–";
       const sub = [em ? "Notbetrieb" : "", rs.humidity != null ? `${fmt(rs.humidity, 0)} %` : "", rs.target != null ? `Soll ${fmt(rs.target)}°` : "", rs.room_temp == null && x.lights.length ? `${x.lights.length} ${x.lights.length === 1 ? "Licht" : "Lichter"}` : ""].filter(Boolean).join(" · ");
       return `<button class="mc-tile mc-room ${lo || rs.heating ? "on" : ""} ${em ? "emerg" : ""}" data-action="pop-open" data-pop="mcroom:${esc(x.name)}"${em ? ` title="${esc(this._emergText(em))}"` : ""}>
-        <span class="mc-rh"><ha-icon class="mc-ri" icon="${icon}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${t}"></ha-icon>`).join("")}</span></span>
+        <span class="mc-rh"><ha-icon class="mc-ri" icon="${icon}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${t}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(x.name)}</span><b class="mc-v">${val}</b>${sub ? `<small>${esc(sub)}</small>` : ""}${x.room?.temp_sensor && rs.room_temp != null && !em ? this._spark(x.room.temp_sensor, "var(--mc-heat)") : ""}</button>`;
     };
     const floors = [...new Set(rooms.map((x) => x.fl.floor))];
@@ -4879,7 +4904,7 @@ class HauswerkPanel extends HTMLElement {
       if (em) flags.unshift(["mdi:thermometer-alert", "var(--mc-warn)", this._emergText(em)]);
       const diff = s.room_temp != null && s.target != null ? s.room_temp - s.target : null;
       return `<button class="mc-tile mc-heat-t ${s.heating ? "on" : ""} ${mode === "aus" ? "off" : ""} ${em ? "emerg" : ""}" style="--mc:var(--mc-heat); --mm:${m.c}" data-action="room-quick" data-id="${room.id}"${em ? ` title="${esc(this._emergText(em))}"` : ""}>${em ? `<span class="em-badge">Notbetrieb</span>` : ""}
-        <span class="mc-rh"><ha-icon class="mc-ri" icon="${esc(roomIcon(room))}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
+        <span class="mc-rh"><ha-icon class="mc-ri" icon="${esc(roomIcon(room))}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(room.name)}</span>
         <span class="mc-ht"><b class="mc-v">${em && s.room_temp != null ? "≈" : ""}${fmt(s.room_temp)}°</b><span class="mc-soll ${diff != null && diff <= -0.5 ? "low" : ""}">${s.target != null ? `${fmt(s.target)}°` : "–"}</span></span>
         <small class="mc-mode"><i></i>${em ? `<b class="em-t">${em.fallback === "fixed" ? "feste 19 °C" : "Wert vom Thermostat"}</b>` : esc(s.mode_label || "Automatik aus")}${!em && info?.text && !String(info.text).startsWith(s.mode_label || "") ? ` · ${esc(info.text)}` : ""}</small>
@@ -6239,7 +6264,7 @@ class HauswerkPanel extends HTMLElement {
       // subHtml ist schon HTML (Ablauftimer mit live laufender Restzeit), alles andere wird maskiert
       const subHtml = b ? "nicht erreichbar" : isOn && l.ls.off ? this._lwOffTxt(l.ls.off) : esc(l.cfg.auto === false ? "kein Profil" : l.ls.reason || this._lwProfName(l.cfg.profile));
       const lamp = `<button class="mc-lamp ${isOn ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>`;
-      const fl = flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${esc(t)}"></ha-icon>`).join("");
+      const fl = flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("");
       if (T)
         return `<div class="mc-tile mc-lw-r ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
         ${lamp}<span class="mc-lw-tx"><span class="mc-n"><span class="mc-nt">${esc(this._lwNameRoom(l))}</span>${fl ? `<span class="mc-fl">${fl}</span>` : ""}</span>
@@ -6248,7 +6273,7 @@ class HauswerkPanel extends HTMLElement {
         ${dim && isOn ? `<span class="mc-lbar"><i style="width:${pct ?? 0}%"></i></span>` : ""}</div>`;
       return `<div class="mc-tile mc-lw-t ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
         <span class="mc-rh"><button class="mc-lamp ${isOn ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>
-          <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
+          <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(this._lwNameRoom(l))}</span>
         <b class="mc-v">${b ? "–" : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
         <small class="mc-auto"><span>${subHtml}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small>
@@ -20079,6 +20104,56 @@ span.mc-chip { cursor:default; }
 .mc-vac-tx { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; } .mc-vac-tx b { font-size:17px; } .mc-vac-tx b em { font-style:normal; font-weight:600; color:var(--muted); }
 .mc-vac-tx small { color:var(--muted); font-size:13px; } .mc-vac-go { color:var(--muted); flex:none; } .mc-chip.vac { color:#059669; border-color:color-mix(in srgb, #34d399 50%, transparent); background:color-mix(in srgb, #34d399 14%, transparent); }
 .mc-side .mc-vac { margin:10px 0; }
+/* Lebhafter: Himmel hinter Uhr und Begrüßung */
+:host([mc]) .mc-head.sky { position:relative; isolation:isolate; overflow:hidden; border-radius:22px; padding:16px 18px 14px; margin-bottom:6px; }
+.mc-head.sky > *:not(.mc-sky) { position:relative; z-index:1; }
+.mc-sky { position:absolute; inset:0; z-index:0; pointer-events:none; transition:background 2s; }
+.sky-day .mc-sky { background:linear-gradient(170deg, #7cc0f5 0%, #b9e0fb 55%, #eaf6ff 100%); }
+.sky-dawn .mc-sky { background:linear-gradient(170deg, #f7a8b8 0%, #fbcf9f 50%, #fdf0d8 100%); }
+.sky-dusk .mc-sky { background:linear-gradient(170deg, #5b4b9a 0%, #e9738a 55%, #f9b67a 100%); }
+.sky-night .mc-sky { background:linear-gradient(170deg, #0b1530 0%, #1c2a5a 60%, #2d3f78 100%); }
+.wx-clouds.sky-day .mc-sky, .wx-rain.sky-day .mc-sky, .wx-snow.sky-day .mc-sky, .wx-fog.sky-day .mc-sky { background:linear-gradient(170deg, #9fb3c6 0%, #c9d6e2 60%, #e8eef4 100%); }
+.wx-rain.sky-night .mc-sky, .wx-clouds.sky-night .mc-sky, .wx-snow.sky-night .mc-sky { background:linear-gradient(170deg, #151b2b 0%, #283247 100%); }
+.sky-night, .sky-dusk { --mc-sky-fg:#f8fafc; } .sky-day, .sky-dawn { --mc-sky-fg:#0f172a; }
+.mc-head.sky .mc-clock b, .mc-head.sky .mc-clock small, .mc-head.sky .mc-greet { color:var(--mc-sky-fg); }
+.mc-head.sky .mc-clock small, .mc-head.sky .mc-greet { opacity:.85; }
+.mc-head.sky .mc-chip { background:color-mix(in srgb, #fff 70%, transparent); backdrop-filter:blur(6px); }
+:host([mc]) .mc-head.sky-night .mc-chip, :host([mc]) .mc-head.sky-dusk .mc-chip { background:rgba(15,23,42,.42); color:#f8fafc; border-color:rgba(255,255,255,.22); }
+:host([mc]) .mc-head.sky-night .mc-chip span, :host([mc]) .mc-head.sky-dusk .mc-chip span, :host([mc]) .mc-head.sky-night .mc-chip ha-icon, :host([mc]) .mc-head.sky-dusk .mc-chip ha-icon { color:#f8fafc; }
+.wx-rain.sky-dusk .mc-sky, .wx-clouds.sky-dusk .mc-sky, .wx-snow.sky-dusk .mc-sky { background:linear-gradient(170deg, #3b3a63 0%, #7a5d7e 60%, #b07f7a 100%); }
+.mc-sky .sunb { position:absolute; right:8%; top:-30px; width:120px; height:120px; border-radius:50%; background:radial-gradient(circle, #fff6c4 0%, #ffd86b 35%, rgba(255,216,107,0) 70%); animation:mcSun 8s ease-in-out infinite; }
+@keyframes mcSun { 50% { transform:scale(1.08); opacity:.9; } }
+.mc-sky .stars { position:absolute; inset:0; background-image:radial-gradient(1.5px 1.5px at 12% 22%, #fff 50%, transparent), radial-gradient(1px 1px at 28% 64%, #fff 50%, transparent), radial-gradient(1.5px 1.5px at 47% 18%, #fff 50%, transparent), radial-gradient(1px 1px at 63% 48%, #fff 50%, transparent), radial-gradient(1.5px 1.5px at 78% 26%, #fff 50%, transparent), radial-gradient(1px 1px at 90% 70%, #fff 50%, transparent), radial-gradient(1px 1px at 36% 86%, #fff 50%, transparent), radial-gradient(1px 1px at 84% 10%, #fff 50%, transparent); animation:mcTwinkle 5s ease-in-out infinite alternate; }
+@keyframes mcTwinkle { from { opacity:.55; } to { opacity:1; } }
+.mc-sky .cl { position:absolute; height:46px; width:150px; border-radius:50px; background:rgba(255,255,255,.75); filter:blur(6px); animation:mcCloud linear infinite; }
+.sky-night .mc-sky .cl, .sky-dusk .mc-sky .cl { background:rgba(200,210,230,.25); }
+.mc-sky .cl.c1 { top:12%; animation-duration:70s; animation-delay:-20s; } .mc-sky .cl.c2 { top:48%; width:200px; animation-duration:95s; animation-delay:-60s; opacity:.8; } .mc-sky .cl.c3 { top:70%; width:120px; animation-duration:80s; animation-delay:-5s; opacity:.7; }
+@keyframes mcCloud { from { transform:translateX(-220px); } to { transform:translateX(110vw); } }
+.mc-sky .pr { position:absolute; inset:-20% 0 0 0; }
+.mc-sky .pr.rain { background-image:repeating-linear-gradient(105deg, rgba(255,255,255,0) 0 14px, rgba(120,160,210,.55) 14px 15px, rgba(255,255,255,0) 15px 31px); background-size:100% 60px; animation:mcRain .7s linear infinite; }
+@keyframes mcRain { to { background-position:-16px 60px; } }
+.mc-sky .pr.snow { background-image:radial-gradient(2.5px 2.5px at 10% 10%, #fff 60%, transparent), radial-gradient(2px 2px at 30% 40%, #fff 60%, transparent), radial-gradient(3px 3px at 55% 20%, #fff 60%, transparent), radial-gradient(2px 2px at 75% 55%, #fff 60%, transparent), radial-gradient(2.5px 2.5px at 90% 15%, #fff 60%, transparent); background-size:220px 160px; animation:mcSnow 9s linear infinite; }
+@keyframes mcSnow { to { background-position:40px 160px; } }
+.mc-sky .fog { position:absolute; inset:0; background:linear-gradient(0deg, rgba(255,255,255,.65), rgba(255,255,255,0) 70%); animation:mcTwinkle 6s ease-in-out infinite alternate; }
+
+/* Lebhafter: Modulkacheln in Modulfarbe */
+:host([mc]) .mc-tile.mc-mod { background:linear-gradient(150deg, color-mix(in srgb, var(--mc) 17%, var(--card)) 0%, color-mix(in srgb, var(--mc) 5%, var(--card)) 55%, var(--card) 100%); border-color:color-mix(in srgb, var(--mc) 28%, var(--line, transparent)); }
+:host([mc]) .mc-tile.mc-mod .mc-v { color:color-mix(in srgb, var(--mc) 82%, var(--primary-text-color, #111)); }
+:host([mc][dark]) .mc-tile.mc-mod { background:linear-gradient(150deg, color-mix(in srgb, var(--mc) 26%, var(--card)) 0%, color-mix(in srgb, var(--mc) 8%, var(--card)) 60%, var(--card) 100%); }
+:host([mc][dark]) .mc-tile.mc-mod .mc-v { color:color-mix(in srgb, var(--mc) 70%, #fff); }
+
+/* Lebhafter: Bewegung, wenn etwas läuft */
+ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; transform-origin:50% 90%; }
+@keyframes mcFlame { 0%, 100% { transform:scale(1) rotate(-3deg); filter:brightness(1); } 35% { transform:scale(1.12, 1.18) rotate(3deg); filter:brightness(1.25); } 70% { transform:scale(.95, 1.05) rotate(-1deg); } }
+.mc-mod { position:relative; } .mc-anim { position:absolute; pointer-events:none; }
+.mc-anim.sunflow { left:14px; right:14px; bottom:9px; height:4px; } .mc-anim.sunflow i { position:absolute; top:0; width:6px; height:4px; border-radius:4px; background:var(--mc-power, #eab308); opacity:0; animation:mcFlow 2.4s linear infinite; }
+.mc-anim.sunflow i:nth-child(2) { animation-delay:.6s; } .mc-anim.sunflow i:nth-child(3) { animation-delay:1.2s; } .mc-anim.sunflow i:nth-child(4) { animation-delay:1.8s; }
+@keyframes mcFlow { 0% { left:0; opacity:0; } 15% { opacity:1; } 85% { opacity:1; } 100% { left:calc(100% - 6px); opacity:0; } }
+.mc-anim.drum { right:62px; top:12px; } .mc-anim.drum ha-icon { --mdc-icon-size:20px; color:var(--mc); animation:mcSpin 1.6s linear infinite; }
+@keyframes mcSpin { to { transform:rotate(360deg); } }
+.mc-anim.rover { left:12px; right:12px; bottom:4px; height:22px; } .mc-anim.rover ha-icon { position:absolute; left:0; --mdc-icon-size:20px; color:var(--mc); animation:mcRove 7s ease-in-out infinite; }
+@keyframes mcRove { 0% { left:0; transform:scaleX(1); } 48% { left:calc(100% - 20px); transform:scaleX(1); } 50% { left:calc(100% - 20px); transform:scaleX(-1); } 98% { left:0; transform:scaleX(-1); } 100% { left:0; transform:scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .mc-sky *, ha-icon.flame, .flame ha-icon, .mc-anim, .mc-anim * { animation:none !important; } .mc-anim { display:none; } }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
 @media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }

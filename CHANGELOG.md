@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.132 – 23. Dezember 2026
+
+- Startseite lebhafter:
+  - **Himmel hinter Uhr und Begrüßung:** Die Farbe folgt dem Sonnenstand – morgens rosa, tagsüber blau, abends violett-orange, nachts dunkelblau mit funkelnden Sternen. Das Wetter kommt dazu: Sonne, ziehende Wolken, Regen- oder Schneefall, Nebel. Die Schrift wird nachts hell.
+  - **Modulkacheln in ihrer Farbe:** jede Kachel mit einem zarten Verlauf in der Farbe ihres Moduls, die große Zahl in Modulfarbe – hell und dunkel.
+  - **Bewegung, wenn etwas läuft:** Die Flamme an heizenden Räumen flackert (Startseite und Heizwerk). Fließt Solarstrom, wandern Lichtpunkte über die Kraftwerk-Kachel; läuft eine Waschmaschine, dreht sich ihr Symbol. Der Mäher fährt über die Beetwerk-Kachel, solange er mäht, ebenso der Saugroboter über die Putzwerk-Kachel. Ist am Gerät „Bewegung reduzieren“ eingestellt, bleibt alles still.
+
 ## 2026.12.131 – 23. Dezember 2026
 
 - Druckwerk › Filament: **Verbrauch je Spule und Spulen-Lager.**
