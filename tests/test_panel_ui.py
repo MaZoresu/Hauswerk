@@ -4573,3 +4573,24 @@ def test_urlaub_eigene_zeitraeume(panel):
     p.wait(200)
     assert not p.has("#pop .vac-p")
     p.js(f"{EL}._closePop()")
+
+
+def test_startseite_urlaubsmodus(panel):
+    """Startseite: läuft Urlaub, steht oben „Urlaubsmodus“ mit Palme, Ende und Name; beginnt er in 3 Tagen, „Urlaub in Sicht“."""
+    p = panel
+    p.view("start")
+    p.wait()
+    assert not p.has(".mc-vac")
+    p.js(f"""() => {{ const e = {EL}; const d = new Date(Date.now() + 5 * 86400e3); const iso = `${{d.getFullYear()}}-${{String(d.getMonth() + 1).padStart(2, "0")}}-${{String(d.getDate()).padStart(2, "0")}}`;
+        e._status.vacation = true; e._status.vacation_period = {{ name: "Ostsee", from: "2020-01-01", to: iso }}; e._data.settings.vacation = false; e._memoGen++; e._renderMain(); }}""")
+    p.wait(200)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-vac')?.innerText || ''")
+    assert "Urlaubsmodus" in txt and "Ostsee" in txt and "noch 5 Tage" in txt and "Heizung" in txt, txt
+    assert p.has('.mc-vac ha-icon[icon="mdi:palm-tree"]') and p.has(".mc-chip.vac")
+    # bald: eigener Zeitraum übermorgen
+    p.js(f"""() => {{ const e = {EL}; const d = new Date(Date.now() + 2 * 86400e3); const iso = `${{d.getFullYear()}}-${{String(d.getMonth() + 1).padStart(2, "0")}}-${{String(d.getDate()).padStart(2, "0")}}`;
+        e._status.vacation = false; e._status.vacation_period = null; e._data.settings.vacation_periods = [{{ name: "Ski", from: iso, to: iso }}]; e._memoGen++; e._renderMain(); }}""")
+    p.wait(200)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-vac')?.innerText || ''")
+    assert "Urlaub in Sicht" in txt and "Ski" in txt and "beginnt" in txt, txt
+    p.js(f"() => {{ {EL}._data.settings.vacation_periods = []; {EL}._memoGen++; {EL}._renderMain(); }}")

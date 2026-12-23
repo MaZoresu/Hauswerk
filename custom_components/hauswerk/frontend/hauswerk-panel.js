@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.128";
+const VERSION = "2026.12.129";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3681,6 +3681,44 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Startseite Minimal Control: Kopf (Zeit, Wetter, Anwesenheit, Sicherheit, Licht, Warnungen), Bereiche, Räume nach Stockwerk. */
+  /** Urlaub für die Startseite: läuft er (bis wann, woher) oder beginnt er in den nächsten 3 Tagen? */
+  _vacInfo() {
+    const st = this._status || {}, set = this._data?.settings || {};
+    const today = new Date(), iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const t0 = iso(today), t3 = iso(new Date(today.getTime() + 3 * 86400e3));
+    const src = set.vacation_source || "period";
+    const evNow = src === "calendar" ? (st.vacation_events || []).find((e) => new Date(e.start) <= today) : null;
+    if (st.vacation) {
+      const vp = !set.vacation ? st.vacation_period : null;
+      const end = set.vacation ? null : vp ? new Date(`${vp.to}T12:00`) : evNow ? new Date(new Date(evNow.end).getTime() - 1) : src === "period" && set.vacation_to ? new Date(`${set.vacation_to}T12:00`) : null;
+      const name = vp?.name || (evNow && !set.vacation ? evNow.summary : "") || "";
+      return { on: true, end, name, manual: !!set.vacation };
+    }
+    const next = [
+      ...(set.vacation_periods || []).filter((v) => v.from > t0 && v.from <= t3).map((v) => ({ start: new Date(`${v.from}T12:00`), name: v.name || "" })),
+      ...(src === "period" && set.vacation_from > t0 && set.vacation_from <= t3 ? [{ start: new Date(`${set.vacation_from}T12:00`), name: "" }] : []),
+      ...(src === "calendar" ? (st.vacation_events || []).filter((e) => new Date(e.start) > today && iso(new Date(e.start)) <= t3).map((e) => ({ start: new Date(e.start), name: e.summary || "" })) : []),
+    ].sort((a, b) => a.start - b.start)[0];
+    return next ? { on: false, start: next.start, name: next.name } : null;
+  }
+
+  /** Startseite: Urlaubsmodus mit Palme – läuft er, groß mit Ende und Urlaubstemperatur; beginnt er bald, als Vorschau. */
+  _vacCard() {
+    const v = this._vacInfo();
+    if (!v) return "";
+    const day = (d) => d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+    const days = v.end ? Math.round((new Date(v.end).setHours(12, 0, 0, 0) - new Date().setHours(12, 0, 0, 0)) / 86400e3) : null;
+    const set = this._data?.settings || {};
+    const sim = this._data.lichtwerk && (this._lwProfiles?.() || []).some((x) => x.simulate);
+    const sub = v.on
+      ? [v.end ? (days <= 0 ? "endet heute" : `bis ${day(v.end)} · noch ${days} ${days === 1 ? "Tag" : "Tage"}`) : v.manual ? "von Hand an" : "", set.vacation_temp != null ? `Heizung ${fmt(set.vacation_temp)} °C` : "", sim ? "Licht täuscht Anwesenheit vor" : ""].filter(Boolean).join(" · ")
+      : `beginnt ${day(v.start)}`;
+    return `<button class="card mc-vac ${v.on ? "on" : "soon"}" data-action="pop-open" data-pop="${this._admin ? "vacation" : "presq"}">
+      <span class="mc-vac-ic"><ha-icon icon="mdi:palm-tree"></ha-icon></span>
+      <span class="mc-vac-tx"><b>${v.on ? "Urlaubsmodus" : "Urlaub in Sicht"}${v.name ? ` <em>${esc(v.name)}</em>` : ""}</b><small>${esc(sub)}</small></span>
+      <ha-icon class="mc-vac-go" icon="mdi:chevron-right"></ha-icon></button>`;
+  }
+
   _mcStart() {
     const now = new Date();
     const w = this._weather();
@@ -3688,7 +3726,7 @@ class HauswerkPanel extends HTMLElement {
     const st = this._status || {};
     const people = this._people();
     const home = people.filter((p) => p.home);
-    const pres = st.vacation ? ["mdi:palm-tree", "Urlaub", ""] : st.away ? ["mdi:home-export-outline", "Niemand zu Hause", ""] : ["mdi:home-heart", home.length ? home.map((p) => p.name).join(", ") : "Zu Hause", "on"];
+    const pres = st.vacation ? ["mdi:palm-tree", "Urlaub", "vac"] : st.away ? ["mdi:home-export-outline", "Niemand zu Hause", ""] : ["mdi:home-heart", home.length ? home.map((p) => p.name).join(", ") : "Zu Hause", "on"];
     const wws = st.wachwerk?.configured ? this._wwLevel(st.wachwerk) : null;
     const lights = this._data.lichtwerk ? this._lwLights() : [];
     const lOn = lights.filter((l) => l.st?.state === "on");
@@ -3830,13 +3868,15 @@ class HauswerkPanel extends HTMLElement {
     const floors = [...new Set(rooms.map((x) => x.fl.floor))];
     const roomHtml = floors.map((fl) => `${floors.length > 1 ? `<div class="mc-sub">${FL[fl] ?? `Ebene ${fl}`}</div>` : ""}<div class="mc-grid">${rooms.filter((x) => x.fl.floor === fl).map(roomTile).join("")}</div>`).join("");
     const nLoose = loose.reduce((n, x) => n + x.lights.length + x.covers.length, 0);
-    const main = `${this._setupCard()}${this._suggestCard()}${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
+    const vacC = this._vacCard();
+    const main = `${vacC}${this._setupCard()}${this._suggestCard()}${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
       ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}
       ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
     if (this._tablet) {
       // Tablet: Spalte mit Uhr, Wetter und Stundenvorhersage wie im ersten Entwurf, rechts die Modulkacheln
       const side = `<div class="mc-clock big"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
         <p class="mc-greet tab">${esc(this._greeting(wws))}</p>
+        ${vacC}
         ${this._mcWeather()}
         ${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}`;
       return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main">${this._setupCard()}${this._suggestCard()}<div class="mc-grid">${modHtml}</div></div></div>`;
@@ -19962,6 +20002,14 @@ span.mc-chip { cursor:default; }
 .mc-mt-tx { min-width:0; display:flex; flex-direction:column; gap:2px; } .mc-mt-tx[role="button"] { cursor:pointer; }
 .mc-mt-tx b { font-size:15px; font-weight:600; overflow-wrap:anywhere; } .mc-mt-tx small { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
 .mc-mt-n { display:flex; align-items:center; gap:4px; } .mc-mt-n ha-icon { --mdc-icon-size:14px; } .mc-mt-n.warn ha-icon { color:var(--mc-warn); } .mc-mt-n.ok ha-icon { color:var(--mc-on); }
+:host .card.mc-vac, :host([mc]) .card.mc-vac { display:flex; align-items:center; gap:14px; width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer; padding:14px 16px; margin-bottom:12px;
+  border:1px solid color-mix(in srgb, #34d399 45%, transparent); background:linear-gradient(120deg, color-mix(in srgb, #34d399 34%, var(--card)) 0%, color-mix(in srgb, #fbbf24 26%, var(--card)) 100%); }
+:host([mc]) .card.mc-vac.soon, :host .card.mc-vac.soon { background:var(--card); border-style:dashed; } .mc-vac-ic { width:48px; height:48px; border-radius:14px; display:grid; place-items:center; flex:none; background:color-mix(in srgb, #34d399 28%, transparent); color:#059669; }
+.mc-vac-ic ha-icon { --mdc-icon-size:30px; } .mc-vac.on .mc-vac-ic ha-icon { animation:mcPalm 4s ease-in-out infinite; transform-origin:50% 90%; }
+@keyframes mcPalm { 0%, 100% { transform:rotate(-4deg); } 50% { transform:rotate(4deg); } } @media (prefers-reduced-motion: reduce) { .mc-vac.on .mc-vac-ic ha-icon { animation:none; } }
+.mc-vac-tx { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; } .mc-vac-tx b { font-size:17px; } .mc-vac-tx b em { font-style:normal; font-weight:600; color:var(--muted); }
+.mc-vac-tx small { color:var(--muted); font-size:13px; } .mc-vac-go { color:var(--muted); flex:none; } .mc-chip.vac { color:#059669; border-color:color-mix(in srgb, #34d399 50%, transparent); background:color-mix(in srgb, #34d399 14%, transparent); }
+.mc-side .mc-vac { margin:10px 0; }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
 @media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }
