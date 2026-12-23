@@ -4706,9 +4706,8 @@ def test_quittieren_langer_hinweis(panel):
     assert p.js(f"{EL}._ackKey({{ text: 'Kurz', sub: 'seit 2 Std.' }})") == "Kurz|seit # Std."
 
 
-def test_startseite_belohnung_anlaesse_streifen(panel):
-    """Zu tun: Streifen in Modulfarbe, Erledigt mit Wisch-Animation, letzter Punkt → „Alles erledigt ✨“;
-    Anlässe im Kopf: Advent-Schnee, Ostereier, Geburtstag heute groß mit Konfetti."""
+def test_startseite_belohnung_streifen(panel):
+    """Zu tun: Streifen in Modulfarbe, Erledigt mit Wisch-Animation, letzter Punkt → „Alles erledigt ✨“."""
     p = panel
     p.view("start")
     p.wait()
@@ -4721,12 +4720,3 @@ def test_startseite_belohnung_anlaesse_streifen(panel):
     assert p.has(".now-r.ack-out")
     p.wait(700)
     assert "Alles erledigt" in p.js(f"{EL}.shadowRoot.querySelector('.ok-card').textContent") and p.has(".ok-card .confetti")
-    # Ostern 2027: 28. März
-    assert p.js(f"{EL}._easter(2027).toDateString()") == p.js("new Date(2027, 2, 28).toDateString()")
-    # Geburtstag heute
-    p.js(f"""() => {{ const e = {EL}; const iso = new Date().toISOString().slice(0, 10); e._allCals = () => ['calendar.geburtstage'];
-        e._calCache = {{ 'calendar.geburtstage|2': {{ at: Date.now(), busy: false, list: [{{ title: '🎂 Jonte', start: iso, allDay: true, cal: 'calendar.geburtstage', desc: 'Jahrgang 2018' }}] }} }};
-        e._memoGen++; e._renderMain(); }}""")
-    p.wait(200)
-    txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-bday')?.textContent || ''")
-    assert "Heute: Jonte" in txt and "(" in txt, txt

@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.137 – 23. Dezember 2026
+
+- Anlässe im Kopf der Startseite wieder entfernt (Advent-Schnee, Ostereier, Geburtstagszeile mit Konfetti). Belohnung beim Erledigen und farbiger Streifen bei „Zu tun“ bleiben.
+
 ## 2026.12.136 – 23. Dezember 2026
 
 - **Belohnung beim Erledigen:** „Erledigt“ in „Zu tun“ wird grün mit Haken, die Zeile wischt zur Seite. War es der letzte Punkt, erscheint kurz „Alles erledigt ✨“ mit Konfetti.
