@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.135 – 23. Dezember 2026
+
+- Startseite: Die Modulfarbe der Bereichs-Kacheln ist deutlich zurückhaltender (etwa halb so kräftig, im hellen und dunklen Design).
+
 ## 2026.12.134 – 23. Dezember 2026
 
 - Behoben: Amtliche Warnungen mit langem Text (z. B. Rauchentwicklung durch Brand) ließen sich nicht quittieren. Statt „Erledigt“ kam die Meldung „length of value must be at most 200 at 'key'“. Lange Hinweise bekommen jetzt einen gekürzten, eindeutigen Schlüssel.

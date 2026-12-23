@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.134";
+const VERSION = "2026.12.135";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -20172,9 +20172,9 @@ span.mc-chip { cursor:default; }
 .mc-sky .fog { position:absolute; inset:0; background:linear-gradient(0deg, rgba(255,255,255,.65), rgba(255,255,255,0) 70%); animation:mcTwinkle 6s ease-in-out infinite alternate; }
 
 /* Lebhafter: Modulkacheln in Modulfarbe */
-:host([mc]) .mc-tile.mc-mod { background:linear-gradient(150deg, color-mix(in srgb, var(--mc) 17%, var(--card)) 0%, color-mix(in srgb, var(--mc) 5%, var(--card)) 55%, var(--card) 100%); border-color:color-mix(in srgb, var(--mc) 28%, var(--line, transparent)); }
+:host([mc]) .mc-tile.mc-mod { background:linear-gradient(150deg, color-mix(in srgb, var(--mc) 8%, var(--card)) 0%, color-mix(in srgb, var(--mc) 2%, var(--card)) 55%, var(--card) 100%); border-color:color-mix(in srgb, var(--mc) 15%, var(--line, transparent)); }
 :host([mc]) .mc-tile.mc-mod .mc-v { color:color-mix(in srgb, var(--mc) 82%, var(--primary-text-color, #111)); }
-:host([mc][dark]) .mc-tile.mc-mod { background:linear-gradient(150deg, color-mix(in srgb, var(--mc) 26%, var(--card)) 0%, color-mix(in srgb, var(--mc) 8%, var(--card)) 60%, var(--card) 100%); }
+:host([mc][dark]) .mc-tile.mc-mod { background:linear-gradient(150deg, color-mix(in srgb, var(--mc) 12%, var(--card)) 0%, color-mix(in srgb, var(--mc) 3%, var(--card)) 60%, var(--card) 100%); }
 :host([mc][dark]) .mc-tile.mc-mod .mc-v { color:color-mix(in srgb, var(--mc) 70%, #fff); }
 
 /* Lebhafter: Bewegung, wenn etwas läuft */
