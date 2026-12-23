@@ -231,6 +231,11 @@ def test_vacation():
     assert L.is_vacation({"vacation": True}, "2026-01-01") is True
     assert L.is_vacation({"vacation_source": "calendar"}, "2026-01-01", True) is True
     assert L.is_vacation({"vacation_source": "off", "vacation_from": "2026-01-01", "vacation_to": "2026-12-31"}, "2026-06-01") is False
+    # eigene Zeiträume gelten zusätzlich – auch neben dem Kalender und bei Quelle „aus“
+    vp = {"vacation_source": "calendar", "vacation_periods": [{"name": "Ostsee", "from": "2027-07-03", "to": "2027-07-10"}]}
+    assert L.is_vacation(vp, "2027-07-05", False) is True and L.is_vacation(vp, "2027-07-11", False) is False
+    assert L.vacation_period(vp, "2027-07-10")["name"] == "Ostsee" and L.vacation_period(vp, "2027-07-02") is None
+    assert L.is_vacation({**vp, "vacation_source": "off"}, "2027-07-03") is True
 
 
 def test_keywords():

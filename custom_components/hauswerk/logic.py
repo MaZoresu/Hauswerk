@@ -646,9 +646,17 @@ def minutes_until(iso_or_dt: Any, now_ts: float) -> int | None:
         return None
 
 
+def vacation_period(settings: dict, today_iso: str) -> dict | None:
+    """Der eigene Zeitraum, in dem heute liegt (gelten zusätzlich zur Quelle), sonst None."""
+    for p in settings.get("vacation_periods") or []:
+        if isinstance(p, dict) and p.get("from") and p.get("to") and p["from"] <= today_iso <= p["to"]:
+            return p
+    return None
+
+
 def is_vacation(settings: dict, today_iso: str, calendar: bool = False) -> bool:
-    """Urlaub: Schalter von Hand, sonst je nach Quelle Zeitraum, Kalender oder aus."""
-    if settings.get("vacation"):
+    """Urlaub: Schalter von Hand oder ein eigener Zeitraum, sonst je nach Quelle Zeitraum, Kalender oder aus."""
+    if settings.get("vacation") or vacation_period(settings, today_iso):
         return True
     source = settings.get("vacation_source") or "period"
     if source == "calendar":

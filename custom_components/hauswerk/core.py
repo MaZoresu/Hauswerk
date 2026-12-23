@@ -38,7 +38,7 @@ from .const import (
     NOTIFY_REPEAT,
 )
 from .log import Protokoll, log_settings
-from .logic import distance_km, in_quiet_hours, is_vacation, keyword_match, keywords, with_emoji
+from .logic import distance_km, in_quiet_hours, is_vacation, keyword_match, keywords, vacation_period, with_emoji
 from . import geraet
 
 
@@ -393,6 +393,10 @@ class Haus:
     # ------------------------------------------------------------ Einstellungen
     async def async_save_settings(self, settings: dict[str, Any], by: str | None = None) -> None:
         settings = {k: v for k, v in settings.items() if k in HOUSE_KEYS}
+        if "vacation_periods" in settings:  # abgelaufene weg, nach Beginn sortiert
+            today = dt_util.now().date().isoformat()
+            settings["vacation_periods"] = sorted((dict(p) for p in settings["vacation_periods"] or [] if p.get("to") and p["to"] >= today and p.get("from") and p["from"] <= p["to"]),
+                                                  key=lambda p: p["from"])
         if ("notify_targets" in settings or "notify_ha" in settings) and "notify_channels" not in settings:
             # alte Auswahl (Apps, Home Assistant) – z. B. aus einem noch nicht neu geladenen Panel – in die Kanäle übernehmen
             targets = settings.get("notify_targets", self.settings.get("notify_targets")) or []
@@ -574,9 +578,16 @@ class Haus:
         self._flip("away", self.away, "Niemand mehr zu Hause – abwesend", "Wieder jemand zu Hause", self.presence_why())
         self._flip("approaching", self.approaching, "Jemand ist auf dem Heimweg", None,
                    f"näher als {float(self.settings.get('proximity_m') or 0):.0f} m")
-        self._flip("vacation", self.vacation, "Urlaub beginnt", "Urlaub endet",
-                   "Schalter Urlaub" if self.settings.get("vacation")
-                   else {"calendar": "laut Kalender", "period": "laut Zeitraum"}.get(self.settings.get("vacation_source") or "period", ""))
+        self._flip("vacation", self.vacation, "Urlaub beginnt", "Urlaub endet", self.vacation_why())
+
+    def vacation_why(self) -> str:
+        """Woher der Urlaub kommt: Schalter, eigener Zeitraum (mit Name) oder Quelle."""
+        if self.settings.get("vacation"):
+            return "Schalter Urlaub"
+        vp = vacation_period(self.settings, dt_util.now().date().isoformat())
+        if vp:
+            return f"eigener Zeitraum „{vp['name']}“" if vp.get("name") else "eigener Zeitraum"
+        return {"calendar": "laut Kalender", "period": "laut Zeitraum"}.get(self.settings.get("vacation_source") or "period", "")
 
     # ------------------------------------------------------------ Urlaub aus dem Kalender
     async def _async_refresh_calendar(self, force: bool = False) -> None:
@@ -1860,6 +1871,8 @@ class Haus:
             "approaching": self.approaching,
             "presence_force": self.settings.get("presence_force"),
             "vacation": self.vacation,
+            "vacation_why": self.vacation_why() if self.vacation else None,
+            "vacation_period": vacation_period(self.settings, dt_util.now().date().isoformat()),
             "vacation_events": self._cal_events,
             "vacation_calendar_error": self._cal_error,
             "free_days": self.free_days(),

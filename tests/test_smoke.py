@@ -6786,6 +6786,25 @@ def test_quittieren_fuer_alle_geraete(hw):
     asyncio.run(run())
 
 
+def test_urlaub_eigene_zeitraeume(hw):
+    """Urlaub: eigene Zeiträume zusätzlich zum Kalender; Grund im Status; vergangene fallen beim Speichern weg."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2027, 7, 5, 10, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"vacation_source": "calendar", "vacation_periods": [
+            {"name": "Ostsee", "from": "2027-07-03", "to": "2027-07-10"},
+            {"name": "alt", "from": "2027-05-01", "to": "2027-05-03"},
+            {"name": "", "from": "2027-08-01", "to": "2027-08-02"}]})
+        assert [p["name"] for p in haus.settings["vacation_periods"]] == ["Ostsee", ""]
+        haus.update()
+        st = haus.status()
+        assert haus.vacation and st["vacation"] and st["vacation_why"] == "eigener Zeitraum „Ostsee“" and st["vacation_period"]["to"] == "2027-07-10", st
+    asyncio.run(run())
+
+
 def test_tickets_logik(hw):
     """Tickets: Fund → Ticket; Fund weg → unberührtes Ticket schließt; derselbe Fund binnen 30 Tagen → wieder offen
     (zählt mit); „wartet“ bleibt bei verschwundenem Fund offen (nur Vermerk); Batterien und Garantie ohne Ticket."""

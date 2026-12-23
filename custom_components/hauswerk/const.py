@@ -55,7 +55,7 @@ SETTING_LABELS = {
     "proximity_sensors": "Entfernungs-Sensoren", "proximity_m": "Heimweg-Grenze", "home_zone": "Wohnung (Zone)",
     "presence_force": "Anwesenheit von Hand", "guest": "Gäste", "party": "Party", "eco_force": "Eco erzwingen",
     "vacation": "Urlaub", "vacation_source": "Urlaub-Quelle", "vacation_from": "Urlaub von", "vacation_to": "Urlaub bis",
-    "vacation_calendar": "Urlaubskalender", "vacation_keywords": "Urlaub-Stichworte", "vacation_temp": "Urlaubstemperatur",
+    "vacation_calendar": "Urlaubskalender", "vacation_periods": "Eigene Urlaubs-Zeiträume", "vacation_keywords": "Urlaub-Stichworte", "vacation_temp": "Urlaubstemperatur",
     "away_temp": "Abwesend-Temperatur", "away_mode": "Abwesend-Art", "away_offset": "Abwesend-Absenkung", "homeward_heat": "Auf dem Heimweg heizen", "homeward_devices": "Heimweg: Nähe-Geräte", "homeward_m": "Heimweg: Abstand", "homeward_min": "Heimweg: Dauer",
     "away_action": "Abwesend-Verhalten", "long_away_days": "Lange Abwesenheit",
     "summer_mode": "Sommerpause", "summer_temp": "Heizgrenze", "summer_action": "Sommerpause-Verhalten",
@@ -128,6 +128,7 @@ HOUSE_DEFAULTS = {
     "vacation_source": "period",  # off | period | calendar
     "vacation_from": None,        # "YYYY-MM-DD"
     "vacation_to": None,
+    "vacation_periods": [],       # eigene Zeiträume [{name, from, to}] – gelten zusätzlich zu Schalter und Quelle
     "vacation_calendar": None,    # calendar.* bei vacation_source "calendar"
     "vacation_keywords": "Urlaub, Ferien",  # Termine mit diesen Wörtern im Titel zählen
     # Wetter

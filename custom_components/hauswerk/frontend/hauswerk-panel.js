@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.127";
+const VERSION = "2026.12.128";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -5044,8 +5044,9 @@ class HauswerkPanel extends HTMLElement {
         // Ende des Urlaubs: aus dem laufenden Kalendertermin oder dem eingetragenen Zeitraum
         const src = settings.vacation_source || "period";
         const ev = src === "calendar" ? (s.vacation_events || []).find((e) => new Date(e.start) <= new Date()) : null;
-        const end = settings.vacation ? null : ev ? new Date(new Date(ev.end).getTime() - 1) : src === "period" && settings.vacation_to ? new Date(settings.vacation_to) : null;
-        return `Alle Räume auf ${fmt(settings.vacation_temp)} °C${end ? ` bis ${end.toLocaleDateString("de-DE")}` : ""}${ev && !settings.vacation ? ` · laut Kalender: ${esc(ev.summary || "Termin")}` : ""}`;
+        const vp = !settings.vacation ? s.vacation_period : null;
+        const end = settings.vacation ? null : vp ? new Date(vp.to) : ev ? new Date(new Date(ev.end).getTime() - 1) : src === "period" && settings.vacation_to ? new Date(settings.vacation_to) : null;
+        return `Alle Räume auf ${fmt(settings.vacation_temp)} °C${end ? ` bis ${end.toLocaleDateString("de-DE")}` : ""}${vp ? ` · ${vp.name ? `„${esc(vp.name)}“` : "eigener Zeitraum"}` : ev && !settings.vacation ? ` · laut Kalender: ${esc(ev.summary || "Termin")}` : ""}`;
       })(),
     }[mode];
     const dis = this._operate ? "" : "disabled";
@@ -12194,6 +12195,25 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
   }
 
   /** Urlaub: Anwesenheits-Simulation aller Licht-Profile auf einen Blick, mit einem Knopf für alle. */
+  /** Urlaub › Eigene Zeiträume: gelten zusätzlich zu Schalter und Quelle (Zeitraum oder Kalender). */
+  _vacPeriodsHtml(p, dis) {
+    const today = new Date().toISOString().slice(0, 10);
+    const list = p.vacation_periods || [];
+    const rows = list.map((v, i) => {
+      const live = v.from && v.to && v.from <= today && today <= v.to, past = v.to && v.to < today;
+      return `<div class="vac-p ${live ? "live" : ""} ${past ? "past" : ""}">
+        <input type="text" maxlength="40" placeholder="Name, z. B. Ostsee" value="${esc(v.name || "")}" data-vp="${i}" data-k="name" ${dis}>
+        <label class="field"><span>Von</span><input type="date" value="${esc(v.from || "")}" data-vp="${i}" data-k="from" ${dis}></label>
+        <label class="field"><span>Bis</span><input type="date" value="${esc(v.to || "")}" data-vp="${i}" data-k="to" ${dis}></label>
+        ${live ? `<em class="badge ok">JETZT</em>` : past ? `<em class="badge">vorbei</em>` : ""}
+        <button class="icon" data-action="vac-del" data-i="${i}" title="Zeitraum entfernen" ${dis}><ha-icon icon="mdi:delete-outline"></ha-icon></button></div>`;
+    }).join("");
+    return `<div class="lbl">Eigene Zeiträume <small class="muted">· zusätzlich${(p.vacation_source || "period") === "calendar" ? " zum Kalender" : ""}</small></div>
+      <div class="vac-ps">${rows || `<p class="muted small">Keine. Für Urlaub, der nicht im Kalender steht – z. B. ein langes Wochenende.</p>`}</div>
+      <button class="secondary" data-action="vac-add" ${dis}><ha-icon icon="mdi:plus"></ha-icon>Zeitraum</button>
+      <p class="muted small">Urlaub ist, wenn der Schalter an ist, die Quelle oben Urlaub meldet oder heute in einem dieser Zeiträume liegt. Vergangene Zeiträume verschwinden beim Speichern.</p>`;
+  }
+
   _vacLightSim() {
     const profs = Object.entries(this._data.lichtwerk?.profiles || {});
     if (!profs.length) return "";
@@ -13239,7 +13259,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         off: "Nur von Hand",
         period: p.vacation_from && p.vacation_to ? `${d(p.vacation_from)} – ${d(p.vacation_to)}` : "Zeitraum – keiner eingetragen",
         calendar: p.vacation_calendar ? `Kalender ${this._entityName(p.vacation_calendar)}` : "Kalender – keiner gewählt",
-      }[p.vacation_source || "period"];
+      }[p.vacation_source || "period"] + ((p.vacation_periods || []).length ? ` · ${(p.vacation_periods || []).length} eigene` : "");
       const su = this._setupSteps(p).slice(1, -1);
       const themeName = { auto: "Wie HA", sun: "Sonne", light: "Hell", dark: "Dunkel", xmas: "Weihnachten" }[p.look_theme || "auto"];
       const nch = (p.notify_channels || []).length;
@@ -14675,6 +14695,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
                 <span class="grow"><b>${esc(e.summary || "Termin")}</b><small>${date(e.start)} – ${date(new Date(e.end).getTime() - 1)}</small></span>${new Date(e.start) <= new Date() ? `<em class="badge ok">JETZT</em>` : ""}</div>`).join("") : `<p class="muted small">In den nächsten 4 Monaten kein passender Termin.</p>`}</div>`
             : `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nach dem Speichern zeigt Hauswerk hier die gefundenen Termine.</p>`}` : ""}
             ${src === "off" ? `<p class="muted small">Urlaub nur von Hand.</p>` : ""}
+            ${this._vacPeriodsHtml(p, dis)}
             <p class="muted small"><ha-icon icon="mdi:gesture-tap"></ha-icon>Von Hand geht es immer: „Urlaub“ in der Hausmodus-Leiste oder <code>switch.hauswerk_urlaub</code> für Automationen.</p>
             ${(() => {
               const ab = this._popDef("_absence").body.replace(/<p class="muted small" data-xref>[\s\S]*?<\/p>/, "");
@@ -16686,6 +16707,17 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       }
       return;
     }
+    if (t.dataset.vp != null && this._settings && !this._tabletLocked()) {
+      const list = (this._settings.vacation_periods || []).map((x) => ({ ...x }));
+      const r = list[Number(t.dataset.vp)];
+      if (r) {
+        r[t.dataset.k] = t.dataset.k === "name" ? (t.value || "").slice(0, 40) : t.value || "";
+        this._settings.vacation_periods = list;
+      }
+      const bar = this.shadowRoot.getElementById("set-save");
+      if (bar) bar.hidden = !this._settingsDirty();
+      return;
+    }
     if (t.dataset.rwsc != null && this._settings && !this._tabletLocked()) {
       const list = (this._settings.rw_scenes || []).map((x) => ({ ...x }));
       const sc = list[Number(t.dataset.rwsc)];
@@ -17255,6 +17287,10 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           this._toast("Der Urlaub endet vor seinem Beginn.");
           return;
         }
+        if ((p.vacation_periods || []).some((v) => !v.from || !v.to || v.from > v.to)) {
+          this._toast("Ein eigener Urlaubs-Zeitraum ist unvollständig oder endet vor seinem Beginn.");
+          return;
+        }
         // Nur Geändertes schicken: alte, inzwischen ungültige Werte blockieren so nicht das Speichern
         const old = this._data.settings;
         const diff = Object.fromEntries(Object.entries(p).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(old[k] ?? null)));
@@ -17728,6 +17764,20 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         if (this._pop) this._renderPop();
         break;
       }
+      case "vac-add": {
+        const d = new Date(), iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+        const to = new Date(d.getTime() + 2 * 86400e3);
+        this._settings.vacation_periods = [...(this._settings.vacation_periods || []), { name: "", from: iso(d), to: iso(to) }];
+        this._refreshSettings();
+        const bar = this.shadowRoot.getElementById("set-save");
+        if (bar) bar.hidden = !this._settingsDirty();
+        break;
+      }
+      case "vac-del":
+        this._settings.vacation_periods = (this._settings.vacation_periods || []).filter((_x, i) => i !== Number(el.dataset.i));
+        this._refreshSettings();
+        { const bar = this.shadowRoot.getElementById("set-save"); if (bar) bar.hidden = !this._settingsDirty(); }
+        break;
       case "scr-add": {
         const list = [...(this._settings.ww_screen || [])];
         list.push({ id: `b${Date.now().toString(36).slice(-6)}`, name: list.length ? "" : "Kinder", enabled: true, keys: [], off: "19:30", on: "07:00", off_we: "20:30", on_we: "08:30" });
@@ -19912,6 +19962,9 @@ span.mc-chip { cursor:default; }
 .mc-mt-tx { min-width:0; display:flex; flex-direction:column; gap:2px; } .mc-mt-tx[role="button"] { cursor:pointer; }
 .mc-mt-tx b { font-size:15px; font-weight:600; overflow-wrap:anywhere; } .mc-mt-tx small { font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
 .mc-mt-n { display:flex; align-items:center; gap:4px; } .mc-mt-n ha-icon { --mdc-icon-size:14px; } .mc-mt-n.warn ha-icon { color:var(--mc-warn); } .mc-mt-n.ok ha-icon { color:var(--mc-on); }
+.vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
+.vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
+@media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }
 .mc-tk-r { cursor:pointer; } .tk-places { margin:-4px 0 10px; } .tk-places .pill.on { background:color-mix(in srgb, #14b8a6 18%, transparent); border-color:#14b8a6; } .segs.tk-segs { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); } .segs.tk-segs .seg { min-width:0; padding-left:4px; padding-right:4px; } .mc-tk-st { font-size:12px; font-weight:700; color:var(--c); background:color-mix(in srgb, var(--c) 15%, transparent); padding:3px 8px; border-radius:8px; white-space:nowrap; align-self:center; }
 .mc-tk-sub { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:10px 0 2px; } .mc-tk-none { display:flex; gap:6px; align-items:center; margin:4px 0; }
 .mc-tk-tl { display:flex; flex-direction:column; gap:8px; } .mc-tk-n { display:flex; gap:10px; align-items:flex-start; } .mc-tk-n > ha-icon { --mdc-icon-size:18px; color:var(--muted); margin-top:2px; flex:none; }

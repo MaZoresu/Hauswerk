@@ -4548,3 +4548,28 @@ def test_wartung_tickets(panel):
     p.wait(300)
     assert "Sensor X" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
+
+
+def test_urlaub_eigene_zeitraeume(panel):
+    """Einstellungen › Urlaub: eigene Zeiträume zusätzlich anlegen, ändern, entfernen und speichern."""
+    p = panel
+    p.view("settings")
+    p.js(f"() => {EL}._openPop('vacation')")
+    p.wait()
+    assert "Eigene Zeiträume" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop [data-action="vac-add"]')
+    p.wait(200)
+    assert p.has("#pop .vac-p.live")  # heute bis übermorgen = läuft
+    p.js(f"""() => {{ const i = {EL}.shadowRoot.querySelector('#pop .vac-p input[data-k="name"]'); i.value = 'Ostsee'; i.dispatchEvent(new Event('input', {{ bubbles: true }})); }}""")
+    p.js(f"""() => {{ const i = {EL}.shadowRoot.querySelector('#pop .vac-p input[data-k="to"]'); i.value = '2099-07-10'; i.dispatchEvent(new Event('change', {{ bubbles: true }})); }}""")
+    assert p.js(f"{EL}._settings.vacation_periods[0].name") == "Ostsee" and p.js(f"{EL}._settings.vacation_periods[0].to") == "2099-07-10"
+    p.click('#pop [data-action="pop-save"]')
+    p.wait(300)
+    msg = [m for m in p.sent() if m.get("type") == "hauswerk/heizen/settings/save" and "vacation_periods" in (m.get("settings") or {})]
+    assert msg and msg[-1]["settings"]["vacation_periods"][0]["name"] == "Ostsee", p.sent()[-3:]
+    p.js(f"() => {EL}._openPop('vacation')")
+    p.wait()
+    p.click('#pop [data-action="vac-del"][data-i="0"]')
+    p.wait(200)
+    assert not p.has("#pop .vac-p")
+    p.js(f"{EL}._closePop()")
