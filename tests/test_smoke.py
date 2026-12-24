@@ -186,9 +186,9 @@ class Hass:
         if (domain, service) == ("homematicip_local", "put_paramset"):
             self.masters[(data["device_address"], data["channel"])].update(data["paramset"])
             return None
-        if (domain, service) == ("cover", "close_cover") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st:
+        if (domain, service) == ("cover", "close_cover") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st and not getattr(self, "frozen_covers", False):
             self.set(data["entity_id"], "closed", {**self.st[data["entity_id"]].attributes, "current_position": 0})
-        if (domain, service) == ("cover", "open_cover") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st:
+        if (domain, service) == ("cover", "open_cover") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st and not getattr(self, "frozen_covers", False):
             self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": 100})
         if (domain, service) == ("cover", "set_cover_position") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st and getattr(self, "move_covers", False):
             self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": data["position"]})
@@ -4652,6 +4652,7 @@ def test_putzwerk_rausfahren_wischpad(hw):
         pw = hw.Putzwerk(hass, log, haus)
         await pw.async_load()
         await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 0, "pw_out_s": 2}, by="Test")
+        sys.modules[hw.Putzwerk.__module__].OUT_UNDOCK_S = 0
         task = asyncio.ensure_future(pw.async_cmd("out", "Test"))
         await asyncio.sleep(0.05)
         hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
@@ -4669,6 +4670,48 @@ def test_putzwerk_rausfahren_wischpad(hw):
         hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
         await pw._on_vacuum("paused", "cleaning")
         assert pw.status()["prep"] is False
+
+    asyncio.run(run())
+
+
+def test_putzwerk_garage_meldet_falsch_zu(hw):
+    """Aqara-Vorhangmotor meldet nach dem Öffnen „closing/closed“ (Stellung bleibt 0): Rausfahren wartet nicht bis zum Zeitlimit,
+    sondern fährt los, sobald der Motor steht; Hinweis ins Protokoll; Schließen von Hand wird trotzdem gesendet;
+    angehalten wird nur, wenn er noch fährt."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 24, 8, 40, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("vacuum.s7", "docked", {"battery_level": 100}, "Robiboter")
+        hass.set("cover.saug_garage", "closed", {"current_position": 0}, "Saugroboter Garage")
+        hass.frozen_covers = True
+        log, haus, ctl = await _setup(hw, hass)
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 60, "pw_out_s": 2}, by="Test")
+        sys.modules[hw.Putzwerk.__module__].OUT_UNDOCK_S = 0
+        task = asyncio.ensure_future(pw.async_cmd("out", "Test"))
+        await asyncio.sleep(0.05)
+        hass.set("cover.saug_garage", "opening", {"current_position": 0}, "Saugroboter Garage")
+        await asyncio.sleep(1.1)
+        hass.set("cover.saug_garage", "closed", {"current_position": 0}, "Saugroboter Garage")
+        await asyncio.sleep(3.5)
+        names = [(c[0], c[1]) for c in hass.calls]
+        assert ("vacuum", "start") in names, names
+        hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
+        await pw._on_vacuum("docked", "cleaning")
+        await task
+        names = [(c[0], c[1]) for c in hass.calls]
+        assert names.index(("vacuum", "start")) < names.index(("vacuum", "pause"))
+        assert any("meldet nach dem Öffnen" in str(e) for e in log.entries), [e.get("title") for e in log.entries]
+        # jemand hat inzwischen selbst eingegriffen → nicht anhalten
+        n = len(hass.calls)
+        hass.set("vacuum.s7", "docked", {}, "Robiboter")
+        await pw._on_vacuum("cleaning", "docked")
+        # Schließen von Hand, obwohl der Motor „zu“ meldet
+        await pw.async_cmd("garage_close", "Test")
+        assert hass.calls[-1][:2] == ("cover", "close_cover")
 
     asyncio.run(run())
 

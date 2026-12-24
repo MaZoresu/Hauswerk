@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.144 – 24. Dezember 2026
+
+- Behoben – Putzwerk „Rausfahren“: Das Tor ging auf, der Roboter blieb aber in der Station.
+  - Der Roboter meldet „saugt“ schon beim Abdocken, also bevor er rollt. Hauswerk hat ihn deshalb zu früh angehalten. Jetzt wartet es, bis er vom Ladegerät weg ist, und lässt ihn erst danach die eingestellte Zeit fahren. Angehalten wird nur, wenn er dann noch fährt.
+  - Der Garagenmotor (Aqara-Vorhangmotor) meldet nach dem Öffnen fälschlich „schließt“ bzw. „zu“, die Stellung bleibt bei 0 %. Hauswerk hat deshalb bis zum Zeitlimit auf „offen“ gewartet. Jetzt gilt das Tor als offen, sobald der Motor nach dem Öffnen stehen bleibt; einmalig steht ein Hinweis im Protokoll.
+  - „Schließen“ von Hand wird jetzt immer gesendet, auch wenn der Motor schon „zu“ meldet.
+
 ## 2026.12.143 – 24. Dezember 2026
 
 - Behoben: Die Flamme an heizenden Räumen rutschte seit 2026.12.132 in Heizwerk und auf der Startseite als abgeschnittener Kreis in die untere rechte Ecke der Kachel. Sie steht wieder oben neben dem Raumsymbol und flackert dort.

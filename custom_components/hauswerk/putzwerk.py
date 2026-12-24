@@ -54,6 +54,7 @@ PW_DEFAULTS: dict[str, Any] = {
     "pw_rooms": {},             # je Raum ("EG:16"): eigener Name, eigenes Ziel in Tagen, aus
 }
 DAY = 86400
+OUT_UNDOCK_S = 8.0  # Abdocken dauert, bevor er aus der Station rollt (Roborock meldet „saugt“ schon vorher)
 PENDING_S = 300                 # ein Befehl aus Putzwerk zählt für die Fahrt, die innerhalb von 5 Minuten beginnt
 CLOSE_RETRY_S = 180             # Schließen erst nach 3 Min. erneut senden, falls das Tor noch offen meldet
 MAPS_TTL = 3600
@@ -297,7 +298,8 @@ class Putzwerk:
             self._closed_at = 0.0
         else:
             st = self._st(g)
-            if st is not None and st.state in ("closed", "closing", "off"):
+            # von Hand immer senden: manche Motoren (z. B. Aqara-Vorhangmotor) melden nach dem Öffnen fälschlich „zu“
+            if st is not None and st.state in ("closed", "closing", "off") and not force:
                 return  # schon zu bzw. fährt zu
             if now - self._closed_at < CLOSE_RETRY_S and not force:
                 return  # Tor meldet sich noch als offen – Befehl ist unterwegs, nicht erneut senden
@@ -350,9 +352,24 @@ class Putzwerk:
         """Warten, bis die Garage offen meldet – höchstens pw_garage_wait Sekunden."""
         limit = float(self.settings.get("pw_garage_wait") or 25)
         waited = 0.0
+        moving = False
         while waited < limit:
             st = self._st(self.settings.get("pw_garage"))
             if st is not None and st.state in ("open", "on"):
+                return
+            pos = st.attributes.get("current_position") if st is not None else None
+            if isinstance(pos, (int, float)) and pos >= 90:
+                return
+            if st is not None and st.state == "opening":
+                moving = True
+            elif moving and st is not None and st.state not in BAD:
+                # Motor ist stehen geblieben, meldet aber nicht „offen“ (Stellung falsch kalibriert) – trotzdem weiter
+                if not self._persist.get("garage_misreport"):
+                    self._persist["garage_misreport"] = True
+                    self.log.add("warning", f"{self._name(self.settings.get('pw_garage'))} meldet nach dem Öffnen „{st.state}“",
+                                 "Stellung des Motors neu einlernen (z. B. in der Aqara-App); Hauswerk geht vom offenen Tor aus", module="putzwerk")
+                    self._save()
+                await asyncio.sleep(2)
                 return
             await asyncio.sleep(1)
             waited += 1
@@ -557,8 +574,17 @@ class Putzwerk:
                 if s is not None and s.state == "cleaning":
                     break
                 await asyncio.sleep(1)
-            await asyncio.sleep(max(2.0, min(30.0, float(self.settings.get("pw_out_s") or 6))))
-            await self.hass.services.async_call("vacuum", "pause", {"entity_id": vac}, blocking=False, context=self._ctx)
+            # „saugt“ meldet er schon beim Abdocken – erst danach rollt er los; die Fahrzeit zählt ab dem Abdocken
+            chg = self.parts().get("charging")
+            for _ in range(15):
+                cs = self._st(chg) if chg else None
+                if cs is None or cs.state != "on":
+                    break
+                await asyncio.sleep(1)
+            await asyncio.sleep(OUT_UNDOCK_S + max(2.0, min(30.0, float(self.settings.get("pw_out_s") or 6))))
+            s = self._st(vac)
+            if s is not None and s.state == "cleaning":  # nur anhalten, wenn er noch fährt (nicht, wenn inzwischen jemand anders eingegriffen hat)
+                await self.hass.services.async_call("vacuum", "pause", {"entity_id": vac}, blocking=False, context=self._ctx)
         finally:
             self._busy = None
         self.log.add("info", f"{self._name(vac)} fährt raus", f"Wischpad nass machen, dann Reinigung starten{f' · {by}' if by else ''}", module="putzwerk")
