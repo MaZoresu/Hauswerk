@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.142 – 24. Dezember 2026
+
+- Startseite: In der Kopfzeile steht rechts oben ein großes, fast durchsichtiges Symbol – Sonne am Tag, Mond in der Nacht, bei Wolken, Regen, Schnee, Nebel oder Gewitter das passende Wettersymbol. Ohne Bewegung, Schrift und Knöpfe bleiben gut lesbar.
+
 ## 2026.12.141 – 24. Dezember 2026
 
 - Startseite: Die Kopfzeile mit Uhr und Begrüßung ist wieder wie früher – ohne Himmel nach Tageszeit, Sonne und Sterne. Die Knöpfe darin sind damit wieder gut lesbar. Die Geburtstagszeile bleibt.

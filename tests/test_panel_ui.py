@@ -4742,3 +4742,18 @@ def test_putzwerk_bild_und_garagentor(panel):
             p.js(f"() => {{ const e = {EL}; e._hass.states['{gid}'] = {{ ...(e._hass.states['{gid}'] || {{ entity_id: '{gid}', attributes: {{}} }}), state: 'opening' }}; e._memoGen++; e._renderMain(); }}")
             p.wait(200)
             assert p.has(".mc-pw-g .gt-svg.up")
+
+
+def test_startseite_kopf_symbol(panel):
+    """Kopfzeile: großes, fast durchsichtiges Symbol nach Tageszeit und Wetter (Sonne, Mond, Regen …)."""
+    p = panel
+    def icon(sun, wx):
+        p.js(f"""() => {{ const e = {EL}; e._hass.states['sun.sun'] = {{ entity_id: 'sun.sun', state: '{sun}', attributes: {{}} }};
+            const wid = e._data.settings.weather_entity || Object.keys(e._hass.states).find((k) => k.startsWith('weather.')); e._hass.states[wid] = {{ ...e._hass.states[wid], state: '{wx}' }};
+            e._memoGen++; e._setView('start'); }}""")
+        p.wait(200)
+        return p.js(f"{EL}.shadowRoot.querySelector('.mc-head .mc-hi')?.getAttribute('icon') || ''")
+    assert icon("above_horizon", "sunny") == "mdi:white-balance-sunny"
+    assert icon("below_horizon", "clear-night") == "mdi:weather-night"
+    assert icon("above_horizon", "rainy") == "mdi:weather-rainy"
+    assert icon("below_horizon", "snowy") == "mdi:weather-snowy"

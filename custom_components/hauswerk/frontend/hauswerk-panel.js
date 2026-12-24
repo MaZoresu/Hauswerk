@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.141";
+const VERSION = "2026.12.142";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3714,6 +3714,23 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Startseite Minimal Control: Kopf (Zeit, Wetter, Anwesenheit, Sicherheit, Licht, Warnungen), Bereiche, Räume nach Stockwerk. */
+  /** Großes, fast durchsichtiges Symbol rechts oben in der Kopfzeile: Sonne, Mond, Wolke, Regen, Schnee … (ruhig, ohne Bewegung). */
+  _headIcon() {
+    const st = this._hass?.states || {};
+    const sun = st[this._data?.settings?.sun_entity || "sun.sun"];
+    const h = new Date().getHours();
+    const day = sun ? sun.state === "above_horizon" : h >= 8 && h < 17;
+    const id = this._data?.settings?.weather_entity || Object.keys(st).find((e) => e.startsWith("weather."));
+    const c = String(st[id]?.state || "");
+    if (/snow/.test(c)) return ["mdi:weather-snowy", "#93c5fd"];
+    if (/lightning/.test(c)) return ["mdi:weather-lightning", "#a78bfa"];
+    if (/rain|pour|hail/.test(c)) return ["mdi:weather-rainy", "#60a5fa"];
+    if (/fog/.test(c)) return ["mdi:weather-fog", "#94a3b8"];
+    if (c === "cloudy") return ["mdi:weather-cloudy", "#94a3b8"];
+    if (c === "partlycloudy") return day ? ["mdi:weather-partly-cloudy", "#f59e0b"] : ["mdi:weather-night-partly-cloudy", "#a5b4fc"];
+    return day ? ["mdi:white-balance-sunny", "#f59e0b"] : ["mdi:weather-night", "#a5b4fc"];
+  }
+
   /** Geburtstage heute aus den Kalendern („🎂 Heute: Jonte (8)“). */
   _bdayToday() {
     const today = new Date().toDateString();
@@ -3787,7 +3804,8 @@ class HauswerkPanel extends HTMLElement {
       if (!seen || (this._bdayFxAt && Date.now() - this._bdayFxAt < 5000)) { if (!this._bdayFxAt || this._bdayFxDay !== k) this._bdayFxAt = Date.now(); bdayFx = this._confetti(24); }
       this._bdayFxDay = k;
     }
-    const head = `<section class="mc-head">
+    const hi = this._headIcon();
+    const head = `<section class="mc-head has-hi">${hi ? `<ha-icon class="mc-hi" icon="${hi[0]}" style="color:${hi[1]}" aria-hidden="true"></ha-icon>` : ""}
       <div class="mc-hr"><div class="mc-clock"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
 </div>
       ${bdays.length ? `<p class="mc-bday">${bdayFx}<span>🎂 Heute: ${bdays.map(esc).join(", ")}</span></p>` : ""}
@@ -20254,6 +20272,9 @@ ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; tra
 .mc-anim.bin { right:64px; top:10px; } .mc-anim.bin ha-icon { --mdc-icon-size:22px; color:var(--mc); animation:mcBin 2.4s ease-in-out infinite; transform-origin:50% 100%; }
 @keyframes mcBin { 0%, 70%, 100% { transform:rotate(0); } 76% { transform:rotate(-10deg); } 84% { transform:rotate(9deg); } 92% { transform:rotate(-5deg); } }
 @media (prefers-reduced-motion: reduce) { .bell.ring ha-icon, .now-r.fresh, .rwm-win i, .gt-svg *, .fx-heat, .fx-vent i, .fx-ice, .mc-lamp.on ha-icon, .mc-mod.armed .mc-corner, .mc-mod.alarm { animation:none !important; } .fx-heat, .fx-vent i { display:none; } }
+.mc-head.has-hi { position:relative; overflow:hidden; } .mc-head.has-hi > *:not(.mc-hi) { position:relative; z-index:1; }
+.mc-hi { position:absolute; right:-14px; top:-14px; --mdc-icon-size:132px; opacity:.16; pointer-events:none; z-index:0; }
+:host([dark]) .mc-hi { opacity:.2; }
 /* Belohnung, Modulstreifen */
 .now-r.mstripe { position:relative; } .now-r.mstripe::before { content:""; position:absolute; left:-10px; top:8px; bottom:8px; width:4px; border-radius:4px; background:var(--ms); }
 .now-r.ack-out { animation:mcAckOut .42s ease-in forwards; } .now-r.ack-out .ack-ok { background:var(--mc-on, #16a34a); color:#fff; border-color:transparent; }
