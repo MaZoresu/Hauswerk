@@ -4767,3 +4767,15 @@ def test_heizwerk_flamme_bleibt_oben(panel):
     p.wait()
     pos = p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.mc-heat-t .mc-fl ha-icon.fl-flick')).position")
     assert pos != "absolute", pos
+
+
+def test_netzwerk_server_schlaeft(panel):
+    """Schlafender Server (weckbar): kein „nicht erreichbar“ in Zu tun, in Netzwerk „schläft“."""
+    p = panel
+    p.js(f"""() => {{ const e = {EL}; const ns = e._nwSt().nas || {{}}; const x = (ns.list || [])[0];
+        if (x) {{ x.on = false; x.wol = true; x.sleep = true; x.lvl = 'na'; }} e._memoGen++; }}""")
+    assert p.js(f"!!({EL}._nwSt().nas?.list || [])[0]")
+    assert not any("nicht erreichbar" in (t.get("text") or "") for t in p.js(f"{EL}._extraTodos()"))
+    p.view("network")
+    p.wait()
+    assert "schläft" in p.js(f"{EL}.shadowRoot.querySelector('main, .main, #main')?.textContent || {EL}.shadowRoot.textContent || ''")

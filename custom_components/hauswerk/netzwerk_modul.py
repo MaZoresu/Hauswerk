@@ -220,7 +220,10 @@ class Netzwerk:
                 if n["id"] not in down:
                     down[n["id"]] = round(now)
                     changed = True
-                if now - down[n["id"]] >= 600:
+                if self._wakeable(n):
+                    # lässt sich wecken → schläft (Energiesparen bzw. Zeitplan): keine Meldung, nur „schläft“ auf der Netzwerk-Seite
+                    self.haus.clear(f"ww_nas_off:{n['id']}")
+                elif now - down[n["id"]] >= 600:
                     acts = [{"title": "Aufwecken", "do": "ww_nas_wake", "data": {"id": n["id"]}}] if self._nas_macs(n) else []
                     self.haus.notify(f"ww_nas_off:{n['id']}", "nas", f"{n['name']} nicht erreichbar", f"seit {self._dur((now - down[n['id']]) / 60)} – Strom bzw. Netzwerk prüfen",
                                      actions=acts + [{"title": "Ansehen", "uri": "/hauswerk/netzwerk/uebersicht"}])
@@ -292,6 +295,21 @@ class Netzwerk:
             self._save()
         return lst
 
+    def _sleeping_nas(self, d: dict[str, Any]) -> bool:
+        """Gerät der Netzwerk-Seite ist ein Server, der gerade schläft (nicht erreichbar, aber per Wake-on-LAN weckbar)."""
+        for n in getattr(self, "_nas", None) or []:
+            if n["on"] or not (str(d.get("name", "")).lower() == n["name"].lower() or (d.get("ha") or {}).get("id") == n["id"]):
+                continue
+            if self._wakeable(n):
+                return True
+        return False
+
+    def _wakeable(self, n: dict[str, Any]) -> bool:
+        """Server lässt sich per Wake-on-LAN wecken (MAC bekannt und Knopf bzw. Dienst „Wake on LAN“ vorhanden)."""
+        from . import nas  # noqa: PLC0415
+        macs = self._nas_macs(n)
+        return bool(macs and (nas.wol_buttons(self.hass, macs) or self.hass.services.has_service("wake_on_lan", "send_magic_packet")))
+
     def _nas_macs(self, n: dict[str, Any]) -> list[str]:
         """MAC-Adressen des NAS aus der Netzwerk-Seite (gleicher Name bzw. gleiches Gerät)."""
         net = getattr(self, "_net", None) or {}
@@ -337,7 +355,8 @@ class Netzwerk:
         if not lst and not b:
             return None
         ex = self._nas_extras(lst)
-        return {"list": [{**n, "wol": ex["wol"].get(n["id"], False)} for n in lst], "backup": b, "disabled": ex["disabled"],
+        return {"list": [{**n, "wol": ex["wol"].get(n["id"], False), "sleep": not n["on"] and bool(ex["wol"].get(n["id"], False)),
+                          **({"lvl": "na"} if not n["on"] and ex["wol"].get(n["id"], False) else {})} for n in lst], "backup": b, "disabled": ex["disabled"],
                 "wake": self._persist.get("nas_wake")}
 
     def _nas_extras(self, lst: list[dict[str, Any]]) -> dict[str, Any]:
@@ -384,7 +403,10 @@ class Netzwerk:
                 self._save()
             if d["watch"]:
                 key = f"ww_netwatch:{d['key']}"
-                if d.get("repeater") and self._repeaters_watched():
+                if not d["on"] and self._sleeping_nas(d):
+                    d["sleep"] = True
+                    self.haus.clear(key)  # schlafender Server (per Netzwerk weckbar) – keine Offline-Meldung
+                elif d.get("repeater") and self._repeaters_watched():
                     self.haus.clear(key)  # Repeater meldet Wachwerk (Internet & WLAN) schon nach 10 Min. – nicht doppelt
                 elif not d["on"] and d["last"] and now - d["last"] >= 1800:
                     self.haus.notify(key, "net", f"{d['name']} offline", f"seit {self._dur((now - d['last']) / 60)} nicht im Netz", actions=[{"title": "Gesehen", "do": "ack"}])

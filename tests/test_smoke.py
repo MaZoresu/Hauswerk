@@ -5967,6 +5967,7 @@ def test_nas_waechter(hw):
         REG.clear()
         NOW[0] = datetime(2026, 12, 11, 15, 0, tzinfo=timezone.utc)
         hass = Hass()
+        hass.services.has_service = lambda d, s: d != "wake_on_lan"  # ohne Wake-on-LAN: nicht erreichbar wird gemeldet
         hass.config = types.SimpleNamespace(external_url=None)
         hass.config_entries = types.SimpleNamespace(async_entries=lambda d=None: [])
 
@@ -6108,14 +6109,18 @@ def test_nas_aufwecken(hw):
         ww._net_scan()
         ww._nas_scan()
         st = ww.nas_status()
-        assert st["list"][0]["wol"] and not st["list"][0]["on"]
-        # nach 10 Min. offline: Nachricht mit „Aufwecken“
-        NOW[0] += timedelta(minutes=11)
-        ww._nas_scan()
+        assert st["list"][0]["wol"] and not st["list"][0]["on"] and st["list"][0]["sleep"] and st["list"][0]["lvl"] == "na"
+        # weckbar → schläft: auch nach Stunden keine Nachricht (weder „nicht erreichbar“ noch „offline“ auf der Netzwerk-Seite)
+        ww._persist["net_watch"] = [d["key"] for d in ww._net["devices"]]
+        for _ in range(3):
+            NOW[0] += timedelta(hours=1)
+            ww._net_scan()
+            ww._nas_scan()
         for _ in range(3):
             await asyncio.sleep(0)
-        off = [d for dom, _s, d in hass.calls if dom == "notify" and "nicht erreichbar" in (d.get("title") or "")]
-        assert off and "Aufwecken" in str(off[-1])
+        off = [d for dom, _s, d in hass.calls if dom == "notify" and ("nicht erreichbar" in (d.get("title") or "") or "offline" in (d.get("title") or ""))]
+        assert not off, off
+        assert any(d.get("sleep") for d in ww._net["devices"])
         assert await ww.async_nas_wake("q1", by="Jens")
         assert ("button", "press") in [(dom, sv) for dom, sv, _d in hass.calls] and ww.nas_status()["wake"]["id"] == "q1"
         # hochgefahren → „ist wach“

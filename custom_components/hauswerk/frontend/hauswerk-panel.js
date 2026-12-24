@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.144";
+const VERSION = "2026.12.145";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3364,7 +3364,7 @@ class HauswerkPanel extends HTMLElement {
     if (mo.net?.online === false) add("netzwerk", "mdi:web-off", "Internet weg", "", "network");
     for (const d of (mo.net?.devices || []).filter((x) => !x.on)) add("netzwerk", "mdi:access-point-network-off", `${d.name} offline`, "Repeater bzw. Access Point", "network");
     for (const x of this._nwSt().nas?.list || []) {
-      if (!x.on) add("netzwerk", "mdi:nas", `${x.name} nicht erreichbar`, x.wol ? "aufwecken über Netzwerk › Server" : "", "netsrv");
+      if (!x.on) { if (!x.sleep) add("netzwerk", "mdi:nas", `${x.name} nicht erreichbar`, x.wol ? "aufwecken über Netzwerk › Server" : "", "netsrv"); }
       else for (const i of (x.issues || []).filter((i) => i.lvl === "bad" || i.id.startsWith("drive:"))) add("netzwerk", "mdi:harddisk", `${x.name}: ${i.text}`, "", "netsrv");
     }
     if (this._nwSt().nas?.backup?.failed) add("netzwerk", "mdi:backup-restore", "Backup fehlgeschlagen", this._nwSt().nas.backup.failed.why || "", "netsrv");
@@ -10952,7 +10952,7 @@ class HauswerkPanel extends HTMLElement {
         net.online === false && net.down ? `seit ${new Date(net.down * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : tp?.down ? `↓ ${tp.down.v} ${tp.down.u}` : "", 'data-action="pop-open" data-pop="netinet"')}
       ${tile(D?.new?.length ? "warn" : "ok", "mdi:devices", "Geräte", D ? `${on} online` : "…", D ? `${D.wlan} WLAN · ${D.lan} LAN` : "", 'data-action="net-tab" data-v="dev"')}
       ${reps.length ? tile(repOff ? "bad" : "ok", "mdi:access-point-network", "Mesh", `${reps.length - repOff} von ${reps.length}`, repOff ? "Repeater offline" : "Repeater da", 'data-action="net-tab" data-v="dev"') : ""}
-      ${x ? tile(x.on ? x.lvl : "bad", "mdi:nas", x.name, !x.on ? "aus" : x.lvl === "ok" ? "ok" : "prüfen", fullV ? `${fullV.name} ${Math.round(fullV.pct)} %` : "", 'data-action="net-tab" data-v="srv"') : ""}
+      ${x ? tile(x.on ? x.lvl : x.sleep ? "na" : "bad", "mdi:nas", x.name, !x.on ? (x.sleep ? "schläft" : "aus") : x.lvl === "ok" ? "ok" : "prüfen", fullV ? `${fullV.name} ${Math.round(fullV.pct)} %` : "", 'data-action="net-tab" data-v="srv"') : ""}
     </div>`;
   }
 
@@ -10964,10 +10964,10 @@ class HauswerkPanel extends HTMLElement {
     const adm = this._sysAdmin;
     if (net?.online === false) li("mdi:web-off", E, "Internet weg", net.down ? `seit ${new Date(net.down * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "");
     const devs = D?.devices || [];
-    for (const d of devs.filter((x) => x.watch && !x.on)) li("mdi:lan-disconnect", E, `${d.name} offline`, d.last ? `zuletzt ${this._wwAgo(new Date(d.last * 1000).toISOString())}` : "", `role="button" data-action="pop-open" data-pop="netdev:${esc(d.key)}"`);
+    for (const d of devs.filter((x) => x.watch && !x.on && !x.sleep)) li("mdi:lan-disconnect", E, `${d.name} offline`, d.last ? `zuletzt ${this._wwAgo(new Date(d.last * 1000).toISOString())}` : "", `role="button" data-action="pop-open" data-pop="netdev:${esc(d.key)}"`);
     for (const x of ns?.list || []) {
       const waking = ns.wake && ns.wake.id === x.id && Date.now() / 1000 - ns.wake.at < 330;
-      if (!x.on) li("mdi:power", E, `${x.name} nicht erreichbar`, waking ? "wird geweckt …" : "", 'role="button" data-action="net-tab" data-v="srv"',
+      if (!x.on) li(x.sleep ? "mdi:sleep" : "mdi:power", x.sleep ? "var(--muted)" : E, x.sleep ? `${x.name} schläft` : `${x.name} nicht erreichbar`, waking ? "wird geweckt …" : "", 'role="button" data-action="net-tab" data-v="srv"',
         adm && x.wol && !waking ? `<button class="mc-chip on" data-action="net-do" data-a="wake" data-key="${esc(x.id)}"><span>Aufwecken</span></button>` : "");
       for (const i of x.issues || []) if (i.id !== "off") li(i.id.startsWith("vol:") ? "mdi:database-alert-outline" : "mdi:harddisk", i.lvl === "bad" ? E : W, `${x.name}: ${i.text}`, "", 'role="button" data-action="net-tab" data-v="srv"');
     }
@@ -11051,7 +11051,7 @@ class HauswerkPanel extends HTMLElement {
     const day = (t) => new Date(t * 1000).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
     const gb = (v, u) => v == null ? "" : (u || "GiB") === "GiB" && v >= 1024 ? `${fmt(v / 1024, 1)} TB` : `${fmt(v, 0)} ${u === "GiB" ? "GB" : u || "GB"}`;
     const out = (ns.list || []).map((x) => {
-      const head = `<div class="mc-ch"><span><ha-icon icon="mdi:nas"></ha-icon> ${esc(x.name)}</span><small style="color:${C[x.lvl]};font-weight:600">${!x.on ? "nicht erreichbar" : x.issues?.length ? `${x.issues.length} Hinweis${x.issues.length > 1 ? "e" : ""}` : "alles in Ordnung"}</small></div>`;
+      const head = `<div class="mc-ch"><span><ha-icon icon="mdi:nas"></ha-icon> ${esc(x.name)}</span><small style="color:${C[x.lvl]};font-weight:600">${!x.on ? (x.sleep ? "schläft" : "nicht erreichbar") : x.issues?.length ? `${x.issues.length} Hinweis${x.issues.length > 1 ? "e" : ""}` : "alles in Ordnung"}</small></div>`;
       const lk = x.links || [], lkOff = lk.filter((l) => l.up === false);
       const facts = [x.status && !["good", "ok", "normal"].includes(String(x.status).toLowerCase()) ? `Zustand ${x.status}` : "", x.temp != null ? `${Math.round(x.temp)} °C` : "",
         x.cpu != null ? `Last ${Math.round(x.cpu)} %` : "", x.ram != null ? `RAM ${Math.round(x.ram)} %` : "",
@@ -11062,7 +11062,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="mc-nas-bar"><i style="width:${Math.min(100, v.pct || 0)}%;background:${C[v.lvl]}"></i></div></div>`).join("");
       const dis = (ns.disabled || []).length ? `<p class="muted small" style="color:var(--mc-warn)"><ha-icon icon="mdi:eye-off-outline"></ha-icon>${ns.disabled.length} Platten-Sensoren sind in Home Assistant abgeschaltet – unter Einstellungen › Geräte › ${esc(x.name)} einschalten.</p>` : "";
       const waking = ns.wake && ns.wake.id === x.id && Date.now() / 1000 - ns.wake.at < 330;
-      const wake = !x.on && x.wol ? `<div class="mc-ww-li"><ha-icon icon="mdi:power" style="color:var(--mc-err)"></ha-icon><span class="grow"><b>${waking ? "Wird geweckt …" : "Aus bzw. nicht erreichbar"}</b><small>${waking ? `Weckruf ${this._wwAgo(new Date(ns.wake.at * 1000).toISOString())} – Hauswerk meldet sich, sobald er da ist` : "per Wake-on-LAN einschalten"}</small></span>
+      const wake = !x.on && x.wol ? `<div class="mc-ww-li"><ha-icon icon="${x.sleep && !waking ? "mdi:sleep" : "mdi:power"}" style="color:${x.sleep ? "var(--muted)" : "var(--mc-err)"}"></ha-icon><span class="grow"><b>${waking ? "Wird geweckt …" : x.sleep ? "Schläft" : "Aus bzw. nicht erreichbar"}</b><small>${waking ? `Weckruf ${this._wwAgo(new Date(ns.wake.at * 1000).toISOString())} – Hauswerk meldet sich, sobald er da ist` : "per Wake-on-LAN einschalten"}</small></span>
         ${this._sysAdmin && !waking ? `<button class="mc-chip on" data-action="net-do" data-a="wake" data-key="${esc(x.id)}"><ha-icon icon="mdi:power"></ha-icon><span>Aufwecken</span></button>` : ""}</div>` : "";
       if (compact) {
         const fv = [...(x.volumes || [])].filter((v) => v.pct != null).sort((a, b) => b.pct - a.pct)[0];

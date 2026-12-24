@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.145 – 24. Dezember 2026
+
+- Netzwerk: Ein Server, der sich per Wake-on-LAN wecken lässt (z. B. MazorNAS), gilt als „schläft“, wenn er aus ist. Dann gibt es keine Nachricht „nicht erreichbar“, keine Offline-Meldung seines Netzwerkgeräts und keinen Eintrag in „Zu tun“. In Netzwerk steht grau „schläft“ mit dem Knopf „Aufwecken“. Server ohne Wake-on-LAN werden wie bisher nach 10 Minuten gemeldet.
+
 ## 2026.12.144 – 24. Dezember 2026
 
 - Behoben – Putzwerk „Rausfahren“: Das Tor ging auf, der Roboter blieb aber in der Station.
