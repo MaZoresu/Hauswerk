@@ -4639,22 +4639,12 @@ def test_druckwerk_spulen_und_lager(panel):
 
 
 def test_startseite_lebhaft(panel):
-    """Startseite: Himmel nach Sonnenstand und Wetter hinter Uhr und Begrüßung; Modulkacheln in Modulfarbe;
+    """Startseite: Kopfzeile ohne Himmel (wie früher); Modulkacheln in Modulfarbe;
     Bewegung, wenn etwas läuft (Mäher, Flamme am heizenden Raum)."""
     p = panel
-    def sky(el, rising, wx):
-        p.js(f"""() => {{ const e = {EL}; e._hass.states['sun.sun'] = {{ entity_id: 'sun.sun', state: 'x', attributes: {{ elevation: {el}, rising: {str(rising).lower()} }} }};
-            const wid = e._data.settings.weather_entity || Object.keys(e._hass.states).find((k) => k.startsWith('weather.')); e._hass.states[wid] = {{ ...e._hass.states[wid], state: '{wx}' }};
-            e._memoGen++; e._setView('start'); }}""")
-        p.wait(200)
-        return p.js(f"{EL}.shadowRoot.querySelector('.mc-head').className")
-    assert "sky-day" in sky(30, True, "sunny") and p.has(".mc-head .mc-sky .sunb")
-    c = sky(-20, False, "clear-night")
-    assert "sky-night" in c and p.has(".mc-head .mc-sky .stars")
-    c = sky(2, False, "rainy")
-    assert "sky-dusk" in c and "wx-rain" in c and not p.has(".mc-head .mc-sky .pr") and not p.has(".mc-head .mc-sky .cl")
-    c = sky(2, True, "snowy")
-    assert "sky-dawn" in c and not p.has(".mc-head .mc-sky .pr")
+    p.view("start")
+    p.wait()
+    assert not p.has(".mc-head .mc-sky") and "sky" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-head').className")
     bg = p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.mc-tile.mc-mod')).backgroundImage")
     assert "gradient" in bg, bg
     assert p.has(".mc-mod .mc-anim.rover") or p.has(".mc-mod .mc-anim")

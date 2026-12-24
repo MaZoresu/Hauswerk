@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.140";
+const VERSION = "2026.12.141";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3714,22 +3714,6 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Startseite Minimal Control: Kopf (Zeit, Wetter, Anwesenheit, Sicherheit, Licht, Warnungen), Bereiche, Räume nach Stockwerk. */
-  /** Himmel hinter Uhr und Begrüßung: Tageszeit aus dem Sonnenstand, Wetter aus der Wetter-Entität. */
-  _sky() {
-    const sunId = this._data?.settings?.sun_entity || "sun.sun";
-    const sun = this._hass?.states?.[sunId];
-    const el = Number(sun?.attributes?.elevation);
-    const rising = sun?.attributes?.rising;
-    const h = new Date().getHours();
-    const ph = isFinite(el) ? (el < -6 ? "night" : el < 8 ? (rising ?? h < 12 ? "dawn" : "dusk") : "day") : h < 6 || h >= 21 ? "night" : h < 9 ? "dawn" : h >= 17 ? "dusk" : "day";
-    const id = this._data?.settings?.weather_entity || Object.keys(this._hass?.states || {}).find((e) => e.startsWith("weather."));
-    const c = String(this._hass?.states?.[id]?.state || "");
-    const wx = /snow/.test(c) ? "snow" : /rain|pour|hail|lightning-rainy/.test(c) ? "rain" : /fog/.test(c) ? "fog" : /cloudy|partly/.test(c) ? (c === "partlycloudy" ? "part" : "clouds") : "clear";
-    // Wetter selbst zeigt die Wetterkachel – hier nur Tageszeit (Sonne bzw. Sterne bei klarem Himmel)
-    const html = `<span class="mc-sky" aria-hidden="true">${ph === "night" && ["clear", "part"].includes(wx) ? `<i class="stars"></i>` : ""}${ph === "day" && ["clear", "part"].includes(wx) ? `<i class="sunb"></i>` : ""}</span>`;
-    return { cls: `sky sky-${ph} wx-${wx}`, html };
-  }
-
   /** Geburtstage heute aus den Kalendern („🎂 Heute: Jonte (8)“). */
   _bdayToday() {
     const today = new Date().toDateString();
@@ -3793,7 +3777,6 @@ class HauswerkPanel extends HTMLElement {
     const seen = new Set();
     const warn = this._hints().filter((h) => h.lvl === "warn").filter((h) => { const k = String(h.text); if (seen.has(k) || [...secTxt].some((t) => k.includes(t) || t.includes(k))) return false; seen.add(k); return true; });
     const chip = (icon, text, tone, act) => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
-    const sky = this._sky();
     const bdays = this._bdayToday();
     // Konfetti einmal je Tag und Gerät
     let bdayFx = "";
@@ -3804,7 +3787,7 @@ class HauswerkPanel extends HTMLElement {
       if (!seen || (this._bdayFxAt && Date.now() - this._bdayFxAt < 5000)) { if (!this._bdayFxAt || this._bdayFxDay !== k) this._bdayFxAt = Date.now(); bdayFx = this._confetti(24); }
       this._bdayFxDay = k;
     }
-    const head = `<section class="mc-head ${sky.cls}">${sky.html}
+    const head = `<section class="mc-head">
       <div class="mc-hr"><div class="mc-clock"><b data-wsclock>${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}</b><small>${now.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })}</small></div>
 </div>
       ${bdays.length ? `<p class="mc-bday">${bdayFx}<span>🎂 Heute: ${bdays.map(esc).join(", ")}</span></p>` : ""}
@@ -20204,38 +20187,6 @@ span.mc-chip { cursor:default; }
 .mc-vac-tx { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; } .mc-vac-tx b { font-size:17px; } .mc-vac-tx b em { font-style:normal; font-weight:600; color:var(--muted); }
 .mc-vac-tx small { color:var(--muted); font-size:13px; } .mc-vac-go { color:var(--muted); flex:none; } .mc-chip.vac { color:#059669; border-color:color-mix(in srgb, #34d399 50%, transparent); background:color-mix(in srgb, #34d399 14%, transparent); }
 .mc-side .mc-vac { margin:10px 0; }
-/* Lebhafter: Himmel hinter Uhr und Begrüßung */
-:host([mc]) .mc-head.sky { position:relative; isolation:isolate; overflow:hidden; border-radius:22px; padding:16px 18px 14px; margin-bottom:6px; }
-.mc-head.sky > *:not(.mc-sky) { position:relative; z-index:1; }
-.mc-sky { position:absolute; inset:0; z-index:0; pointer-events:none; transition:background 2s; }
-.sky-day .mc-sky { background:linear-gradient(170deg, #7cc0f5 0%, #b9e0fb 55%, #eaf6ff 100%); }
-.sky-dawn .mc-sky { background:linear-gradient(170deg, #f7a8b8 0%, #fbcf9f 50%, #fdf0d8 100%); }
-.sky-dusk .mc-sky { background:linear-gradient(170deg, #5b4b9a 0%, #e9738a 55%, #f9b67a 100%); }
-.sky-night .mc-sky { background:linear-gradient(170deg, #0b1530 0%, #1c2a5a 60%, #2d3f78 100%); }
-.wx-clouds.sky-day .mc-sky, .wx-rain.sky-day .mc-sky, .wx-snow.sky-day .mc-sky, .wx-fog.sky-day .mc-sky { background:linear-gradient(170deg, #9fb3c6 0%, #c9d6e2 60%, #e8eef4 100%); }
-.wx-rain.sky-night .mc-sky, .wx-clouds.sky-night .mc-sky, .wx-snow.sky-night .mc-sky { background:linear-gradient(170deg, #151b2b 0%, #283247 100%); }
-.sky-night, .sky-dusk { --mc-sky-fg:#f8fafc; } .sky-day, .sky-dawn { --mc-sky-fg:#0f172a; }
-.mc-head.sky .mc-clock b, .mc-head.sky .mc-clock small, .mc-head.sky .mc-greet { color:var(--mc-sky-fg); }
-.mc-head.sky .mc-clock small, .mc-head.sky .mc-greet { opacity:.85; }
-.mc-head.sky .mc-chip { background:color-mix(in srgb, #fff 70%, transparent); backdrop-filter:blur(6px); }
-:host([mc]) .mc-head.sky-night .mc-chip, :host([mc]) .mc-head.sky-dusk .mc-chip { background:rgba(15,23,42,.42); color:#f8fafc; border-color:rgba(255,255,255,.22); }
-:host([mc]) .mc-head.sky-night .mc-chip span, :host([mc]) .mc-head.sky-dusk .mc-chip span, :host([mc]) .mc-head.sky-night .mc-chip ha-icon, :host([mc]) .mc-head.sky-dusk .mc-chip ha-icon { color:#f8fafc; }
-.wx-rain.sky-dusk .mc-sky, .wx-clouds.sky-dusk .mc-sky, .wx-snow.sky-dusk .mc-sky { background:linear-gradient(170deg, #3b3a63 0%, #7a5d7e 60%, #b07f7a 100%); }
-.mc-sky .sunb { position:absolute; right:8%; top:-30px; width:120px; height:120px; border-radius:50%; background:radial-gradient(circle, #fff6c4 0%, #ffd86b 35%, rgba(255,216,107,0) 70%); animation:mcSun 8s ease-in-out infinite; }
-@keyframes mcSun { 50% { transform:scale(1.08); opacity:.9; } }
-.mc-sky .stars { position:absolute; inset:0; background-image:radial-gradient(1.5px 1.5px at 12% 22%, #fff 50%, transparent), radial-gradient(1px 1px at 28% 64%, #fff 50%, transparent), radial-gradient(1.5px 1.5px at 47% 18%, #fff 50%, transparent), radial-gradient(1px 1px at 63% 48%, #fff 50%, transparent), radial-gradient(1.5px 1.5px at 78% 26%, #fff 50%, transparent), radial-gradient(1px 1px at 90% 70%, #fff 50%, transparent), radial-gradient(1px 1px at 36% 86%, #fff 50%, transparent), radial-gradient(1px 1px at 84% 10%, #fff 50%, transparent); animation:mcTwinkle 5s ease-in-out infinite alternate; }
-@keyframes mcTwinkle { from { opacity:.55; } to { opacity:1; } }
-.mc-sky .cl { position:absolute; height:46px; width:150px; border-radius:50px; background:rgba(255,255,255,.75); filter:blur(6px); animation:mcCloud linear infinite; }
-.sky-night .mc-sky .cl, .sky-dusk .mc-sky .cl { background:rgba(200,210,230,.25); }
-.mc-sky .cl.c1 { top:12%; animation-duration:70s; animation-delay:-20s; } .mc-sky .cl.c2 { top:48%; width:200px; animation-duration:95s; animation-delay:-60s; opacity:.8; } .mc-sky .cl.c3 { top:70%; width:120px; animation-duration:80s; animation-delay:-5s; opacity:.7; }
-@keyframes mcCloud { from { transform:translateX(-220px); } to { transform:translateX(110vw); } }
-.mc-sky .pr { position:absolute; inset:-20% 0 0 0; }
-.mc-sky .pr.rain { background-image:repeating-linear-gradient(105deg, rgba(255,255,255,0) 0 14px, rgba(120,160,210,.55) 14px 15px, rgba(255,255,255,0) 15px 31px); background-size:100% 60px; animation:mcRain .7s linear infinite; }
-@keyframes mcRain { to { background-position:-16px 60px; } }
-.mc-sky .pr.snow { background-image:radial-gradient(2.5px 2.5px at 10% 10%, #fff 60%, transparent), radial-gradient(2px 2px at 30% 40%, #fff 60%, transparent), radial-gradient(3px 3px at 55% 20%, #fff 60%, transparent), radial-gradient(2px 2px at 75% 55%, #fff 60%, transparent), radial-gradient(2.5px 2.5px at 90% 15%, #fff 60%, transparent); background-size:220px 160px; animation:mcSnow 9s linear infinite; }
-@keyframes mcSnow { to { background-position:40px 160px; } }
-.mc-sky .fog { position:absolute; inset:0; background:linear-gradient(0deg, rgba(255,255,255,.65), rgba(255,255,255,0) 70%); animation:mcTwinkle 6s ease-in-out infinite alternate; }
-
 /* Lebhafter: Modulkacheln in Modulfarbe */
 :host([mc]) .mc-tile.mc-mod { background:linear-gradient(150deg, color-mix(in srgb, var(--mc) 8%, var(--card)) 0%, color-mix(in srgb, var(--mc) 2%, var(--card)) 55%, var(--card) 100%); border-color:color-mix(in srgb, var(--mc) 15%, var(--line, transparent)); }
 :host([mc]) .mc-tile.mc-mod .mc-v { color:color-mix(in srgb, var(--mc) 82%, var(--primary-text-color, #111)); }
@@ -20253,7 +20204,7 @@ ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; tra
 @keyframes mcSpin { to { transform:rotate(360deg); } }
 .mc-anim.rover { left:12px; right:12px; bottom:4px; height:22px; } .mc-anim.rover ha-icon { position:absolute; left:0; --mdc-icon-size:20px; color:var(--mc); animation:mcRove 7s ease-in-out infinite; }
 @keyframes mcRove { 0% { left:0; transform:scaleX(1); } 48% { left:calc(100% - 20px); transform:scaleX(1); } 50% { left:calc(100% - 20px); transform:scaleX(-1); } 98% { left:0; transform:scaleX(-1); } 100% { left:0; transform:scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .mc-sky *, ha-icon.flame, .flame ha-icon, .mc-anim, .mc-anim * { animation:none !important; } .mc-anim { display:none; } }
+@media (prefers-reduced-motion: reduce) { ha-icon.flame, .flame ha-icon, .mc-anim, .mc-anim * { animation:none !important; } .mc-anim { display:none; } }
 /* Lebhafter II */
 .bell.ring ha-icon { animation:mcBellRing 1.1s ease-in-out 2; transform-origin:50% 10%; }
 @keyframes mcBellRing { 0%, 100% { transform:rotate(0); } 15% { transform:rotate(18deg); } 30% { transform:rotate(-16deg); } 45% { transform:rotate(12deg); } 60% { transform:rotate(-8deg); } 75% { transform:rotate(4deg); } }
@@ -20313,7 +20264,7 @@ ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; tra
 .confetti { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:2; }
 .confetti i { position:absolute; top:-12px; width:7px; height:11px; border-radius:2px; opacity:0; animation:mcConfetti 2.4s cubic-bezier(.2,.6,.4,1) forwards; }
 @keyframes mcConfetti { 0% { transform:translate(0, 0) rotate(0); opacity:1; } 100% { transform:translate(var(--dx), 170px) rotate(calc(var(--r) + 540deg)); opacity:0; } }
-.mc-bday { grid-column:1 / -1; position:relative; margin:2px 0 0; font-size:1.25rem; font-weight:700; color:var(--mc-sky-fg, inherit); }
+.mc-bday { grid-column:1 / -1; position:relative; margin:2px 0 0; font-size:1.25rem; font-weight:700; }
 .mc-bday .confetti { inset:-40px -20px -120px; }
 @media (prefers-reduced-motion: reduce) { .confetti { display:none; } .now-r.ack-out { animation:none !important; } }
 .mc-pw-gl .pw-gate { flex:none; display:grid; place-items:center; } .mc-pw-gl .pw-gate .gt-svg { width:38px; height:32px; }
