@@ -4648,7 +4648,7 @@ def test_startseite_lebhaft(panel):
     bg = p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.mc-tile.mc-mod')).backgroundImage")
     assert "gradient" in bg, bg
     assert p.has(".mc-mod .mc-anim.rover") or p.has(".mc-mod .mc-anim")
-    assert p.has("ha-icon.flame")
+    assert p.has("ha-icon.fl-flick")
 
 
 def test_startseite_lebhaft_mehr(panel):
@@ -4757,3 +4757,13 @@ def test_startseite_kopf_symbol(panel):
     assert icon("below_horizon", "clear-night") == "mdi:weather-night"
     assert icon("above_horizon", "rainy") == "mdi:weather-rainy"
     assert icon("below_horizon", "snowy") == "mdi:weather-snowy"
+
+
+def test_heizwerk_flamme_bleibt_oben(panel):
+    """Die flackernde Flamme an heizenden Räumen bleibt oben in der Symbolzeile (kein Rutschen in die Ecke)."""
+    p = panel
+    p.js(f"() => {{ const e = {EL}; const id = Object.keys(e._status.rooms)[0]; e._status.rooms[id] = {{ ...e._status.rooms[id], heating: true }}; e._memoGen++; }}")
+    p.view("overview")
+    p.wait()
+    pos = p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.mc-heat-t .mc-fl ha-icon.fl-flick')).position")
+    assert pos != "absolute", pos

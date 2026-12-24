@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.142";
+const VERSION = "2026.12.143";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3955,7 +3955,7 @@ class HauswerkPanel extends HTMLElement {
       const val = rs.room_temp != null ? `${em ? "≈" : ""}${fmt(rs.room_temp)}°` : em ? "–" : x.lights.length ? (lo ? `${lo} an` : "aus") : cp.length ? `${fmt(avg(cp), 0)} %` : "–";
       const sub = [em ? "Notbetrieb" : "", rs.humidity != null ? `${fmt(rs.humidity, 0)} %` : "", rs.target != null ? `Soll ${fmt(rs.target)}°` : "", rs.room_temp == null && x.lights.length ? `${x.lights.length} ${x.lights.length === 1 ? "Licht" : "Lichter"}` : ""].filter(Boolean).join(" · ");
       return `<button class="mc-tile mc-room ${lo || rs.heating ? "on" : ""} ${em ? "emerg" : ""}" data-action="pop-open" data-pop="mcroom:${esc(x.name)}"${em ? ` title="${esc(this._emergText(em))}"` : ""}>
-        <span class="mc-rh"><ha-icon class="mc-ri" icon="${icon}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${t}"></ha-icon>`).join("")}</span></span>
+        <span class="mc-rh"><ha-icon class="mc-ri" icon="${icon}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="fl-flick" ` : ""}style="color:${c}" title="${t}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(x.name)}</span><b class="mc-v">${val}</b>${sub ? `<small>${esc(sub)}</small>` : ""}${x.room?.temp_sensor && rs.room_temp != null && !em ? this._spark(x.room.temp_sensor, "var(--mc-heat)") : ""}</button>`;
     };
     const floors = [...new Set(rooms.map((x) => x.fl.floor))];
@@ -4975,7 +4975,7 @@ class HauswerkPanel extends HTMLElement {
       const icy = s.windows_open && (this._status?.outside_temp ?? 99) < 5;
       const fx = `${mode === "boost" ? `<span class="fx-heat" aria-hidden="true"><i></i><i></i><i></i></span>` : ""}${vo ? `<span class="fx-vent" aria-hidden="true" style="--f:${Math.min(1, (vo.minutes || 0) / (vo.target || 10))}"><i></i><i></i><i></i></span>` : ""}${icy ? `<span class="fx-ice" aria-hidden="true"></span>` : ""}`;
       return `<button class="mc-tile mc-heat-t ${s.heating ? "on" : ""} ${mode === "aus" ? "off" : ""} ${em ? "emerg" : ""} ${fx ? "fx" : ""}" style="--mc:var(--mc-heat); --mm:${m.c}" data-action="room-quick" data-id="${room.id}"${em ? ` title="${esc(this._emergText(em))}"` : ""}>${fx}${em ? `<span class="em-badge">Notbetrieb</span>` : ""}
-        <span class="mc-rh"><ha-icon class="mc-ri" icon="${esc(roomIcon(room))}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
+        <span class="mc-rh"><ha-icon class="mc-ri" icon="${esc(roomIcon(room))}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="fl-flick" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(room.name)}</span>
         <span class="mc-ht"><b class="mc-v">${em && s.room_temp != null ? "≈" : ""}${fmt(s.room_temp)}°</b><span class="mc-soll ${diff != null && diff <= -0.5 ? "low" : ""}">${s.target != null ? `${fmt(s.target)}°` : "–"}</span></span>
         <small class="mc-mode"><i></i>${em ? `<b class="em-t">${em.fallback === "fixed" ? "feste 19 °C" : "Wert vom Thermostat"}</b>` : esc(s.mode_label || "Automatik aus")}${!em && info?.text && !String(info.text).startsWith(s.mode_label || "") ? ` · ${esc(info.text)}` : ""}</small>
@@ -6336,7 +6336,7 @@ class HauswerkPanel extends HTMLElement {
       const subHtml = b ? "nicht erreichbar" : isOn && l.ls.off ? this._lwOffTxt(l.ls.off) : esc(l.cfg.auto === false ? "kein Profil" : l.ls.reason || this._lwProfName(l.cfg.profile));
       const ring = isOn && l.ls.off?.at && l.ls.off?.while ? Math.max(0, Math.min(1, (new Date(l.ls.off.at) - Date.now()) / 1000 / l.ls.off.while)).toFixed(3) : "";
       const lamp = `<button class="mc-lamp ${isOn ? "on" : ""} ${ring ? "ring" : ""}" style="--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}${ring ? `;--rf:${ring}` : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>`;
-      const fl = flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("");
+      const fl = flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="fl-flick" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("");
       if (T)
         return `<div class="mc-tile mc-lw-r ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
         ${lamp}<span class="mc-lw-tx"><span class="mc-n"><span class="mc-nt">${esc(this._lwNameRoom(l))}</span>${fl ? `<span class="mc-fl">${fl}</span>` : ""}</span>
@@ -6345,7 +6345,7 @@ class HauswerkPanel extends HTMLElement {
         ${dim && isOn ? `<span class="mc-lbar"><i style="width:${pct ?? 0}%"></i></span>` : ""}</div>`;
       return `<div class="mc-tile mc-lw-t ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
         <span class="mc-rh"><button class="mc-lamp ${isOn ? "on" : ""} ${ring ? "ring" : ""}" style="--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}${ring ? `;--rf:${ring}` : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>
-          <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="flame" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
+          <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="fl-flick" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(this._lwNameRoom(l))}</span>
         <b class="mc-v">${b ? "–" : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
         <small class="mc-auto"><span>${subHtml}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small>
@@ -20212,7 +20212,7 @@ span.mc-chip { cursor:default; }
 :host([mc][dark]) .mc-tile.mc-mod .mc-v { color:color-mix(in srgb, var(--mc) 70%, #fff); }
 
 /* Lebhafter: Bewegung, wenn etwas läuft */
-ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; transform-origin:50% 90%; }
+ha-icon.fl-flick { animation:mcFlame 1.4s ease-in-out infinite; transform-origin:50% 90%; }
 @keyframes mcFlame { 0%, 100% { transform:scale(1) rotate(-3deg); filter:brightness(1); } 35% { transform:scale(1.12, 1.18) rotate(3deg); filter:brightness(1.25); } 70% { transform:scale(.95, 1.05) rotate(-1deg); } }
 .mc-mod { position:relative; } .mc-anim { position:absolute; pointer-events:none; }
 .mc-anim.sunflow { left:14px; right:14px; bottom:9px; height:4px; } .mc-anim.sunflow i { position:absolute; top:0; width:6px; height:4px; border-radius:4px; background:var(--mc-power, #eab308); opacity:0; animation:mcFlow 2.4s linear infinite; }
@@ -20222,7 +20222,7 @@ ha-icon.flame, .flame ha-icon { animation:mcFlame 1.4s ease-in-out infinite; tra
 @keyframes mcSpin { to { transform:rotate(360deg); } }
 .mc-anim.rover { left:12px; right:12px; bottom:4px; height:22px; } .mc-anim.rover ha-icon { position:absolute; left:0; --mdc-icon-size:20px; color:var(--mc); animation:mcRove 7s ease-in-out infinite; }
 @keyframes mcRove { 0% { left:0; transform:scaleX(1); } 48% { left:calc(100% - 20px); transform:scaleX(1); } 50% { left:calc(100% - 20px); transform:scaleX(-1); } 98% { left:0; transform:scaleX(-1); } 100% { left:0; transform:scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { ha-icon.flame, .flame ha-icon, .mc-anim, .mc-anim * { animation:none !important; } .mc-anim { display:none; } }
+@media (prefers-reduced-motion: reduce) { ha-icon.fl-flick, .mc-anim, .mc-anim * { animation:none !important; } .mc-anim { display:none; } }
 /* Lebhafter II */
 .bell.ring ha-icon { animation:mcBellRing 1.1s ease-in-out 2; transform-origin:50% 10%; }
 @keyframes mcBellRing { 0%, 100% { transform:rotate(0); } 15% { transform:rotate(18deg); } 30% { transform:rotate(-16deg); } 45% { transform:rotate(12deg); } 60% { transform:rotate(-8deg); } 75% { transform:rotate(4deg); } }
