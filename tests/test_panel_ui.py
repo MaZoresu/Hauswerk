@@ -4779,3 +4779,16 @@ def test_netzwerk_server_schlaeft(panel):
     p.view("network")
     p.wait()
     assert "schläft" in p.js(f"{EL}.shadowRoot.querySelector('main, .main, #main')?.textContent || {EL}.shadowRoot.textContent || ''")
+
+
+def test_kachel_bewegung_ueberlagert_nichts(panel):
+    """Akku/Einspeisung u. a. sitzen oben links neben dem Logo – nicht über Wert, Zeile oder Verlaufslinie."""
+    p = panel
+    p.js(f"() => {{ const e = {EL}; e._kwFlow = () => ({{ batt: -300, soc: 60, grid: -50, solar: 97 }}); e._memoGen++; }}")
+    p.view("start")
+    p.wait()
+    if not p.has(".mc-mod .mc-anim.batt"):
+        return
+    r = p.js(f"""() => {{ const t = {EL}.shadowRoot.querySelector('.mc-mod .mc-anim.batt').closest('.mc-mod'); const a = t.querySelector('.mc-anim.batt').getBoundingClientRect();
+        const v = t.querySelector('.mc-v').getBoundingClientRect(); const s = t.querySelector('small').getBoundingClientRect(); return [a.bottom <= v.top + 4, a.bottom <= s.top]; }}""")
+    assert all(r), r

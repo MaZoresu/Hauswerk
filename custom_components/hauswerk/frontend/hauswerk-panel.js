@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.145";
+const VERSION = "2026.12.146";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -20271,6 +20271,13 @@ ha-icon.fl-flick { animation:mcFlame 1.4s ease-in-out infinite; transform-origin
 .mc-anim.frost { left:12px; top:10px; } .mc-anim.frost ha-icon { --mdc-icon-size:18px; color:#38bdf8; animation:mcFrost 3s ease-in-out infinite; } @keyframes mcFrost { 50% { transform:rotate(60deg) scale(1.15); filter:drop-shadow(0 0 6px #7dd3fc); } }
 .mc-anim.bin { right:64px; top:10px; } .mc-anim.bin ha-icon { --mdc-icon-size:22px; color:var(--mc); animation:mcBin 2.4s ease-in-out infinite; transform-origin:50% 100%; }
 @keyframes mcBin { 0%, 70%, 100% { transform:rotate(0); } 76% { transform:rotate(-10deg); } 84% { transform:rotate(9deg); } 92% { transform:rotate(-5deg); } }
+/* Kachel-Bewegungen links neben dem Logo, nie über Wert, Zeile oder Verlaufslinie */
+.mc-mod { --ax:74px; } .mc-wall .mc-mod { --ax:86px; }
+.mc-mod .mc-anim.drum, .mc-mod .mc-anim.build, .mc-mod .mc-anim.heatw, .mc-mod .mc-anim.dbell, .mc-mod .mc-anim.bin { right:var(--ax); top:12px; }
+.mc-mod .mc-anim.batt { right:var(--ax); top:14px; bottom:auto; }
+.mc-mod .mc-anim.export { right:calc(var(--ax) + 22px); top:16px; }
+.mc-mod > small, .mc-mod .mc-sub { position:relative; z-index:1; }
+.mc-wall .mc-mod > small { padding-right:64px; }
 @media (prefers-reduced-motion: reduce) { .bell.ring ha-icon, .now-r.fresh, .rwm-win i, .gt-svg *, .fx-heat, .fx-vent i, .fx-ice, .mc-lamp.on ha-icon, .mc-mod.armed .mc-corner, .mc-mod.alarm { animation:none !important; } .fx-heat, .fx-vent i { display:none; } }
 .mc-head.has-hi { position:relative; overflow:hidden; } .mc-head.has-hi > *:not(.mc-hi) { position:relative; z-index:1; }
 .mc-hi { position:absolute; right:-14px; top:-14px; --mdc-icon-size:132px; opacity:.16; pointer-events:none; z-index:0; }
