@@ -4792,3 +4792,13 @@ def test_kachel_bewegung_ueberlagert_nichts(panel):
     r = p.js(f"""() => {{ const t = {EL}.shadowRoot.querySelector('.mc-mod .mc-anim.batt').closest('.mc-mod'); const a = t.querySelector('.mc-anim.batt').getBoundingClientRect();
         const v = t.querySelector('.mc-v').getBoundingClientRect(); const s = t.querySelector('small').getBoundingClientRect(); return [a.bottom <= v.top + 4, a.bottom <= s.top]; }}""")
     assert all(r), r
+
+
+def test_wartung_ein_abzeichen(panel):
+    """Meldungen von „Hauswerk“ (z. B. Tickets) und „Wartung“ ergeben ein gemeinsames Abzeichen (Bildschirmschoner, Navigation)."""
+    p = panel
+    p.js(f"""() => {{ const e = {EL}; const orig = e._meldungen.bind(e);
+        e._meldungen = () => [...orig().filter((m) => !['wartung', 'hauswerk'].includes(m.mod)), {{ mod: 'wartung', key: 'a', text: 'A', stufe: 'todo' }}, {{ mod: 'hauswerk', key: 'b', text: 'B', stufe: 'todo' }}];
+        e._memoGen++; }}""")
+    b = p.js(f"{EL}._modBadges()")
+    assert "hauswerk" not in b and b["wartung"]["n"] == 2, b

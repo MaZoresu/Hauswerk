@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.146";
+const VERSION = "2026.12.147";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3472,7 +3472,8 @@ class HauswerkPanel extends HTMLElement {
     return this._memo("modbadges", () => {
       const out = {};
       for (const m of this._meldungen()) {
-        const b = (out[m.mod] ||= { n: 0, lvl: "todo", dot: false, run: false });
+        // „Hauswerk“ (Geräte, Tickets, Dienste) und „Wartung“ sind ein Bereich – ein Symbol, eine Zahl
+        const b = (out[m.mod === "hauswerk" ? "wartung" : m.mod] ||= { n: 0, lvl: "todo", dot: false, run: false });
         if (m.dot) b.dot = true; else b.n += 1;
         if (m.stufe === "alarm") b.lvl = "alarm";
       }

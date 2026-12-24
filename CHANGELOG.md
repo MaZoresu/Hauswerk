@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.147 – 24. Dezember 2026
+
+- Bildschirmschoner und Abzeichen: Wartung erschien doppelt – einmal für Wartungsaufgaben, einmal für Meldungen von Hauswerk selbst (Geräte, Tickets, Dienste), beide mit demselben Symbol. Jetzt ist es ein Symbol mit einer gemeinsamen Zahl.
+
 ## 2026.12.146 – 24. Dezember 2026
 
 - Tablet: Auf den Bereichs-Kacheln überlagern sich keine Anzeigen mehr. Der Akku der Kraftwerk-Kachel saß über dem Ende der Verlaufslinie, die Zeile „Bezug …“ lief unter das Modul-Logo. Akku, Einspeisung, Trommel, Drucker, Klingel und Mülltonne stehen jetzt oben links neben dem Logo; die Zeile unter dem Wert hält Abstand zum Logo.
