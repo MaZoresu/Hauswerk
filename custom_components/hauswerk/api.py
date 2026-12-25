@@ -569,6 +569,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("boiler_p_high"): vol.All(vol.Coerce(float), vol.Range(min=1.5, max=4)),
         vol.Optional("boiler_fbh_max"): vol.All(vol.Coerce(float), vol.Range(min=35, max=75)),
         vol.Optional("boiler_cycles"): vol.All(vol.Coerce(int), vol.Range(min=2, max=30)),
+        vol.Optional("boiler_flow_dev"): vol.All(vol.Coerce(float), vol.Range(min=1, max=15)),
         vol.Optional("boiler_online"): vol.Any(None, ENTITY),
         # Rollwerk
         vol.Optional("rw_covers"): vol.All([vol.All(str, vol.Match(r"^cover\.[a-z0-9_]+$"))], vol.Length(max=60)),

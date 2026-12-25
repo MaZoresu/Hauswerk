@@ -1878,11 +1878,14 @@ def test_therme(panel):
     assert "Alles unauffällig" in txt
     p.js(f"() => {{ {EL}._status.boiler_alerts = [{{ key: 'pressure', lvl: 'warn', title: 'Heizung: Wasserdruck niedrig', text: '1,1 bar' }}]; {EL}._renderMain(); }}")
     p.wait(200)
+    p.js(f"() => {{ {EL}._status.boiler_flow = {{ dev: 4.6, at0_old: 44, at0_new: 48.6, flow_new: 47, out_new: 2.1 }}; {EL}._renderMain(); }}")
+    p.wait(200)
+    assert "Vorlauf-Entwicklung: +4,6 K" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     assert "Wasserdruck niedrig" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     p.js(f"() => {EL}._openPop('boilerwatch')")
     p.wait()
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    assert "Thermen-Wächter" in pop and "Dringend unter" in pop
+    assert "Thermen-Wächter" in pop and "Dringend unter" in pop and "gleichem Wetter" in pop
     p.js(f"{EL}._closePop()")
     assert p.js("() => NK_KINDS.filter((k) => k.k.startsWith('boiler')).length") == 2 if p.js("() => typeof NK_KINDS !== 'undefined'") else True
 

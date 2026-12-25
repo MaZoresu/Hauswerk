@@ -31,6 +31,7 @@ DEFAULTS = {
     "boiler_p_high": 2.5,      # bar – zu hoch
     "boiler_fbh_max": 55.0,    # °C – Vorlauf Fußbodenheizung höchstens (Estrich)
     "boiler_cycles": 6,        # Brennerstarts je Stunde, ab denen „Takten“ gemeldet wird
+    "boiler_flow_dev": 4.0,    # K – Vorlauf weicht bei gleichem Wetter so weit vom Üblichen ab
 }
 
 ACTOR_RX = re.compile(r"ventil_in_fehlerposition|ventilstellbereich_zu_(klein|gross|groß)|ventil_schwergangig|ventil_klemmt|feuchtigkeitsalarm")
@@ -117,6 +118,28 @@ def gas_anomaly(kwh: list[float | None], hgt: list[float | None]) -> dict | None
     return {"prev": round(prev, 2), "cur": round(cur, 2), "up": round(up * 100)} if up >= 0.3 else None
 
 
+def flow_trend(flow: list[float | None], out: list[float | None], recent: int = 7, min_prev: int = 10) -> dict | None:
+    """Entwicklung des Vorlaufs: Tagesmittel Vorlauf gegen Tagesmittel außen. Aus den älteren Tagen eine Gerade
+    (Vorlauf = a + b · außen), damit verglichen die letzten `recent` Tage. Ergebnis: Abweichung in K und der Vorlauf
+    bei 0 °C außen damals/jetzt. Zu wenig Tage: None."""
+    pts = [(o, f) for f, o in zip(flow, out) if f is not None and o is not None and f > 15]
+    if len(pts) < min_prev + 3:
+        return None
+    old, new = pts[:-recent], pts[-recent:]
+    if len(old) < min_prev or len(new) < 3:
+        return None
+    mo = sum(o for o, _ in old) / len(old)
+    mf = sum(f for _, f in old) / len(old)
+    var = sum((o - mo) ** 2 for o, _ in old)
+    b = sum((o - mo) * (f - mf) for o, f in old) / var if var >= len(old) else 0.0  # Streuung außen < 1 K: nur Mittelwert
+    b = max(-3.0, min(0.0, b))  # Vorlauf steigt, wenn es kälter wird – nie umgekehrt
+    a = mf - b * mo
+    dev = sum(f - (a + b * o) for o, f in new) / len(new)
+    nmo = sum(o for o, _ in new) / len(new)
+    return {"dev": round(dev, 1), "at0_old": round(a, 1), "at0_new": round(a + dev, 1), "slope": round(b, 2),
+            "out_new": round(nmo, 1), "flow_new": round(sum(f for _, f in new) / len(new), 1), "days": len(pts)}
+
+
 def de(v: float, n: int = 1) -> str:
     return f"{v:.{n}f}".replace(".", ",")
 
@@ -138,6 +161,7 @@ class ThermeWatch:
         self._burner_last: str | None = None
         self.daily: dict[str, Any] = {}     # Ergebnis der Tagesprüfung
         self.daily_at: float = 0.0
+        self.flow_info: dict | None = None  # Entwicklung des Vorlaufs (Tagesprüfung)
         self.active: dict[str, dict] = {}   # Anlass → {lvl, title, text} (für die Anzeige)
 
     # ------------------------------------------------------------ Hilfen
@@ -193,7 +217,7 @@ class ThermeWatch:
         self._cycles(ent, now)
         self._actors()
         # Tagesprüfungen: Ergebnis aus async_daily
-        for key in ("p_trend", "dhw_short", "gas", "curve"):
+        for key in ("p_trend", "dhw_short", "gas", "curve", "flow_trend"):
             info = self.daily.get(key)
             if info:
                 self._raise(key, "boiler", info["title"], info["text"])
@@ -273,6 +297,14 @@ class ThermeWatch:
                         f"Vorlauf {flow:.0f} °C, Rücklauf {ret:.0f} °C – zu wenig Durchfluss: Luft im Kreis, Pumpe bzw. Stellantriebe prüfen.")
         elif issue is None:
             self._drop("fbh_spread")
+        # Vorlauf erreicht das Soll der Therme nicht (Heizkreis-Fühler gegen Vorlauf-Soll)
+        cf, cs = self._val(ent.get("circuit_flow")), self._val(ent.get("flow_set"))
+        low = heating and cf is not None and cs is not None and cs >= 30 and cf < cs - 10
+        if self._held("flow_low", low, now, 60):
+            self._raise("flow_low", "boiler", "Vorlauf erreicht das Soll nicht",
+                        f"Seit über 1 Std. {cf:.0f} °C statt {cs:.0f} °C – Therme schafft die Leistung nicht, Pumpe, Mischer bzw. Fühler prüfen.")
+        elif not low:
+            self._drop("flow_low")
         probe = ent.get("fbh_flow") or ent.get("circuit_flow")
         pf = self._val(probe)
         cold = heating and pf is not None and pf < 25
@@ -360,6 +392,30 @@ class ThermeWatch:
                 res["gas"] = {"title": "Heizung braucht mehr Gas",
                               "text": f"Je Heizgradtag {an['up']} % mehr als in der Vorwoche ({de(an['cur'])} statt {de(an['prev'])} kWh) – "
                                       "Fenster, Heizkurve, Warmwasser bzw. Therme prüfen."}
+        # Entwicklung des Vorlaufs bei gleichem Wetter (28 Tage)
+        fid = ent.get("circuit_flow") or ent.get("fbh_flow")
+        self.flow_info = None
+        if fid and out_id:
+            try:
+                fst = await geraet.async_stats(self.hass, [fid, out_id], end - timedelta(days=28), end, "day", {"mean"})
+            except Exception:  # noqa: BLE001
+                fst = {}
+            byday = lambda rows: {str(geraet.row_time(r).date()): r.get("mean") for r in rows or [] if geraet.row_time(r)}  # noqa: E731
+            fd, od = byday(fst.get(fid)), byday(fst.get(out_id))
+            days = sorted(set(fd) & set(od))
+            tr = flow_trend([fd[d] for d in days], [od[d] for d in days])
+            if tr:
+                self.flow_info = tr
+                lim = float(self._s("boiler_flow_dev"))
+                if tr["dev"] >= lim:
+                    res["flow_trend"] = {"title": "Vorlauf steigt bei gleichem Wetter",
+                                         "text": f"Die letzten 7 Tage {de(tr['dev'])} K wärmer als sonst bei dieser Außentemperatur "
+                                                 f"(bei 0 °C außen {de(tr['at0_new'], 0)} statt {de(tr['at0_old'], 0)} °C) – Heizkurve angehoben, "
+                                                 "Räume fordern mehr Wärme, Luft im System bzw. Wärmetauscher verschmutzt?"}
+                elif tr["dev"] <= -lim:
+                    res["flow_trend"] = {"title": "Vorlauf sinkt bei gleichem Wetter",
+                                         "text": f"Die letzten 7 Tage {de(-tr['dev'])} K kühler als sonst (bei 0 °C außen {de(tr['at0_new'], 0)} "
+                                                 f"statt {de(tr['at0_old'], 0)} °C) – gewollt? Sonst Mischer, Fühler bzw. Heizkurve prüfen."}
         # Heizkurve
         try:
             sug = (self.ctl.curve_info(with_suggestion=True) or {}).get("suggestion") or {}

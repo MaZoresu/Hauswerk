@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.155";
+const VERSION = "2026.12.156";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12611,9 +12611,11 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     // Thermen-Wächter: was aus den Werten auffällt (Druck, Störung, Warmwasser, Fußbodenheizung, Takten, Gas, Heizkurve, Ventile)
     const al = this._status?.boiler_alerts || [];
     const watch = this._data.settings.boiler_watch !== false;
+    const ft = this._status?.boiler_flow;
+    const ftLine = ft ? `<div class="ev"><ha-icon icon="mdi:chart-line" style="color:${Math.abs(ft.dev) >= (this._data.settings.boiler_flow_dev ?? 4) ? "var(--mc-warn)" : "var(--muted)"}"></ha-icon><span class="grow"><b>Vorlauf-Entwicklung: ${ft.dev > 0 ? "+" : ""}${fmt(ft.dev, 1)} K</b><small>Bei 0 °C außen ${fmt(ft.at0_new, 0)} °C (vorher ${fmt(ft.at0_old, 0)} °C) · letzte 7 Tage ⌀ ${fmt(ft.flow_new, 0)} °C bei ${fmt(ft.out_new, 1)} °C außen</small></span></div>` : "";
     const alerts = `<section class="card mc-card"><div class="mc-ch"><span>Wächter</span><span class="grow"></span>${this._admin ? `<button class="link tiny" data-action="pop-open" data-pop="boilerwatch">Einstellen</button>` : ""}</div>
       ${!watch ? `<p class="muted small">Aus – Hauswerk prüft die Therme nicht.</p>` : al.length ? `<div class="evlist">${al.map((x) => `<div class="ev"><ha-icon icon="${x.lvl === "err" ? "mdi:alert-circle" : "mdi:alert-outline"}" style="color:${x.lvl === "err" ? "var(--mc-err)" : "var(--mc-warn)"}"></ha-icon><span class="grow"><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span></div>`).join("")}</div>`
-        : `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow"><b>Alles unauffällig</b><small>Druck, Störungen, Warmwasser, Fußbodenheizung, Takten, Gas, Heizkurve und Ventile werden laufend geprüft.</small></span></div>`}</section>`;
+        : `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow"><b>Alles unauffällig</b><small>Druck, Störungen, Warmwasser, Vorlauf, Fußbodenheizung, Takten, Gas, Heizkurve und Ventile werden laufend geprüft.</small></span></div>`}${watch ? ftLine : ""}</section>`;
     const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
     if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-boil-g"><div class="mc-boil-l">${alerts}${g}${this._bAdvice(E, c, out, true)}</div>${this._bCurveCard(E, c, out, true)}</div>
       <div class="mc-kw2 mc-ww2"><div>${this._bFlowCard()}</div><div>${this._bCurveTrial()}</div></div></div>`;
@@ -15258,7 +15260,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       case "boilerwatch":
         return {
           icon: "mdi:water-boiler-alert", c: "#f97316", title: "Thermen-Wächter", sub: "Heizwerk › Therme",
-          body: `<div class="wxrows">${this._setRow("bwon", "Thermen-Wächter", "Störungen aus den Werten der Therme ableiten", sw("boiler_watch"), "Jede Minute: Wasserdruck, Fehlercode, Verbindung, Warmwasser, Fußbodenheizung (Spreizung, Vorlauf), Takten, Ventile der Fußbodenheizung. Einmal am Tag: Druckverlauf, Warmwasser-Höchstwert, Gas je Heizgradtag, Heizkurve.")}</div>
+          body: `<div class="wxrows">${this._setRow("bwon", "Thermen-Wächter", "Störungen aus den Werten der Therme ableiten", sw("boiler_watch"), "Jede Minute: Wasserdruck, Fehlercode, Verbindung, Warmwasser, Vorlauf gegen Soll, Fußbodenheizung (Spreizung, Vorlauf), Takten, Ventile der Fußbodenheizung. Einmal am Tag: Druckverlauf, Warmwasser-Höchstwert, Vorlauf-Entwicklung bei gleichem Wetter (28 Tage), Gas je Heizgradtag, Heizkurve.")}</div>
             ${head("mdi:gauge", "Wasserdruck")}
             <label class="field narrow"><span>Warnung unter</span>${minutes("boiler_p_low", 1.2, 0.3, 3, 0.1, "bar")}</label>
             <label class="field narrow"><span>Dringend unter</span>${minutes("boiler_p_crit", 1.0, 0.2, 3, 0.1, "bar")}</label>
@@ -15266,6 +15268,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             ${head("mdi:heating-coil", "Fußbodenheizung & Brenner")}
             <label class="field narrow"><span>Vorlauf Fußbodenheizung höchstens</span>${minutes("boiler_fbh_max", 55, 35, 75, 1, "°C")}</label>
             <label class="field narrow"><span>„Takten“ ab Brennerstarts je Stunde</span>${minutes("boiler_cycles", 6, 2, 30, 1, "")}</label>
+            <label class="field narrow"><span>Vorlauf weicht bei gleichem Wetter ab um</span>${minutes("boiler_flow_dev", 4, 1, 15, 0.5, "K")}</label>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nachrichten: „Therme“ (normal) bzw. „Therme – dringend“ (auch in der Ruhezeit) unter Einstellungen › Benachrichtigungen.</p>` };
 
       case "heatmeter":

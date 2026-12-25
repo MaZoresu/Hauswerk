@@ -2952,6 +2952,15 @@ def test_therme_waechter(hw):
     assert T.pressure_trend([2.0, 2.0, 2.0, 1.95, 1.9, 1.85, 1.8, 1.75, 1.75, 1.75]) == 0.25
     assert T.dhw_short([55, 57, 58, 56, 55, 57, 58], 60) == 58 and T.dhw_short([55, 60, 58, 56, 55], 60) is None
     assert T.spread_issue(36, 35) == "low" and T.spread_issue(48, 30) == "high" and T.spread_issue(36, 30) is None and T.spread_issue(25, 24) is None
+    # Vorlauf-Entwicklung: 21 Tage „normal“ (45 °C bei 0 °C, 1,2 K je K kälter), dann 7 Tage 5 K wärmer
+    outs = [(-4 + (i % 9)) for i in range(28)]
+    flows = [45 - 1.2 * o + (5 if i >= 21 else 0) for i, o in enumerate(outs)]
+    tr = T.flow_trend(flows, outs)
+    assert tr and abs(tr["dev"] - 5) < 0.2 and abs(tr["at0_old"] - 45) < 0.2 and abs(tr["slope"] + 1.2) < 0.05
+    assert abs(T.flow_trend([45 - 1.2 * o for o in outs], outs)["dev"]) < 0.1
+    assert T.flow_trend(flows[:10], outs[:10]) is None
+    # gleiches Wetter (keine Streuung): nur Mittelwert
+    assert T.flow_trend([40] * 14 + [43] * 7, [5] * 21)["dev"] == 3
     an = T.gas_anomaly([20] * 7 + [30] * 7, [10] * 14)
     assert an and an["up"] == 50 and T.gas_anomaly([20] * 14, [10] * 14) is None
 
@@ -3016,6 +3025,17 @@ def test_therme_waechter(hw):
         assert "fbh_hot" not in w.active and "fbh_spread" not in w.active
         w.check(t0 + 191 * 60)
         assert "sehr klein" in w.active["fbh_spread"]["title"]
+        # Vorlauf erreicht das Soll nicht (Heizkreis-Fühler 35 °C statt 50 °C, 1 Std.)
+        hass.set("sensor.hk_vorlauf", "35", {"unit_of_measurement": "°C", "device_class": "temperature"}, "Heizkreis Vorlauf")
+        await ctl.async_save_settings({"boiler_circuit_flow": "sensor.hk_vorlauf"})
+        w.since.pop("flow_low", None)
+        w.check(t0 + 192 * 60)
+        assert "35 °C" not in (w.active.get("flow_low") or {}).get("text", "")
+        w.check(t0 + 253 * 60)
+        assert "35 °C statt 50 °C" in w.active["flow_low"]["text"]
+        hass.set("sensor.hk_vorlauf", "47", {"unit_of_measurement": "°C", "device_class": "temperature"}, "Heizkreis Vorlauf")
+        w.check(t0 + 254 * 60)
+        assert "flow_low" not in w.active
         # Takten: 8 Starts in einer Stunde
         tt = t0 + 200 * 60
         for i in range(8):

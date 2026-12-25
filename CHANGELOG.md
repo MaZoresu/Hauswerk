@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.156 – 25. Dezember 2026
+
+### Heizwerk › Therme: Vorlauf im Blick
+- **Vorlauf-Entwicklung:** Hauswerk vergleicht täglich den Vorlauf der letzten 7 Tage mit den 3 Wochen davor – bereinigt um das Wetter (Vorlauf je Außentemperatur). Steigt oder sinkt er bei gleichem Wetter um mehr als 4 K (einstellbar), kommt eine Meldung. In der Wächter-Karte steht immer der aktuelle Stand: Abweichung, Vorlauf bei 0 °C außen jetzt und vorher.
+- **Vorlauf erreicht das Soll nicht:** heizt die Therme über 1 Std. und der Heizkreis-Fühler bleibt mehr als 10 K unter dem Vorlauf-Soll, meldet Hauswerk das.
+
 ## 2026.12.155 – 25. Dezember 2026
 
 ### Heizwerk › Therme: Thermen-Wächter

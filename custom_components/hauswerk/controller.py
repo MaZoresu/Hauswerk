@@ -1141,7 +1141,7 @@ class Heizen:
             "night_learned": self._night_learned_text(),
             "homeward": (lambda h: None if h is None else (f"{h * 1000:.0f} m" if h < 1 else f"{self._t(h)} km") + " entfernt")(getattr(self, "_homeward", None)),
             "boiler": self.boiler(),
-            "boiler_alerts": self.therme.status(),
+            "boiler_alerts": self.therme.status(), "boiler_flow": self.therme.flow_info,
             "demand": {**{k: v for k, v in self.demand.items() if k != "since_no_need"},
                        "action": self.settings.get("demand_action") or "lower"} if self.settings.get("demand_entity") else None,
             "cold_rooms": [rid for rid in self.rooms if (self._rt(rid).get("result") or {}).get("cold_radiator")],
