@@ -2282,6 +2282,57 @@ def test_hmip_einschaltdauer():
     assert m.entity_channel("00085d89a3c2f9_4_state", "00085D89A3C2F9") == 4 and m.entity_channel(None, "X") is None
 
 
+def test_lichtwerk_von_hand_gedimmt(hw):
+    """Wie Adaptive Lighting: dimmt jemand selbst oder ändert Weißton/Farbe (Leuchte bleibt an), regelt Lichtwerk diese Leuchte
+    nicht mehr nach – bis zum nächsten Wechsel. Das Nachzeichnen des eigenen Befehls (Überblenden, Zielwert) zählt nicht."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 16, 16, 1, tzinfo=timezone.utc)  # Mo 17:01
+        hass = Hass()
+        hass.set("light.wz", "off", {"supported_color_modes": ["color_temp"], "supported_features": 32}, "Wohnzimmer")
+        log, haus, ctl = await _setup(hw, hass)
+        lw = hw.Lichtwerk(hass, log, haus)
+        await lw.async_load()
+        lw._sun_fn = lambda offset=0: None
+        await lw.async_save_profile("standard", {"name": "Abendlicht", "on_sun": False, "off_sun": False, "on_time": True, "time_on": "17:00",
+                                                 "off_time": True, "time_off": "23:00", "dynamic": "time"})
+        await lw.async_save_settings({"lw_lights": ["light.wz"]})
+        await lw.async_evaluate()
+
+        def change(attrs, ours=False):
+            old = hass.st["light.wz"]
+            hass.set("light.wz", "on", {**old.attributes, **attrs}, old.name)
+            if ours:
+                hass.st["light.wz"].context.id = lw._ctx[-1]
+            lw._on_change(types.SimpleNamespace(data={"entity_id": "light.wz", "old_state": old, "new_state": hass.st["light.wz"]}))
+
+        change({"brightness": 204, "color_temp_kelvin": 2700}, ours=True)  # eigener Befehl: 80 %
+        assert not lw._rt["light.wz"].get("manual")
+        # Gerät meldet nach dem Überblenden mit fremdem Kontext → kein „von Hand“
+        NOW[0] += timedelta(seconds=3)
+        change({"brightness": 120})
+        assert not lw._rt["light.wz"].get("manual")
+        # später: jemand dimmt auf 30 % → von Hand, Lichtwerk regelt nicht nach
+        NOW[0] += timedelta(minutes=5)
+        change({"brightness": 77})
+        st = lw.status()["lights"]["light.wz"]
+        assert lw._rt["light.wz"].get("manual"), lw._rt["light.wz"]
+        assert any("gedimmt auf 30 %" in e["title"] for e in log.entries)
+        n = len(hass.calls)
+        NOW[0] += timedelta(minutes=30)
+        await lw.async_evaluate()
+        assert len(hass.calls) == n  # kein Nachregeln
+        # Weißton von Hand
+        lw._rt["light.wz"]["manual"] = None
+        NOW[0] += timedelta(minutes=1)
+        change({"color_temp_kelvin": 4000})
+        assert lw._rt["light.wz"].get("manual")
+        assert any("Weißton 4000 K" in e["title"] for e in log.entries)
+
+    asyncio.run(run())
+
+
 def test_lichtwerk_ccu_verknuepfungen(hw):
     """Lichtwerk: Leuchten, die die CCU direkt schaltet (Bewegungsmelder), werden erkannt; Schalten über die
     Verknüpfung ist nicht „von Hand“ – Lichtwerk wartet, bis die CCU wieder ausschaltet. BidCos je Kanal."""

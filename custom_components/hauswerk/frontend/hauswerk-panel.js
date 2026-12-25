@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.150";
+const VERSION = "2026.12.151";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -5793,44 +5793,48 @@ class HauswerkPanel extends HTMLElement {
     } catch (e) { /* Fehler meldet _ws */ }
   }
 
-  /** Wischen auf einer Licht-Kachel: hoch/runter dimmt (Pegel füllt sich), Tippen schaltet aus, lange drücken öffnet das Fenster. */
+  /** Wischen auf einer Licht-Kachel: nach links/rechts dimmt (Balken und Wert laufen mit), Tippen öffnet wie bisher das Fenster
+   *  mit Farbe und Weißton. Senkrecht bleibt Scrollen. */
   _lwDimStart(e) {
     const tile = e.composedPath().find((n) => n.dataset?.lwdim !== undefined);
-    if (!tile || e.composedPath().some((n) => n.tagName === "BUTTON")) return;
-    const id = tile.dataset.lwdim, canDim = tile.dataset.dim === "1";
+    if (!tile || tile.dataset.dim !== "1" || e.composedPath().some((n) => n.tagName === "BUTTON")) return;
+    const id = tile.dataset.lwdim;
     const rect = tile.getBoundingClientRect();
-    const y0 = e.clientY, x0 = e.clientX, t0 = Date.now();
-    const v0 = Number(getComputedStyle(tile).getPropertyValue("--lv")) || 100;
-    let v = v0, dragging = false, done = false;
-    const val = tile.querySelector("[data-lwval]");
-    const long = setTimeout(() => { if (!dragging) { done = true; cleanup(); this._openPop(`lwbri:${id}`); } }, 650);
+    const x0 = e.clientX, y0 = e.clientY;
+    const v0 = Number(tile.dataset.pct) || 0;
+    let v = v0, dragging = false;
+    const val = tile.querySelector(".mc-v, .mc-lw-v");
+    const bar = tile.querySelector(".mc-lbar i");
     const move = (ev) => {
-      const dy = ev.clientY - y0;
-      if (!dragging && canDim && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(ev.clientX - x0)) { dragging = true; clearTimeout(long); tile.classList.add("dimming"); }
-      if (!dragging) { if (Math.abs(ev.clientX - x0) > 12 || Math.abs(dy) > 12) clearTimeout(long); return; }
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (!dragging) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return cleanup();  // scrollt
+        if (Math.abs(dx) < 10) return;
+        dragging = true;
+        tile.classList.add("dimming");
+      }
       ev.preventDefault?.();
-      v = Math.max(0, Math.min(100, Math.round(v0 - (dy / rect.height) * 110)));
-      tile.style.setProperty("--lv", Math.max(v, 1));
-      if (val) val.textContent = v ? v : "aus";
+      v = Math.max(0, Math.min(100, Math.round(v0 + (dx / rect.width) * 120)));
+      if (bar) bar.style.width = `${v}%`;
+      if (val) val.textContent = v ? `${v} %` : "aus";
+      tile.style.setProperty("--lb", v ? Math.max(0.35, v / 100) : 0);
     };
     const cleanup = () => {
-      clearTimeout(long);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("pointercancel", cleanup);
       tile.classList.remove("dimming");
     };
     const up = () => {
       cleanup();
-      if (done) return;
-      done = true;
-      if (dragging) this._ws({ type: "hauswerk/lichtwerk/command", entity_ids: [id], action: v > 0 ? "on" : "off", ...(v > 0 ? { brightness: Math.max(1, v) } : {}) }).catch((err) => this._toast(`Das hat nicht geklappt: ${err.message || err}`));
-      else if (Date.now() - t0 < 650) this._ws({ type: "hauswerk/lichtwerk/command", entity_ids: [id], action: "off" }).catch((err) => this._toast(`Das hat nicht geklappt: ${err.message || err}`));
+      if (!dragging) return;
+      this._lwSwallow = Date.now();  // das folgende „click“ öffnet kein Fenster
+      this._ws({ type: "hauswerk/lichtwerk/command", entity_ids: [id], action: v > 0 ? "on" : "off", ...(v > 0 ? { brightness: Math.max(1, v) } : {}) })
+        .catch((err) => this._toast(`Das hat nicht geklappt: ${err.message || err}`));
     };
-    const cancel = () => { cleanup(); done = true; };
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("pointercancel", cleanup);
   }
 
 
@@ -6342,12 +6346,12 @@ class HauswerkPanel extends HTMLElement {
       const lamp = `<button class="mc-lamp ${isOn ? "on" : ""} ${ring ? "ring" : ""}" style="--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}${ring ? `;--rf:${ring}` : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>`;
       const fl = flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="fl-flick" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("");
       if (T)
-        return `<div class="mc-tile mc-lw-r ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
+        return `<div class="mc-tile mc-lw-r ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)};--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}" data-lwdim="${esc(l.id)}" data-dim="${dim && !b ? 1 : 0}" data-pct="${isOn ? pct ?? 100 : 0}">
         ${lamp}<span class="mc-lw-tx"><span class="mc-n"><span class="mc-nt">${esc(this._lwNameRoom(l))}</span>${fl ? `<span class="mc-fl">${fl}</span>` : ""}</span>
           <small><span>${subHtml}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small></span>
         <b class="mc-lw-v">${b ? `<ha-icon icon="mdi:alert-outline"></ha-icon>` : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
         ${dim && isOn ? `<span class="mc-lbar"><i style="width:${pct ?? 0}%"></i></span>` : ""}</div>`;
-      return `<div class="mc-tile mc-lw-t ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}">
+      return `<div class="mc-tile mc-lw-t ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)};--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}" data-lwdim="${esc(l.id)}" data-dim="${dim && !b ? 1 : 0}" data-pct="${isOn ? pct ?? 100 : 0}">
         <span class="mc-rh"><button class="mc-lamp ${isOn ? "on" : ""} ${ring ? "ring" : ""}" style="--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}${ring ? `;--rf:${ring}` : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>
           <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="fl-flick" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(this._lwNameRoom(l))}</span>
@@ -17030,6 +17034,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
   }
 
   async _onClick(e) {
+    if (this._lwSwallow && Date.now() - this._lwSwallow < 500) { this._lwSwallow = 0; return; }  // nach dem Dimmen per Wischen
     try {
       await this._onClickInner(e);
     } catch (err) {
@@ -20395,6 +20400,12 @@ ha-icon.fl-flick { animation:mcFlame 1.4s ease-in-out infinite; transform-origin
 @keyframes pwDust { from { transform:translateX(0); } to { transform:translateX(-26px); opacity:0; } }
 @keyframes pwLed { 50% { opacity:.3; } }
 @media (prefers-reduced-motion: reduce) { .pw-art * { animation:none !important; } }
+/* Lichtwerk: Kachel leuchtet in der Farbe der Leuchte (Stärke nach Helligkeit); Wischen dimmt */
+:host([mc]) .mc-tile.mc-lw-t.on, :host([mc]) .mc-tile.mc-lw-r.on { background:radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--lc) calc(10% + 26% * var(--lb, 1)), var(--card)) 0%, color-mix(in srgb, var(--lc) calc(4% + 8% * var(--lb, 1)), var(--card)) 55%, var(--card) 100%); border-color:color-mix(in srgb, var(--lc) calc(18% + 30% * var(--lb, 1)), var(--line, transparent)); transition:background .3s, border-color .3s; }
+:host([mc][dark]) .mc-tile.mc-lw-t.on, :host([mc][dark]) .mc-tile.mc-lw-r.on { background:radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--lc) calc(12% + 30% * var(--lb, 1)), var(--card)) 0%, color-mix(in srgb, var(--lc) calc(4% + 10% * var(--lb, 1)), var(--card)) 55%, var(--card) 100%); }
+.mc-lw-t[data-dim="1"], .mc-lw-r[data-dim="1"] { touch-action:pan-y; }
+.mc-lw-t.dimming, .mc-lw-r.dimming { outline:2px solid color-mix(in srgb, var(--lc, var(--accent)) 60%, transparent); outline-offset:1px; cursor:ew-resize; user-select:none; }
+.mc-lw-t.dimming .mc-lbar i, .mc-lw-r.dimming .mc-lbar i { transition:none; }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
 @media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }

@@ -157,9 +157,10 @@ class Lichtwerk:
         if new is None or old is None or new.state in BAD or old.state in BAD:
             return
         changed = old.state != new.state
+        what = None  # Helligkeit/Farbe von Hand geändert (wie Adaptive Lighting: Vergleich mit dem zuletzt gesendeten Wert)
         if not changed and new.state == "on":
-            a, b = old.attributes.get("brightness"), new.attributes.get("brightness")
-            changed = a is not None and b is not None and abs(int(a) - int(b)) > 25
+            what = self._adjusted(eid, old, new)
+            changed = what is not None
         if not changed:
             return
         ctx = new.context
@@ -212,10 +213,38 @@ class Lichtwerk:
         if (self._links.get(eid) or {}).get("peers"):
             # Meldung des Senders kann kurz nach der Leuchte kommen: in 3 s nachsehen, ob es doch die CCU war
             async_call_later(self.hass, 3, lambda _n, eid=eid, st=new.state, t=now: self._recheck_ccu(eid, st, t))
-        self.log.add("light", f"{self._name(eid)}: von Hand {'an' if new.state == 'on' else 'aus' if new.state == 'off' else new.state}",
+        self.log.add("light", f"{self._name(eid)}: von Hand {what or ('an' if new.state == 'on' else 'aus' if new.state == 'off' else new.state)}",
                      "Automatik wartet " + (f"bis {dt_util.as_local(dt_util.utc_from_timestamp(until)).strftime('%H:%M')}"
                                             if until else "bis zum nächsten Wechsel"), module="lichtwerk")
         self._save()
+
+    def _adjusted(self, eid: str, old, new) -> str | None:
+        """Leuchte bleibt an, aber Helligkeit, Weißton oder Farbe ändern sich: von Hand? Abweichungen, die nur den eigenen
+        Befehl nachzeichnen (Überblenden, Gerät meldet den Zielwert mit fremdem Kontext), zählen nicht."""
+        rt = self._rt.get(eid) or {}
+        sent = rt.get("sent") or {}
+        now = dt_util.utcnow().timestamp()
+        prof = self.profile(eid)
+        if now - float(rt.get("switched_at") or 0) < float(prof.get("transition_on") or 0) + 8:
+            return None  # eigener Befehl läuft noch (Überblenden)
+        a, b = old.attributes.get("brightness"), new.attributes.get("brightness")
+        if a is not None and b is not None and abs(int(a) - int(b)) > 20:
+            pct = round(int(b) / 2.55)
+            if not (rt.get("ours") and sent.get("brightness") is not None and abs(pct - float(sent["brightness"])) <= 5):
+                return f"gedimmt auf {pct} %"
+        ka, kb = old.attributes.get("color_temp_kelvin"), new.attributes.get("color_temp_kelvin")
+        if ka and kb and abs(int(ka) - int(kb)) >= 300:
+            if not (rt.get("ours") and sent.get("kelvin") and abs(int(kb) - int(sent["kelvin"])) <= 150):
+                return f"Weißton {int(kb)} K"
+        ha, hb = old.attributes.get("hs_color"), new.attributes.get("hs_color")
+        if (old.attributes.get("color_mode") != new.attributes.get("color_mode") and new.attributes.get("color_mode") in ("hs", "xy", "rgb", "rgbw", "rgbww")
+                and not sent.get("rgb")):
+            return "Farbe geändert"
+        if ha and hb and new.attributes.get("color_mode") in ("hs", "xy", "rgb", "rgbw", "rgbww"):
+            dh = abs(float(ha[0]) - float(hb[0])) % 360
+            if min(dh, 360 - dh) > 15 or abs(float(ha[1]) - float(hb[1])) > 15:
+                return "Farbe geändert"
+        return None
 
     @callback
     def _check_switched(self, eid: str, on: bool) -> None:

@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.151 – 25. Dezember 2026
+
+- Lichtwerk:
+  - **Von Hand gedimmt (wie Adaptive Lighting):** Dimmt jemand eine Leuchte selbst oder ändert Weißton oder Farbe – per Schalter, in der Hersteller-App oder in Home Assistant –, regelt Lichtwerk diese Leuchte nicht mehr nach (kein dynamisches Nachführen, keine Szenen-Wechsel) bis zum nächsten Wechsel bzw. der eingestellten Zeit. Das Nachzeichnen des eigenen Befehls (Überblenden, Gerät meldet den Zielwert) zählt nicht. Im Protokoll steht z. B. „von Hand gedimmt auf 30 %“ oder „Weißton 4000 K“.
+  - **Kachel leuchtet in der Farbe der Leuchte:** Eine eingeschaltete Leuchte färbt ihre Kachel in ihrer Farbe bzw. ihrem Weißton, kräftiger je heller sie ist.
+  - **Wischen dimmt:** Nach rechts bzw. links über eine dimmbare Licht-Kachel wischen ändert die Helligkeit – Balken und Wert laufen mit, ganz nach links schaltet aus. Tippen öffnet wie bisher das Fenster mit Farbe und Weißton, senkrecht wird weiter gescrollt.
+
 ## 2026.12.150 – 25. Dezember 2026
 
 - Heizwerk › Raum bearbeiten: Die **Raumart** steht jetzt im ersten Reiter „Raum“ (vorher versteckt unter Fenster & Lüften). Standard bleibt „Aus dem Namen“ – dabei steht, was erkannt wurde (z. B. „Aus dem Namen: Bad“); ändern lässt sie sich jederzeit.

@@ -4854,3 +4854,31 @@ def test_raumart_unter_raum(panel):
     assert "Aus dem Namen: Bad" in p.js(f"{EL}.shadowRoot.querySelector('#dialog select[data-room=\"use\"] option').textContent")
     p.js(f"() => {{ const e = {EL}; e._dialog.tab = 'window'; e._renderDialog(); }}")
     assert not p.has('#dialog select[data-room="use"]')
+
+
+def test_lichtwerk_kachel_leuchtet_und_wischen(panel):
+    """Licht-Kachel leuchtet in der Farbe der Leuchte (Stärke nach Helligkeit); Wischen nach rechts/links dimmt, ohne das Fenster zu öffnen."""
+    p = panel
+    p.view("lights")
+    p.wait()
+    sel = '.mc-lw-t.on[data-dim="1"], .mc-lw-r.on[data-dim="1"]'
+    if not p.has(sel):
+        lid = p.js(f"({EL}.shadowRoot.querySelector('.mc-lw-t[data-dim=\"1\"], .mc-lw-r[data-dim=\"1\"]') || {{}}).dataset?.lwdim || ''")
+        assert lid
+        p.js(f"() => {{ const e = {EL}; e._hass.states['{lid}'] = {{ ...e._hass.states['{lid}'], state: 'on', attributes: {{ ...e._hass.states['{lid}'].attributes, brightness: 128 }} }}; e._memoGen++; e._renderMain(); }}")
+        p.wait(100)
+    assert p.has(sel)
+    bg = p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('{sel}')).backgroundImage")
+    assert "radial-gradient" in bg, bg
+    n = len(p.sent())
+    r = p.js(f"(() => {{ const t = {EL}.shadowRoot.querySelector('{sel}'); const b = t.getBoundingClientRect(); return [b.left + 30, b.top + b.height / 2, b.width, t.dataset.lwdim]; }})()")
+    x, y, w, lid = r
+    p.page.mouse.move(x, y)
+    p.page.mouse.down()
+    p.page.mouse.move(x + 20, y, steps=2)
+    p.page.mouse.move(x + w * 0.4, y, steps=4)
+    p.page.mouse.up()
+    p.wait(200)
+    cmds = [m for m in p.sent()[n:] if m.get("type") == "hauswerk/lichtwerk/command"]
+    assert cmds and cmds[-1]["entity_ids"] == [lid] and cmds[-1]["action"] == "on" and cmds[-1]["brightness"] > 50, cmds
+    assert not p.js(f"!!{EL}._pop"), "Wischen darf das Fenster nicht öffnen"
