@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.153 – 25. Dezember 2026
+
+- Lichtwerk: **Lichtrollen** (nach dem Vorbild von Magic Areas).
+  - Jede Leuchte hat eine Rolle: Decke, Arbeitslicht, Akzent oder Nachtlicht. Standard „Auto“ errät sie aus dem Namen (z. B. „Decke …“, „LED …“, „Stehlampe“, „Nachtlicht …“) und zeigt den Vorschlag; ändern unter Leuchte › Aussehen.
+  - **Profile schalten nur bestimmte Rollen:** unter „Licht“ „Für Leuchten mit Rolle“ – z. B. Fernsehlicht nur Akzente, die Decke bleibt aus. Die Vorlage „Fernsehlicht“ ist jetzt so voreingestellt. Leuchten ohne Rolle schaltet das Profil wie bisher.
+  - **Nachts nur Nachtlicht:** unter „Nachtlicht“ „Nachts nur Leuchten mit Rolle“ – bei Bewegung in der Nacht geht dann z. B. nur das Orientierungslicht an.
+  - **Raum-Knöpfe:** In der Raumansicht gibt es je Rolle einen Knopf (Decke, Akzent, …), der alle Leuchten dieser Rolle im Raum an- bzw. ausschaltet.
+
 ## 2026.12.152 – 25. Dezember 2026
 
 - Lichtwerk:

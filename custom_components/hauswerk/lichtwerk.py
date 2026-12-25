@@ -29,7 +29,7 @@ from .const import LIGHT_STORAGE_KEY
 from .core import Haus
 from .hmlinks import HmLinks, sensor_kind, split_peer
 from .light_logic import (LW_PROFILE_DEFAULTS, day_allowed, day_events, day_plan, decide, latched_at, light_params,
-                          manual_suggestions, plan_offset, wake_minute)
+                          manual_suggestions, plan_offset, role_allowed, wake_minute, guess_role)
 from .log import Protokoll, log_settings
 
 _LOGGER = logging.getLogger(__name__)
@@ -773,6 +773,11 @@ class Lichtwerk:
                              motion_on=motion_on, motion_reason="Bewegung",
                              latched=bool(rt.get("latch")), latched_reason=rt.get("latch_reason"))
         params = light_params(prof, now_min, elev, lux, wake=self._wake(prof) if want == "on" else None)
+        # Lichtrolle: z. B. Fernsehlicht nur für Akzente, nachts nur Nachtlicht – die übrigen Leuchten bleiben aus
+        if want == "on" and not bypass_on:
+            ok, why = role_allowed(prof, self.role(eid), bool(params.get("night")))
+            if not ok:
+                want, cause = "off", f"{cause} · {why}"
         if (rt.get("manual") or {}).get("ccu") and cfg.get("auto", True) is not False and not bypass_on:
             cause = f"HmIP: {rt['manual']['ccu']} – Lichtwerk wartet"
         if want == "on" and params.get("mode"):
@@ -891,6 +896,7 @@ class Lichtwerk:
             bri = attrs.get("brightness")
             lights[eid] = {
                 "name": self._name(eid), "area": self._area(eid), "profile": (self.lights.get(eid) or {}).get("profile") or "standard",
+                "role": self.role(eid), "role_set": bool((self.lights.get(eid) or {}).get("role")),
                 "state": st.state if st is not None else None, "unavailable": st is None or st.state in BAD,
                 "brightness": round(int(bri) / 2.55) if bri is not None and st and st.state == "on" else None,
                 "kelvin": attrs.get("color_temp_kelvin"), "rgb": attrs.get("rgb_color"),
@@ -944,6 +950,13 @@ class Lichtwerk:
                 return {"while": off, "src": "Bewegung"}
             return {"at": dt_util.utc_from_timestamp(float(rt.get("motion_last") or 0) + off).isoformat(), "src": "Bewegung", "dur": off}
         return None
+
+    def role(self, eid: str) -> str | None:
+        """Lichtrolle der Leuchte: eingestellt oder aus dem Namen erraten."""
+        cfg = self.lights.get(eid) or {}
+        if cfg.get("role"):
+            return None if cfg["role"] == "none" else cfg["role"]
+        return guess_role(cfg.get("name") or self._name(eid))
 
     def curve(self, prof: dict) -> dict:
         """Tageskurve eines Profils für heute (alle 10 Min.): an laut festen Auslösern?, Helligkeit, Weißton bzw. Farbe –

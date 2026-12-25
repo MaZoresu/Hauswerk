@@ -4895,3 +4895,28 @@ def test_lichtwerk_wecklicht_und_tageskurve(panel):
     assert p.has("#pop .lwcurve .now") and p.has("#pop .lwcurve linearGradient stop")
     assert any(m.get("type") == "hauswerk/lichtwerk/curve" for m in p.sent())
     assert "wecken" in p.js("Object.keys(LW_PRESETS)")
+
+
+def test_lichtwerk_lichtrollen_ui(panel):
+    """Leuchte: Lichtrolle wählbar (Auto mit Vorschlag); Profil: „Für Leuchten mit Rolle“; Raum: Knopf je Rolle."""
+    p = panel
+    lid = p.js(f"{EL}._lwLights()[0].id")
+    p.js(f"() => {{ const e = {EL}; e._lwStatus.lights['{lid}'] = {{ ...(e._lwStatus.lights['{lid}'] || {{}}), role: 'ceiling', role_set: false }}; e._openPop('lwl:{lid}'); }}")
+    p.wait(200)
+    if not p.has('#pop [data-action="lwl-role"]'):
+        p.js(f"() => {{ const e = {EL}; e._pop.draft.tab = 'look'; e._renderPop(); }}")
+        p.wait(100)
+    assert p.has('#pop [data-action="lwl-role"]'), p.js(f"{EL}._pop.draft.tab")
+    assert "Auto (Decke)" in p.js(f"{EL}.shadowRoot.querySelector('#pop [data-action=\"lwl-role\"]').textContent")
+    p.click('#pop [data-action="lwl-role"][data-v="accent"]')
+    assert p.js(f"{EL}._pop.draft.cfg.role") == "accent"
+    p.js(f"{EL}._closePop()")
+    pid = p.js(f"({EL}._lwProfiles()[0] || {{}}).id || 'standard'")
+    p.js(f"() => {EL}._openPop('lwp:{pid}:light')")
+    p.wait(200)
+    assert p.has('#pop [data-action="lwp-tog"][data-k="roles"]')
+    p.js(f"{EL}._closePop()")
+    # Raum mit zwei Rollen → Knöpfe
+    p.js(f"""() => {{ const e = {EL}; const ls = e._lwLights(); ls.slice(0, 2).forEach((l, i) => {{ e._lwStatus.lights[l.id] = {{ ...(e._lwStatus.lights[l.id] || {{}}), role: i ? 'accent' : 'ceiling', area: 'Testraum' }}; }}); e._memoGen++; }}""")
+    html = p.js(f"(() => {{ const e = {EL}; const ls = e._lwLights().slice(0, 2); return e._lwRoomTile('Testraum', ls); }})()")
+    assert "lw-roles" in html and "Decke" in html and "Akzent" in html, html[:400]

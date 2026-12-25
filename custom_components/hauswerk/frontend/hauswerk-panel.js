@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.152";
+const VERSION = "2026.12.153";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -640,12 +640,15 @@ const LW_SCENES = [
   { from: "22:00", name: "Nacht", brightness: 15, kelvin: 2200 },
 ];
 const lwKelvinColor = (k) => (!k ? "#facc15" : k < 2600 ? "#f59e0b" : k < 3300 ? "#fbbf24" : k < 4200 ? "#fde68a" : "#bae6fd");
+// Lichtrollen: Grundlage für „Fernsehlicht nur Akzente“, „nachts nur Nachtlicht“ und die Raum-Knöpfe
+const LW_ROLES = [["ceiling", "Decke", "mdi:ceiling-light-outline"], ["task", "Arbeitslicht", "mdi:desk-lamp"], ["accent", "Akzent", "mdi:led-strip-variant"], ["night", "Nachtlicht", "mdi:weather-night"]];
+const LW_ROLE_NAME = Object.fromEntries(LW_ROLES.map(([k, n]) => [k, n]));
 // Vorlagen für neue Lichtwerk-Profile
 const LW_PRESETS = {
   abend: { name: "Abendlicht", icon: "mdi:sofa-outline", text: "an bei Sonnenuntergang, aus um 23:00", prof: { on_sun: true, sun_on: 2, off_sun: true, off_time: true, time_off: "23:00", on_time: false, motion: [], night: false } },
   aussen: { name: "Außenlicht", icon: "mdi:outdoor-lamp", text: "an in der Dämmerung, aus 23:30, danach bei Bewegung", prof: { on_sun: true, sun_on: -2, off_sun: true, off_time: true, time_off: "23:30", motion_off: 3, motion_dark: true } },
   flur: { name: "Flur mit Bewegung", icon: "mdi:motion-sensor", text: "nur bei Bewegung und Dunkelheit, nachts gedimmt", prof: { on_sun: true, sun_on: 5, off_sun: false, off_time: false, motion_off: 3, motion_dark: true, night: true, night_from: "22:30", night_to: "06:00", night_brightness: 10 } },
-  tv: { name: "Fernsehlicht", icon: "mdi:television-ambient-light", text: "an mit dem Fernseher, aus mit dem Fernseher", prof: { on_sun: false, off_sun: false, on_entity: true, off_entity: true, off_time: false, brightness: 30, color: "temp", kelvin: 2400 } },
+  tv: { name: "Fernsehlicht", icon: "mdi:television-ambient-light", text: "an mit dem Fernseher, aus mit dem Fernseher", prof: { on_sun: false, off_sun: false, on_entity: true, off_entity: true, off_time: false, brightness: 30, color: "temp", kelvin: 2400, roles: ["accent"] } },
   deko: { name: "Deko / Weihnachten", icon: "mdi:pine-tree", text: "an 16:00 bzw. bei Dämmerung, aus 22:30", prof: { on_sun: true, sun_on: 4, on_time: false, off_sun: false, off_time: true, time_off: "22:30" } },
   wecken: { name: "Wecklicht", icon: "mdi:alarm-light-outline", text: "20 Min. vor dem Wecken langsam hell und kühl – wie ein Sonnenaufgang", prof: { on_sun: false, on_time: false, off_sun: false, off_time: false, wake: true, wake_time: "06:30", wake_min: 20, wake_hold: 30, wake_brightness: 100, wake_kelvin: 4000, day_mode: "workday", color: "temp" } },
   morgen: { name: "Morgenlicht", icon: "mdi:weather-sunset-up", text: "werktags 06:00 an, aus bei Sonnenaufgang", prof: { on_sun: false, on_time: true, time_on: "06:00", off_sun: true, sun_off: 3, off_time: true, time_off: "09:00", day_mode: "workday" } },
@@ -6515,6 +6518,13 @@ class HauswerkPanel extends HTMLElement {
           <div class="grow lw-name"><b>${esc(area)}</b><small>${esc(sub)}${timers.length ? ` · aus in <span data-lw-until="${esc(timers[0])}">${this._lwLeft(timers[0])}</span>` : ""}</small></div>
           ${this._admin ? `<button class="icon" data-action="pop-open" data-pop="lwroom:${esc(area)}" title="Profil für den ganzen Raum"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
         </div>
+        ${(() => {
+          // je Lichtrolle ein Knopf: an/aus für alle Leuchten dieser Rolle im Raum (nur, wenn es mindestens zwei Rollen gibt)
+          const byRole = LW_ROLES.map(([k, n, i]) => [k, n, i, list.filter((l) => !bad(l) && (l.ls.role || null) === k)]).filter((x) => x[3].length);
+          if (byRole.length < 2) return "";
+          return `<div class="lw-roles">${byRole.map(([k, n, i, ls]) => { const anyOn = ls.some((l) => l.st?.state === "on");
+            return `<button class="pill ${anyOn ? "on" : ""}" data-action="lw-cmd" data-ids="${esc(ls.map((l) => l.id).join(","))}" data-a="${anyOn ? "off" : "on"}" title="${n}: ${anyOn ? "aus" : "an"}"><ha-icon icon="${i}"></ha-icon>${n}</button>`; }).join("")}</div>`;
+        })()}
         <div class="lwr-list">${list.map(row).join("")}</div>
       </article>`;
   }
@@ -8401,6 +8411,15 @@ class HauswerkPanel extends HTMLElement {
               ${h.fail ? this._todo("warn", `Schaltet nicht – Lichtwerk wollte ${h.fail.want === "on" ? "an" : "aus"}: Funk, Strom oder Schalter prüfen.`) : ""}`; })()}
           ${this._lwLinksBox(eid)}
           ` : `          <label class="field"><span><ha-icon icon="mdi:form-textbox"></ha-icon> Name (leer = aus Home Assistant)</span><input type="text" maxlength="40" data-lwl="name" value="${esc(d.cfg.name || "")}" placeholder="${esc(this._entityName(eid))}" ${dis}></label>
+          ${(() => {
+            const guess = this._lwStatus?.lights?.[eid]?.role_set ? null : this._lwStatus?.lights?.[eid]?.role;
+            const cur = d.cfg.role || "";
+            return `<div class="field"><span><ha-icon icon="mdi:lightbulb-group-outline"></ha-icon> Lichtrolle</span><div class="segs small wrap">
+              <button class="seg ${!cur ? "on" : ""}" data-action="lwl-role" data-v="" ${dis}>Auto${guess ? ` (${LW_ROLE_NAME[guess]})` : ""}</button>
+              ${LW_ROLES.map(([k, n, i]) => `<button class="seg ${cur === k ? "on" : ""}" data-action="lwl-role" data-v="${k}" ${dis}><ha-icon icon="${i}"></ha-icon>${n}</button>`).join("")}
+              <button class="seg ${cur === "none" ? "on" : ""}" data-action="lwl-role" data-v="none" ${dis}>Keine</button></div>
+              <small class="muted">Profile können nur bestimmte Rollen schalten (z. B. Fernsehlicht nur Akzente, nachts nur Nachtlicht); im Raum gibt es je Rolle einen Knopf.</small></div>`;
+          })()}
           <div class="field"><span><ha-icon icon="mdi:shape-outline"></ha-icon> Symbol</span>
             <div class="icons">
               <button class="ic-pick ${!d.cfg.icon ? "on" : ""}" data-action="lwl-icon" data-v="" title="Standard (Glühbirne)" ${dis}><ha-icon icon="mdi:lightbulb-outline"></ha-icon><em>Auto</em></button>
@@ -8587,6 +8606,8 @@ class HauswerkPanel extends HTMLElement {
         break;
       case "light":
         body = `<div class="wxrows">${row("br", "Helligkeit", "", num("brightness", 80, 1, 100, 1, "%"))}${row("tn", "Übergang an", "nur Leuchten, die es können", num("transition_on", 1, 0, 300, 0.5, "s"))}${row("tf2", "Übergang aus", "", num("transition_off", 2, 0, 300, 0.5, "s"))}</div>
+          <div class="lbl">Für Leuchten mit Rolle</div><div class="daypills">${LW_ROLES.map(([k, n]) => `<button class="dp ${(p.roles || []).includes(k) ? "on" : ""}" data-action="lwp-tog" data-k="roles" data-v="${k}" ${dis}>${n}</button>`).join("")}</div>
+          ${note((p.roles || []).length ? "Nur Leuchten mit diesen Rollen gehen an – die übrigen bleiben aus. Leuchten ohne Rolle schaltet das Profil immer." : "Keine gewählt: alle Leuchten des Profils gehen an.")}
           <div class="lbl">Farbe</div>${choice("color", [["keep", "Wie eingestellt"], ["temp", "Farbtemperatur", "mdi:thermometer"], ["rgb", "Farbe", "mdi:palette"]], "keep")}
           ${p.color === "temp" ? `<div class="wxrows">${row("kv", "Farbtemperatur", "2200 warm … 6500 kalt", num("kelvin", 2700, 2000, 6500, 100, "K"))}</div>` : ""}
           ${p.color === "rgb" ? `<label class="field narrow"><span>Farbe</span><input type="color" data-lwp="rgb" data-kind="text" value="${esc(p.rgb || "#ffb464")}" ${dis}></label>` : ""}`;
@@ -8614,7 +8635,8 @@ class HauswerkPanel extends HTMLElement {
         break;
       case "night":
         body = `${stage("mdi:weather-night", "Nachtlicht", "night", `<div class="wxrows">${row("nf", "von", "", time("night_from", "22:30"))}${row("nt", "bis", "", time("night_to", "06:00"))}${row("nb", "Helligkeit", "", num("night_brightness", 10, 1, 100, 1, "%"))}${row("nk", "Farbtemperatur", "wenn Farbe gewählt", num("night_kelvin", 2200, 2000, 6500, 100, "K"))}${row("na", "Bei Wechsel anpassen", "brennt das Licht schon, wird übergeblendet", bool("night_adjust", true))}</div>`)}
-          ${note("Im Nachtlicht-Zeitraum geht das Licht gedimmt an – ideal mit Bewegung im Flur.")}`;
+          ${p.night ? `<div class="lbl">Nachts nur Leuchten mit Rolle</div><div class="daypills">${LW_ROLES.map(([k, n]) => `<button class="dp ${(p.night_roles || []).includes(k) ? "on" : ""}" data-action="lwp-tog" data-k="night_roles" data-v="${k}" ${dis}>${n}</button>`).join("")}</div>` : ""}
+          ${note("Im Nachtlicht-Zeitraum geht das Licht gedimmt an – ideal mit Bewegung im Flur. Mit „nachts nur …“ bleibt z. B. die Deckenleuchte aus und nur das Nachtlicht geht an.")}`;
         break;
       case "wake": {
         const alarms = Object.keys(this._hass.states).filter((e) => /^sensor\..*next_alarm/.test(e) || (e.startsWith("sensor.") && this._hass.states[e].attributes?.device_class === "timestamp" && /alarm|wecker/i.test(e)));
@@ -19229,6 +19251,10 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._pop.draft.prof[el.dataset.k] = el.dataset.v;
         this._renderPop();
         break;
+      case "lwl-role":
+        this._pop.draft.cfg.role = el.dataset.v || null;
+        this._renderPop();
+        break;
       case "lwp-tog": {
         const p = this._pop.draft.prof, k = el.dataset.k;
         const v = k === "days" ? Number(el.dataset.v) : el.dataset.v;
@@ -20462,6 +20488,8 @@ ha-icon.fl-flick { animation:mcFlame 1.4s ease-in-out infinite; transform-origin
 .lwcurve .base { stroke:var(--line, #ddd); stroke-width:1; } .lwcurve .ghost { fill:none; stroke:var(--muted); stroke-width:1; stroke-dasharray:3 3; opacity:.6; }
 .lwcurve .fill { stroke:none; opacity:.95; } .lwcurve .now { stroke:var(--accent); stroke-width:1.5; }
 .lwcurve text { font-size:9px; fill:var(--muted); } .lwcurve small { display:block; font-size:11px; margin-top:2px; }
+.lw-roles { display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 8px; } .lw-roles .pill.on { background:color-mix(in srgb, var(--lc, #facc15) 22%, var(--card2)); border-color:color-mix(in srgb, var(--lc, #facc15) 50%, transparent); }
+.segs.wrap { flex-wrap:wrap; }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
 @media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }

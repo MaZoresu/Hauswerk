@@ -75,6 +75,9 @@ LW_PROFILE_SPEC: dict[str, tuple[Any, str]] = {
     # Hauswerk
     "away": ("off", "choice"),          # off (niemand zu Hause → aus) | keep
     "simulate": (False, "bool"),        # Urlaub: Anwesenheit vortäuschen (Zeiten zufällig ±30 Min.)
+    # Lichtrollen: für welche Leuchten das Profil einschaltet (leer = alle) und welche nachts angehen (leer = alle)
+    "roles": ([], "list"),              # z. B. ["accent"] – Fernsehlicht nur Akzente
+    "night_roles": ([], "list"),        # z. B. ["night", "accent"] – nachts nur Orientierungslicht
     # Wecklicht: vor der Weckzeit langsam von warm-dunkel zu hell-neutral (wie ein Sonnenaufgang)
     "wake": (False, "bool"),
     "wake_time": ("06:30", "time"),     # feste Weckzeit (an den erlaubten Tagen)
@@ -107,6 +110,34 @@ def day_allowed(prof: dict, weekday: int, free: bool | None) -> bool:
     if mode == "free":
         return free is True or (free is None and weekday >= 5)
     return True
+
+
+LW_ROLES = {"ceiling": "Decke", "task": "Arbeitslicht", "accent": "Akzent", "night": "Nachtlicht"}
+_ROLE_WORDS = [
+    ("night", ("nachtlicht", "orientierung", "night", "nacht")),
+    ("ceiling", ("decke", "deckenl", "decken", "ceiling", "hauptlicht", "spots", "spot", "pendel")),
+    ("task", ("schreibtisch", "lese", "arbeit", "werkbank", "küchenzeile", "unterbau", "spiegel", "desk", "task")),
+    ("accent", ("led", "stripe", "streifen", "deko", "ambiente", "akzent", "stehlampe", "tischlampe", "lichterkette", "kerze",
+                "regal", "vitrine", "sideboard", "tv", "fernseh", "accent", "hue play", "gradient")),
+]
+
+
+def guess_role(name: str) -> str | None:
+    """Lichtrolle aus dem Namen erraten (Decke, Arbeitslicht, Akzent, Nachtlicht); None = unbekannt."""
+    n = str(name or "").lower()
+    for role, words in _ROLE_WORDS:
+        if any(w in n for w in words):
+            return role
+    return None
+
+
+def role_allowed(prof: dict, role: str | None, night: bool) -> tuple[bool, str | None]:
+    """Schaltet das Profil diese Leuchte ein? Leuchten ohne Rolle schaltet es immer (wie bisher)."""
+    roles = list(prof.get("night_roles") or []) if night and prof.get("night_roles") else list(prof.get("roles") or [])
+    if not roles or role is None or role in roles:
+        return True, None
+    names = ", ".join(LW_ROLES.get(r, r) for r in roles)
+    return False, f"{'nachts ' if night and prof.get('night_roles') else ''}nur {names}"
 
 
 def wake_minute(prof: dict, alarm_min: float | None = None) -> float | None:

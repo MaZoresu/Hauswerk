@@ -2402,6 +2402,43 @@ def test_lichtwerk_wecklicht_nachsetzen_kurve(hw):
     asyncio.run(run())
 
 
+def test_lichtwerk_lichtrollen(hw):
+    """Lichtrollen: aus dem Namen erraten bzw. eingestellt; Profil „nur Akzent“ lässt die Decke aus; nachts nur Nachtlicht."""
+    L = importlib.import_module("hw.light_logic")
+    assert L.guess_role("Deckenleuchte Küche") == "ceiling" and L.guess_role("LED Stripe TV") == "accent"
+    assert L.guess_role("Nachtlicht Flur") == "night" and L.guess_role("Schreibtischlampe") == "task" and L.guess_role("Lampe") is None
+    assert L.role_allowed({"roles": ["accent"]}, "ceiling", False) == (False, "nur Akzent")
+    assert L.role_allowed({"roles": ["accent"]}, None, False)[0]  # ohne Rolle: wie bisher
+    assert L.role_allowed({"roles": [], "night_roles": ["night"]}, "ceiling", True) == (False, "nachts nur Nachtlicht")
+    assert L.role_allowed({"roles": [], "night_roles": ["night"]}, "ceiling", False)[0]
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 16, 19, 0, tzinfo=timezone.utc)  # Mo 20:00
+        hass = Hass()
+        hass.set("light.decke", "off", {"supported_color_modes": ["brightness"]}, "Decke Wohnzimmer")
+        hass.set("light.led", "off", {"supported_color_modes": ["brightness"]}, "LED Regal")
+        log, haus, ctl = await _setup(hw, hass)
+        lw = hw.Lichtwerk(hass, log, haus)
+        await lw.async_load()
+        lw._sun_fn = lambda offset=0: None
+        await lw.async_save_profile("standard", {"name": "Fernsehlicht", "on_sun": False, "off_sun": False, "on_time": True, "time_on": "17:00",
+                                                 "off_time": True, "time_off": "23:00", "roles": ["accent"]})
+        await lw.async_save_settings({"lw_lights": ["light.decke", "light.led"]})
+        await lw.async_evaluate()
+        on = [c[2]["entity_id"] for c in hass.calls if c[:2] == ("light", "turn_on")]
+        assert set(on) == {"light.led"}, on
+        st = lw.status()["lights"]
+        assert st["light.decke"]["role"] == "ceiling" and "nur Akzent" in lw._rt["light.decke"]["cause"]
+        # Rolle von Hand: Decke als Akzent → geht jetzt mit an
+        await lw.async_save_light("light.decke", {"role": "accent"})
+        await lw.async_evaluate()
+        assert ("light", "turn_on", "light.decke") in [(c[0], c[1], c[2].get("entity_id")) for c in hass.calls]
+
+    asyncio.run(run())
+
+
 def test_lichtwerk_ccu_verknuepfungen(hw):
     """Lichtwerk: Leuchten, die die CCU direkt schaltet (Bewegungsmelder), werden erkannt; Schalten über die
     Verknüpfung ist nicht „von Hand“ – Lichtwerk wartet, bis die CCU wieder ausschaltet. BidCos je Kanal."""
