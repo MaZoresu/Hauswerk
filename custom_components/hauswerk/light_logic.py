@@ -75,6 +75,14 @@ LW_PROFILE_SPEC: dict[str, tuple[Any, str]] = {
     # Hauswerk
     "away": ("off", "choice"),          # off (niemand zu Hause → aus) | keep
     "simulate": (False, "bool"),        # Urlaub: Anwesenheit vortäuschen (Zeiten zufällig ±30 Min.)
+    # Wecklicht: vor der Weckzeit langsam von warm-dunkel zu hell-neutral (wie ein Sonnenaufgang)
+    "wake": (False, "bool"),
+    "wake_time": ("06:30", "time"),     # feste Weckzeit (an den erlaubten Tagen)
+    "wake_entity": (None, "entity"),    # oder: nächster Wecker vom Handy (sensor.*_next_alarm, Zeitstempel)
+    "wake_min": (20, "num"),            # so viele Minuten vorher beginnen
+    "wake_hold": (30, "num"),           # nach der Weckzeit so lange an, dann aus
+    "wake_brightness": (100, "num"),
+    "wake_kelvin": (4000, "num"),       # Ziel-Weißton (Beginn 2000 K)
 }
 LW_PROFILE_DEFAULTS = {k: v for k, (v, _kind) in LW_PROFILE_SPEC.items()}
 
@@ -101,8 +109,20 @@ def day_allowed(prof: dict, weekday: int, free: bool | None) -> bool:
     return True
 
 
+def wake_minute(prof: dict, alarm_min: float | None = None) -> float | None:
+    """Weckzeit des Tages (Minuten): Wecker vom Handy, sonst die feste Zeit; None = kein Wecklicht."""
+    if not prof.get("wake"):
+        return None
+    if prof.get("wake_entity"):
+        return alarm_min
+    try:
+        return float(parse_hm(prof.get("wake_time") or "06:30"))
+    except ValueError:
+        return None
+
+
 def day_events(prof: dict, elev: Callable[[float], float | None] | None, allowed: bool = True,
-               shift: float = 0) -> list[tuple[float, str, str]]:
+               shift: float = 0, wake: float | None = None) -> list[tuple[float, str, str]]:
     """Feste Auslöser eines Tages: [(Minute, "on"|"off", Grund)], zeitlich sortiert.
 
     Sonne: an, wenn sie abends unter sun_on sinkt; aus, wenn sie morgens über sun_off steigt.
@@ -129,6 +149,10 @@ def day_events(prof: dict, elev: Callable[[float], float | None] | None, allowed
             out.append((float(parse_hm(prof.get("time_off") or "23:00")), "off", f"spätestens {prof.get('time_off')}"))
         except ValueError:
             pass
+    if wake is not None and allowed:
+        start = max(0.0, wake - float(prof.get("wake_min") or 20))
+        out.append((start, "on", f"Wecklicht {_hm(wake)}"))
+        out.append((min(1439.0, wake + float(prof.get("wake_hold") or 30)), "off", "Wecklicht vorbei"))
     if shift:
         out = [(min(1439.0, max(0.0, m + shift)), a, r) for m, a, r in out]
     return sorted(out, key=lambda e: (e[0], e[1] == "on"))  # gleiche Minute: erst aus, dann an
@@ -199,9 +223,19 @@ def active_scene(prof: dict, minute: float) -> dict | None:
     return cur[-1] if cur else scenes[-1]
 
 
-def light_params(prof: dict, minute: float, elev: float | None = None, lux: float | None = None) -> dict:
-    """Helligkeit (%), Farbtemperatur (K) bzw. Farbe und Übergang für „an“ – Nachtlicht, dynamisch oder fest."""
+def light_params(prof: dict, minute: float, elev: float | None = None, lux: float | None = None,
+                 wake: float | None = None) -> dict:
+    """Helligkeit (%), Farbtemperatur (K) bzw. Farbe und Übergang für „an“ – Wecklicht, Nachtlicht, dynamisch oder fest."""
     color = prof.get("color") or "keep"
+    if wake is not None:
+        span = max(1.0, float(prof.get("wake_min") or 20))
+        start, hold = wake - span, wake + float(prof.get("wake_hold") or 30)
+        if start <= minute < hold:
+            f = _clamp((minute - start) / span)
+            top = float(prof.get("wake_brightness") or 100)
+            k_end = float(prof.get("wake_kelvin") or 4000)
+            return {"brightness": max(1, int(round(top * f ** 1.6))), "kelvin": int(round((2000 + (k_end - 2000) * f) / 50) * 50),
+                    "night": False, "wake": True, "mode": f"Wecklicht {int(round(f * 100))} %" if f < 1 else "Wecklicht"}
     if prof.get("night") and in_window(minute, prof.get("night_from"), prof.get("night_to")):
         out = {"brightness": int(prof.get("night_brightness") or 10), "night": True, "mode": "Nachtlicht"}
         if color != "keep":

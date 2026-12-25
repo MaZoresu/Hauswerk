@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.151";
+const VERSION = "2026.12.152";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -606,7 +606,7 @@ const LW_VIEWS = [
 const LW_SECTIONS = [
   ["on", "Einschalten", "mdi:lightbulb-on-outline"], ["off", "Ausschalten", "mdi:lightbulb-off-outline"], ["motion", "Bewegung", "mdi:motion-sensor"],
   ["days", "Tage", "mdi:calendar-week"], ["light", "Licht", "mdi:brightness-6"], ["scenes", "Tageszeiten", "mdi:clock-time-four-outline"], ["dyn", "Dynamisch", "mdi:theme-light-dark"],
-  ["night", "Nachtlicht", "mdi:weather-night"], ["more", "Ausnahmen", "mdi:hand-back-right-outline"],
+  ["night", "Nachtlicht", "mdi:weather-night"], ["wake", "Wecklicht", "mdi:weather-sunset-up"], ["more", "Ausnahmen", "mdi:hand-back-right-outline"],
 ];
 // Szenen je Tageszeit: Vorlage
 // Farbvorschläge für Leuchten mit Farbe bzw. Weißton (Lichtwerk › Leuchte antippen)
@@ -647,6 +647,7 @@ const LW_PRESETS = {
   flur: { name: "Flur mit Bewegung", icon: "mdi:motion-sensor", text: "nur bei Bewegung und Dunkelheit, nachts gedimmt", prof: { on_sun: true, sun_on: 5, off_sun: false, off_time: false, motion_off: 3, motion_dark: true, night: true, night_from: "22:30", night_to: "06:00", night_brightness: 10 } },
   tv: { name: "Fernsehlicht", icon: "mdi:television-ambient-light", text: "an mit dem Fernseher, aus mit dem Fernseher", prof: { on_sun: false, off_sun: false, on_entity: true, off_entity: true, off_time: false, brightness: 30, color: "temp", kelvin: 2400 } },
   deko: { name: "Deko / Weihnachten", icon: "mdi:pine-tree", text: "an 16:00 bzw. bei Dämmerung, aus 22:30", prof: { on_sun: true, sun_on: 4, on_time: false, off_sun: false, off_time: true, time_off: "22:30" } },
+  wecken: { name: "Wecklicht", icon: "mdi:alarm-light-outline", text: "20 Min. vor dem Wecken langsam hell und kühl – wie ein Sonnenaufgang", prof: { on_sun: false, on_time: false, off_sun: false, off_time: false, wake: true, wake_time: "06:30", wake_min: 20, wake_hold: 30, wake_brightness: 100, wake_kelvin: 4000, day_mode: "workday", color: "temp" } },
   morgen: { name: "Morgenlicht", icon: "mdi:weather-sunset-up", text: "werktags 06:00 an, aus bei Sonnenaufgang", prof: { on_sun: false, on_time: true, time_on: "06:00", off_sun: true, sun_off: 3, off_time: true, time_off: "09:00", day_mode: "workday" } },
 };
 const KW_VIEWS = [
@@ -6249,6 +6250,45 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Farbe der Leuchte für das Symbol: RGB, sonst aus der Farbtemperatur, sonst warmweiß. */
+  /** Tageskurve eines Profils (Vorschau, auch für ungespeicherte Änderungen): Fläche = Helligkeit, wenn das Licht laut Plan an ist,
+   *  Farbe = Weißton bzw. Farbe; gestrichelt = so wäre es bei Bewegung bzw. von Hand; Strich = jetzt. */
+  _lwCurveHtml(p) {
+    const key = JSON.stringify(p);
+    const c = this._lwCurveCache?.[key];
+    if (!c) {
+      if (this._lwCurveWant !== key) {
+        this._lwCurveWant = key;
+        clearTimeout(this._lwCurveT);
+        this._lwCurveT = setTimeout(() => this._ws({ type: "hauswerk/lichtwerk/curve", profile: p }).then((res) => {
+          this._lwCurveCache = { ...(this._lwCurveCache || {}), [key]: res };
+          if (this._pop?.id?.startsWith("lwp")) this._renderPop();
+        }).catch(() => {}), 250);
+      }
+      return `<div class="lwcurve wait"></div>`;
+    }
+    const W = 300, H = 64, X = (m) => (m / 1440) * W, Y = (b) => H - 4 - ((b || 0) / 100) * (H - 10);
+    const col = (pt) => (pt.rgb ? `rgb(${pt.rgb.join(",")})` : lwKelvinColor(pt.k));
+    const stops = c.points.map((pt) => `<stop offset="${((pt.m / 1440) * 100).toFixed(1)}%" stop-color="${col(pt)}"/>`).join("");
+    const area = [];
+    for (const sg of c.segs) {
+      const pts = c.points.filter((pt) => pt.m >= sg.start && pt.m < sg.end);
+      if (!pts.length) continue;
+      area.push(`M${X(sg.start).toFixed(1)},${H - 4} ${pts.map((pt) => `L${X(pt.m).toFixed(1)},${Y(pt.b).toFixed(1)}`).join(" ")} L${X(Math.min(1440, sg.end)).toFixed(1)},${Y(pts[pts.length - 1].b).toFixed(1)} L${X(Math.min(1440, sg.end)).toFixed(1)},${H - 4} Z`);
+    }
+    const line = c.points.map((pt, i) => `${i ? "L" : "M"}${X(pt.m).toFixed(1)},${Y(pt.b).toFixed(1)}`).join(" ");
+    const id = `lwg${Math.abs([...key].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) | 0, 7))}`;
+    const ticks = [0, 6, 12, 18, 24].map((h) => `<text x="${Math.min(W - 8, Math.max(6, X(h * 60)))}" y="${H + 10}" text-anchor="middle">${h}</text>`).join("");
+    const empty = !c.segs.length;
+    return `<div class="lwcurve"><svg viewBox="0 -2 ${W} ${H + 14}" role="img" aria-label="Tageskurve: Helligkeit und Lichtfarbe über den Tag">
+      <defs><linearGradient id="${id}" x1="0" x2="1" y1="0" y2="0">${stops}</linearGradient></defs>
+      <line x1="0" x2="${W}" y1="${H - 4}" y2="${H - 4}" class="base"/>
+      <path d="${line}" class="ghost"/>
+      ${area.map((d) => `<path d="${d}" fill="url(#${id})" class="fill"/>`).join("")}
+      <line x1="${X(c.now).toFixed(1)}" x2="${X(c.now).toFixed(1)}" y1="2" y2="${H - 4}" class="now"/>
+      ${ticks}</svg>
+      <small class="muted">${empty ? (c.motion ? "Feste Zeiten: keine – das Licht geht nur bei Bewegung an (gestrichelt: Helligkeit dann)." : "Heute kein fester Einschalt-Zeitpunkt – gestrichelt: Helligkeit, wenn es an ist.") : "Fläche: an laut Plan (Höhe = Helligkeit, Farbe = Lichtfarbe) · gestrichelt: bei Bewegung bzw. von Hand · Strich: jetzt"}</small></div>`;
+  }
+
   _lwColor(l) {
     if (l.st?.state !== "on") return "var(--muted)";
     const a = l.st.attributes || {};
@@ -8576,6 +8616,16 @@ class HauswerkPanel extends HTMLElement {
         body = `${stage("mdi:weather-night", "Nachtlicht", "night", `<div class="wxrows">${row("nf", "von", "", time("night_from", "22:30"))}${row("nt", "bis", "", time("night_to", "06:00"))}${row("nb", "Helligkeit", "", num("night_brightness", 10, 1, 100, 1, "%"))}${row("nk", "Farbtemperatur", "wenn Farbe gewählt", num("night_kelvin", 2200, 2000, 6500, 100, "K"))}${row("na", "Bei Wechsel anpassen", "brennt das Licht schon, wird übergeblendet", bool("night_adjust", true))}</div>`)}
           ${note("Im Nachtlicht-Zeitraum geht das Licht gedimmt an – ideal mit Bewegung im Flur.")}`;
         break;
+      case "wake": {
+        const alarms = Object.keys(this._hass.states).filter((e) => /^sensor\..*next_alarm/.test(e) || (e.startsWith("sensor.") && this._hass.states[e].attributes?.device_class === "timestamp" && /alarm|wecker/i.test(e)));
+        body = `${note("Vor der Weckzeit wird das Licht langsam heller und kühler – von 2000 K fast dunkel bis zum Ziel. Nach der Weckzeit bleibt es eine Weile an und geht dann aus. Gilt an den Tagen unter „Tage“.", "mdi:weather-sunset-up")}
+          ${stage("mdi:alarm-light-outline", "Wecklicht", "wake", `<div class="lbl">Weckzeit</div>
+            <div class="wxrows">${row("wt", "Feste Uhrzeit", p.wake_entity ? "nur, wenn kein Wecker gewählt ist" : "", time("wake_time", "06:30"))}
+            ${row("we", "Wecker vom Handy", alarms.length ? "nächster Wecker der Companion-App" : "kein Wecker-Sensor gefunden (Companion-App: „Nächster Wecker“)", ent("wake_entity", (e) => alarms.includes(e), "keiner"))}</div>
+            <div class="wxrows">${row("wm", "Beginnen", "vor der Weckzeit", num("wake_min", 20, 5, 60, 5, "Min."))}${row("wh", "An lassen", "nach der Weckzeit", num("wake_hold", 30, 0, 180, 5, "Min."))}
+            ${row("wb", "Helligkeit am Ende", "", num("wake_brightness", 100, 10, 100, 5, "%"))}${row("wk", "Weißton am Ende", "2000 warm … 6500 kalt", num("wake_kelvin", 4000, 2200, 6500, 100, "K"))}</div>`)}`;
+        break;
+      }
       case "more":
         body = `<div class="lbl">Von Hand geschaltet</div>${choice("manual_hold", [["next", "bis zum nächsten Wechsel"], ["hours", "für eine Zeit"]], "next")}
           ${p.manual_hold === "hours" ? `<div class="wxrows">${row("mh", "Dauer", "", num("manual_hours", 2, 0.25, 48, 0.25, "Std."))}</div>` : ""}
@@ -8593,6 +8643,7 @@ class HauswerkPanel extends HTMLElement {
       body: `${isNew ? `<div class="lw-presets small">${Object.entries(LW_PRESETS).map(([k, x]) => `<button class="lw-preset" data-action="lwp-preset" data-v="${k}"><ha-icon icon="${x.icon}"></ha-icon><span><b>${x.name}</b></span></button>`).join("")}</div>` : ""}
         <label class="field rwname"><span><ha-icon icon="mdi:form-textbox"></ha-icon> Name des Profils</span><input type="text" data-lwp="name" data-kind="text" value="${esc(p.name || "")}" maxlength="60" placeholder="z. B. Außenlicht" ${dis}></label>
         <p class="muted small lwsum">${esc(this._lwProfSum(p))}</p>
+        ${this._lwCurveHtml(p)}
         ${d.pid ? (() => {
           const ls = this._lwLights().filter((l) => l.cfg.auto !== false && (l.cfg.profile || "standard") === d.pid);
           const dbl = [...new Set(ls.flatMap((l) => this._lwLinkPeers(l).filter((x) => x.kind === "motion" && (p.motion || []).some((m) => m === x.entity || this._entityName(m) === x.name)).map((x) => x.name)))];
@@ -20406,6 +20457,11 @@ ha-icon.fl-flick { animation:mcFlame 1.4s ease-in-out infinite; transform-origin
 .mc-lw-t[data-dim="1"], .mc-lw-r[data-dim="1"] { touch-action:pan-y; }
 .mc-lw-t.dimming, .mc-lw-r.dimming { outline:2px solid color-mix(in srgb, var(--lc, var(--accent)) 60%, transparent); outline-offset:1px; cursor:ew-resize; user-select:none; }
 .mc-lw-t.dimming .mc-lbar i, .mc-lw-r.dimming .mc-lbar i { transition:none; }
+.lwcurve { margin:4px 0 12px; } .lwcurve.wait { height:78px; border-radius:12px; background:var(--card2); }
+.lwcurve svg { width:100%; height:auto; display:block; overflow:visible; }
+.lwcurve .base { stroke:var(--line, #ddd); stroke-width:1; } .lwcurve .ghost { fill:none; stroke:var(--muted); stroke-width:1; stroke-dasharray:3 3; opacity:.6; }
+.lwcurve .fill { stroke:none; opacity:.95; } .lwcurve .now { stroke:var(--accent); stroke-width:1.5; }
+.lwcurve text { font-size:9px; fill:var(--muted); } .lwcurve small { display:block; font-size:11px; margin-top:2px; }
 .vac-ps { display:flex; flex-direction:column; gap:8px; margin-bottom:8px; } .vac-p { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:8px; border-radius:12px; border:1px solid var(--line); }
 .vac-p.live { border-color:#34d399; background:color-mix(in srgb, #34d399 10%, transparent); } .vac-p.past { opacity:.55; } .vac-p .field { margin:0; } .vac-p .badge { align-self:center; } .vac-p > .icon { align-self:end; height:44px; }
 @media (max-width:600px) { .vac-p { grid-template-columns:1fr 1fr; } .vac-p > input[type=text] { grid-column:1 / -1; } .vac-p .badge { display:none; } .vac-p > .icon { grid-column:1 / -1; justify-self:end; height:36px; } .vac-p input[type=date] { padding-left:8px; padding-right:4px; } }

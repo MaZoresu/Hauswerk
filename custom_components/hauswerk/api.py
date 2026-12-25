@@ -1970,6 +1970,24 @@ def _lw_profile_schema() -> vol.Schema:
     return vol.Schema({vol.Optional(k): kinds[kind] for k, (_d, kind) in LW_PROFILE_SPEC.items()}, extra=vol.REMOVE_EXTRA)
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): "hauswerk/lichtwerk/curve",
+    vol.Required("profile"): dict,
+})
+@websocket_api.async_response
+async def ws_lw_curve(hass: HomeAssistant, connection, msg) -> None:
+    """Tageskurve eines (auch ungespeicherten) Profils: Helligkeit und Lichtfarbe über den Tag."""
+    lw = _lw(hass)
+    if lw is None:
+        return _not_ready(connection, msg)
+    try:
+        prof = _lw_profile_schema()(msg["profile"])
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    connection.send_result(msg["id"], lw.curve(prof))
+
+
 LIGHT_ID = vol.All(str, vol.Match(r"^(light|switch|input_boolean)\.[a-z0-9_]+$"))
 LIGHT_SCHEMA = vol.Schema({
     vol.Optional("profile"): vol.All(str, vol.Length(max=40)),
@@ -2208,6 +2226,7 @@ COMMANDS = (
     ws_rw_calibration,
     ws_lw_subscribe,
     ws_lw_profile_save,
+    ws_lw_curve,
     ws_lw_profile_delete,
     ws_lw_light_save,
     ws_lw_light_remove,

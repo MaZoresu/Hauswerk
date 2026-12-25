@@ -29,7 +29,7 @@ from .const import LIGHT_STORAGE_KEY
 from .core import Haus
 from .hmlinks import HmLinks, sensor_kind, split_peer
 from .light_logic import (LW_PROFILE_DEFAULTS, day_allowed, day_events, day_plan, decide, latched_at, light_params,
-                          manual_suggestions, plan_offset)
+                          manual_suggestions, plan_offset, wake_minute)
 from .log import Protokoll, log_settings
 
 _LOGGER = logging.getLogger(__name__)
@@ -128,7 +128,7 @@ class Lichtwerk:
         ids: set[str] = set(self.settings.get("lw_lights") or [])
         for eid in list(ids):
             prof = self.profile(eid)
-            ids.update(e for e in (prof.get("entity"), prof.get("bypass"), prof.get("lux_sensor")) if e)
+            ids.update(e for e in (prof.get("entity"), prof.get("bypass"), prof.get("lux_sensor"), prof.get("wake_entity")) if e)
             ids.update(prof.get("motion") or [])
             if prof.get("on_covers"):
                 ids.update(self._covers_near(eid))
@@ -154,7 +154,22 @@ class Lichtwerk:
 
     def _note_light(self, eid: str, old, new) -> None:
         """Änderung einer Leuchte: eigener Befehl oder von Hand (bzw. andere Automation/Schalter)?"""
-        if new is None or old is None or new.state in BAD or old.state in BAD:
+        if new is None or old is None or new.state in BAD:
+            return
+        if old.state in BAD:
+            # wieder da (z. B. Strom am Lichtschalter zurück): an, obwohl Lichtwerk aus wollte → von Hand;
+            # an und Lichtwerk wollte an → Helligkeit und Farbe gleich wieder setzen (wie FLARE)
+            rt = self._rt.setdefault(eid, {})
+            if new.state == "on" and rt.get("want") == "on" and (self.lights.get(eid) or {}).get("auto", True) is not False:
+                rt["recovered"] = True
+                rt["ours"] = True
+                self.log.add("light", f"{self._name(eid)} wieder erreichbar", "Helligkeit und Farbe werden neu gesetzt", module="lichtwerk")
+            elif new.state == "on" and rt.get("want") == "off":
+                rt["manual"] = {"since": dt_util.utcnow().timestamp(), "until": None, "state": "on"}
+                rt["ours"] = False
+                self.log.add("light", f"{self._name(eid)}: am Schalter eingeschaltet", "war stromlos, jetzt an – Automatik wartet bis zum nächsten Wechsel",
+                             module="lichtwerk")
+                self._save()
             return
         changed = old.state != new.state
         what = None  # Helligkeit/Farbe von Hand geändert (wie Adaptive Lighting: Vergleich mit dem zuletzt gesendeten Wert)
@@ -257,6 +272,8 @@ class Lichtwerk:
             if rt.pop("fail", None):
                 self.log.add("health", f"{self._name(eid)} schaltet wieder", "Befehl ausgeführt", module="lichtwerk")
                 self._save()
+            if on and not rt.get("manual"):
+                self._check_values(eid, st, rt)
             return
         if rt.get("manual"):
             return  # in der Zwischenzeit von Hand bzw. über HmIP geschaltet
@@ -265,6 +282,25 @@ class Lichtwerk:
         if first:
             self.log.add("health", f"{self._name(eid)} schaltet nicht", f"Lichtwerk wollte {'an' if on else 'aus'}, die Leuchte blieb {st.state}"
                          " – Funk, Strom oder Schalter prüfen", module="lichtwerk")
+
+    def _check_values(self, eid: str, st, rt: dict) -> None:
+        """An wie gewollt – aber Helligkeit bzw. Weißton weichen deutlich ab (Befehl verpasst)? Einmal nachsetzen (wie FLARE)."""
+        sent = rt.get("sent") or {}
+        b = st.attributes.get("brightness")
+        k = st.attributes.get("color_temp_kelvin")
+        off_b = sent.get("brightness") is not None and b is not None and abs(round(int(b) / 2.55) - float(sent["brightness"])) > 10
+        off_k = sent.get("kelvin") and k and abs(int(k) - int(sent["kelvin"])) > 400
+        if not (off_b or off_k):
+            rt.pop("fix_n", None)
+            return
+        if int(rt.get("fix_n") or 0) >= 2:
+            return  # nicht endlos – die Leuchte kann den Wert evtl. gar nicht
+        rt["fix_n"] = int(rt.get("fix_n") or 0) + 1
+        rt["recovered"] = True
+        what = f"{round(int(b) / 2.55)} % statt {sent['brightness']} %" if off_b else f"{int(k)} K statt {sent['kelvin']} K"
+        self.log.add("light", f"{self._name(eid)}: Wert nachgesetzt", f"{what} – Befehl wohl verpasst", module="lichtwerk")
+        if self._pending is None:
+            self._pending = async_call_later(self.hass, 1, self._async_later)
 
     def _learn_off(self, eid: str, peer: dict, now: float) -> None:
         """CCU hat ausgeschaltet: Abstand zum letzten Melden des Melders merken (letzte 10, Median zählt)."""
@@ -600,7 +636,21 @@ class Lichtwerk:
         shift = 0
         if prof.get("simulate") and self.haus.vacation:
             shift = random.Random(f"{day.isoformat()}{eid}").randint(-30, 30)
-        return day_events(prof, self._sun_fn(offset), allowed, shift)
+        return day_events(prof, self._sun_fn(offset), allowed, shift, wake=self._wake(prof, offset))
+
+    def _wake(self, prof: dict, offset: int = 0) -> float | None:
+        """Weckzeit (Minuten) für heute (offset 0) bzw. gestern/morgen: Wecker vom Handy oder feste Zeit."""
+        if not prof.get("wake"):
+            return None
+        alarm = None
+        if prof.get("wake_entity"):
+            st = self.hass.states.get(prof["wake_entity"])
+            t = dt_util.parse_datetime(str(st.state)) if st is not None and st.state not in BAD else None
+            if t is not None:
+                loc = dt_util.as_local(t)
+                if loc.date() == dt_util.now().date() + timedelta(days=offset):
+                    alarm = float(loc.hour * 60 + loc.minute)
+        return wake_minute(prof, alarm)
 
     # ------------------------------------------------------------ Auswerten
     @perf.timed("lichtwerk.berechnen")
@@ -722,7 +772,7 @@ class Lichtwerk:
                              simulating=bool(prof.get("simulate") and vacation),
                              motion_on=motion_on, motion_reason="Bewegung",
                              latched=bool(rt.get("latch")), latched_reason=rt.get("latch_reason"))
-        params = light_params(prof, now_min, elev, lux)
+        params = light_params(prof, now_min, elev, lux, wake=self._wake(prof) if want == "on" else None)
         if (rt.get("manual") or {}).get("ccu") and cfg.get("auto", True) is not False and not bypass_on:
             cause = f"HmIP: {rt['manual']['ccu']} – Lichtwerk wartet"
         if want == "on" and params.get("mode"):
@@ -743,10 +793,14 @@ class Lichtwerk:
                 prof.get("scenes_on") and last.get("scene") != params.get("scene"))
             dyn_change = prof.get("dynamic") not in (None, "off") and (
                 abs((last.get("brightness") or 0) - params["brightness"]) >= 8 or abs((last.get("kelvin") or 0) - (params.get("kelvin") or 0)) >= 300)
-            if night_change or dyn_change:
-                await self._switch(eid, True, params, prof, cause, adjust=True)
+            # Wecklicht: in kleinen Schritten heller und kühler (Übergang 60 s – wirkt wie ein Sonnenaufgang)
+            wake_change = bool(params.get("wake")) and (
+                abs((last.get("brightness") or 0) - params["brightness"]) >= 3 or abs((last.get("kelvin") or 0) - (params.get("kelvin") or 0)) >= 100)
+            if night_change or dyn_change or wake_change or rt.pop("recovered", None):
+                await self._switch(eid, True, params, prof, cause, adjust=True, transition=60 if wake_change else None)
 
-    async def _switch(self, eid: str, on: bool, params: dict, prof: dict, cause: str, adjust: bool = False) -> None:
+    async def _switch(self, eid: str, on: bool, params: dict, prof: dict, cause: str, adjust: bool = False,
+                      transition: float | None = None) -> None:
         domain = eid.split(".")[0]
         ctx = self.haus.own_context("Lichtwerk")
         self._ctx = (self._ctx + [ctx.id])[-200:]
@@ -768,7 +822,7 @@ class Lichtwerk:
                     data["color_temp_kelvin"] = int(params["kelvin"])
                 elif params.get("rgb") and modes & {"hs", "xy", "rgb", "rgbw", "rgbww"}:
                     data["rgb_color"] = params["rgb"]
-            trans = float(prof.get("transition_on" if on else "transition_off") or 0)
+            trans = float(transition if transition is not None else prof.get("transition_on" if on else "transition_off") or 0)
             if trans and feats & 32:
                 data["transition"] = trans
             await self.hass.services.async_call("light", "turn_on" if on else "turn_off", data, context=ctx)
@@ -890,6 +944,23 @@ class Lichtwerk:
                 return {"while": off, "src": "Bewegung"}
             return {"at": dt_util.utc_from_timestamp(float(rt.get("motion_last") or 0) + off).isoformat(), "src": "Bewegung", "dur": off}
         return None
+
+    def curve(self, prof: dict) -> dict:
+        """Tageskurve eines Profils für heute (alle 10 Min.): an laut festen Auslösern?, Helligkeit, Weißton bzw. Farbe –
+        auch für ungespeicherte Änderungen (Vorschau im Profil-Fenster)."""
+        prof = {**LW_PROFILE_DEFAULTS, **(prof or {})}
+        elev = self._sun_fn(0)
+        wake_t, wake_y = self._wake(prof, 0), self._wake(prof, -1)
+        segs = day_plan(day_events(prof, elev, True, 0, wake=wake_t), day_events(prof, self._sun_fn(-1), True, 0, wake=wake_y))
+        pts = []
+        for m in range(0, 1440, 10):
+            e = elev(m) if elev else None
+            par = light_params(prof, m, e, None, wake=wake_t)
+            on = any(x["start"] <= m < x["end"] for x in segs)
+            pts.append({"m": m, "on": on, "b": par.get("brightness"), "k": par.get("kelvin"), "rgb": par.get("rgb")})
+        local = dt_util.now()
+        return {"points": pts, "segs": segs, "now": local.hour * 60 + local.minute,
+                "motion": bool(prof.get("motion")), "wake": wake_t}
 
     def status(self) -> dict:
         if not self._status:

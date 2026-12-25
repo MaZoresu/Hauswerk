@@ -2333,6 +2333,75 @@ def test_lichtwerk_von_hand_gedimmt(hw):
     asyncio.run(run())
 
 
+def test_lichtwerk_wecklicht_nachsetzen_kurve(hw):
+    """Wecklicht: 20 Min. vorher an, Helligkeit und Weißton steigen in Schritten (Übergang 60 s), 30 Min. nach der Weckzeit aus;
+    Wecker vom Handy statt fester Zeit. Wieder erreichbar → Werte neu setzen bzw. „am Schalter eingeschaltet“.
+    Befehl verpasst → einmal nachsetzen. Tageskurve eines Profils."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 17, 5, 5, tzinfo=timezone.utc)  # Di 06:05
+        hass = Hass()
+        hass.set("light.sz", "off", {"supported_color_modes": ["color_temp"], "supported_features": 32}, "Schlafzimmer")
+        log, haus, ctl = await _setup(hw, hass)
+        lw = hw.Lichtwerk(hass, log, haus)
+        await lw.async_load()
+        lw._sun_fn = lambda offset=0: None
+        await lw.async_save_profile("standard", {"name": "Wecken", "on_sun": False, "off_sun": False, "on_time": False, "off_time": False,
+                                                 "wake": True, "wake_time": "06:30", "wake_min": 20, "wake_hold": 30, "wake_brightness": 100,
+                                                 "wake_kelvin": 4000, "color": "temp"})
+        await lw.async_save_settings({"lw_lights": ["light.sz"]})
+        await lw.async_evaluate()
+        assert not [c for c in hass.calls if c[0] == "light"]  # 06:05: noch nicht
+        NOW[0] = datetime(2026, 11, 17, 5, 11, tzinfo=timezone.utc)  # 06:11 – Beginn 06:10
+        await lw.async_evaluate()
+        call = [c for c in hass.calls if c[0] == "light"][-1]
+        assert call[1] == "turn_on" and call[2]["brightness_pct"] <= 3 and call[2]["color_temp_kelvin"] <= 2200, call
+        old = hass.st["light.sz"]
+        hass.set("light.sz", "on", {**old.attributes, "brightness": 3, "color_temp_kelvin": 2100}, old.name)
+        hass.st["light.sz"].context.id = lw._ctx[-1]
+        NOW[0] = datetime(2026, 11, 17, 5, 22, tzinfo=timezone.utc)  # 06:22 – 60 %
+        await lw.async_evaluate()
+        call = [c for c in hass.calls if c[0] == "light"][-1]
+        assert call[2].get("transition") == 60 and 25 <= call[2]["brightness_pct"] <= 60 and call[2]["color_temp_kelvin"] > 2800, call
+        assert "Wecklicht" in lw.status()["lights"]["light.sz"]["cause"]
+        NOW[0] = datetime(2026, 11, 17, 6, 1, tzinfo=timezone.utc)  # 07:01 – 30 Min. nach dem Wecken
+        await lw.async_evaluate()
+        assert [c for c in hass.calls if c[0] == "light"][-1][1] == "turn_off"
+        # Wecker vom Handy: morgen 05:45
+        hass.set("sensor.pixel_next_alarm", "2026-11-17T05:45:00+01:00", {"device_class": "timestamp"}, "Nächster Wecker")
+        prof = {**lw.profiles["standard"], "wake_entity": "sensor.pixel_next_alarm"}
+        assert lw._wake(prof, 0) == 5 * 60 + 45
+        # Tageskurve
+        cv = lw.curve(prof)
+        assert len(cv["points"]) == 144 and cv["segs"] and cv["segs"][0]["start"] == 5 * 60 + 25
+        pt = next(x for x in cv["points"] if x["m"] == 5 * 60 + 40)
+        assert pt["on"] and 30 < pt["b"] < 100 and pt["k"] > 3000
+
+        # wieder erreichbar: Leuchte an, Lichtwerk will an → Werte neu setzen
+        def ev(state, attrs):
+            old = hass.st["light.sz"]
+            hass.set("light.sz", state, {**old.attributes, **attrs}, old.name)
+            lw._on_change(types.SimpleNamespace(data={"entity_id": "light.sz", "old_state": old, "new_state": hass.st["light.sz"]}))
+        lw._rt["light.sz"]["want"] = "off"
+        ev("unavailable", {})
+        ev("on", {"brightness": 255})
+        assert lw._rt["light.sz"].get("manual")  # Lichtwerk wollte aus → am Schalter eingeschaltet
+        assert any("am Schalter eingeschaltet" in e["title"] for e in log.entries)
+        lw._rt["light.sz"]["manual"] = None
+        lw._rt["light.sz"]["want"] = "on"
+        ev("unavailable", {})
+        ev("on", {"brightness": 255})
+        assert lw._rt["light.sz"].get("recovered")
+        # verpasster Befehl: 30 s nach dem Senden steht die Leuchte auf 100 % statt 40 %
+        lw._rt["light.sz"].update(sent={"on": True, "brightness": 40, "kelvin": 3000}, manual=None, ours=True)
+        lw._rt["light.sz"].pop("recovered", None)
+        lw._check_switched("light.sz", True)
+        assert lw._rt["light.sz"].get("recovered") and any("Wert nachgesetzt" in e["title"] for e in log.entries)
+
+    asyncio.run(run())
+
+
 def test_lichtwerk_ccu_verknuepfungen(hw):
     """Lichtwerk: Leuchten, die die CCU direkt schaltet (Bewegungsmelder), werden erkannt; Schalten über die
     Verknüpfung ist nicht „von Hand“ – Lichtwerk wartet, bis die CCU wieder ausschaltet. BidCos je Kanal."""

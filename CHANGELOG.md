@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.152 – 25. Dezember 2026
+
+- Lichtwerk:
+  - **Wecklicht:** neuer Abschnitt im Profil und Vorlage „Wecklicht“. Vor der Weckzeit (Standard 20 Min.) wird das Licht in kleinen Schritten heller und kühler – von 2000 K fast dunkel bis zum Ziel (Standard 100 %, 4000 K), mit 60 s Übergang wie ein Sonnenaufgang. Danach bleibt es eine Weile an (Standard 30 Min.) und geht aus. Weckzeit fest oder vom Handy-Wecker (Companion-App „Nächster Wecker“); Tage wie unter „Tage“ (z. B. nur Arbeitstage).
+  - **Werte nachsetzen:** Kommt eine Leuchte wieder (z. B. Strom am Lichtschalter zurück) und soll an sein, setzt Lichtwerk Helligkeit und Farbe sofort neu. Geht sie an, obwohl Lichtwerk aus wollte, gilt das als „am Schalter eingeschaltet“ – die Automatik wartet. 30 s nach jedem Befehl prüft Lichtwerk auch Helligkeit und Weißton; weichen sie deutlich ab, wird bis zu 2× nachgesetzt („Wert nachgesetzt“ im Protokoll).
+  - **Tageskurve:** Im Profil-Fenster zeigt eine Kurve den heutigen Tag – Fläche, wenn das Licht laut Plan an ist (Höhe = Helligkeit, Farbe = Weißton bzw. Farbe), gestrichelt die Helligkeit bei Bewegung bzw. von Hand, ein Strich für jetzt. Sie aktualisiert sich bei jeder Änderung, schon vor dem Speichern.
+
 ## 2026.12.151 – 25. Dezember 2026
 
 - Lichtwerk:

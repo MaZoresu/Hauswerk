@@ -610,6 +610,21 @@ const hass = {
     if (msg.type === "hauswerk/lichtwerk/links/refresh") return lwLinks;
     if (msg.type === "hauswerk/lichtwerk/light/save") { lwLights[msg.entity_id] = { ...(lwLights[msg.entity_id] || {}), ...msg.light }; if (!settings.lw_lights.includes(msg.entity_id)) settings.lw_lights.push(msg.entity_id); return { lights: lwLights, settings }; }
     if (msg.type === "hauswerk/lichtwerk/light/remove") { delete lwLights[msg.entity_id]; settings.lw_lights = settings.lw_lights.filter((x) => x !== msg.entity_id); return { lights: lwLights, settings }; }
+    if (msg.type === "hauswerk/lichtwerk/curve") {
+      const pr = msg.profile || {}; const now = new Date(); const pts = [];
+      const wake = pr.wake ? 390 : null;
+      for (let m = 0; m < 1440; m += 10) {
+        let b = pr.brightness ?? 80, k = pr.color === "temp" ? pr.kelvin ?? 2700 : null;
+        if (pr.night && (m >= 1350 || m < 360)) { b = pr.night_brightness ?? 10; k = 2200; }
+        if (wake != null && m >= wake - (pr.wake_min ?? 20) && m < wake + (pr.wake_hold ?? 30)) { const f = Math.min(1, (m - wake + (pr.wake_min ?? 20)) / (pr.wake_min ?? 20)); b = Math.max(1, Math.round((pr.wake_brightness ?? 100) * f ** 1.6)); k = Math.round(2000 + ((pr.wake_kelvin ?? 4000) - 2000) * f); }
+        pts.push({ m, on: false, b, k, rgb: null });
+      }
+      const segs = [];
+      if (pr.on_sun !== false || pr.on_time) segs.push({ start: pr.on_time ? 1020 : 990, end: pr.off_time !== false ? 1380 : 1440, reason: "Sonne", until: "23:00" });
+      if (wake != null) segs.push({ start: wake - (pr.wake_min ?? 20), end: wake + (pr.wake_hold ?? 30), reason: "Wecklicht", until: null });
+      for (const pt of pts) pt.on = segs.some((x) => x.start <= pt.m && pt.m < x.end);
+      return { points: pts, segs, now: now.getHours() * 60 + now.getMinutes(), motion: !!(pr.motion || []).length, wake };
+    }
     if (msg.type === "hauswerk/lichtwerk/profile/save") { const id = msg.profile_id || "neu" + Object.keys(lwProfiles).length; lwProfiles[id] = msg.profile; return { profile_id: id, profiles: lwProfiles }; }
     if (msg.type === "hauswerk/lichtwerk/profile/delete") { delete lwProfiles[msg.profile_id]; return { profiles: lwProfiles, lights: lwLights }; }
     if (msg.type === "hauswerk/lichtwerk/automation/off") return { automations: [{ entity_id: "automation.nachtlicht", name: "Auto_Nachtlicht", state: "off" }] };

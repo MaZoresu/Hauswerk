@@ -4882,3 +4882,16 @@ def test_lichtwerk_kachel_leuchtet_und_wischen(panel):
     cmds = [m for m in p.sent()[n:] if m.get("type") == "hauswerk/lichtwerk/command"]
     assert cmds and cmds[-1]["entity_ids"] == [lid] and cmds[-1]["action"] == "on" and cmds[-1]["brightness"] > 50, cmds
     assert not p.js(f"!!{EL}._pop"), "Wischen darf das Fenster nicht öffnen"
+
+
+def test_lichtwerk_wecklicht_und_tageskurve(panel):
+    """Profil-Fenster: Abschnitt „Wecklicht“, Vorlage „Wecklicht“, Tageskurve (Fläche in Lichtfarbe, Jetzt-Strich)."""
+    p = panel
+    pid = p.js(f"({EL}._lwProfiles()[0] || {{}}).id || 'standard'")
+    p.js(f"() => {EL}._openPop('lwp:{pid}:wake')")
+    p.wait(500)
+    assert p.has('#pop [data-lwp="wake_time"]') or p.has('#pop .rwstage')
+    assert p.has("#pop .lwcurve svg"), p.js(f"{EL}.shadowRoot.querySelector('#pop').innerHTML.slice(0, 300)")
+    assert p.has("#pop .lwcurve .now") and p.has("#pop .lwcurve linearGradient stop")
+    assert any(m.get("type") == "hauswerk/lichtwerk/curve" for m in p.sent())
+    assert "wecken" in p.js("Object.keys(LW_PRESETS)")
