@@ -94,7 +94,7 @@ EXTRA_TTL = 30.0  # Sekunden: so lange gilt der Status eines Moduls, wenn es sic
 # Benachrichtigung → Modul (für das Logo in der Mitteilung)
 KIND_MODULE = {
     "window": "heizwerk", "offline": "heizwerk", "frost": "heizwerk", "battery": "hauswerk", "cold": "heizwerk", "curve": "heizwerk", "childlock": "heizwerk", "vent": "heizwerk",
-    "vent_done": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
+    "vent_done": "heizwerk", "vent_cold": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
     "mower": "beetwerk", "mower_guard": "beetwerk", "mower_care": "beetwerk", "irrigation": "beetwerk", "irrigation_alarm": "beetwerk", "smoke": "wachwerk", "water": "wachwerk",
     "warn": "wachwerk", "door": "wachwerk", "detector": "wachwerk", "pollen": "wachwerk", "intruder": "wachwerk", "net": "netzwerk", "nas": "netzwerk", "outage": "wachwerk", "problem": "wachwerk", "fridge": "wachwerk", "frostout": "wachwerk", "uv": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "vacuum": "putzwerk", "vacuum_alarm": "putzwerk", "print": "druckwerk", "print_alarm": "druckwerk", "appliance": "kraftwerk", "power": "kraftwerk",
     "radio": "netzwerk", "maint": "hauswerk", "weekly": "hauswerk", "brief": "hauswerk", "waste": "hauswerk", "updates": "hauswerk",
@@ -1252,6 +1252,14 @@ class Haus:
 
     def bell_list(self) -> list[dict]:
         return sorted(({"key": k, **v} for k, v in self._bell.items()), key=lambda x: x.get("at") or "", reverse=True)
+
+    def resend(self, key: str) -> bool:
+        """Dieselbe Nachricht noch einmal erlauben (Erinnerung) – nicht, wenn sie mit „Gesehen“ bzw. „Später“ beantwortet wurde."""
+        now = dt_util.utcnow().timestamp()
+        if key in self._acked or self._snooze.get(key, 0) > now or self._hold.get(key, 0) > now:
+            return False
+        self._sent.pop(key, None)
+        return True
 
     def clear(self, key: str) -> None:
         """Anlass erledigt (z. B. Fenster zu): Nachricht darf beim nächsten Mal wieder kommen."""

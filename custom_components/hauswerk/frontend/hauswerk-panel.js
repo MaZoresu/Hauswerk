@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.147";
+const VERSION = "2026.12.148";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -111,7 +111,7 @@ const LEGEND = [
 const NK_EMOJI_WORDS = [[["regen"], "🌧️"], [["sturm"], "💨"], [["winterpause", "frost"], "❄️"], [["saison starten"], "🌱"], [["bleibt kalt"], "🌡️"], [["batterie", "akku"], "🪫"],
   [["nicht erreichbar"], "📡"], [["fenster"], "🪟"], [["lüften"], "🌬️"], [["braucht hilfe"], "🆘"], [["fährt heim"], "🧒"], [["nachts"], "🌙"], [["messer", "wartung"], "🔧"],
   [["mähroboter", "mäher"], "🤖"], [["licht", "leuchte"], "💡"], [["müll"], "🗑️"], [["waschmaschine"], "🧺"], [["trockner"], "👕"], [["spül", "geschirr"], "🍽️"], [["meldungen"], "📬"], [[" fertig"], "✅"], [["testnachricht", "hauswerk"], "👋"]];
-const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", nas: "🗄️", outage: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", vacuum: "🧹", vacuum_alarm: "🆘", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰", updates: "🔄" };
+const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", vent_cold: "🥶", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", nas: "🗄️", outage: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", vacuum: "🧹", vacuum_alarm: "🆘", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰", updates: "🔄" };
 const nkEmoji = (title, kind) => {
   const low = ` ${String(title).toLowerCase()}`;
   const hit = NK_EMOJI_WORDS.find(([w]) => w.some((x) => low.includes(x)));
@@ -143,6 +143,7 @@ const NK_KINDS = [
   { k: "curve", g: "Heizwerk", icon: "mdi:chart-bell-curve-cumulative", c: C.warm, title: "Heizkurve: Test beendet", def: "normal", ex: ["Heizkurve: Test beendet", "Steilheit 1,1 passt – alle Räume werden so warm wie vorher."], text: "Eine Woche nach dem Ändern der Heizkurve (Heizwerk › Therme): passt sie, oder wird ein Raum seltener warm?" },
   { k: "vent", g: "Lüften", icon: "mdi:weather-windy", c: C.air, title: "Lüften empfohlen", def: "off", ex: ["Lüften empfohlen", "Bad: Luftfeuchte 72 % – 10 Min. stoßlüften"], text: "Feucht, Schimmelgefahr, CO₂ oder morgens – mit empfohlener Dauer, einmal je Anlass." },
   { k: "vent_done", g: "Lüften", icon: "mdi:window-closed-variant", c: C.alert, title: "Fenster schließen", def: "normal", ex: ["Fenster schließen", "Bad: genug gelüftet (10 Min. um)"], text: "Zeit um, Feuchte gesunken oder Raum ausgekühlt. Je Raum höchstens 2× am Tag gesendet, danach nur unter der Glocke." },
+  { k: "vent_cold", g: "Lüften", icon: "mdi:snowflake-thermometer", c: C.alert, title: "Nachts offen – sehr kalt", def: "important", ex: ["Fenster offen – sehr kalt", "Schlafzimmer: nur noch 11,5 °C – vielleicht doch schließen?"], text: "Schläft jemand bei offenem Fenster und fällt der Raum unter die Kältegrenze, kommt einmal je Nacht diese Nachricht – auch in der Ruhezeit." },
   { k: "storm", g: "Rollwerk", icon: "mdi:weather-windy-variant", c: C.alert, title: "Sturm", def: "normal", ex: ["Sturm – Rollläden fahren hoch", "Böen 82 km/h (Grenze 70 km/h)"], text: "Der Sturmschutz fährt alle Rollläden hoch. Erledigt, sobald er endet." },
   { k: "cover", g: "Rollwerk", icon: "mdi:window-shutter-alert", c: C.alert, title: "Rollladen nicht erreichbar", def: "normal", ex: ["Rollladen nicht erreichbar", "Links im Raum Küche meldet sich seit 15 Min. nicht – Funk oder Strom prüfen"], text: "Ein Rollladen meldet sich so lange nicht (gleiche Zeit wie bei Thermostaten)." },
   { k: "light_away", g: "Lichtwerk", icon: "mdi:home-lightbulb-outline", c: "#6366f1", title: "Licht an, niemand zu Hause", def: "normal", ex: ["Licht an, niemand zu Hause", "Wohnzimmer, Küche – brennt seit 30 Min."], text: "Brennt Licht so lange (Lichtwerk › Einstellungen), obwohl niemand zu Hause ist – nicht im Urlaub mit Anwesenheits-Simulation." },
@@ -182,7 +183,7 @@ const NK_KINDS = [
 ];
 // Knöpfe in der Mitteilung der Home-Assistant-App (je Anlass)
 const NK_BTNS = {
-  light_away: ["Alle aus", "Gesehen"], leave: ["Lichter aus", "Gesehen"], window: ["In 30 Min.", "Gesehen"], vent_done: ["10 Min. später", "Gesehen"],
+  light_away: ["Alle aus", "Gesehen"], leave: ["Lichter aus", "Gesehen"], window: ["In 30 Min.", "Gesehen"], vent_done: ["10 Min. später", "Gesehen"], vent_cold: ["Gesehen"],
   storm: ["In 30 Min.", "Gesehen"], door: ["Schließen (Tor)", "In 30 Min.", "Gesehen"], mower_guard: ["Garten frei", "2 Std. belegt"], mower: ["Gesehen"],
   maint: ["Erledigt", "In 1 Woche"], print: ["Ansehen"], print_alarm: ["Ansehen", "Gesehen"], curve: ["Gesehen"], weekly: ["Hauswerk öffnen"], brief: ["Hauswerk öffnen"], updates: ["Ansehen", "Gesehen"], power: ["Gesehen"], bell: ["Wachwerk öffnen"], waste: ["Erledigt"], battery: ["Gesehen"],
 };
@@ -15123,7 +15124,10 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             <div class="lbl">Anlässe</div>
             <div class="field"><span><ha-icon icon="mdi:weather-night"></ha-icon> Schlafzimmer: Fenster darf nachts offen bleiben</span>
               <div class="bwt-time"><label class="field"><span>von</span><input type="time" data-set="vent_night_from" value="${esc(p.vent_night_from || "21:00")}" ${dis}></label><label class="field"><span>bis</span><input type="time" data-set="vent_night_to" value="${esc(p.vent_night_to || "07:30")}" ${dis}></label></div>
-              <small class="muted">In dieser Zeit kein „Fenster schließen“, kein „Fenster lange offen“ und kein „Kippen kostet Wärme“. Ist es danach noch offen, kommt einmal „Fenster schließen“. Je Raum unter Raum › Lüften (automatisch für Schlafzimmer).</small></div>
+              <small class="muted">In dieser Zeit kein „Fenster schließen“, kein „Fenster lange offen“ und kein „Kippen kostet Wärme“ – nur, wenn jemand zu Hause ist. Ist es danach noch offen, kommt „Fenster schließen“, bis es zu ist alle 30 Min. (höchstens 6×, „Gesehen“ beendet es). Je Raum unter Raum › Lüften (automatisch für Schlafzimmer).</small></div>
+            <div class="field"><span><ha-icon icon="mdi:calendar-weekend-outline"></ha-icon> Am Wochenende und an Feiertagen bis</span><input type="time" data-set="vent_night_to_we" value="${esc(p.vent_night_to_we || "09:00")}" ${dis}></div>
+            <div class="wxrows">${this._setRow("vnlearn", "Schlafzeiten lernen", s.night_learned ? `gelernt: ${s.night_learned}` : "aus dem nächtlichen Lüften, ab 4 Nächten", sw("vent_night_learn", true), "Fenster im Schlafzimmer abends auf = ins Bett, morgens zu = aufgestanden. Ab vier Nächten (Werktag und Wochenende getrennt, letzte 6 Wochen) gilt die typische Zeit, 30 Min. davor bis 30 Min. danach – nie kürzer als oben eingestellt.")}</div>
+            <label class="field narrow"><span><ha-icon icon="mdi:snowflake-thermometer"></ha-icon> Nachts offen: Kältewarnung unter (0 = aus)</span>${minutes("vent_night_alarm", 12, 0, 18, 1, "°C")}</label>
             <div class="field"><span><ha-icon icon="mdi:weather-sunset-up"></ha-icon> Morgens lüften (Schlaf- und Kinderzimmer) ab</span>${segs("vent_morning", [["null", "Aus"], ["06:30", "6:30"], ["07:00", "7:00"], ["07:30", "7:30"], ["08:00", "8:00"]], "null")}</div>
             <label class="field narrow"><span><ha-icon icon="mdi:molecule-co2"></ha-icon> Lüften ab CO₂ (0 = aus)</span>${minutes("vent_co2", 1000, 0, 5000, 100, "ppm")}</label>
             <div class="wxrows">${this._setRow("vcool", "Sommer: kühlen", "„Fenster auf“, wenn draußen kühler – „zu“, wenn wärmer", sw("vent_cool"), "In der Sommerpause: Ist es drinnen ab 23 °C und draußen mindestens 2 °C kühler, empfiehlt Heizwerk das Fenster zu öffnen. Wird es draußen wärmer als drinnen, kommt „Fenster schließen“. Zusammen mit dem Sonnenschutz von Rollwerk bleibt es so tagsüber kühler.")}</div>
@@ -15134,6 +15138,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             <div class="lbl">Nachrichten aufs Handy</div>
             <div class="field"><span>Lüften empfohlen</span>${segs("notify_vent", [["off", "Aus"], ["log", "Protokoll"], ["normal", "Normal"], ["important", "Wichtig"]], "off")}</div>
             <div class="field"><span>Genug gelüftet – Fenster schließen</span>${segs("notify_vent_done", [["off", "Aus"], ["log", "Protokoll"], ["normal", "Normal"], ["important", "Wichtig"]], "normal")}</div>
+            <div class="field"><span>Nachts offen – sehr kalt</span>${segs("notify_vent_cold", [["off", "Aus"], ["log", "Protokoll"], ["normal", "Normal"], ["important", "Wichtig"]], "important")}</div>
             <button class="link" data-action="tab" data-tab="vent"><ha-icon icon="mdi:weather-windy"></ha-icon>Zur Seite Lüften</button>
             <div class="lbl">Räume mit Feuchtesensor</div>
             <div class="evlist">${withHum.map((r) => {

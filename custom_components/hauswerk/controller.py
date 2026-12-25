@@ -137,6 +137,9 @@ NO_TUNING_MODES = ("fenster", "sommer", "entkalken", "warm")
 _float = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
+NIGHT_REMIND_S = 30 * 60   # Morgen-Erinnerung „Fenster noch offen“ wiederholen alle …
+NIGHT_REMIND_MAX = 6       # … höchstens so oft (3 Std.)
+
 class Heizen:
     """Modul Heizen: hält Räume, Einstellungen und Laufzeitzustand und regelt die Thermostate."""
 
@@ -238,6 +241,8 @@ class Heizen:
         self.rk_days: list[dict] = stored.get("rk_days") or []  # Raum → Tag → höchste Feuchte 5–9 Uhr
         # gelernter Luftwechsel je Raum: Zeitkonstante τ (Min.) aus den letzten Lüftungen
         self.vent_tau: dict[str, list[float]] = stored.get("vent_tau") or {}
+        # Nachtlüften: Beginn/Ende je Nacht (Minuten), getrennt Werktag „wd“ / Wochenende-Feiertag „we“ – für gelernte Schlafzeiten
+        self.night_learn: dict[str, list] = stored.get("night_learn") or {"wd": [], "we": []}
         # „Kamin in Betrieb“ von Hand: Raum → gilt bis (Zeitstempel); übersteht Neustarts
         self.fire_manual: dict[str, float] = stored.get("fire_manual") or {}
         # Lüften übersteht Neustarts: seit wann ein Fenster offen ist (last_changed beginnt nach dem Start neu),
@@ -306,6 +311,7 @@ class Heizen:
             "rh_morning": self.rh_morning,
             "rk_days": self.rk_days[-200:],
             "vent_tau": self.vent_tau,
+            "night_learn": self.night_learn,
             "fire_manual": self.fire_manual,
             "win_open": self.win_open,
             "vent_sessions": {rid: rt["vs"] for rid, rt in self.runtime.items() if rt.get("vs")},
@@ -1130,6 +1136,7 @@ class Heizen:
             "liming": self._liming,
             "eco_force": bool(self.settings.get("eco_force")),
             "long_away": getattr(self, "_long_away", False),
+            "night_learned": self._night_learned_text(),
             "homeward": (lambda h: None if h is None else (f"{h * 1000:.0f} m" if h < 1 else f"{self._t(h)} km") + " entfernt")(getattr(self, "_homeward", None)),
             "boiler": self.boiler(),
             "demand": {**{k: v for k, v in self.demand.items() if k != "since_no_need"},
@@ -2216,19 +2223,71 @@ class Heizen:
             return bool(room["vent_night"])
         return room.get("use") == "schlafen" or "schlaf" in str(room.get("name") or "").lower()
 
-    def _night_window(self) -> tuple[int, int]:
-        return parse_hm(self.settings.get("vent_night_from") or "21:00"), parse_hm(self.settings.get("vent_night_to") or "07:30")
+    def _free_morning(self, day) -> bool:
+        """Endet die Nacht an einem freien Tag (Wochenende oder Feiertag laut Arbeitstage-Kalender)?"""
+        wd = self.haus.is_workday(day) if hasattr(self.haus, "is_workday") else None
+        return (day.weekday() >= 5) if wd is None else not wd
+
+    def _night_learned(self, group: str) -> tuple[int, int] | None:
+        """Gelernte Bett-/Aufstehzeit (Median der letzten 6 Wochen, ab 4 Nächten)."""
+        if not self.settings.get("vent_night_learn", True):
+            return None
+        cutoff = dt_util.utcnow().timestamp() - 42 * 86400
+        rows = [r for r in (self.night_learn.get(group) or []) if r[0] >= cutoff]
+        if len(rows) < 4:
+            return None
+        def med(vals):
+            v = sorted(vals)
+            return v[len(v) // 2]
+        # Beginn: Abend als Minuten ab 12 Uhr, damit 23:30 und 0:15 vergleichbar sind
+        start = (med([(r[1] - 720) % 1440 for r in rows]) + 720) % 1440
+        return start, med([r[2] for r in rows])
+
+    def _night_window(self, local=None) -> tuple[int, int]:
+        """Nachtfenster (Minuten) für die Nacht, in der „local“ liegt: Ende am Wochenende/Feiertag später;
+        gelernte Schlafzeiten ±30 Min. – nie kürzer als eingestellt."""
+        a = parse_hm(self.settings.get("vent_night_from") or "21:00")
+        local = local or dt_util.as_local(dt_util.utcnow())
+        morning = (local if local.hour < 12 else local + timedelta(days=1)).date()
+        free = self._free_morning(morning)
+        b = parse_hm((self.settings.get("vent_night_to_we") if free else None) or self.settings.get("vent_night_to") or "07:30")
+        learned = self._night_learned("we" if free else "wd")
+        if learned:
+            ls, le = (learned[0] - 30) % 1440, min(learned[1] + 30, 12 * 60)
+            if (ls - 720) % 1440 < (a - 720) % 1440:
+                a = ls
+            b = max(b, le)
+        return a, b
 
     def _in_night(self, local) -> bool:
-        a, b = self._night_window()
+        a, b = self._night_window(local)
         m = local.hour * 60 + local.minute
         return (a <= m < b) if a < b else (m >= a or m < b)
 
     def _night_end(self, local) -> datetime:
         """Ende der laufenden Nacht (für „offen bis …“)."""
-        _a, b = self._night_window()
+        _a, b = self._night_window(local)
         end = local.replace(hour=b // 60, minute=b % 60, second=0, microsecond=0)
         return end if end > local else end + timedelta(days=1)
+
+    def _night_learned_text(self) -> str | None:
+        """„werktags 22:40–6:50 · Wochenende 23:30–8:40“ (gelernte Bett- und Aufstehzeit)."""
+        parts = []
+        for g, label in (("wd", "werktags"), ("we", "Wochenende")):
+            v = self._night_learned(g)
+            if v:
+                parts.append(f"{label} {v[0] // 60}:{v[0] % 60:02d}–{v[1] // 60}:{v[1] % 60:02d}")
+        return " · ".join(parts) or None
+
+    def _night_record(self, start_ts: float, end_ts: float) -> None:
+        """Eine Nacht bei offenem Fenster merken: Öffnen = ins Bett, Schließen = aufgestanden."""
+        s0, s1 = dt_util.as_local(dt_util.utc_from_timestamp(start_ts)), dt_util.as_local(dt_util.utc_from_timestamp(end_ts))
+        if (end_ts - start_ts) < 3 * 3600 or s1.hour >= 12:
+            return  # zu kurz bzw. erst mittags zu – keine Schlafnacht
+        group = "we" if self._free_morning(s1.date()) else "wd"
+        rows = [r for r in (self.night_learn.get(group) or []) if r[0] >= end_ts - 42 * 86400]
+        rows.append([round(end_ts), s0.hour * 60 + s0.minute, s1.hour * 60 + s1.minute])
+        self.night_learn[group] = rows[-60:]
 
     def _air(self, room_id: str, room: dict, rt: dict, room_temp: float | None, humidity: float | None,
              out_temp: float | None, out_rh: float | None, open_since: float | None, now: float) -> dict[str, Any]:
@@ -2326,7 +2385,8 @@ class Heizen:
                 x = abs_humidity(room_temp, humidity)
                 if session.get("xmin") is None or x < session["xmin"]:
                     session.update(xmin=x, tmin=room_temp, rhmin=humidity, mmin=round(open_min, 1))
-            in_night = self._night_allowed(room) and self._in_night(local)
+            # bei offenem Fenster schlafen – nur, wenn jemand zu Hause ist (sonst normales Lüften mit Erinnerung)
+            in_night = self._night_allowed(room) and self._in_night(local) and not getattr(self.haus, "away", False)
             if in_night and not session.get("night"):
                 # Schlafzimmer: Fenster bleibt nachts offen – gewollt, keine Erinnerung bis zum Morgen
                 session["night"] = True
@@ -2334,12 +2394,29 @@ class Heizen:
                 self.haus.clear(done_key)
                 self.log.add("window", "Nachts gelüftet – Fenster darf offen bleiben",
                              f"bis {self._night_end(local).strftime('%H:%M')}, keine Erinnerung", room_id, name)
+            if session.get("night") and in_night:
+                # Kältewarnung: einmal je Nacht, wenn der Raum bei offenem Fenster zu kalt wird (kommt auch in der Ruhezeit)
+                alarm = float(self.settings.get("vent_night_alarm") if self.settings.get("vent_night_alarm") is not None else 12)
+                if alarm > 0 and room_temp is not None and room_temp < alarm and not session.get("night_cold"):
+                    session["night_cold"] = now
+                    self._save(30)
+                    self.log.add("window", "Nachts offen – Raum sehr kalt", f"{self._t(room_temp)} °C (Grenze {self._t(alarm)} °C)", room_id, name)
+                    self.haus.notify(f"ventcold:{room_id}", "vent_cold", "Fenster offen – sehr kalt",
+                                     f"{name}: nur noch {self._t(room_temp)} °C – vielleicht doch schließen?", room_id, name,
+                                     actions=[{"title": "Gesehen", "do": "ack"}])
             if session.get("night") and not in_night and not session.get("night_end"):
-                # Nacht vorbei, Fenster noch offen: einmal erinnern
-                session["night_end"] = now
+                # Nacht vorbei, Fenster noch offen: erinnern – danach alle 30 Min., bis es zu ist („Gesehen“ beendet das)
+                session["night_end"] = session["night_rem"] = now
                 self._save(30)
                 self.log.add("window", "Nacht vorbei – Fenster noch offen", "Erinnerung „Fenster schließen“", room_id, name)
-                self.haus.notify(done_key, "vent_done", "Fenster schließen", f"{name}: Nacht vorbei – Fenster noch offen", room_id, name,
+                self.haus.notify(done_key, "vent_done", "Fenster schließen", f"{name}: Nacht vorbei – Fenster noch offen, die Heizung wartet", room_id, name,
+                                 actions=[{"title": "10 Min. später", "do": "snooze", "minutes": 10}, {"title": "Gesehen", "do": "ack"}])
+            elif (session.get("night_end") and now - (session.get("night_rem") or 0) >= NIGHT_REMIND_S
+                  and int(session.get("night_n") or 1) < NIGHT_REMIND_MAX and self.haus.resend(done_key)):
+                session["night_rem"] = now
+                session["night_n"] = int(session.get("night_n") or 1) + 1
+                self._save(30)
+                self.haus.notify(done_key, "vent_done", "Fenster schließen", f"{name}: Fenster noch offen, die Heizung wartet", room_id, name,
                                  actions=[{"title": "10 Min. später", "do": "snooze", "minutes": 10}, {"title": "Gesehen", "do": "ack"}])
             if session.get("night"):
                 pass
@@ -2380,6 +2457,9 @@ class Heizen:
             if open_min >= 1:
                 log = self.vent_log.setdefault(room_id, [])
                 kwh = window_loss_kwh(open_min, session["t0"], out_temp)
+                if session.get("night"):
+                    self._night_record(session["start"], now)
+                self.haus.clear(f"ventcold:{room_id}")
                 log.append({"at": round(session["start"]), "min": round(open_min, 1), "rh0": session["rh0"], "rh1": humidity,
                             "t0": session["t0"], "t1": room_temp, "kwh": kwh, **({"night": True} if session.get("night") else {})})
                 # Luftwechsel lernen (nur echte Stoßlüftungen bis 45 Min.)

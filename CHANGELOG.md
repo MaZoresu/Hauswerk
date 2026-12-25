@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.148 – 25. Dezember 2026
+
+- Heizwerk › Lüften: Nachtlüften nach dem Vorbild von „Raumklima“ verfeinert.
+  - **Kältewarnung:** Schläft jemand bei offenem Fenster und fällt der Raum unter 12 °C, kommt einmal je Nacht „Fenster offen – sehr kalt“, auch in der Ruhezeit. Grenze einstellbar (0 = aus), eigene Nachrichtenart „Nachts offen – sehr kalt“.
+  - **Morgen-Erinnerung wiederholt:** Ist das Fenster nach der Nacht noch offen, kommt „Fenster schließen – die Heizung wartet“ alle 30 Minuten, höchstens 6×. „Gesehen“ oder „Später“ beendet bzw. verschiebt sie.
+  - **Nur wenn jemand da ist:** Ist niemand zu Hause, gilt ein offenes Fenster nicht als Nachtlüften, sondern als normales Lüften mit Erinnerung.
+  - **Wochenende und Feiertage:** Die Nacht endet dann später (Standard 9:00, einstellbar).
+  - **Schlafzeiten lernen:** Aus den Nächten bei offenem Fenster lernt Heizwerk Bett- und Aufstehzeit, Werktag und Wochenende getrennt, ab 4 Nächten (letzte 6 Wochen). Das Nachtfenster reicht dann von 30 Min. davor bis 30 Min. danach, nie kürzer als eingestellt. Die gelernten Zeiten stehen in den Lüften-Einstellungen.
+
 ## 2026.12.147 – 24. Dezember 2026
 
 - Bildschirmschoner und Abzeichen: Wartung erschien doppelt – einmal für Wartungsaufgaben, einmal für Meldungen von Hauswerk selbst (Geräte, Tickets, Dienste), beide mit demselben Symbol. Jetzt ist es ein Symbol mit einer gemeinsamen Zahl.

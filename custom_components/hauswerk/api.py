@@ -559,6 +559,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_curve"): NOTIFY_MODE,
         vol.Optional("notify_vent"): NOTIFY_MODE,
         vol.Optional("notify_vent_done"): NOTIFY_MODE,
+        vol.Optional("notify_vent_cold"): NOTIFY_MODE,
         # Rollwerk
         vol.Optional("rw_covers"): vol.All([vol.All(str, vol.Match(r"^cover\.[a-z0-9_]+$"))], vol.Length(max=60)),
         vol.Optional("rw_gates"): vol.All([vol.All(str, vol.Match(r"^cover\.[a-z0-9_]+$"))], vol.Length(max=10)),
@@ -687,6 +688,9 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("vent_long_min"): vol.All(vol.Coerce(int), vol.Range(min=5, max=240)),
         vol.Optional("vent_night_from"): _hm,
         vol.Optional("vent_night_to"): _hm,
+        vol.Optional("vent_night_to_we"): _hm,
+        vol.Optional("vent_night_learn"): bool,
+        vol.Optional("vent_night_alarm"): vol.All(vol.Coerce(float), vol.Range(min=0, max=18)),
     },
     extra=vol.REMOVE_EXTRA,
 )

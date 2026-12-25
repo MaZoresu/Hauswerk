@@ -4802,3 +4802,14 @@ def test_wartung_ein_abzeichen(panel):
         e._memoGen++; }}""")
     b = p.js(f"{EL}._modBadges()")
     assert "hauswerk" not in b and b["wartung"]["n"] == 2, b
+
+
+def test_lueften_nacht_einstellungen(panel):
+    """Lüften-Einstellungen: Ende am Wochenende, Schlafzeiten lernen (mit gelernter Zeit), Kältewarnung, Nachricht „sehr kalt“."""
+    p = panel
+    p.js(f"() => {{ {EL}._status.night_learned = 'werktags 23:00–6:00'; {EL}._openPop('vent'); }}")
+    p.wait(200)
+    for sel in ('#pop [data-set="vent_night_to_we"]', '#pop [data-set="vent_night_learn"]', '#pop [data-set="vent_night_alarm"]', '#pop [data-key="notify_vent_cold"]'):
+        assert p.has(sel), sel
+    assert "werktags 23:00–6:00" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
+    assert any(k["k"] == "vent_cold" for k in p.js("NK_KINDS"))

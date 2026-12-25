@@ -1472,6 +1472,85 @@ def test_schlafzimmer_nachts_fenster_offen(hw):
     asyncio.run(run())
 
 
+def test_nachtlueften_wie_raumklima(hw):
+    """Nachtlüften: Kältewarnung einmal je Nacht (auch in der Ruhezeit); Morgen-Erinnerung alle 30 Min. (höchstens 6×,
+    „Gesehen“ beendet sie); niemand da → normales Lüften; Wochenende endet später; Schlafzeiten werden gelernt."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 11, 18, 21, 0, tzinfo=timezone.utc)  # Mi 22:00
+        hass = Hass()
+        hass.set("climate.sz", "heat", {"current_temperature": 19.0, "temperature": 18.0}, "Thermostat Schlafzimmer")
+        hass.set("sensor.sz_t", "19.0", name="SZ Temperatur")
+        hass.set("sensor.sz_h", "55", name="SZ Feuchte")
+        hass.set("binary_sensor.sz_fenster", "off", name="SZ Fenster")
+        hass.set("weather.home", "cloudy", {"temperature": 2.0, "humidity": 80})
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"weather_entity": "weather.home", "notify_targets": ["mobile_app_pixel"], "notify_quiet": True})
+        await ctl.async_save_room({"id": "sz", "name": "Schlafzimmer", "type": "heizkoerper", "comfort": 19, "eco": 17,
+                                   "climates": ["climate.sz"], "windows": ["binary_sensor.sz_fenster"], "use": "schlafen",
+                                   "temp_sensor": "sensor.sz_t", "humidity_sensor": "sensor.sz_h", "enabled": True, "schedule": []})
+        hass.set("binary_sensor.sz_fenster", "on", name="SZ Fenster")
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["sz"]["air"]["open"]["night"] is True
+        # 02:00: Raum unter 12 °C → einmal Kältewarnung, obwohl Ruhezeit
+        NOW[0] = datetime(2026, 11, 19, 1, 0, tzinfo=timezone.utc)
+        hass.set("sensor.sz_t", "11.4", name="SZ Temperatur")
+        await ctl.async_evaluate()
+        await ctl.async_evaluate()
+        await asyncio.sleep(0)
+        assert hass.sent().count("Fenster offen – sehr kalt") == 1, hass.sent()
+        # Morgen (Do 07:31): Erinnerung, dann alle 30 Min.
+        NOW[0] = datetime(2026, 11, 19, 6, 31, tzinfo=timezone.utc)
+        await ctl.async_evaluate()
+        await asyncio.sleep(0)
+        assert hass.sent().count("Fenster schließen") == 1
+        NOW[0] += timedelta(minutes=20)
+        await ctl.async_evaluate()
+        await asyncio.sleep(0)
+        assert hass.sent().count("Fenster schließen") == 1
+        NOW[0] += timedelta(minutes=11)
+        await ctl.async_evaluate()
+        await asyncio.sleep(0)
+        assert hass.sent().count("Fenster schließen") == 2, hass.sent()
+        for _ in range(10):
+            NOW[0] += timedelta(minutes=31)
+            await ctl.async_evaluate()
+            await asyncio.sleep(0)
+        assert hass.sent().count("Fenster schließen") == 6
+        hass.set("binary_sensor.sz_fenster", "off", name="SZ Fenster")
+        await ctl.async_evaluate()
+        # Wochenende: Sa 08:00 gehört noch zur Nacht (Ende 09:00), Do 08:00 nicht
+        from datetime import datetime as _dt
+        sat = (lambda d: d.astimezone(TZ))(_dt(2026, 11, 21, 7, 0, tzinfo=timezone.utc))
+        thu = (lambda d: d.astimezone(TZ))(_dt(2026, 11, 19, 7, 0, tzinfo=timezone.utc))
+        assert ctl._in_night(sat) and not ctl._in_night(thu)
+        # niemand zu Hause: Fenster abends auf → kein Nachtlüften
+        haus.away = True
+        haus._is_away = lambda *a, **k: True
+        NOW[0] = datetime(2026, 11, 19, 21, 30, tzinfo=timezone.utc)
+        hass.set("binary_sensor.sz_fenster", "on", name="SZ Fenster")
+        await ctl.async_evaluate()
+        assert ctl.status()["rooms"]["sz"]["air"]["open"]["night"] is False
+        haus._is_away = lambda *a, **k: False
+        haus.away = False
+        hass.set("binary_sensor.sz_fenster", "off", name="SZ Fenster")
+        await ctl.async_evaluate()
+        # Lernen: vier Werktags-Nächte 23:00–06:00 → Fenster beginnt früher bleibt (21:00), Ende bleibt 07:30 (nie kürzer)
+        base = datetime(2026, 11, 22, 22, 0, tzinfo=timezone.utc).timestamp()  # So 23:00
+        for i in range(4):
+            ctl._night_record(base + i * 86400, base + i * 86400 + 7 * 3600)
+        assert ctl._night_learned("wd") == (23 * 60, 6 * 60)
+        assert ctl._night_window((lambda d: d.astimezone(TZ))(_dt(2026, 11, 26, 22, 0, tzinfo=timezone.utc))) == (21 * 60, 7 * 60 + 30)
+        # spät ins Bett, spät auf: 23:00–08:30 → Ende 9:00
+        for i in range(4):
+            ctl._night_record(base + (i + 4) * 86400, base + (i + 4) * 86400 + 9.5 * 3600)
+        txt = ctl.status()["night_learned"]
+        assert txt and "werktags" in txt
+
+    asyncio.run(run())
+
+
 def test_lueften_ohne_fensterkontakt_aus(hw):
     """Ohne Fensterkontakt im Raum gibt es kein Lüften: keine Empfehlung, kein Lüft-Zustand, keine Nachricht."""
     async def run():
