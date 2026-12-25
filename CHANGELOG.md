@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.150 – 25. Dezember 2026
+
+- Heizwerk › Raum bearbeiten: Die **Raumart** steht jetzt im ersten Reiter „Raum“ (vorher versteckt unter Fenster & Lüften). Standard bleibt „Aus dem Namen“ – dabei steht, was erkannt wurde (z. B. „Aus dem Namen: Bad“); ändern lässt sie sich jederzeit.
+
 ## 2026.12.149 – 25. Dezember 2026
 
 - Heizwerk › Raum bearbeiten: Man sieht jetzt klar, ob etwas zu tun ist.

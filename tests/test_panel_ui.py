@@ -4843,3 +4843,14 @@ def test_raum_zu_tun_klar(panel):
     assert p.has('#dialog .adj[data-key="window_delay"]')
     p.click('#dialog .adj[data-key="window_delay"]')
     assert p.js(f"{EL}._dialog.room.window_delay") is None
+
+
+def test_raumart_unter_raum(panel):
+    """Raumart steht im Reiter „Raum“: aus dem Namen erraten (angezeigt), jederzeit änderbar; nicht mehr unter Fenster & Lüften."""
+    p = panel
+    p.js(f"() => {{ const e = {EL}; const r = e._rooms()[0]; r.name = 'Großes Bad'; r.use = null; e._openRoom(r); e._dialog.tab = 'basis'; e._renderDialog(); }}")
+    p.wait(100)
+    assert p.has('#dialog select[data-room="use"]')
+    assert "Aus dem Namen: Bad" in p.js(f"{EL}.shadowRoot.querySelector('#dialog select[data-room=\"use\"] option').textContent")
+    p.js(f"() => {{ const e = {EL}; e._dialog.tab = 'window'; e._renderDialog(); }}")
+    assert not p.has('#dialog select[data-room="use"]')

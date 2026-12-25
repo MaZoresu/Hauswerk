@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.149";
+const VERSION = "2026.12.150";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -15959,6 +15959,12 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             ${ROOM_ICON_CHOICES.map((i) => `<button class="ic-pick ${r.icon === i ? "on" : ""}" data-action="room-icon" data-v="${i}" title="${i.replace("mdi:", "")}"><ha-icon icon="${i}"></ha-icon></button>`).join("")}
           </div>
         </div>
+        ${(() => {
+          // Raumart: aus dem Namen erraten, hier jederzeit änderbar (Lüft-Grenze, Nachtlüften, Empfehlungen, Vorschläge)
+          const g = WIZ_USES.find((u) => u.match?.test(String(r.name || "").toLowerCase()));
+          return `<label class="field"><span>Raumart</span><select data-room="use">${[["", `Aus dem Namen${g ? `: ${g.label}` : " (nicht erkannt)"}`], ...WIZ_USES.map((u) => [u.id, u.label])].map(([v, l]) => `<option value="${v}" ${String(r.use || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+            <small class="muted">Bestimmt Lüft-Grenze (Bad 70 %, Schlafzimmer 60 %), Nachtlüften und Empfehlungen.</small></label>`;
+        })()}
         <div class="field"><span>Heizungsart</span>
           <div class="types">
             ${Object.entries(TYPES)
@@ -16054,7 +16060,6 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         <div class="sub-h"><ha-icon icon="mdi:weather-windy"></ha-icon>${win ? "Lüften" : "Raum"}</div>
         ${win ? "" : `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Lüften (Empfehlung, Timer, „Fenster schließen“) gibt es erst mit einem Fensterkontakt – oben unter Fenster eintragen.</p>`}
         <div class="row2">
-          <label class="field"><span>Raumart</span><select data-room="use">${[["", "– aus dem Namen –"], ...WIZ_USES.map((u) => [u.id, u.label])].map(([v, l]) => `<option value="${v}" ${String(r.use || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
           ${win ? `<label class="field"><span>Lüften ab Luftfeuchte</span><div class="unit"><input type="number" step="1" min="40" max="90" data-room="vent_rh" value="${r.vent_rh ?? ""}" placeholder="${fmt(this._ventLimitOf(r), 0)}"><i>%</i></div></label>` : ""}
         </div>
         <div class="row2">
