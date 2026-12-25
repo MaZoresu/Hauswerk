@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.154 – 25. Dezember 2026
+
+- Lichtwerk: Ausgeschaltete Leuchten zeigen auf der Kachel kein großes „aus“ mehr – nur Name und Profil. Eingeschaltete zeigen wie bisher die Helligkeit (bzw. „an“), nicht erreichbare „–“.
+
 ## 2026.12.153 – 25. Dezember 2026
 
 - Lichtwerk: **Lichtrollen** (nach dem Vorbild von Magic Areas).

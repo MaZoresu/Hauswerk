@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.153";
+const VERSION = "2026.12.154";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6392,13 +6392,13 @@ class HauswerkPanel extends HTMLElement {
         return `<div class="mc-tile mc-lw-r ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)};--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}" data-lwdim="${esc(l.id)}" data-dim="${dim && !b ? 1 : 0}" data-pct="${isOn ? pct ?? 100 : 0}">
         ${lamp}<span class="mc-lw-tx"><span class="mc-n"><span class="mc-nt">${esc(this._lwNameRoom(l))}</span>${fl ? `<span class="mc-fl">${fl}</span>` : ""}</span>
           <small><span>${subHtml}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small></span>
-        <b class="mc-lw-v">${b ? `<ha-icon icon="mdi:alert-outline"></ha-icon>` : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
+        ${b || isOn ? `<b class="mc-lw-v">${b ? `<ha-icon icon="mdi:alert-outline"></ha-icon>` : dim && pct != null ? `${pct} %` : "an"}</b>` : ""}
         ${dim && isOn ? `<span class="mc-lbar"><i style="width:${pct ?? 0}%"></i></span>` : ""}</div>`;
       return `<div class="mc-tile mc-lw-t ${isOn ? "on" : ""} ${b ? "bad" : ""}" style="--lc:${this._lwColor(l)};--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}" role="button" tabindex="0" data-action="pop-open" data-pop="lwbri:${esc(l.id)}" data-lwdim="${esc(l.id)}" data-dim="${dim && !b ? 1 : 0}" data-pct="${isOn ? pct ?? 100 : 0}">
         <span class="mc-rh"><button class="mc-lamp ${isOn ? "on" : ""} ${ring ? "ring" : ""}" style="--lb:${isOn ? Math.max(0.35, (pct ?? 100) / 100) : 0}${ring ? `;--rf:${ring}` : ""}" data-action="lw-cmd" data-ids="${esc(l.id)}" data-a="${isOn ? "off" : "on"}" aria-label="${isOn ? "Ausschalten" : "Einschalten"}" ${b ? "disabled" : ""}><ha-icon icon="${this._lwIco(l, isOn, b)}"></ha-icon></button>
           <span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="fl-flick" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
         <span class="mc-n">${esc(this._lwNameRoom(l))}</span>
-        <b class="mc-v">${b ? "–" : isOn ? (dim && pct != null ? `${pct} %` : "an") : "aus"}</b>
+        ${b || isOn ? `<b class="mc-v">${b ? "–" : dim && pct != null ? `${pct} %` : "an"}</b>` : ""}
         <small class="mc-auto"><span>${subHtml}</span>${nx ? `<span class="mc-nx">${nx.action === "on" ? "an" : "aus"} ${esc(this._lwWhen(nx))}</span>` : ""}</small>
         ${dim && !b ? `<span class="mc-lbar"><i style="width:${isOn ? pct ?? 0 : 0}%"></i></span>` : ""}
       </div>`;
