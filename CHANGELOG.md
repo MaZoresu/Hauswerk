@@ -2,6 +2,20 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.155 – 25. Dezember 2026
+
+### Heizwerk › Therme: Thermen-Wächter
+Hauswerk leitet aus den Werten der Therme eigene Fehlermeldungen ab – neue Karte „Wächter“ in Heizwerk › Therme, zwei Nachrichtenarten „Therme“ (normal) und „Therme – dringend“ (auch in der Ruhezeit).
+- **Wasserdruck:** Warnung unter 1,2 bar, dringend unter 1,0 bar, zu hoch über 2,5 bar; dazu schleichender Druckverlust über die letzten Tage (Hinweis auf Leck oder Ausdehnungsgefäß).
+- **Störung & Verbindung:** Fehlercode der Therme (mit Code und Text), Therme länger als 30 Min. offline.
+- **Warmwasser:** Speicher bleibt 2 Std. weit unter Soll; Speicher erreicht den Sollwert eine Woche lang nie.
+- **Fußbodenheizung:** Vorlauf zu heiß (Grenze einstellbar, dringend), Spreizung dauerhaft sehr klein oder sehr groß, Vorlauf bleibt beim Heizen kalt.
+- **Takten:** zu viele Brennerstarts je Stunde.
+- **Gas je Heizgradtag:** Verbrauch +30 % gegenüber der Vorwoche bei gleichem Wetter.
+- **Heizkurve:** Vorschlag aus der Kurven-Auswertung (steiler/flacher) als Hinweis.
+- **Ventile der Fußbodenheizung (Homematic):** Fehlerposition, Stellbereich zu klein/groß, schwergängig – gebündelt in einer Meldung; Feuchtigkeitsalarm dringend.
+- Grenzen unter Therme › Wächter › Einstellen; abschaltbar.
+
 ## 2026.12.154 – 25. Dezember 2026
 
 - Lichtwerk: Ausgeschaltete Leuchten zeigen auf der Kachel kein großes „aus“ mehr – nur Name und Profil. Eingeschaltete zeigen wie bisher die Helligkeit (bzw. „an“), nicht erreichbare „–“.

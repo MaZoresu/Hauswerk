@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.154";
+const VERSION = "2026.12.155";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -111,7 +111,7 @@ const LEGEND = [
 const NK_EMOJI_WORDS = [[["regen"], "🌧️"], [["sturm"], "💨"], [["winterpause", "frost"], "❄️"], [["saison starten"], "🌱"], [["bleibt kalt"], "🌡️"], [["batterie", "akku"], "🪫"],
   [["nicht erreichbar"], "📡"], [["fenster"], "🪟"], [["lüften"], "🌬️"], [["braucht hilfe"], "🆘"], [["fährt heim"], "🧒"], [["nachts"], "🌙"], [["messer", "wartung"], "🔧"],
   [["mähroboter", "mäher"], "🤖"], [["licht", "leuchte"], "💡"], [["müll"], "🗑️"], [["waschmaschine"], "🧺"], [["trockner"], "👕"], [["spül", "geschirr"], "🍽️"], [["meldungen"], "📬"], [[" fertig"], "✅"], [["testnachricht", "hauswerk"], "👋"]];
-const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", vent_cold: "🥶", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", nas: "🗄️", outage: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", vacuum: "🧹", vacuum_alarm: "🆘", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰", updates: "🔄" };
+const NK_EMOJI_KINDS = { window: "🪟", offline: "📡", frost: "❄️", battery: "🪫", cold: "🌡️", curve: "📈", vent: "🌬️", vent_done: "🪟", vent_cold: "🥶", boiler: "🔥", boiler_alarm: "🚨", storm: "💨", cover: "📡", light_away: "💡", light_offline: "📡", mower: "🤖", mower_care: "🔧", mower_guard: "🧒", irrigation: "💦", irrigation_alarm: "🚰", waste: "🗑️", appliance: "✅", power: "⚡", smoke: "🔥", water: "💧", warn: "⚠️", door: "🚪", detector: "📵", pollen: "🌼", intruder: "🚨", net: "🌐", nas: "🗄️", outage: "🔌", problem: "⚠️", fridge: "🧊", frostout: "🥶", uv: "☀️", vacuum: "🧹", vacuum_alarm: "🆘", leave: "🏠", bell: "🔔", maint: "🔧", weekly: "📰", updates: "🔄" };
 const nkEmoji = (title, kind) => {
   const low = ` ${String(title).toLowerCase()}`;
   const hit = NK_EMOJI_WORDS.find(([w]) => w.some((x) => low.includes(x)));
@@ -143,6 +143,8 @@ const NK_KINDS = [
   { k: "curve", g: "Heizwerk", icon: "mdi:chart-bell-curve-cumulative", c: C.warm, title: "Heizkurve: Test beendet", def: "normal", ex: ["Heizkurve: Test beendet", "Steilheit 1,1 passt – alle Räume werden so warm wie vorher."], text: "Eine Woche nach dem Ändern der Heizkurve (Heizwerk › Therme): passt sie, oder wird ein Raum seltener warm?" },
   { k: "vent", g: "Lüften", icon: "mdi:weather-windy", c: C.air, title: "Lüften empfohlen", def: "off", ex: ["Lüften empfohlen", "Bad: Luftfeuchte 72 % – 10 Min. stoßlüften"], text: "Feucht, Schimmelgefahr, CO₂ oder morgens – mit empfohlener Dauer, einmal je Anlass." },
   { k: "vent_done", g: "Lüften", icon: "mdi:window-closed-variant", c: C.alert, title: "Fenster schließen", def: "normal", ex: ["Fenster schließen", "Bad: genug gelüftet (10 Min. um)"], text: "Zeit um, Feuchte gesunken oder Raum ausgekühlt. Je Raum höchstens 2× am Tag gesendet, danach nur unter der Glocke." },
+  { k: "boiler", g: "Heizwerk", icon: "mdi:water-boiler-alert", c: C.alert, title: "Therme", def: "normal", ex: ["Heizung: Wasserdruck niedrig", "1,1 bar (Warnung unter 1,2 bar) – bald Wasser nachfüllen."], text: "Thermen-Wächter: Druck niedrig/hoch oder fallend, Warmwasser wird nicht warm bzw. erreicht den Sollwert nie, Spreizung der Fußbodenheizung, Vorlauf bleibt kalt, Takten, Gas je Heizgradtag, Heizkurve, Ventile der Fußbodenheizung." },
+  { k: "boiler_alarm", g: "Heizwerk", icon: "mdi:water-boiler-alert", c: C.alert, title: "Therme – dringend", def: "important", ex: ["Therme meldet eine Störung", "Fehler: F.22 – Anzeige an der Therme prüfen."], text: "Fehlercode der Therme, Wasserdruck sehr niedrig, Vorlauf der Fußbodenheizung zu heiß, Feuchtigkeitsalarm – kommt auch in der Ruhezeit." },
   { k: "vent_cold", g: "Lüften", icon: "mdi:snowflake-thermometer", c: C.alert, title: "Nachts offen – sehr kalt", def: "important", ex: ["Fenster offen – sehr kalt", "Schlafzimmer: nur noch 11,5 °C – vielleicht doch schließen?"], text: "Schläft jemand bei offenem Fenster und fällt der Raum unter die Kältegrenze, kommt einmal je Nacht diese Nachricht – auch in der Ruhezeit." },
   { k: "storm", g: "Rollwerk", icon: "mdi:weather-windy-variant", c: C.alert, title: "Sturm", def: "normal", ex: ["Sturm – Rollläden fahren hoch", "Böen 82 km/h (Grenze 70 km/h)"], text: "Der Sturmschutz fährt alle Rollläden hoch. Erledigt, sobald er endet." },
   { k: "cover", g: "Rollwerk", icon: "mdi:window-shutter-alert", c: C.alert, title: "Rollladen nicht erreichbar", def: "normal", ex: ["Rollladen nicht erreichbar", "Links im Raum Küche meldet sich seit 15 Min. nicht – Funk oder Strom prüfen"], text: "Ein Rollladen meldet sich so lange nicht (gleiche Zeit wie bei Thermostaten)." },
@@ -12606,10 +12608,16 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="settings-go" data-sub="boiler"`) : ""}
       </div></section>`;
     const g = `<section class="card mc-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${this._bGraphic(E, { burning, dhwOn, trouble })}</section>`;
+    // Thermen-Wächter: was aus den Werten auffällt (Druck, Störung, Warmwasser, Fußbodenheizung, Takten, Gas, Heizkurve, Ventile)
+    const al = this._status?.boiler_alerts || [];
+    const watch = this._data.settings.boiler_watch !== false;
+    const alerts = `<section class="card mc-card"><div class="mc-ch"><span>Wächter</span><span class="grow"></span>${this._admin ? `<button class="link tiny" data-action="pop-open" data-pop="boilerwatch">Einstellen</button>` : ""}</div>
+      ${!watch ? `<p class="muted small">Aus – Hauswerk prüft die Therme nicht.</p>` : al.length ? `<div class="evlist">${al.map((x) => `<div class="ev"><ha-icon icon="${x.lvl === "err" ? "mdi:alert-circle" : "mdi:alert-outline"}" style="color:${x.lvl === "err" ? "var(--mc-err)" : "var(--mc-warn)"}"></ha-icon><span class="grow"><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span></div>`).join("")}</div>`
+        : `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow"><b>Alles unauffällig</b><small>Druck, Störungen, Warmwasser, Fußbodenheizung, Takten, Gas, Heizkurve und Ventile werden laufend geprüft.</small></span></div>`}</section>`;
     const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
-    if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-boil-g"><div class="mc-boil-l">${g}${this._bAdvice(E, c, out, true)}</div>${this._bCurveCard(E, c, out, true)}</div>
+    if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-boil-g"><div class="mc-boil-l">${alerts}${g}${this._bAdvice(E, c, out, true)}</div>${this._bCurveCard(E, c, out, true)}</div>
       <div class="mc-kw2 mc-ww2"><div>${this._bFlowCard()}</div><div>${this._bCurveTrial()}</div></div></div>`;
-    return `<div class="mc-page">${head}${g}${rest}</div>`;
+    return `<div class="mc-page">${head}${alerts}${g}${rest}</div>`;
   }
 
   /** Heizwerk › Auf dem Heimweg: Geräte der Integration „Nähe“, Abstand, Dauer – wie Proximity / Geo Fencing. */
@@ -15246,6 +15254,19 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             ${pk("fbh_flow", "Vorlauf Fußbodenheizung", "mdi:thermometer-chevron-up")}${pk("fbh_return", "Rücklauf Fußbodenheizung", "mdi:thermometer-chevron-down")}
             ${found ? `<div class="lbl">An der Therme gefunden</div><div class="evlist">${found}</div>` : ""}` };
       }
+
+      case "boilerwatch":
+        return {
+          icon: "mdi:water-boiler-alert", c: "#f97316", title: "Thermen-Wächter", sub: "Heizwerk › Therme",
+          body: `<div class="wxrows">${this._setRow("bwon", "Thermen-Wächter", "Störungen aus den Werten der Therme ableiten", sw("boiler_watch"), "Jede Minute: Wasserdruck, Fehlercode, Verbindung, Warmwasser, Fußbodenheizung (Spreizung, Vorlauf), Takten, Ventile der Fußbodenheizung. Einmal am Tag: Druckverlauf, Warmwasser-Höchstwert, Gas je Heizgradtag, Heizkurve.")}</div>
+            ${head("mdi:gauge", "Wasserdruck")}
+            <label class="field narrow"><span>Warnung unter</span>${minutes("boiler_p_low", 1.2, 0.3, 3, 0.1, "bar")}</label>
+            <label class="field narrow"><span>Dringend unter</span>${minutes("boiler_p_crit", 1.0, 0.2, 3, 0.1, "bar")}</label>
+            <label class="field narrow"><span>Zu hoch über</span>${minutes("boiler_p_high", 2.5, 1.5, 4, 0.1, "bar")}</label>
+            ${head("mdi:heating-coil", "Fußbodenheizung & Brenner")}
+            <label class="field narrow"><span>Vorlauf Fußbodenheizung höchstens</span>${minutes("boiler_fbh_max", 55, 35, 75, 1, "°C")}</label>
+            <label class="field narrow"><span>„Takten“ ab Brennerstarts je Stunde</span>${minutes("boiler_cycles", 6, 2, 30, 1, "")}</label>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nachrichten: „Therme“ (normal) bzw. „Therme – dringend“ (auch in der Ruhezeit) unter Einstellungen › Benachrichtigungen.</p>` };
 
       case "heatmeter":
         return {

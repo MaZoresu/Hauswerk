@@ -241,6 +241,8 @@ class Heizen:
         self.rk_days: list[dict] = stored.get("rk_days") or []  # Raum → Tag → höchste Feuchte 5–9 Uhr
         # gelernter Luftwechsel je Raum: Zeitkonstante τ (Min.) aus den letzten Lüftungen
         self.vent_tau: dict[str, list[float]] = stored.get("vent_tau") or {}
+        from .therme import ThermeWatch  # noqa: PLC0415
+        self.therme = ThermeWatch(self)
         # Nachtlüften: Beginn/Ende je Nacht (Minuten), getrennt Werktag „wd“ / Wochenende-Feiertag „we“ – für gelernte Schlafzeiten
         self.night_learn: dict[str, list] = stored.get("night_learn") or {"wd": [], "we": []}
         # „Kamin in Betrieb“ von Hand: Raum → gilt bis (Zeitstempel); übersteht Neustarts
@@ -1139,6 +1141,7 @@ class Heizen:
             "night_learned": self._night_learned_text(),
             "homeward": (lambda h: None if h is None else (f"{h * 1000:.0f} m" if h < 1 else f"{self._t(h)} km") + " entfernt")(getattr(self, "_homeward", None)),
             "boiler": self.boiler(),
+            "boiler_alerts": self.therme.status(),
             "demand": {**{k: v for k, v in self.demand.items() if k != "since_no_need"},
                        "action": self.settings.get("demand_action") or "lower"} if self.settings.get("demand_entity") else None,
             "cold_rooms": [rid for rid in self.rooms if (self._rt(rid).get("result") or {}).get("cold_radiator")],
@@ -1704,6 +1707,12 @@ class Heizen:
     async def async_evaluate(self) -> None:
         now_local = dt_util.now()
         now = dt_util.utcnow().timestamp()
+        # Thermen-Wächter: Druck, Störung, Warmwasser, Fußbodenheizung, Takten, Aktoren (jede Minute) bzw. Verläufe (am Tag)
+        try:
+            self.therme.check(now)
+            await self.therme.async_daily(now)
+        except Exception as err:  # noqa: BLE001 - der Wächter darf das Heizen nie stören
+            _LOGGER.debug("Thermen-Wächter: %s", err)
         week_min = week_minute(now_local.weekday(), now_local.hour, now_local.minute)
         hw_mode = self.settings.get("homeward_heat") or "off"
         hw_sensors = self.haus.proximity_sensors_of(self.settings.get("homeward_devices") or []) if hw_mode != "off" else []

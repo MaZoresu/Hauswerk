@@ -1874,6 +1874,17 @@ def test_therme(panel):
     p.wait()
     assert "Beispiel-Heizkurve" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
+    # Thermen-Wächter: Karte „Wächter“, Meldungen, Einstellungen; Nachrichtenarten „Therme“
+    assert "Alles unauffällig" in txt
+    p.js(f"() => {{ {EL}._status.boiler_alerts = [{{ key: 'pressure', lvl: 'warn', title: 'Heizung: Wasserdruck niedrig', text: '1,1 bar' }}]; {EL}._renderMain(); }}")
+    p.wait(200)
+    assert "Wasserdruck niedrig" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    p.js(f"() => {EL}._openPop('boilerwatch')")
+    p.wait()
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Thermen-Wächter" in pop and "Dringend unter" in pop
+    p.js(f"{EL}._closePop()")
+    assert p.js("() => NK_KINDS.filter((k) => k.k.startsWith('boiler')).length") == 2 if p.js("() => typeof NK_KINDS !== 'undefined'") else True
 
 
 def test_einheitliches_muster(panel):

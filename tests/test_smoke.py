@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py", "technik.py", "kalender.py", "tickets.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py", "technik.py", "kalender.py", "tickets.py", "therme.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -2939,6 +2939,101 @@ def test_modul_logo_in_benachrichtigung(hw):
         assert "attachment" not in (calls["mobile_app_iphone_jens"].get("data") or {})
         await haus._async_channel("ha", "Titel", "Licht an", module="wachwerk")
         assert hass.calls[-1][2]["message"] == "Licht an"
+
+    asyncio.run(run())
+
+
+def test_therme_waechter(hw):
+    """Thermen-Wächter: Druck, Störung/offline, Warmwasser kalt bzw. nie am Soll, Fußbodenheizung (Spreizung, zu heiß, kalt),
+    Takten, Aktor-Fehler, Gas je Heizgradtag, Druckverlauf – Meldung über die Glocke, erledigt verschwindet sie."""
+    T = importlib.import_module("hw.therme")
+    assert T.pressure_level(1.1, 1.2, 1.0, 2.5) == "low" and T.pressure_level(0.9, 1.2, 1.0, 2.5) == "crit"
+    assert T.pressure_level(2.7, 1.2, 1.0, 2.5) == "high" and T.pressure_level(2.0, 1.2, 1.0, 2.5) is None and T.pressure_level(0, 1.2, 1.0, 2.5) is None
+    assert T.pressure_trend([2.0, 2.0, 2.0, 1.95, 1.9, 1.85, 1.8, 1.75, 1.75, 1.75]) == 0.25
+    assert T.dhw_short([55, 57, 58, 56, 55, 57, 58], 60) == 58 and T.dhw_short([55, 60, 58, 56, 55], 60) is None
+    assert T.spread_issue(36, 35) == "low" and T.spread_issue(48, 30) == "high" and T.spread_issue(36, 30) is None and T.spread_issue(25, 24) is None
+    an = T.gas_anomaly([20] * 7 + [30] * 7, [10] * 14)
+    assert an and an["up"] == 50 and T.gas_anomaly([20] * 14, [10] * 14) is None
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 25, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("sensor.gauch_circuit_0_flow_temperature_setpoint", "50.0", {"unit_of_measurement": "°C"}, "Flow Setpoint")
+        hass.set("sensor.gauch_system_water_pressure", "2.0", {"unit_of_measurement": "bar"}, "Druck")
+        hass.set("sensor.gauch_circuit_0_state", "HEATING", {}, "Circuit State")
+        hass.set("sensor.gauch_energy_manager_state", "STANDBY", {}, "Energy Manager")
+        hass.set("binary_sensor.gauch_trouble_codes", "off", {"diagnostic_trouble_codes": None}, "Trouble Codes")
+        hass.set("binary_sensor.gauch_online_status", "on", {}, "Online")
+        hass.set("sensor.gauch_domestic_hot_water_0_tank_temperature", "53", {"unit_of_measurement": "°C"}, "Speicher")
+        hass.set("sensor.gauch_domestic_hot_water_0_setpoint", "60", {"unit_of_measurement": "°C"}, "Speicher Soll")
+        hass.set("sensor.fbh_vorlauf", "36.0", {"unit_of_measurement": "°C", "device_class": "temperature"}, "Vorlauf Temperatur FBH")
+        hass.set("sensor.fbh_ruecklauf", "31.0", {"unit_of_measurement": "°C", "device_class": "temperature"}, "Rücklauf Temperatur FBH")
+        hass.set("binary_sensor.a_flachenheizung_dachgeschoss_6_ventilstellbereich_zu_klein", "on", {"device_class": "problem"}, "FBH DG 6 Stellbereich")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_channels": ["svc:mobile_app_pixel"], "notify_quiet": False})
+        w = ctl.therme
+        w.check(NOW[0].timestamp())
+        keys = {a["key"] for a in w.status()}
+        assert keys == {"actors"}, keys
+        assert "Ventilstellbereich zu klein" in w.active["actors"]["text"]
+        # Druck niedrig / sehr niedrig
+        hass.set("sensor.gauch_system_water_pressure", "1.1", {"unit_of_measurement": "bar"}, "Druck")
+        w.check(NOW[0].timestamp())
+        assert w.active["pressure"]["title"] == "Heizung: Wasserdruck niedrig" and "1,1 bar" in w.active["pressure"]["text"]
+        hass.set("sensor.gauch_system_water_pressure", "0.8", {"unit_of_measurement": "bar"}, "Druck")
+        w.check(NOW[0].timestamp())
+        assert w.active["pressure"]["lvl"] == "err"
+        hass.set("sensor.gauch_system_water_pressure", "1.9", {"unit_of_measurement": "bar"}, "Druck")
+        w.check(NOW[0].timestamp())
+        assert "pressure" not in w.active
+        # Störung mit Code
+        hass.set("binary_sensor.gauch_trouble_codes", "on", {"diagnostic_trouble_codes": [{"code": "F.22", "description": "Wassermangel"}]}, "Trouble Codes")
+        w.check(NOW[0].timestamp())
+        assert "F.22" in w.active["trouble"]["text"]
+        hass.set("binary_sensor.gauch_trouble_codes", "off", {}, "Trouble Codes")
+        # offline erst nach 30 Min.
+        hass.set("binary_sensor.gauch_online_status", "off", {}, "Online")
+        t0 = NOW[0].timestamp()
+        w.check(t0)
+        assert "offline" not in w.active
+        w.check(t0 + 31 * 60)
+        assert "offline" in w.active
+        hass.set("binary_sensor.gauch_online_status", "on", {}, "Online")
+        # Warmwasser 2 Std. kalt
+        hass.set("sensor.gauch_domestic_hot_water_0_tank_temperature", "30", {"unit_of_measurement": "°C"}, "Speicher")
+        w.check(t0)
+        w.check(t0 + 121 * 60)
+        assert "dhw_cold" in w.active
+        # Fußbodenheizung: zu heiß sofort; Spreizung klein nach 60 Min.
+        hass.set("sensor.fbh_vorlauf", "58.0", {"unit_of_measurement": "°C", "device_class": "temperature"}, "Vorlauf Temperatur FBH")
+        w.check(t0 + 122 * 60)
+        assert w.active["fbh_hot"]["lvl"] == "err"
+        hass.set("sensor.fbh_vorlauf", "36.0", {"unit_of_measurement": "°C", "device_class": "temperature"}, "Vorlauf Temperatur FBH")
+        hass.set("sensor.fbh_ruecklauf", "35.0", {"unit_of_measurement": "°C", "device_class": "temperature"}, "Rücklauf Temperatur FBH")
+        w.check(t0 + 130 * 60)
+        assert "fbh_hot" not in w.active and "fbh_spread" not in w.active
+        w.check(t0 + 191 * 60)
+        assert "sehr klein" in w.active["fbh_spread"]["title"]
+        # Takten: 8 Starts in einer Stunde
+        tt = t0 + 200 * 60
+        for i in range(8):
+            hass.set("sensor.gauch_energy_manager_state", "HEATING", {}, "Energy Manager")
+            w.check(tt + i * 420)
+            hass.set("sensor.gauch_energy_manager_state", "STANDBY", {}, "Energy Manager")
+            w.check(tt + i * 420 + 200)
+        assert "cycles" in w.active
+        # Tagesprüfungen kommen aus async_daily (ohne Recorder: nichts), Ergebnis wird angezeigt
+        w.daily = {"dhw_short": {"title": "Warmwasser erreicht den Sollwert nicht", "text": "In 7 Tagen höchstens 58 °C (Soll 60 °C)"}}
+        w.check(tt + 4000)
+        assert "dhw_short" in w.active
+        assert any(e.get("cat") == "boiler" for e in log.entries)
+        assert ctl.status()["boiler_alerts"]
+        # Wächter aus → alles weg
+        await ctl.async_save_settings({"boiler_watch": False})
+        w.check(tt + 4100)
+        assert not w.status()
 
     asyncio.run(run())
 

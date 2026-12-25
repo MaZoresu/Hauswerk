@@ -94,7 +94,7 @@ EXTRA_TTL = 30.0  # Sekunden: so lange gilt der Status eines Moduls, wenn es sic
 # Benachrichtigung → Modul (für das Logo in der Mitteilung)
 KIND_MODULE = {
     "window": "heizwerk", "offline": "heizwerk", "frost": "heizwerk", "battery": "hauswerk", "cold": "heizwerk", "curve": "heizwerk", "childlock": "heizwerk", "vent": "heizwerk",
-    "vent_done": "heizwerk", "vent_cold": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
+    "vent_done": "heizwerk", "vent_cold": "heizwerk", "boiler": "heizwerk", "boiler_alarm": "heizwerk", "storm": "rollwerk", "cover": "rollwerk", "light_away": "lichtwerk", "light_offline": "lichtwerk",
     "mower": "beetwerk", "mower_guard": "beetwerk", "mower_care": "beetwerk", "irrigation": "beetwerk", "irrigation_alarm": "beetwerk", "smoke": "wachwerk", "water": "wachwerk",
     "warn": "wachwerk", "door": "wachwerk", "detector": "wachwerk", "pollen": "wachwerk", "intruder": "wachwerk", "net": "netzwerk", "nas": "netzwerk", "outage": "wachwerk", "problem": "wachwerk", "fridge": "wachwerk", "frostout": "wachwerk", "uv": "wachwerk", "leave": "wachwerk", "bell": "wachwerk", "vacuum": "putzwerk", "vacuum_alarm": "putzwerk", "print": "druckwerk", "print_alarm": "druckwerk", "appliance": "kraftwerk", "power": "kraftwerk",
     "radio": "netzwerk", "maint": "hauswerk", "weekly": "hauswerk", "brief": "hauswerk", "waste": "hauswerk", "updates": "hauswerk",
