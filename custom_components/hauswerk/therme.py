@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 _LOGGER = logging.getLogger(__name__)
@@ -429,3 +429,200 @@ class ThermeWatch:
     def status(self) -> list[dict]:
         order = {"err": 0, "warn": 1}
         return sorted(({"key": k, **v} for k, v in self.active.items()), key=lambda x: order.get(x["lvl"], 2))
+
+
+# ------------------------------------------------------------ Verlauf einzelner Werte (Pop-up an der Thermengrafik)
+# Wert → (Bezeichnung, Einheit, Sensor-Schlüssel in boiler()["entities"], Soll-Schlüssel)
+STAT_KEYS: dict[str, tuple[str, str, str | None, str | None]] = {
+    "flow": ("Vorlauf · Heizkreis", "°C", "circuit_flow", "flow_set"),
+    "return": ("Rücklauf · Heizkreis", "°C", "circuit_return", None),
+    "fbh_flow": ("Vorlauf · Fußbodenheizung", "°C", "fbh_flow", None),
+    "fbh_return": ("Rücklauf · Fußbodenheizung", "°C", "fbh_return", None),
+    "fbh_spread": ("Spreizung · Fußbodenheizung", "K", None, None),
+    "pressure": ("Wasserdruck", "bar", "pressure", None),
+    "dhw": ("Warmwasser", "°C", "dhw_temp", "dhw_set"),
+    "outside": ("Außentemperatur", "°C", "outside", None),
+    "gas": ("Gas fürs Heizen", "kWh", "gas_heat", None),
+    "burner": ("Brenner", "Starts", None, None),
+}
+
+
+def span_range(span: str, offset: int, now: datetime) -> tuple[datetime, datetime, str, str]:
+    """Zeitraum für Tag/Monat/Jahr (offset = so viele zurück), in der Zeitzone von `now`: Anfang, Ende, Statistik-Periode, Bezeichnung."""
+    tz = now.tzinfo
+    off = max(0, int(offset))
+    months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+    if span == "year":
+        y = now.year - off
+        return datetime(y, 1, 1, tzinfo=tz), datetime(y + 1, 1, 1, tzinfo=tz), "month", str(y)
+    if span == "month":
+        m = now.month - 1 - off
+        y, m = now.year + m // 12, m % 12 + 1
+        y2, m2 = (y + 1, 1) if m == 12 else (y, m + 1)
+        return datetime(y, m, 1, tzinfo=tz), datetime(y2, m2, 1, tzinfo=tz), "day", f"{months[m - 1]} {y}"
+    d = (now - timedelta(days=off)).date()
+    start = datetime(d.year, d.month, d.day, tzinfo=tz)
+    nd = d + timedelta(days=1)
+    label = "Heute" if off == 0 else "Gestern" if off == 1 else f"{d.day}. {months[d.month - 1]} {d.year}"
+    return start, datetime(nd.year, nd.month, nd.day, tzinfo=tz), ("5minute" if off <= 8 else "hour"), label
+
+
+def summarize(points: list[list], total: bool = False) -> dict:
+    """Min/⌀/Max (bzw. Summe bei Zählern) über die Punkte [t, mean, min, max]."""
+    means = [p[1] for p in points if p[1] is not None]
+    if not means:
+        return {}
+    if total:
+        return {"total": round(sum(means), 1)}
+    lo = [p[2] if p[2] is not None else p[1] for p in points if p[1] is not None]
+    hi = [p[3] if p[3] is not None else p[1] for p in points if p[1] is not None]
+    return {"min": round(min(lo), 1), "mean": round(sum(means) / len(means), 1), "max": round(max(hi), 1)}
+
+
+def burner_buckets(changes: list[tuple[float, str]], start: float, end: float, edges: list[float]) -> tuple[list[list], list[list]]:
+    """Brenner aus Zustandswechseln: je Abschnitt [t, Starts, None, Laufzeit h] und die Heizphasen [von, bis]."""
+    runs: list[list] = []
+    on_at = None
+    last = None
+    for t, st in sorted(changes):
+        heat = str(st).upper() == "HEATING"
+        if heat and last is not True:
+            on_at = max(t, start)
+        elif not heat and last is True and on_at is not None:
+            runs.append([on_at, min(t, end)])
+            on_at = None
+        last = heat
+    if last is True and on_at is not None:
+        runs.append([on_at, end])
+    out = []
+    for a, b in zip(edges, edges[1:] + [end]):
+        starts = sum(1 for r in runs if a <= r[0] < b and r[0] > start)
+        dur = sum(max(0.0, min(r[1], b) - max(r[0], a)) for r in runs) / 3600
+        out.append([round(a), starts, None, round(dur, 2)])
+    return out, [[round(a), round(b)] for a, b in runs]
+
+
+async def async_value_stats(ctl, key: str, span: str = "day", offset: int = 0) -> dict:
+    """Verlauf eines Werts der Thermengrafik für Tag/Monat/Jahr aus der Langzeitstatistik (Recorder)."""
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    from . import geraet  # noqa: PLC0415
+    if key not in STAT_KEYS:
+        return {"error": "unknown"}
+    label, unit, ekey, rkey = STAT_KEYS[key]
+    ent = ctl.boiler()["entities"]
+    if key == "outside":
+        ent = {**ent, "outside": ent.get("outside") or ctl.haus.settings.get("outside_sensor")}
+    start, end, period, plabel = span_range(span, offset, dt_util.now())
+    res: dict[str, Any] = {"key": key, "span": span, "offset": offset, "label": label, "unit": unit, "period": plabel,
+                           "start": round(start.timestamp()), "end": round(end.timestamp()), "points": [], "ref": [], "prev": [], "at0": [], "heat": []}
+    # Abschnittsgrenzen (für Zähler und Brenner)
+    if period == "month":
+        edges = [datetime(start.year, m, 1, tzinfo=start.tzinfo).timestamp() for m in range(1, 13)]
+    elif period == "day":
+        edges, d = [], start
+        while d < end:
+            edges.append(d.timestamp())
+            nd = (d + timedelta(days=1)).date()
+            d = datetime(nd.year, nd.month, nd.day, tzinfo=start.tzinfo)
+    else:
+        step = 300 if period == "5minute" else 3600
+        edges = [start.timestamp() + i * step for i in range(int((end - start).total_seconds() // step))]
+
+    async def stats(ids, s, e, types):
+        try:
+            return await geraet.async_stats(ctl.hass, [i for i in ids if i], s, e, period, types)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Statistik für %s nicht lesbar: %s", key, err)
+            return {}
+
+    def rows(st, eid, t0=0.0):
+        out = []
+        for r in st.get(eid) or [] if eid else []:
+            t = geraet.row_time(r)
+            if t is None or r.get("mean") is None:
+                continue
+            out.append([round(t.timestamp() + t0), round(r["mean"], 2), None if r.get("min") is None else round(r["min"], 2),
+                        None if r.get("max") is None else round(r["max"], 2)])
+        return out
+
+    bid = ent.get("state") or ent.get("burner")
+    now_ts = min(end.timestamp(), dt_util.now().timestamp())
+
+    async def burner_changes():
+        if not bid:
+            return []
+        try:
+            from homeassistant.components.recorder import get_instance, history  # noqa: PLC0415
+            hist = await get_instance(ctl.hass).async_add_executor_job(
+                lambda: history.state_changes_during_period(ctl.hass, start - timedelta(hours=6), end, bid, include_start_time_state=True))
+            return [(x.last_changed.timestamp(), x.state) for x in hist.get(bid, [])]
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Brenner-Verlauf nicht lesbar: %s", err)
+            return []
+
+    if key == "burner":
+        res["entity"] = bid
+        if not bid:
+            return res
+        changes = await burner_changes()
+        bedges = [start.timestamp() + i * 3600 for i in range(24)] if span == "day" else edges
+        pts, runs = burner_buckets(changes, start.timestamp(), now_ts, [e for e in bedges if e < now_ts])
+        res["points"] = pts if changes else []
+        res["heat"] = runs if span == "day" else []
+        res["sum"] = {"total": sum(p[1] for p in pts), "hours": round(sum(p[3] for p in pts), 1)} if changes else {}
+        return res
+
+    if key == "gas":
+        eid = ent.get("gas_heat")
+        res["entity"] = eid
+        st = await stats([eid], start, end, {"change"})
+        u = (ctl.hass.states.get(eid).attributes.get("unit_of_measurement") if eid and ctl.hass.states.get(eid) else "") or ""
+        f = 1000.0 if u.lower() == "wh" else 1.0
+        res["points"] = [[round(geraet.row_time(r).timestamp()), round((r.get("change") or 0) / f, 2), None, None]
+                         for r in st.get(eid) or [] if geraet.row_time(r) is not None]
+        res["sum"] = summarize(res["points"], total=True)
+        if span == "year":
+            py = datetime(start.year - 1, 1, 1, tzinfo=start.tzinfo)
+            pst = await stats([eid], py, start, {"change"})
+            shift = start.timestamp() - py.timestamp()
+            res["prev"] = [[round(geraet.row_time(r).timestamp() + shift), round((r.get("change") or 0) / f, 2)] for r in pst.get(eid) or [] if geraet.row_time(r)]
+        return res
+
+    if key == "fbh_spread":
+        a, b = ent.get("fbh_flow"), ent.get("fbh_return")
+        res["entity"] = a
+        st = await stats([a, b], start, end, {"mean"})
+        rb = {p[0]: p[1] for p in rows(st, b)}
+        res["points"] = [[p[0], round(p[1] - rb[p[0]], 2), None, None] for p in rows(st, a) if p[0] in rb]
+        res["sum"] = summarize(res["points"])
+        return res
+
+    eid = ent.get(ekey) if ekey else None
+    res["entity"] = eid
+    out_id = ent.get("outside") or ctl.haus.settings.get("outside_sensor")
+    ids = [eid, ent.get(rkey) if rkey else None, out_id if key == "flow" and span != "day" else None]
+    st = await stats(ids, start, end, {"mean", "min", "max"})
+    res["points"] = rows(st, eid)
+    res["sum"] = summarize(res["points"])
+    if rkey and ent.get(rkey):
+        res["ref"] = [[p[0], p[1]] for p in rows(st, ent[rkey])]
+        if not res["ref"]:
+            v = num(getattr(ctl.hass.states.get(ent[rkey]), "state", None))
+            if v is not None:
+                res["ref_now"] = v
+    if key == "flow" and span != "day" and out_id:
+        slope = (ctl.therme.flow_info or {}).get("slope") or -1.0
+        outs = {p[0]: p[1] for p in rows(st, out_id)}
+        res["at0"] = [[p[0], round(p[1] - slope * outs[p[0]], 1)] for p in res["points"] if p[0] in outs]
+    if span == "year" and eid:
+        py = datetime(start.year - 1, 1, 1, tzinfo=start.tzinfo)
+        pst = await stats([eid], py, start, {"mean"})
+        shift = start.timestamp() - py.timestamp()
+        res["prev"] = [[p[0], p[1]] for p in rows(pst, eid, shift)]
+    if span == "day" and key in ("flow", "return", "fbh_flow", "fbh_return"):
+        res["heat"] = burner_buckets(await burner_changes(), start.timestamp(), now_ts, [start.timestamp()])[1]
+    if key == "pressure":
+        res["lines"] = [float(ctl.settings.get("boiler_p_low", DEFAULTS["boiler_p_low"])), float(ctl.settings.get("boiler_p_high", DEFAULTS["boiler_p_high"]))]
+    return res
+

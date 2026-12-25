@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.156";
+const VERSION = "2026.12.157";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -756,7 +756,7 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
  *  Automationen, Alarmanlage, Wartung bearbeiten – erst nach dem Entsperren. */
 const LOCKED_OK = new Set([
   // ansehen, blättern, suchen
-  "tab", "menu", "pop-open", "pop-close", "dialog-close", "dialog-tab", "help", "hints-info", "hints-open", "bell-seen", "bell-run", "bell-go", "legend-open", "search-open", "gs-log",
+  "tab", "menu", "pop-open", "pop-close", "bst", "dialog-close", "dialog-tab", "help", "hints-info", "hints-open", "bell-seen", "bell-run", "bell-go", "legend-open", "search-open", "gs-log",
   "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
   "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
   "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
@@ -12783,7 +12783,133 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       <g transform="translate(112 238)"><rect x="0" y="0" width="64" height="76" rx="14" class="bbox"/><rect x="5" y="${5 + 66 * (1 - dhwPct)}" width="54" height="${66 * dhwPct}" rx="10" fill="${hot}" opacity=".3"/>
       <text x="32" y="38" class="bv c">${fmt(dhw, 0)}°</text><text x="32" y="58" class="bs c">${dhwSet != null ? `Soll ${fmt(dhwSet, 0)}°` : ""}</text></g>
       <text x="144" y="230" class="bs c">Warmwasser</text>` : ""}
+      <!-- Werte antippen: Verlauf Tag/Monat/Jahr -->
+      ${[["burner", 8, 34, 96, 176], ["flow", 112, 34, 106, 66], ["return", 112, 182, 106, 26], ...(fbhOn ? [["fbh_flow", 302, 154, 104, 48], ["fbh_return", 302, 258, 104, 46]] : []),
+        ["pressure", 22, 266, 68, 60], ...(dhw != null ? [["dhw", 108, 218, 72, 100]] : [])]
+        .map(([k, x, y, w, h]) => `<rect class="bhit" x="${x}" y="${y}" width="${w}" height="${h}" rx="10" data-action="pop-open" data-pop="bstat:${k}" role="button" tabindex="0"><title>Verlauf anzeigen</title></rect>`).join("")}
     </svg></div>`;
+  }
+
+  /** Welche Werte die Thermengrafik antippbar zeigt (Reihenfolge für ‹ ›). */
+  _bStatKeys() {
+    const E = this._status?.boiler?.entities || {};
+    const out = E.outside || this._data.settings.outside_sensor;
+    return [["flow", "circuit_flow"], ["return", "circuit_return"], ["fbh_flow", "fbh_flow"], ["fbh_return", "fbh_return"], ["pressure", "pressure"], ["dhw", "dhw_temp"],
+      ["burner", E.state ? "state" : "burner"], ["gas", "gas_heat"], ["outside", null]].filter(([, ek]) => (ek ? E[ek] : out)).map(([k]) => k);
+  }
+
+  /** Heizwerk › Therme: Verlauf eines Werts – Tag (Linie, Soll, Heizphasen), Monat (Spanne je Tag), Jahr (je Monat, Vorjahr). */
+  _bStatPop(k) {
+    const d = this._pop.draft;
+    const span = d.span || "day", off = d.off || 0;
+    const E = this._status?.boiler?.entities || {};
+    const S = this._hass.states;
+    const META = { flow: ["Vorlauf · Heizkreis", "°C", "#ef4444", "circuit_flow"], return: ["Rücklauf · Heizkreis", "°C", "#3b82f6", "circuit_return"],
+      fbh_flow: ["Vorlauf · Fußbodenheizung", "°C", "#f97316", "fbh_flow"], fbh_return: ["Rücklauf · Fußbodenheizung", "°C", "#3b82f6", "fbh_return"],
+      fbh_spread: ["Spreizung · Fußbodenheizung", "K", "#f97316"], pressure: ["Wasserdruck", "bar", "#22c55e", "pressure"], dhw: ["Warmwasser", "°C", "#ef4444", "dhw_temp"],
+      outside: ["Außentemperatur", "°C", "#0ea5e9", "outside"], gas: ["Gas fürs Heizen", "kWh", "#f59e0b", "gas_heat"], burner: ["Brenner", "Starts", "#f97316"] };
+    const [name, unit, col, ek] = META[k] || ["Wert", "", "var(--accent)"];
+    const keys = this._bStatKeys();
+    const i = keys.indexOf(k.startsWith("fbh_") ? (keys.includes(k) ? k : "fbh_flow") : k);
+    const prevK = keys[(i - 1 + keys.length) % keys.length], nextK = keys[(i + 1) % keys.length];
+    const n = (eid) => this._bNum(eid);
+    const dec = unit === "bar" ? 1 : 1;
+    let now = null;
+    if (k === "fbh_spread") now = n(E.fbh_flow) != null && n(E.fbh_return) != null ? n(E.fbh_flow) - n(E.fbh_return) : null;
+    else if (k === "outside") now = n(E.outside || this._data.settings.outside_sensor) ?? this._weather()?.temp ?? null;
+    else if (ek && k !== "gas") now = n(E[ek]);
+    const cacheK = `${k}|${span}|${off}`;
+    this._bstCache = this._bstCache || {};
+    const c = this._bstCache[cacheK];
+    if (!c || (Date.now() - c.at > 120000 && !c.busy)) {
+      this._bstCache[cacheK] = { at: Date.now(), busy: true, data: c?.data };
+      this._ws({ type: "hauswerk/heizen/boiler/stats", key: k, span, offset: off })
+        .then((r) => { this._bstCache[cacheK] = { at: Date.now(), busy: false, data: r }; if (this._pop?.id === `bstat:${k}`) this._renderPop(); })
+        .catch(() => { this._bstCache[cacheK] = { at: Date.now(), busy: false, data: { points: [], error: true } }; if (this._pop?.id === `bstat:${k}`) this._renderPop(); });
+    }
+    const data = this._bstCache[cacheK]?.data;
+    const busy = this._bstCache[cacheK]?.busy && !data;
+    const ref = k === "flow" ? n(E.flow_set) : k === "dhw" ? n(E.dhw_set) : null;
+    const ft = this._status?.boiler_flow;
+    const sub = [ref != null ? `Soll ${fmt(ref, 0)} ${unit}` : "",
+      k === "flow" && ft ? `${ft.dev > 0 ? "+" : ""}${fmt(ft.dev, 1)} K zu sonst bei gleichem Wetter` : "",
+      k === "burner" ? (({ HEATING: "heizt gerade", STANDBY: "aus", DOMESTIC_HOT_WATER: "macht Warmwasser", IDLE: "aus", OFF: "aus" })[String(S[E.state || E.burner]?.state || "").toUpperCase()] || "") : ""].filter(Boolean).join(" · ");
+    const sm = data?.sum || {};
+    const big = k === "burner" || k === "gas" ? (sm.total != null ? `${fmt(sm.total, k === "gas" ? 1 : 0)} ${unit}` : "–") : now != null ? `${fmt(now, dec)} ${unit}` : "–";
+    const seg = (v, l) => `<button class="seg ${span === v ? "on" : ""}" data-action="bst" data-span="${v}">${l}</button>`;
+    const fbhSeg = k.startsWith("fbh_") ? `<div class="segs bst-sub">${[["fbh_flow", "Vorlauf"], ["fbh_return", "Rücklauf"], ["fbh_spread", "Spreizung"]].map(([v, l]) => `<button class="seg ${k === v ? "on" : ""}" data-action="bst" data-k="${v}">${l}</button>`).join("")}</div>` : "";
+    const tile = (l, v) => `<div class="bst-t"><small>${l}</small><b>${v}</b></div>`;
+    const tiles = k === "burner" ? [tile("Starts", sm.total ?? "–"), tile("Laufzeit", sm.hours != null ? `${fmt(sm.hours, 1)} h` : "–"), tile("je Start", sm.total ? `${fmt((sm.hours * 60) / sm.total, 0)} min` : "–")]
+      : k === "gas" ? [tile("Summe", sm.total != null ? `${fmt(sm.total, 0)} kWh` : "–"), tile("je Tag", sm.total != null && data?.points?.length ? `${fmt(sm.total / (span === "day" ? 1 : span === "month" ? data.points.length : Math.max(1, (Math.min(Date.now() / 1000, data.end) - data.start) / 86400)), 1)} kWh` : "–"), tile(span === "year" ? "Vorjahr" : "", span === "year" && data?.prev?.length ? `${fmt(data.prev.reduce((a, p) => a + (p[1] || 0), 0), 0)} kWh` : "")]
+      : [tile("Min", sm.min != null ? `${fmt(sm.min, dec)} ${unit}` : "–"), tile("⌀", sm.mean != null ? `${fmt(sm.mean, dec)} ${unit}` : "–"), tile("Max", sm.max != null ? `${fmt(sm.max, dec)} ${unit}` : "–")];
+    const legend = span === "day" ? (data?.heat?.length ? "Hinterlegt: Brenner heizt" + (data?.ref?.length || data?.ref_now != null ? " · gestrichelt: Soll" : "") : data?.ref?.length || data?.ref_now != null ? "Gestrichelt: Soll" : "")
+      : span === "month" ? (k === "burner" || k === "gas" ? "Je Tag" : `Balken: Min–Max je Tag · Linie: ⌀${data?.at0?.length ? " · blau: Vorlauf bei 0 °C außen (wetterbereinigt)" : ""}`)
+      : (k === "burner" || k === "gas" ? "Je Monat" : "Balken: Min–Max je Monat · Linie: ⌀") + (data?.prev?.length ? " · grau: Vorjahr" : "");
+    const chart = busy ? `<p class="muted small bst-empty"><ha-icon icon="mdi:timer-sand"></ha-icon>Lade Verlauf …</p>`
+      : !data?.points?.length ? `<p class="muted small bst-empty"><ha-icon icon="mdi:chart-line-variant"></ha-icon>${k === "burner" && span !== "day" ? "Kein Verlauf – Home Assistant hält Zustände nur so lange wie im Recorder eingestellt (meist 10 Tage)." : "Für diesen Zeitraum gibt es keine Statistik."}</p>`
+      : this._bStatChart(data, span, col, k);
+    return {
+      icon: "mdi:chart-line", c: col, title: name, sub: "Heizwerk › Therme",
+      body: `<div class="bst">
+        <div class="bst-head"><button class="icon" data-action="bst" data-k="${prevK}" aria-label="Voriger Wert"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+          <div class="grow"><b style="color:${col}">${esc(big)}</b><small>${esc(sub)}</small></div>
+          <button class="icon" data-action="bst" data-k="${nextK}" aria-label="Nächster Wert"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div>
+        ${fbhSeg}
+        <div class="segs bst-span">${seg("day", "Tag")}${seg("month", "Monat")}${seg("year", "Jahr")}</div>
+        <div class="bst-nav"><button class="icon" data-action="bst" data-off="1" aria-label="Zurück"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+          <span class="grow">${esc(data?.period || (span === "day" ? "Heute" : ""))}</span>
+          <button class="icon" data-action="bst" data-off="-1" ${off ? "" : "disabled"} aria-label="Weiter"><ha-icon icon="mdi:chevron-right"></ha-icon></button></div>
+        <div class="bst-chart">${chart}</div>
+        ${legend ? `<p class="muted tiny bst-leg">${esc(legend)}</p>` : ""}
+        <div class="bst-tiles">${tiles.join("")}</div></div>`,
+      foot: `<button class="secondary" data-action="pop-close">Schließen</button>`,
+    };
+  }
+
+  /** Diagramm für _bStatPop: Linie (Tag), Spanne + Mittel (Monat/Jahr), Balken (Zähler: Gas, Brennerstarts). */
+  _bStatChart(d, span, col, k) {
+    const W = 340, H = 150, L = 34, R = 8, T = 10, B = 22;
+    const t0 = d.start, t1 = d.end;
+    const x = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - R);
+    const pts = d.points || [];
+    const bars = k === "burner" || k === "gas";
+    const vals = [];
+    for (const p of pts) { vals.push(p[1]); if (!bars && span !== "day") { if (p[2] != null) vals.push(p[2]); if (p[3] != null) vals.push(p[3]); } }
+    for (const p of [...(d.ref || []), ...(d.prev || []), ...(d.at0 || [])]) if (p[1] != null) vals.push(p[1]);
+    if (d.ref_now != null) vals.push(d.ref_now);
+    for (const v of d.lines || []) vals.push(v);
+    let lo = bars ? 0 : Math.min(...vals), hi = Math.max(...vals, bars ? 1 : -Infinity);
+    if (hi - lo < (k === "pressure" ? 0.4 : 4)) { const m = (hi + lo) / 2, h = k === "pressure" ? 0.2 : 2; lo = bars ? 0 : m - h; hi = m + h; }
+    const pad = (hi - lo) * 0.08; if (!bars) lo -= pad; hi += pad;
+    const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const nDays = Math.round((t1 - t0) / 86400);
+    const bw = span === "day" ? (bars ? 3600 : 300) : span === "month" ? 86400 : (t1 - t0) / 12;
+    const w = Math.max(1.5, ((W - L - R) * bw) / (t1 - t0) * 0.7);
+    const line = (arr, extra) => { const ps = arr.filter((p) => p[1] != null).map((p) => `${x(p[0] + (span === "day" ? 0 : bw / 2)).toFixed(1)},${y(p[1]).toFixed(1)}`); return ps.length > 1 ? `<polyline fill="none" points="${ps.join(" ")}" ${extra}/>` : ""; };
+    let g = "";
+    for (const [a, b] of d.heat || []) g += `<rect x="${x(a).toFixed(1)}" y="${T}" width="${Math.max(1, x(b) - x(a)).toFixed(1)}" height="${H - T - B}" fill="${col}" opacity=".08"/>`;
+    for (const v of d.lines || []) g += `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--mc-warn)" stroke-dasharray="2 3" opacity=".7"/><text x="${W - R}" y="${(y(v) - 3).toFixed(1)}" class="bst-ax" text-anchor="end">${fmt(v, 1)}</text>`;
+    if (d.ref?.length) g += line(d.ref, `stroke="${col}" stroke-width="1.4" stroke-dasharray="4 4" opacity=".6"`);
+    else if (d.ref_now != null) g += `<line x1="${L}" x2="${W - R}" y1="${y(d.ref_now).toFixed(1)}" y2="${y(d.ref_now).toFixed(1)}" stroke="${col}" stroke-dasharray="4 4" opacity=".6"/>`;
+    if (bars) {
+      if (d.prev?.length) g += line(d.prev, `stroke="var(--muted)" stroke-width="1.4" opacity=".55"`);
+      for (const p of pts) if (p[1]) g += `<rect x="${(x(p[0] + bw / 2) - w / 2).toFixed(1)}" y="${y(p[1]).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0) - y(p[1])).toFixed(1)}" rx="1.5" fill="${col}" opacity=".75"><title>${fmt(p[1], k === "gas" ? 1 : 0)}${k === "burner" && p[3] ? ` · ${fmt(p[3], 1)} h` : ""}</title></rect>`;
+    } else if (span === "day") {
+      g += line(pts, `stroke="${col}" stroke-width="2" stroke-linejoin="round"`);
+    } else {
+      for (const p of pts) if (p[2] != null && p[3] != null) g += `<rect x="${(x(p[0] + bw / 2) - w / 2).toFixed(1)}" y="${y(p[3]).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(1.5, y(p[2]) - y(p[3])).toFixed(1)}" rx="2" fill="${col}" opacity=".22"><title>${fmt(p[2], 1)} – ${fmt(p[3], 1)} · ⌀ ${fmt(p[1], 1)}</title></rect>`;
+      if (d.prev?.length) g += line(d.prev, `stroke="var(--muted)" stroke-width="1.4" opacity=".55"`);
+      g += line(pts, `stroke="${col}" stroke-width="1.8" stroke-linejoin="round"`);
+      if (d.at0?.length) g += line(d.at0, `stroke="#0ea5e9" stroke-width="1.4" stroke-dasharray="3 3"`);
+    }
+    // Achsen
+    let ax = `<text x="${L - 4}" y="${(y(hi) + 8).toFixed(1)}" class="bst-ax" text-anchor="end">${fmt(hi, k === "pressure" ? 1 : 0)}</text><text x="${L - 4}" y="${(y(lo)).toFixed(1)}" class="bst-ax" text-anchor="end">${fmt(lo, k === "pressure" ? 1 : 0)}</text>`;
+    ax += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--line)"/>`;
+    const tick = (t, lab) => `<text x="${x(t).toFixed(1)}" y="${H - 6}" class="bst-ax" text-anchor="middle">${lab}</text>`;
+    if (span === "day") for (const h of [0, 6, 12, 18, 24]) ax += tick(t0 + h * 3600, h);
+    else if (span === "month") for (const dd of [1, 10, 20, nDays]) ax += tick(t0 + (dd - 0.5) * 86400, dd);
+    else "JFMAMJJASOND".split("").forEach((m, i) => (ax += tick(t0 + (i + 0.5) * bw, m)));
+    return `<svg viewBox="0 0 ${W} ${H}" class="bst-svg" role="img" aria-label="Verlauf">${g}${ax}</svg>`;
   }
 
   /** Heizkurve: Therme, Beispiel (Heizkörper und Fußbodenheizung) und gemessene Stundenwerte. */
@@ -14715,6 +14841,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       return { icon: c?.icon || "mdi:chart-bar", c: "#0ea5e9", title: c?.title || "Bericht", sub: "Bericht", wide: true, body: `<div class="rc-pop">${c?.body || ""}</div>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     }
     if (String(id).startsWith("rwc:")) { const [eid, tab] = id.slice(4).split("|"); return this._rwcPop(eid, tab); }
+    if (String(id).startsWith("bstat:")) return this._bStatPop(id.slice(6));
     if (String(id).startsWith("rwpos:")) return this._rwPosPop(id.slice(6));
     if (String(id).startsWith("rwgate:")) return this._rwGatePop(id.slice(7));
     if (String(id).startsWith("kwapp:")) return this._kwAppPop(id.slice(6));
@@ -17648,6 +17775,16 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       case "pop-open":
         this._openPop(el.dataset.pop);
         break;
+      case "bst": {
+        // Verlauf eines Thermen-Werts: Wert, Zeitraum (Tag/Monat/Jahr) bzw. vor/zurück
+        const d = this._pop?.draft || {};
+        if (el.dataset.k) { this._pop.id = `bstat:${el.dataset.k}`; }
+        if (el.dataset.span) { d.span = el.dataset.span; d.off = 0; }
+        if (el.dataset.off != null && el.dataset.off !== "") d.off = Math.max(0, (d.off || 0) + Number(el.dataset.off));
+        if (this._pop) this._pop.draft = d;
+        this._renderPop();
+        break;
+      }
       case "pop-close":
         this._closePop();
         break;
@@ -21179,6 +21316,24 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .pw-f small { font-size:11px; color:var(--muted); }
 .pw-f b { font-size:15px; }
 .bgraph svg, .bcurve svg { width:100%; height:auto; display:block; }
+.bgraph .bhit { fill:transparent; cursor:pointer; outline:none; }
+.bgraph .bhit:hover, .bgraph .bhit:focus-visible { fill:var(--primary-text-color); fill-opacity:.05; }
+.bst-head { display:flex; align-items:center; gap:8px; text-align:center; }
+.bst-head .grow { display:flex; flex-direction:column; }
+.bst-head b { font-size:28px; font-weight:700; line-height:1.15; }
+.bst-head small { color:var(--muted); font-size:12px; }
+.bst .segs { margin:10px 0 4px; display:flex; }
+.bst .segs button { flex:1; }
+.bst-nav { display:flex; align-items:center; gap:6px; text-align:center; font-size:13px; color:var(--muted); }
+.bst-chart { min-height:150px; }
+.bst-svg { width:100%; height:auto; display:block; }
+.bst-ax { font-size:10px; fill:var(--muted); }
+.bst-empty { padding:48px 8px; text-align:center; }
+.bst-leg { margin:2px 0 8px; }
+.bst-tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.bst-t { background:var(--mc-soft, rgba(127,127,127,.08)); border-radius:10px; padding:6px; text-align:center; display:flex; flex-direction:column; }
+.bst-t small { font-size:11px; color:var(--muted); }
+.bst-t b { font-size:15px; }
 .bgraph .bbox { fill:var(--card2); stroke:var(--line); stroke-width:2; }
 .bgraph .bbox.bad { stroke:#ef4444; }
 

@@ -2961,6 +2961,22 @@ def test_therme_waechter(hw):
     assert T.flow_trend(flows[:10], outs[:10]) is None
     # gleiches Wetter (keine Streuung): nur Mittelwert
     assert T.flow_trend([40] * 14 + [43] * 7, [5] * 21)["dev"] == 3
+    # Verlauf: Zeiträume Tag/Monat/Jahr, Zusammenfassung, Brenner aus Zustandswechseln
+    now = datetime(2026, 12, 25, 18, 0, tzinfo=TZ)
+    st, en, per, lab = T.span_range("day", 0, now)
+    assert (st.hour, (en - st).days, per, lab) == (0, 1, "5minute", "Heute")
+    assert T.span_range("day", 1, now)[3] == "Gestern" and T.span_range("day", 20, now)[2] == "hour"
+    st, en, per, lab = T.span_range("month", 12, now)
+    assert (st.year, st.month, en.month, per, lab) == (2025, 12, 1, "day", "Dezember 2025")
+    st, en, per, lab = T.span_range("month", 0, now)
+    assert (st.month, en.year, en.month) == (12, 2027, 1)
+    assert T.span_range("year", 1, now)[3] == "2025" and T.span_range("year", 0, now)[2] == "month"
+    assert T.summarize([[0, 40, 30, 50], [1, 44, 38, 49]]) == {"min": 30, "mean": 42, "max": 50}
+    assert T.summarize([[0, 2.5, None, None], [1, 3, None, None]], total=True) == {"total": 5.5} and T.summarize([]) == {}
+    t = 1000.0
+    ch = [(t - 100, "STANDBY"), (t + 600, "HEATING"), (t + 1800, "STANDBY"), (t + 4000, "HEATING"), (t + 4900, "STANDBY"), (t + 7000, "HEATING")]
+    pts, runs = T.burner_buckets(ch, t, t + 7200, [t, t + 3600])
+    assert [p[1] for p in pts] == [1, 2] and pts[0][3] == round(1200 / 3600, 2) and runs[0] == [round(t + 600), round(t + 1800)] and runs[-1][1] == round(t + 7200)
     an = T.gas_anomaly([20] * 7 + [30] * 7, [10] * 14)
     assert an and an["up"] == 50 and T.gas_anomaly([20] * 14, [10] * 14) is None
 

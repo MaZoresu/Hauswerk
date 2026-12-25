@@ -1882,6 +1882,36 @@ def test_therme(panel):
     p.wait(200)
     assert "Vorlauf-Entwicklung: +4,6 K" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     assert "Wasserdruck niedrig" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    # Werte in der Grafik antippen: Verlauf Tag/Monat/Jahr
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bgraph rect.bhit').length") >= 5
+    p.js(f"() => {EL}.shadowRoot.querySelector('.bgraph rect.bhit[data-pop=\"bstat:flow\"]').dispatchEvent(new MouseEvent('click', {{ bubbles: true, composed: true }}))")
+    p.wait(500)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Vorlauf · Heizkreis" in pop and "Heute" in pop and "Min" in pop and "Soll" in pop
+    assert p.has("#pop .bst-svg polyline") and p.has("#pop .bst-svg rect")  # Linie + Heizphasen
+    p.click('#pop [data-action="bst"][data-span="month"]')
+    p.wait(500)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "wetterbereinigt" in pop and p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .bst-svg rect').length") >= 20
+    p.click('#pop [data-action="bst"][data-off="1"]')
+    p.wait(500)
+    assert p.js(f"{EL}._pop.draft.off") == 1
+    p.click('#pop [data-action="bst"][data-span="year"]')
+    p.wait(500)
+    assert "Vorjahr" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop .bst-head [data-action="bst"]:last-child')
+    p.wait(500)
+    assert p.js(f"{EL}._pop.id") == "bstat:" + p.js(f"{EL}._bStatKeys()[1]")
+    p.js(f"() => {EL}._openPop('bstat:fbh_flow')")
+    p.wait(500)
+    p.click('#pop .bst-sub [data-k="fbh_spread"]')
+    p.wait(500)
+    assert "Spreizung · Fußbodenheizung" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"() => {EL}._openPop('bstat:burner')")
+    p.wait(500)
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Starts" in pop and "Laufzeit" in pop
+    p.js(f"{EL}._closePop()")
     p.js(f"() => {EL}._openPop('boilerwatch')")
     p.wait()
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")

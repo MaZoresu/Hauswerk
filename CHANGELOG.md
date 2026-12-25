@@ -2,6 +2,16 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.157 – 25. Dezember 2026
+
+### Heizwerk › Therme: Werte antippen – Verlauf für Tag, Monat und Jahr
+- In der Thermengrafik lassen sich alle Werte antippen: Vorlauf, Rücklauf, Fußbodenheizung (Vorlauf/Rücklauf/Spreizung), Wasserdruck, Warmwasser und die Therme selbst (Brenner). Mit ‹ › geht es zum nächsten Wert, dazu Gas fürs Heizen und die Außentemperatur.
+- **Tag:** Linie über 24 Std., Soll gestrichelt, Heizphasen des Brenners hinterlegt.
+- **Monat:** je Tag Spanne Min–Max und Mittel; beim Vorlauf zusätzlich wetterbereinigt „Vorlauf bei 0 °C außen“.
+- **Jahr:** je Monat Spanne und Mittel, das Vorjahr als graue Linie.
+- Zurückblättern zu gestern, Vormonat, Vorjahr; unten Min · ⌀ · Max (Gas: Summe, je Tag, Vorjahr; Brenner: Starts, Laufzeit, Minuten je Start).
+- Wasserdruck mit den Grenzen des Wächters als Linien. Daten aus der Langzeitstatistik von Home Assistant; der Brenner-Verlauf reicht so weit, wie der Recorder Zustände aufhebt.
+
 ## 2026.12.156 – 25. Dezember 2026
 
 ### Heizwerk › Therme: Vorlauf im Blick

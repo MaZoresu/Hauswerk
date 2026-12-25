@@ -1510,6 +1510,19 @@ async def ws_boiler_history(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {"points": await ctl.async_boiler_history(msg["days"])})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/heizen/boiler/stats", vol.Required("key"): vol.All(str, vol.Length(max=20)),
+                                  vol.Optional("span", default="day"): vol.In(["day", "month", "year"]),
+                                  vol.Optional("offset", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=400))})
+@websocket_api.async_response
+async def ws_boiler_stats(hass: HomeAssistant, connection, msg) -> None:
+    """Verlauf eines Werts der Thermengrafik (Tag/Monat/Jahr)."""
+    ctl = _ctl(hass)
+    if ctl is None:
+        return _not_ready(connection, msg)
+    from .therme import async_value_stats  # noqa: PLC0415
+    connection.send_result(msg["id"], await async_value_stats(ctl, msg["key"], msg["span"], msg["offset"]))
+
+
 @websocket_api.websocket_command(
     {vol.Required("type"): "hauswerk/heizen/preheat/reset", vol.Required("room_id"): str}
 )
@@ -2250,6 +2263,7 @@ COMMANDS = (
     ws_bw_skip,
     ws_bw_timer,
     ws_boiler_history,
+    ws_boiler_stats,
     ws_hd_get,
     ws_task_done,
     ws_task_snooze,
