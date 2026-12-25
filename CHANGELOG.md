@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.158 – 25. Dezember 2026
+
+### Heizwerk › Therme: Verlauf mit Raster
+- Die Diagramme im Verlauf-Fenster haben jetzt ein Raster mit Beschriftung: Temperaturen in 10-Grad-Schritten (z. B. 30°, 40°, 50°, 60°), Spreizung in 2 K, Wasserdruck in 0,5 bar, Gas und Brennerstarts in runden Schritten.
+
 ## 2026.12.157 – 25. Dezember 2026
 
 ### Heizwerk › Therme: Werte antippen – Verlauf für Tag, Monat und Jahr

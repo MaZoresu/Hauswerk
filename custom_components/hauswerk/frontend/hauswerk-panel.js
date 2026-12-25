@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.157";
+const VERSION = "2026.12.158";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12879,8 +12879,12 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     if (d.ref_now != null) vals.push(d.ref_now);
     for (const v of d.lines || []) vals.push(v);
     let lo = bars ? 0 : Math.min(...vals), hi = Math.max(...vals, bars ? 1 : -Infinity);
-    if (hi - lo < (k === "pressure" ? 0.4 : 4)) { const m = (hi + lo) / 2, h = k === "pressure" ? 0.2 : 2; lo = bars ? 0 : m - h; hi = m + h; }
-    const pad = (hi - lo) * 0.08; if (!bars) lo -= pad; hi += pad;
+    // Raster: Temperaturen in 10-Grad-Schritten, Spreizung 2 K, Druck 0,5 bar, Zähler in runden Schritten
+    const nice = (r) => { const e = 10 ** Math.floor(Math.log10(r || 1)); return [1, 2, 5, 10].map((f) => f * e).find((v) => r / v <= 5) || 10 * e; };
+    const step = k === "pressure" ? 0.5 : k === "fbh_spread" ? 2 : bars ? nice(hi) : 10;
+    lo = bars ? 0 : Math.floor((lo - 1e-9) / step) * step;
+    hi = Math.ceil((hi + 1e-9) / step) * step;
+    if (hi - lo < step) hi = lo + step;
     const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
     const nDays = Math.round((t1 - t0) / 86400);
     const bw = span === "day" ? (bars ? 3600 : 300) : span === "month" ? 86400 : (t1 - t0) / 12;
@@ -12903,13 +12907,17 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       if (d.at0?.length) g += line(d.at0, `stroke="#0ea5e9" stroke-width="1.4" stroke-dasharray="3 3"`);
     }
     // Achsen
-    let ax = `<text x="${L - 4}" y="${(y(hi) + 8).toFixed(1)}" class="bst-ax" text-anchor="end">${fmt(hi, k === "pressure" ? 1 : 0)}</text><text x="${L - 4}" y="${(y(lo)).toFixed(1)}" class="bst-ax" text-anchor="end">${fmt(lo, k === "pressure" ? 1 : 0)}</text>`;
+    let ax = "";
+    for (let v = lo; v <= hi + step / 2; v += step) {
+      const yy = y(v).toFixed(1);
+      ax += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="var(--line)" opacity=".6"/><text x="${L - 4}" y="${(+yy + 3.5).toFixed(1)}" class="bst-ax" text-anchor="end">${fmt(v, k === "pressure" ? 1 : 0)}${k === "pressure" || bars ? "" : "°"}</text>`;
+    }
     ax += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--line)"/>`;
     const tick = (t, lab) => `<text x="${x(t).toFixed(1)}" y="${H - 6}" class="bst-ax" text-anchor="middle">${lab}</text>`;
     if (span === "day") for (const h of [0, 6, 12, 18, 24]) ax += tick(t0 + h * 3600, h);
     else if (span === "month") for (const dd of [1, 10, 20, nDays]) ax += tick(t0 + (dd - 0.5) * 86400, dd);
     else "JFMAMJJASOND".split("").forEach((m, i) => (ax += tick(t0 + (i + 0.5) * bw, m)));
-    return `<svg viewBox="0 0 ${W} ${H}" class="bst-svg" role="img" aria-label="Verlauf">${g}${ax}</svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" class="bst-svg" role="img" aria-label="Verlauf">${ax}${g}</svg>`;
   }
 
   /** Heizkurve: Therme, Beispiel (Heizkörper und Fußbodenheizung) und gemessene Stundenwerte. */
