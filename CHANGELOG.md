@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.160 – 25. Dezember 2026
+
+### Wand-Tablet: abgestimmt auf das Galaxy Tab A8 (1280 × 800)
+Alle Seiten im Tabletmodus bei 1280 × 800 (Tab A8, 1920 × 1200 bei 1,5-facher Skalierung) durchgesehen:
+- **Druckwerk › Filament:** zweispaltig – links AMS, rechts Bald leer, Spulen und Lager; vorher eine Spalte, die unten abgeschnitten war.
+- **Heizwerk › Therme:** links zuerst die Anlagengrafik, darunter der Wächter – die Grafik ist ohne Scrollen ganz zu sehen.
+- **Netzwerk:** Kacheln (Internet, Geräte, Mesh, NAS) und NAS-Schächte nehmen die Kartenfarbe des Themes statt Weiß als Rückfall.
+
 ## 2026.12.159 – 25. Dezember 2026
 
 ### Wachwerk › Wand-Tablet: Spalten neu

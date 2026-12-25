@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.159";
+const VERSION = "2026.12.160";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -10743,14 +10743,16 @@ class HauswerkPanel extends HTMLElement {
       ${kv("Druckstunden gesamt", ds.usage_h != null ? `${fmt(ds.usage_h, 0)} Std.` : "")}${kv("Düse", [this._hass.states[v.P.nozzle_d]?.state ? `${this._hass.states[v.P.nozzle_d].state} mm` : "", ({ hardened_steel: "Stahl gehärtet", stainless_steel: "Edelstahl", brass: "Messing" })[this._hass.states[v.P.nozzle_type]?.state] || ""].filter(Boolean).join(" · "))}
       ${kv("Druckplatte", esc(this._hass.states[v.P.plate]?.state && this._hass.states[v.P.plate].state !== "unknown" ? this._hass.states[v.P.plate].state : ""))}
       ${!ds.control ? `<p class="muted small">Pause und Abbrechen: in der Bambu-App (ⓘ).</p>` : ""}</section>`;
-    const ams = this._dwAms(ds);
+    const wide = T || (this.clientWidth || window.innerWidth) >= 900;
+    // breit: links AMS, rechts Bald leer, Spulen, Lager – alles ohne Scrollen sichtbar
+    const [amsL, amsR] = part === "ams" && wide ? this._dwAms(ds, true) : [this._dwAms(ds), ""];
+    const ams = amsL;
     const hist = this._dwHist(ds);
     const maint = this._dwMaint(ds);
     const hm2 = (t) => new Date(t * 1000).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" });
     const evs = [...(ds.events || [])].reverse().slice(0, 30).map((e) => ({ ...e, ic: "mdi:printer-3d", c: "var(--mc-print)" }));
     const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div>${this._tl(evs, hm2, 8)}</section>` : "";
-    const parts = { live: [[job, cam], [temps, plug, info]], ams: [[ams], []], hist: [[hist], [maint, evC]] }[part] || [[job], [temps]];
-    const wide = T || (this.clientWidth || window.innerWidth) >= 900;
+    const parts = { live: [[job, cam], [temps, plug, info]], ams: [[ams], [amsR]], hist: [[hist], [maint, evC]] }[part] || [[job], [temps]];
     if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2">${parts.filter((c) => c.some(Boolean)).map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
     return `<div class="mc-page">${head}${parts.flat().filter(Boolean).join("")}</div>`;
   }
@@ -10761,7 +10763,7 @@ class HauswerkPanel extends HTMLElement {
     return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")} Std.` : `${m} Min.`;
   }
 
-  _dwAms(ds) {
+  _dwAms(ds, split = false) {
     const units = ds.ams || [];
     const lim = Number(this._settings?.dw_ams_hum ?? 40);
     const L = { ok: ["trocken", "var(--mc-on)"], soon: ["knapp", "var(--mc-warn)"], wet: ["zu feucht", "var(--mc-err)"], "?": ["", "var(--muted)"] };
@@ -10775,7 +10777,7 @@ class HauswerkPanel extends HTMLElement {
         ${u.level === "wet" ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Über ${lim} % zieht Filament Wasser – Trockenmittel wechseln oder in der Bambu-App „Trocknen“ starten.</p>` : ""}</section>`; };
     const ext = ds.ext && ds.ext !== "Empty" ? `<section class="card mc-card"><div class="mc-ch"><span>Externe Spule</span></div><div class="mc-dw-slot"><i class="sp" style="--fc:#888"></i><span class="grow"><b>${esc(ds.ext)}</b></span></div></section>` : "";
     const base = units.length ? units.map(card).join("") + ext : `<section class="card mc-card"><p class="muted small">Kein AMS gefunden.</p></section>${ext}`;
-    return base + this._dwSpools(ds);
+    return split ? [base, this._dwSpools(ds)] : base + this._dwSpools(ds);
   }
 
   /** Filament › Bald leer, Spulen (Verbrauch je Spule) und Lager (originalverpackt, mit Anzahl). */
@@ -12617,7 +12619,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       ${!watch ? `<p class="muted small">Aus – Hauswerk prüft die Therme nicht.</p>` : al.length ? `<div class="evlist">${al.map((x) => `<div class="ev"><ha-icon icon="${x.lvl === "err" ? "mdi:alert-circle" : "mdi:alert-outline"}" style="color:${x.lvl === "err" ? "var(--mc-err)" : "var(--mc-warn)"}"></ha-icon><span class="grow"><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span></div>`).join("")}</div>`
         : `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow"><b>Alles unauffällig</b><small>Druck, Störungen, Warmwasser, Vorlauf, Fußbodenheizung, Takten, Gas, Heizkurve und Ventile werden laufend geprüft.</small></span></div>`}${watch ? ftLine : ""}</section>`;
     const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
-    if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-boil-g"><div class="mc-boil-l">${alerts}${g}${this._bAdvice(E, c, out, true)}</div>${this._bCurveCard(E, c, out, true)}</div>
+    if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-boil-g"><div class="mc-boil-l">${g}${alerts}${this._bAdvice(E, c, out, true)}</div>${this._bCurveCard(E, c, out, true)}</div>
       <div class="mc-kw2 mc-ww2"><div>${this._bFlowCard()}</div><div>${this._bCurveTrial()}</div></div></div>`;
     return `<div class="mc-page">${head}${alerts}${g}${rest}</div>`;
   }
@@ -20766,13 +20768,13 @@ ha-icon.fl-flick { animation:mcFlame 1.4s ease-in-out infinite; transform-origin
 .mc-net-seg { align-items:center; margin:0 0 10px; } .mc-net-seg .grow { flex:1; } .mc-net-n { font-style:normal; background:var(--mc-warn); color:#fff; border-radius:9px; padding:0 6px; font-size:11px; margin-left:4px; }
 .mc-net-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0 0 10px; }
 @media (min-width: 900px) { .mc-net-tiles { grid-template-columns:repeat(4,minmax(0,1fr)); } }
-.mc-net-tile { all:unset; box-sizing:border-box; cursor:pointer; display:grid; grid-template-columns:auto 1fr; column-gap:8px; align-items:center; padding:10px 12px; border-radius:14px; background:var(--card-background-color,#fff); border:1px solid var(--divider-color,rgba(127,127,127,.2)); border-left:4px solid var(--c); }
+.mc-net-tile { all:unset; box-sizing:border-box; cursor:pointer; display:grid; grid-template-columns:auto 1fr; column-gap:8px; align-items:center; padding:10px 12px; border-radius:14px; background:var(--card); border:1px solid var(--line); border-left:4px solid var(--c); }
 .mc-net-tile ha-icon { grid-row:span 3; color:var(--c); --mdc-icon-size:22px; } .mc-net-tile small { color:var(--secondary-text-color); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mc-net-tile b { font-size:17px; } .mc-net-tile span { font-size:12px; color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mc-net-top .search { margin-bottom:8px; } .mc-net-gh { cursor:pointer; } .mc-net-gh ha-icon { color:var(--secondary-text-color); }
 .mc-net-mesh { display:block; width:100%; max-width:460px; margin:6px auto 2px; }
 .mc-nas-box { display:block; width:100%; max-width:420px; margin:8px auto 4px; } .mc-nas-case { fill:var(--secondary-background-color,rgba(127,127,127,.12)); stroke:var(--divider-color,rgba(127,127,127,.35)); stroke-width:.6; }
-.mc-nas-bay { fill:var(--card-background-color,#fff); } .mc-nas-empty { fill:none; stroke:var(--divider-color,rgba(127,127,127,.45)); stroke-width:.8; stroke-dasharray:4 3; }
+.mc-nas-bay { fill:var(--card); } .mc-nas-empty { fill:none; stroke:var(--divider-color,rgba(127,127,127,.45)); stroke-width:.8; stroke-dasharray:4 3; }
 .mc-nas-t1 { font-size:13px; font-weight:600; fill:var(--primary-text-color); } .mc-nas-t2 { font-size:11px; fill:var(--secondary-text-color); } .mc-nas-f { margin:2px 0 6px; }
 .mc-nas-v { margin:6px 0 8px; } .mc-nas-vh { display:flex; justify-content:space-between; gap:8px; font-size:13.5px; } .mc-nas-vh small { color:var(--muted); text-align:right; }
 .mc-nas-bar { height:6px; border-radius:3px; background:var(--divider,rgba(127,127,127,.2)); overflow:hidden; margin-top:3px; } .mc-nas-bar i { display:block; height:100%; border-radius:3px; }
@@ -20782,7 +20784,7 @@ ha-icon.fl-flick { animation:mcFlame 1.4s ease-in-out infinite; transform-origin
 .mc-net-mesh.nm { position:relative; width:100%; max-width:380px; margin:4px auto 2px; } .mc-net-mesh.nm svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 .nm .kl-base { fill:none; stroke-width:2; } .nm-l { font-size:10px; fill:var(--muted); font-weight:600; }
 .nm-n { position:absolute; transform:translate(-50%, -21px); display:flex; flex-direction:column; align-items:center; gap:1px; cursor:pointer; text-align:center; width:96px; }
-.nm-c { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 14%, var(--card-background-color, #fff)); border:2px solid var(--c); box-shadow:0 0 0 4px color-mix(in srgb, var(--c) 10%, transparent); }
+.nm-c { width:42px; height:42px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb, var(--c) 14%, var(--card)); border:2px solid var(--c); box-shadow:0 0 0 4px color-mix(in srgb, var(--c) 10%, transparent); }
 .nm-c ha-icon { --mdc-icon-size:21px; color:var(--c); } .nm-n b { font-size:12px; line-height:1.15; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96px; } .nm-n small { font-size:10.5px; color:var(--muted); white-space:nowrap; }
 .nm-n.off .nm-c { border-style:dashed; animation:kwpulse 1.6s ease-in-out infinite; } .nm-n.off small { color:var(--mc-err); font-weight:600; }
 .nm-n.inet .nm-c { width:46px; height:46px; } .nm-leg { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; margin-top:6px; font-size:11.5px; color:var(--muted); }
