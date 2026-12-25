@@ -4813,3 +4813,33 @@ def test_lueften_nacht_einstellungen(panel):
         assert p.has(sel), sel
     assert "werktags 23:00–6:00" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
     assert any(k["k"] == "vent_cold" for k in p.js("NK_KINDS"))
+
+
+def test_raum_zu_tun_klar(panel):
+    """Raum-Dialog: Punkte nur, wenn etwas zu tun ist (rot Störung, orange Empfehlung mit Anlass); „Alles eingerichtet“;
+    „Gibt es hier nicht“ blendet aus; angepasste Werte stehen am Feld mit „Standard“; Raumkachel zeigt den Punkt."""
+    p = panel
+    rid = p.js(f"{EL}._rooms()[0].id")
+    p.js(f"""() => {{ const e = {EL}; const r = e._rooms()[0]; r.name = 'Bad'; r.use = 'bad'; r.humidity_sensor = null; r.setup_skip = [];
+        r.climates = r.climates?.length ? r.climates : ['climate.test_bad']; e._hass.states[r.climates[0]] = {{ entity_id: r.climates[0], state: 'heat', attributes: {{ current_temperature: 21 }} }};
+        r.temp_sensor = null; r.windows = []; r.co2_sensor = null; e._memoGen++; }}""")
+    todo = p.js(f"{EL}._roomSetup({EL}._rooms()[0])")
+    assert [t["key"] for t in todo if t["lvl"] == "rec"] == ["humidity"], todo
+    p.js(f"() => {EL}._openRoom({EL}._rooms()[0])")
+    p.wait(200)
+    assert p.has("#dialog .dtab i.rec") and not p.has("#dialog .dtab i.err")
+    assert "Feuchtesensor empfohlen" in p.js(f"{EL}.shadowRoot.querySelector('#dialog .rs-list').textContent")
+    # Störung: Thermostat nicht erreichbar → rot
+    p.js(f"() => {{ const e = {EL}; const c = e._dialog.room.climates[0]; e._hass.states[c] = {{ entity_id: c, state: 'unavailable', attributes: {{}} }}; e._renderDialog(); }}")
+    assert p.has("#dialog .dtab i.err")
+    p.js(f"() => {{ const e = {EL}; const c = e._dialog.room.climates[0]; e._hass.states[c] = {{ entity_id: c, state: 'heat', attributes: {{ current_temperature: 21 }} }}; e._renderDialog(); }}")
+    # „Gibt es hier nicht“
+    p.click('#dialog [data-action="room-skip"][data-key="humidity"]')
+    p.wait(100)
+    assert p.has("#dialog .rs-line.ok") and not p.has("#dialog .dtab i")
+    assert any(m.get("type") == "hauswerk/heizen/room/save" and "humidity" in (m["room"].get("setup_skip") or []) for m in p.sent())
+    # angepasst am Feld, „Standard“ setzt zurück
+    p.js(f"() => {{ const e = {EL}; e._dialog.room.window_delay = 123; e._dialog.tab = 'window'; e._renderDialog(); }}")
+    assert p.has('#dialog .adj[data-key="window_delay"]')
+    p.click('#dialog .adj[data-key="window_delay"]')
+    assert p.js(f"{EL}._dialog.room.window_delay") is None

@@ -134,6 +134,7 @@ ROOM_SCHEMA = vol.Schema(
         vol.Optional("co2_sensor"): _opt(str),
         vol.Optional("vent_morning"): _opt(bool),
         vol.Optional("vent_night"): _opt(bool),
+        vol.Optional("setup_skip"): vol.All([vol.All(str, vol.Length(max=40))], vol.Length(max=20)),
         # Kamin im Raum: vorhanden; optional ein Signal „in Betrieb“ (Schalter, Binärsensor, Ofen-/Rohrtemperatur, Leistung)
         vol.Optional("fireplace"): _opt(bool),
         vol.Optional("sun_dir"): _opt(vol.All(vol.Coerce(int), vol.Range(min=-1, max=359))),

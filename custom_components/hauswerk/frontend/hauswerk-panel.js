@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.148";
+const VERSION = "2026.12.149";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4972,13 +4972,15 @@ class HauswerkPanel extends HTMLElement {
       ].filter(Boolean);
       const em = s.emergency;
       if (em) flags.unshift(["mdi:thermometer-alert", "var(--mc-warn)", this._emergText(em)]);
+      const rsTodo = this._roomSetup(room);
+      const rsLvl = rsTodo.some((x) => x.lvl === "err") ? "err" : rsTodo.length ? "rec" : "";
       const diff = s.room_temp != null && s.target != null ? s.room_temp - s.target : null;
       const vo = s.air?.open && !s.air.open.night ? s.air.open : null;
       const icy = s.windows_open && (this._status?.outside_temp ?? 99) < 5;
       const fx = `${mode === "boost" ? `<span class="fx-heat" aria-hidden="true"><i></i><i></i><i></i></span>` : ""}${vo ? `<span class="fx-vent" aria-hidden="true" style="--f:${Math.min(1, (vo.minutes || 0) / (vo.target || 10))}"><i></i><i></i><i></i></span>` : ""}${icy ? `<span class="fx-ice" aria-hidden="true"></span>` : ""}`;
       return `<button class="mc-tile mc-heat-t ${s.heating ? "on" : ""} ${mode === "aus" ? "off" : ""} ${em ? "emerg" : ""} ${fx ? "fx" : ""}" style="--mc:var(--mc-heat); --mm:${m.c}" data-action="room-quick" data-id="${room.id}"${em ? ` title="${esc(this._emergText(em))}"` : ""}>${fx}${em ? `<span class="em-badge">Notbetrieb</span>` : ""}
         <span class="mc-rh"><ha-icon class="mc-ri" icon="${esc(roomIcon(room))}"></ha-icon><span class="mc-fl">${flags.map(([i, c, t]) => `<ha-icon icon="${i}" ${i === "mdi:fire" ? `class="fl-flick" ` : ""}style="color:${c}" title="${esc(t)}"></ha-icon>`).join("")}</span></span>
-        <span class="mc-n">${esc(room.name)}</span>
+        <span class="mc-n">${esc(room.name)}${rsLvl && !em ? `<i class="rs-dot ${rsLvl}" title="${esc(rsTodo.map((x) => x.text).join(" · "))}"></i>` : ""}</span>
         <span class="mc-ht"><b class="mc-v">${em && s.room_temp != null ? "≈" : ""}${fmt(s.room_temp)}°</b><span class="mc-soll ${diff != null && diff <= -0.5 ? "low" : ""}">${s.target != null ? `${fmt(s.target)}°` : "–"}</span></span>
         <small class="mc-mode"><i></i>${em ? `<b class="em-t">${em.fallback === "fixed" ? "feste 19 °C" : "Wert vom Thermostat"}</b>` : esc(s.mode_label || "Automatik aus")}${!em && info?.text && !String(info.text).startsWith(s.mode_label || "") ? ` · ${esc(info.text)}` : ""}</small>
         ${info?.blocks ? `<span class="mc-tl">${this._dayBar(info.blocks, room, day, true, this._preLead(room, s), this._awayInfo(room), this._todaySegs(s))}</span>` : ""}
@@ -15853,6 +15855,50 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     this._renderDialog();
   }
 
+  /** Was in einem Raum zu tun ist: Störungen (rot) und Empfehlungen, die für diesen Raum Sinn ergeben (orange).
+   *  Pflicht ist nur ein Thermostat; ohne ist der Raum ein Messraum. Optionales (CO₂, Präsenz, Sonne) wird nie angemahnt.
+   *  Empfehlungen lassen sich je Raum mit „Gibt es hier nicht“ bzw. „Passt so“ dauerhaft ausblenden (setup_skip). */
+  _roomSetup(r) {
+    const S = this._hass?.states || {};
+    const st = this._status?.rooms?.[r.id] || {};
+    const skip = new Set(r.setup_skip || []);
+    const out = [];
+    const bad = (id) => { const x = S[id]; return !x || ["unavailable", "unknown"].includes(x.state); };
+    const nm = (id) => S[id]?.attributes?.friendly_name || id;
+    const clim = r.climates || [];
+    const deadC = clim.filter(bad);
+    if (deadC.length) out.push({ tab: "devices", lvl: "err", text: deadC.length > 1 ? `${deadC.length} Thermostate nicht erreichbar` : "Thermostat nicht erreichbar", sub: deadC.map(nm).join(", ") });
+    if (r.temp_sensor && bad(r.temp_sensor)) out.push({ tab: "devices", lvl: "err", text: "Raumfühler liefert keinen Wert", sub: nm(r.temp_sensor) });
+    else if (st.emergency) out.push({ tab: "devices", lvl: "err", text: "Notbetrieb", sub: this._emergText(st.emergency) });
+    if (r.humidity_sensor && bad(r.humidity_sensor)) out.push({ tab: "devices", lvl: "err", text: "Feuchtesensor liefert keinen Wert", sub: nm(r.humidity_sensor) });
+    const deadW = (r.windows || []).filter(bad);
+    if (deadW.length) out.push({ tab: "window", lvl: "err", text: deadW.length > 1 ? `${deadW.length} Fensterkontakte nicht erreichbar` : "Fensterkontakt nicht erreichbar", sub: deadW.map(nm).join(", ") });
+    if (r.co2_sensor && bad(r.co2_sensor)) out.push({ tab: "window", lvl: "err", text: "CO₂-Sensor liefert keinen Wert", sub: nm(r.co2_sensor) });
+    if (!clim.length) return out;
+    // Empfehlung mit Anlass: Feuchte in Bad, Schlafzimmer und Küche (Schimmel)
+    const n = String(r.name || "").toLowerCase();
+    const wet = ["bad", "schlafen", "kueche"].includes(r.use) || /bad|dusche|wc|schlaf|küche|kueche/.test(n);
+    if (wet && !r.humidity_sensor && !skip.has("humidity"))
+      out.push({ tab: "devices", lvl: "rec", key: "humidity", skip: "Gibt es hier nicht", text: "Feuchtesensor empfohlen", sub: "für Schimmelschutz und „genug gelüftet“ in diesem Raum" });
+    // Empfehlung mit Anlass: Thermostat misst deutlich daneben → Ausgleich
+    if (r.temp_sensor && !r.compensation && !r.calibration && !skip.has("offset")) {
+      const t = Number(S[r.temp_sensor]?.state);
+      const cs = clim.map((id) => Number(S[id]?.attributes?.current_temperature)).filter((v) => isFinite(v));
+      const c = cs.length ? cs.reduce((a, b) => a + b, 0) / cs.length : NaN;
+      if (isFinite(t) && isFinite(c) && Math.abs(c - t) >= 2)
+        out.push({ tab: "control", lvl: "rec", key: "offset", skip: "Passt so", text: `Thermostat misst ${fmt(Math.abs(c - t))} °C ${c > t ? "zu warm" : "zu kalt"}`, sub: "„Ausgleich“ einschalten, dann regelt es nach dem Raumfühler" });
+    }
+    return out;
+  }
+
+  /** Zeile oben im Raum-Dialog: „Alles eingerichtet“ bzw. was zu tun ist – antippen springt zum Reiter. */
+  _roomSetupLine(todo) {
+    if (!todo.length) return `<div class="rs-line ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Alles eingerichtet</span></div>`;
+    return `<div class="rs-list">${todo.map((x) => `<div class="rs-line ${x.lvl}"><ha-icon icon="${x.lvl === "err" ? "mdi:alert-circle-outline" : "mdi:lightbulb-on-outline"}"></ha-icon>
+      <button class="rs-t grow" data-action="dialog-tab" data-tab="${x.tab}"><b>${esc(x.text)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</button>
+      ${x.key ? `<button class="link tiny" data-action="room-skip" data-key="${x.key}">${esc(x.skip || "Gibt es hier nicht")}</button>` : ""}</div>`).join("")}</div>`;
+  }
+
   _renderDialog() {
     try {
       this._renderDialogInner();
@@ -15874,7 +15920,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const d = this._data.defaults[r.type];
     const tab = this._dialog.tab || "basis";
     const num = (key, unit, step, extra = "") =>
-      `<div class="unit"><input type="number" step="${step}" data-room="${key}" value="${r[key] ?? ""}" placeholder="${d[key] ?? 0}" ${extra}><i>${unit}</i></div>`;
+      `<div class="unit"><input type="number" step="${step}" data-room="${key}" value="${r[key] ?? ""}" placeholder="${d[key] ?? 0}" ${extra}><i>${unit}</i></div>${r[key] != null && r[key] !== "" && String(r[key]) !== String(d[key] ?? "") ? `<button class="adj" data-action="room-reset" data-key="${key}" title="Auf den Standard für ${TYPES[r.type].label} zurücksetzen (${d[key] ?? 0} ${unit})">angepasst · <ha-icon icon="mdi:restore"></ha-icon> Standard</button>` : ""}`;
     const check = (key, icon, title, text, { on = !!r[key], disabled = false } = {}) =>
       `<label class="check"><ha-icon class="ck-ic" icon="${icon}"></ha-icon><span><b>${title}</b><small>${text}</small></span>
         <span class="switch"><input type="checkbox" data-room="${key}" ${on ? "checked" : ""} ${disabled ? "disabled" : ""}><span></span></span></label>`;
@@ -15892,12 +15938,15 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     };
 
     // Reiter mit Punkt, sobald dort etwas eingerichtet ist
+    // Punkt am Reiter nur, wenn dort etwas zu tun ist: rot = Störung, orange = Empfehlung (angepasste Werte stehen am Feld)
+    const todo = this._dialog.isNew ? [] : this._roomSetup(r);
+    const dotOf = (t) => (todo.some((x) => x.tab === t && x.lvl === "err") ? "err" : todo.some((x) => x.tab === t) ? "rec" : "");
     const TABS_D = [
-      ["basis", "mdi:home-edit-outline", "Raum", false],
-      ["devices", "mdi:thermostat", "Geräte", !!r.presence_sensor || !!(r.show_entities || []).length],
-      ["times", "mdi:calendar-clock", "Zeiten", ["lead_min", "preheat_mode", "preheat_max", "max_setback"].some((k) => r[k] != null && r[k] !== "") || r.homeward === false],
-      ["window", "mdi:window-open-variant", "Fenster & Lüften", !!r.window_detect || ["window_delay", "resume_delay", "pause_mode", "vent_rh", "use", "vent_night", "vent_morning", "co2_sensor", "sun_dir"].some((k) => r[k] != null && r[k] !== "")],
-      ["control", "mdi:tune-variant", "Regelung", !!(r.compensation || r.calibration || r.valve_control || r.comfort_entity || r.eco_entity || Number(r.off_above) > 0 || Number(r.aggressive_range) > 0)],
+      ["basis", "mdi:home-edit-outline", "Raum", dotOf("basis")],
+      ["devices", "mdi:thermostat", "Geräte", dotOf("devices")],
+      ["times", "mdi:calendar-clock", "Zeiten", dotOf("times")],
+      ["window", "mdi:window-open-variant", "Fenster & Lüften", dotOf("window")],
+      ["control", "mdi:tune-variant", "Regelung", dotOf("control")],
     ];
 
     const win = !!(r.windows || []).length;
@@ -16064,11 +16113,11 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           <button class="icon boxed" data-action="dialog-close" title="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
         </div>
         <nav class="dtabs">
-          ${TABS_D.map(([id, icon, label, dot]) => `<button class="dtab ${tab === id ? "on" : ""}" data-action="dialog-tab" data-tab="${id}" title="${label}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span>${dot ? "<i></i>" : ""}</button>`).join("")}
+          ${TABS_D.map(([id, icon, label, dot]) => `<button class="dtab ${tab === id ? "on" : ""}" data-action="dialog-tab" data-tab="${id}" title="${label}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span>${dot ? `<i class="${dot}"></i>` : ""}</button>`).join("")}
           <span class="grow"></span>
           <button class="xtog ${ex ? "on" : ""}" data-action="expert" title="Experten-Einstellungen ${ex ? "ausblenden" : "anzeigen"}"><ha-icon icon="mdi:school-outline"></ha-icon><span>Experte</span><i></i></button>
         </nav>
-        <div class="sheet-body">${views[tab]()}</div>
+        <div class="sheet-body">${this._dialog.isNew ? "" : this._roomSetupLine(todo)}${views[tab]()}</div>
         <div class="sheet-foot">
           ${this._dialog.isNew ? "" : `<button class="danger" data-action="room-delete" title="Raum löschen"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>`}
           <button class="secondary" data-action="dialog-close">Abbrechen</button>
@@ -18157,6 +18206,23 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._dialog.keepScroll = false;
         this._renderDialog();
         break;
+      case "room-reset":
+        this._dialog.room[el.dataset.key] = null;
+        this._renderDialog();
+        break;
+      case "room-skip": {
+        // sofort speichern, damit die Empfehlung auch ohne „Speichern“ verschwindet
+        const r = this._dialog.room;
+        r.setup_skip = [...new Set([...(r.setup_skip || []), el.dataset.key])];
+        const saved = this._rooms().find((x) => x.id === r.id);
+        if (saved) {
+          saved.setup_skip = r.setup_skip;
+          this._ws({ type: "hauswerk/heizen/room/save", room: { ...saved } }).catch(() => {});
+        }
+        this._toast("Ausgeblendet – erscheint in diesem Raum nicht mehr");
+        this._renderDialog();
+        break;
+      }
       case "room-icon":
         this._dialog.room.icon = el.dataset.v || null;
         this._renderDialog();
@@ -21267,7 +21333,16 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .dtab:hover { color:var(--text); }
 .dtab.on { color:var(--text); border-bottom-color:var(--accent); }
 .dtab.on ha-icon { color:var(--accent); }
-.dtab i { position:absolute; top:8px; left:24px; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+.dtab i { position:absolute; top:8px; left:24px; width:8px; height:8px; border-radius:50%; background:var(--mc-warn, #f59e0b); box-shadow:0 0 0 2px var(--card, #fff); }
+.dtab i.err { background:var(--mc-err, #ef4444); }
+.rs-list { display:flex; flex-direction:column; gap:6px; margin-bottom:12px; }
+.rs-line { display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:12px; background:color-mix(in srgb, var(--mc-warn, #f59e0b) 10%, transparent); border:1px solid color-mix(in srgb, var(--mc-warn, #f59e0b) 30%, transparent); }
+.rs-line > ha-icon { color:var(--mc-warn, #f59e0b); --mdc-icon-size:20px; flex:none; }
+.rs-line.err { background:color-mix(in srgb, var(--mc-err, #ef4444) 10%, transparent); border-color:color-mix(in srgb, var(--mc-err, #ef4444) 30%, transparent); } .rs-line.err > ha-icon { color:var(--mc-err, #ef4444); }
+.rs-line.ok { background:none; border-color:transparent; padding:2px 2px 10px; color:var(--muted); } .rs-line.ok > ha-icon { color:var(--mc-on, #16a34a); }
+.rs-t { all:unset; cursor:pointer; display:flex; flex-direction:column; min-width:0; } .rs-t b { font-weight:600; } .rs-t small { color:var(--muted); font-size:12px; }
+.adj { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:3px; margin-top:4px; font-size:12px; color:var(--muted); } .adj ha-icon { --mdc-icon-size:14px; } .adj:hover { color:var(--accent); }
+.rs-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-left:6px; vertical-align:middle; background:var(--mc-warn, #f59e0b); } .rs-dot.err { background:var(--mc-err, #ef4444); }
 .icons { display:flex; flex-wrap:wrap; gap:6px; }
 .ic-own { margin-top:8px; width:100%; }
 .ic-sug { margin-top:8px; } .ic-sug:empty { display:none; }

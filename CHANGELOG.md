@@ -2,6 +2,16 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.149 – 25. Dezember 2026
+
+- Heizwerk › Raum bearbeiten: Man sieht jetzt klar, ob etwas zu tun ist.
+  - **Punkte an den Reitern** nur noch, wenn dort etwas zu tun ist: rot = Störung (Thermostat, Raumfühler, Feuchtesensor, Fensterkontakt oder CO₂-Sensor nicht erreichbar, Notbetrieb), orange = Empfehlung. Angepasste Werte bekommen keinen Punkt mehr.
+  - **Empfehlungen nur mit Anlass:** Feuchtesensor in Bad, Schlafzimmer und Küche; „Ausgleich“, wenn das Thermostat 2 °C oder mehr neben dem Raumfühler misst. Pflicht ist nur ein Thermostat – ohne ist der Raum ein Messraum. CO₂, Präsenz und Sonne werden nie angemahnt.
+  - **„Gibt es hier nicht“ bzw. „Passt so“** blendet eine Empfehlung in diesem Raum dauerhaft aus (wird sofort gespeichert).
+  - **Zeile oben im Dialog:** „Alles eingerichtet“ oder was zu tun ist – antippen springt zum Reiter.
+  - **Angepasste Werte** stehen am Feld: „angepasst · Standard“ setzt mit einem Tipp auf den Wert der Heizungsart zurück.
+  - **Raumkachel:** roter bzw. oranger Punkt neben dem Namen, wenn im Raum etwas zu tun ist.
+
 ## 2026.12.148 – 25. Dezember 2026
 
 - Heizwerk › Lüften: Nachtlüften nach dem Vorbild von „Raumklima“ verfeinert.
