@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.159 – 25. Dezember 2026
+
+### Wachwerk › Wand-Tablet: Spalten neu
+- Spalte 1: Alarmanlage, Türen & Tore, Melder, darunter Haus-Technik und Sicherheits-Check.
+- Spalte 2: Wetter & Draußen, Klingel.
+- Spalte 3: Garten-Wache (mit Kamerabild) und Heute.
+
 ## 2026.12.158 – 25. Dezember 2026
 
 ### Heizwerk › Therme: Verlauf mit Raster

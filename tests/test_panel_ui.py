@@ -3615,15 +3615,16 @@ def test_tablet_modulleiste_passt(tablet):
 
 
 def test_tablet_wachwerk_spalten(tablet):
-    """Wand-Tablet Wachwerk: feste Spalten – Schutz · Draußen · Haus & System; Pollen ohne Belastung ausgeblendet."""
+    """Wand-Tablet Wachwerk: feste Spalten – Schutz & System · Draußen · Garten-Wache & Heute; Pollen ohne Belastung ausgeblendet."""
     p = tablet
     p.view("security")
     p.wait(600)
     cols = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mc-ww-fix > .mc-col')].map((c) => [...c.querySelectorAll('.mc-ch > span:first-child, .mc-calm > b')].map((x) => x.textContent.trim()))")
     assert len(cols) == 3, cols
     assert cols[0][:3] == ["Alarmanlage", "Türen & Tore", "Melder"], cols
-    assert "Wetter & Draußen" in cols[1] and "Klingel" in cols[1] and "Garten-Wache" in cols[1], cols
-    assert cols[2][0] == "Haus-Technik" and "Heute" in cols[2], cols
+    assert "Haus-Technik" in cols[0] and "Sicherheits-Check" in cols[0], cols
+    assert "Wetter & Draußen" in cols[1] and "Klingel" in cols[1] and "Garten-Wache" not in cols[1], cols
+    assert cols[2][0] == "Garten-Wache" and "Heute" in cols[2] and "Haus-Technik" not in cols[2], cols
 
 
 

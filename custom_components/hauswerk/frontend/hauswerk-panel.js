@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.158";
+const VERSION = "2026.12.159";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6679,10 +6679,10 @@ class HauswerkPanel extends HTMLElement {
     const guardCard = [guardC, mo.guard?.armed && (mo.guard?.today || []).length];
     const pick = (list) => { const l = list.filter(([h]) => h); return [...l.filter(([, a]) => a), ...l.filter(([, a]) => !a)].map(([h]) => h); };
     if (T) {
-      // Wand-Tablet: feste Spalten – Schutz (Alarmanlage, Türen, Melder) · Draußen (Klingel, Wetter, Garten) · Haus & System; Auffälliges je Spalte nach oben
-      const A = [alarmC, ...pick([doorCard, detCard])].filter(Boolean);
-      const B = [prepC, ...pick([warnCard, [bell, false], guardCard])].filter(Boolean);
-      const Cc = pick([techCard, secCard]);
+      // Wand-Tablet: feste Spalten – Schutz & System (Alarmanlage, Türen, Melder, Haus-Technik, Sicherheits-Check) · Draußen (Wetter, Klingel) · Garten-Wache & Heute; Auffälliges je Gruppe nach oben
+      const A = [alarmC, ...pick([doorCard, detCard]), ...pick([techCard, secCard])].filter(Boolean);
+      const B = [prepC, ...pick([warnCard, [bell, false]])].filter(Boolean);
+      const Cc = pick([guardCard]);
       const col = (l) => `<div class="mc-col">${l.join("")}</div>`;
       const n = (this.clientWidth || window.innerWidth) <= 1100 ? 2 : 3;
       const grid = n === 3 ? `${col(A)}${col(B)}${col([...Cc, todayC])}` : `${col([...A, ...B])}${col([...Cc, todayC])}`;
