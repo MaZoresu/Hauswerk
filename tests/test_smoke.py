@@ -8235,3 +8235,16 @@ def test_vaillant_heizkurve(hw):
         assert abs(L.vaillant_flow(21, 1.4, ta) - want) <= 1.0, (ta, L.vaillant_flow(21, 1.4, ta))
     assert L.vaillant_flow(21, 1.4, 25) == 21  # über dem Raumsoll kein Zuschlag
     assert L.vaillant_flow(21, 1.0, 0) < L.vaillant_flow(21, 1.4, 0) < L.vaillant_flow(23.5, 1.4, 0)
+
+
+def test_vaillant_faustregel_min_vorlauf(hw):
+    """Fehlt Vorlauf nur bei mildem Wetter, schlägt Hauswerk die minimale Vorlauftemperatur vor (nicht die Steilheit); fehlt er bei Frost, die Steilheit."""
+    L = importlib.import_module("hw.logic")
+    mild = [{"ta": 9 + i % 3, "gap": 4.0, "need": 33.0 + i % 2} for i in range(6)] + [{"ta": 1 - i % 3, "gap": 0.0, "need": 45.0} for i in range(6)]
+    f = {"bad": {"sure": True, "kind": "heizkoerper", "gap": 2.0, "ds": 0.1, "n": 12, "days": 3, "points": mild}}
+    r = L.curve_from_flow(f, 1.4, {"bad": "Bad"})
+    assert r["action"] == "keep" and r["min_flow"] == 34 and "minimale Vorlauftemperatur" in r["why"]
+    cold = [{"ta": 1 - i % 3, "gap": 4.0, "need": 55.0} for i in range(8)]
+    f = {"bad": {"sure": True, "kind": "heizkoerper", "gap": 4.0, "ds": 0.15, "n": 8, "days": 3, "points": cold}}
+    r = L.curve_from_flow(f, 1.4, {"bad": "Bad"})
+    assert r["action"] == "up" and r["to"] > 1.4 and "min_flow" not in r

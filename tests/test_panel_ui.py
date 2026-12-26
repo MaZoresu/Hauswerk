@@ -5104,3 +5104,26 @@ def test_wachwerk_aufklappen_und_zuklappen(browser, server, size):
         p.wait(300)
         assert p.has(f'.mc-calm[data-k="{k}"]'), k
     page.close()
+
+
+def test_heizkurve_vaillant_richtwerte(panel):
+    """Beispielkurven nach Vaillant-Richtwerten (älteres Haus / gut gedämmt), Hinweis zur minimalen Vorlauftemperatur."""
+    p = panel
+    p.view("boiler")
+    p.wait(800)
+    p.js(f"{EL}._openPop('bcurve')")
+    p.wait(500)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Vaillant-Richtwert Heizkörper, älteres Haus (Steilheit 1,5, mind. 30 °C)" in txt, txt[:600]
+    c = p.js(f"(() => {{ const c = {EL}._bCurves(); return [c.example(0), c.example(15), c.exFbh(0)]; }})()")
+    assert abs(c[0] - (21 + 1.5 * 2.3 * 21 ** 0.788)) < 0.1 and c[1] >= 30 and c[2] > 20
+    p.js(f"{EL}._closePop()")
+    p.js(f"() => {{ {EL}._data.settings.curve_house = 'new'; }}")
+    assert p.js(f"{EL}._bCurves().k") == 1.1
+    p.js(f"() => {{ {EL}._data.settings.curve_house = 'old'; }}")
+    p.js(f"{EL}._openPop('badvice')")
+    p.wait(400)
+    adv = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    if p.js(f"{EL}._bCurves().minFlow") < 25:
+        assert "Minimale Vorlauftemperatur" in adv and "empfiehlt Vaillant" in adv, adv[:800]
+    p.js(f"{EL}._closePop()")

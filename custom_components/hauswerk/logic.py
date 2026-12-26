@@ -2050,6 +2050,18 @@ def curve_from_flow(flow: dict[str, dict], steep: float | None, names: dict[str,
     if f["gap"] < 1.0:
         return {"action": "keep", "from": steep, "to": steep, "rooms": [], "room": worst,
                 "why": f"Auch {names.get(worst, worst)} kommt mit ganz offenem Ventil auf sein Soll – mehr Vorlauf ist nicht nötig."}
+    # Vaillant-Faustregel: fehlt Vorlauf nur bei mildem Wetter (ab 8 °C), bei Frost aber nicht → minimale Vorlauftemperatur statt Steilheit
+    pts = f.get("points") or []
+    mild = [p for p in pts if p["ta"] >= 8]
+    cold = [p for p in pts if p["ta"] <= 3]
+    gm = [p for p in mild if p["gap"] >= 2]
+    gc = [p for p in cold if p["gap"] >= 2]
+    if len(mild) >= 3 and len(gm) >= max(3, len(mild) * 0.5) and len(gc) < max(2, len(cold) * 0.3):
+        want = min(40, int(-(-max(p["need"] for p in gm) // 1)))
+        nm0 = names.get(worst, worst)
+        return {"action": "keep", "from": steep, "to": steep, "rooms": [worst], "room": worst, "gap": f["gap"], "min_flow": want,
+                "why": f"{nm0} fehlt nur bei mildem Wetter (ab 8 °C außen) Vorlauf, bei Frost reicht die Kurve. Nach Vaillant die Steilheit "
+                       f"lassen und die minimale Vorlauftemperatur auf etwa {want} °C anheben."}
     others = sorted((x["gap"] for r, x in sure.items() if r != worst), reverse=True)
     lonely = f["gap"] >= 4 and (not others or others[0] < 1.0)
     to = round(min(hi, steep + min(0.3, max(0.05, round(f["ds"] / 0.05) * 0.05))), 2)

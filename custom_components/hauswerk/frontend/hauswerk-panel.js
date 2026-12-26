@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.171";
+const VERSION = "2026.12.172";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12631,12 +12631,13 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const minFlow = this._bNum(E.min_flow) ?? 15;
     const limit = this._bNum(E.limit_out);
     const therme = S != null && room != null ? (ta) => (limit != null && ta >= limit ? null : Math.min(85, Math.max(minFlow, room + S * 2.3 * Math.max(0, room - ta) ** 0.788))) : null;
-    const R = Number(p.curve_room ?? 21), D = Number(p.curve_design_flow ?? 55), O = Number(p.curve_design_out ?? -12), F = Number(p.curve_fbh_flow ?? 35);
-    const L = Number(p.summer_temp ?? 16);
-    const k = (D - R) / (R - O), kf = (F - R) / (R - O);
-    const example = (ta) => (ta >= L ? null : R + k * (R - ta));
-    const exFbh = (ta) => (ta >= L ? null : R + kf * (R - ta));
-    return { S, room, minFlow, limit, therme, example, exFbh, k, kf, R, D, O, F, L };
+    // Beispiel: Richtwerte aus der myVaillant-App (Kurve für 21 °C Raum) – älteres Haus bzw. gut gedämmt
+    const R = Number(p.curve_room ?? 21), L = Number(p.summer_temp ?? 16), old = (p.curve_house || "old") !== "new";
+    const k = old ? 1.5 : 1.1, kf = old ? 0.6 : 0.4, tmin = old ? 30 : 25, tminF = old ? 20 : 15;
+    const va = (st, tm) => (ta) => (ta >= L ? null : Math.max(tm, R + st * 2.3 * Math.max(0, R - ta) ** 0.788));
+    const example = va(k, tmin), exFbh = va(kf, tminF);
+    const O = -12, D = example(O), F = exFbh(O);
+    return { S, room, minFlow, limit, therme, example, exFbh, k, kf, tmin, tminF, old, R, D, O, F, L };
   }
 
   /** Stundenwerte (14 Tage) aus den Statistiken laden – im Hintergrund, alle 30 Min. neu. */
@@ -13040,8 +13041,8 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const need = series(binned(needPts.filter((p) => !p.fbh).map((p) => [p.ta, p.need])), "#a855f7", { mark: "t" }) + series(binned(needPts.filter((p) => p.fbh).map((p) => [p.ta, p.need])), "#0d9488", { mark: "t", dash: "5 3" });
     const legend = [
       c.therme ? `<span><i style="background:#f97316"></i>Therme (Steilheit ${fmt(c.S, 1)}, Raum ${fmt(c.room)} °C)</span>` : "",
-      `<span><i class="dash" style="border-color:#22c55e"></i>Beispiel Heizkörper (${fmt(c.D, 0)} °C bei ${fmt(c.O, 0)} °C ≈ Steilheit ${fmt(c.k, 1)})</span>`,
-      E.fbh_flow ? `<span><i class="dash" style="border-color:#14b8a6"></i>Beispiel Fußboden (${fmt(c.F, 0)} °C bei ${fmt(c.O, 0)} °C)</span>` : "",
+      `<span><i class="dash" style="border-color:#22c55e"></i>Vaillant-Richtwert Heizkörper, ${c.old ? "älteres Haus" : "gut gedämmt"} (Steilheit ${fmt(c.k, 1)}, mind. ${fmt(c.tmin, 0)} °C)</span>`,
+      E.fbh_flow ? `<span><i class="dash" style="border-color:#14b8a6"></i>Vaillant-Richtwert Fußboden (Steilheit ${fmt(c.kf, 1)}, mind. ${fmt(c.tminF, 0)} °C)</span>` : "",
       has(2) ? `<span><i class="dash" style="border-color:#f97316;border-top-style:dotted"></i>Vorlauf-Soll der Therme (Mittel)</span>` : "",
       has(3) ? `<span><i class="dot" style="background:#ef4444"></i>Heizkreis gemessen (Mittel, Band = übliche Spanne)</span>` : "",
       has(4) ? `<span><i class="dot" style="background:#14b8a6"></i>FBH-Vorlauf gemessen (Mittel, Band = übliche Spanne)</span>` : "",
@@ -13071,7 +13072,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       </svg></div>
       <div class="blegend">${compact ? short : legend}</div>
       ${compact ? "" : `<div class="table-wrap"><table class="btable"><thead><tr><th>Außen</th><th>Therme</th><th>Beispiel</th>${E.fbh_flow ? "<th>Bsp. FBH</th>" : ""}<th>gemessen</th>${E.fbh_flow ? "<th>FBH gem.</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="muted small">Therme: Vaillant-Heizkurve – Raumsoll + Steilheit × 2,3 × (Raumsoll − außen)^0,79 (wie in der myVaillant-App), unten begrenzt auf ${fmt(c.minFlow, 0)} °C${c.limit != null ? `, kein Bedarf ab ${fmt(c.limit, 0)} °C außen` : ""}; die Linien mit Punkten zeigen das Mittel je Grad Außentemperatur, das blasse Band die übliche Spanne (Stundenwerte der letzten 14 Tage, nur wenn die Therme heizen wollte${this._boilerHist?.busy && !pts.length ? ", wird geladen" : pts.length ? "" : " – keine Statistik"}). Beispiel: Gerade durch ${fmt(c.R, 0)} °C Raum und die Auslegung, Heizgrenze ${fmt(c.L, 0)} °C.</p>`}
+      <p class="muted small">Therme: Vaillant-Heizkurve – Raumsoll + Steilheit × 2,3 × (Raumsoll − außen)^0,79 (wie in der myVaillant-App), unten begrenzt auf ${fmt(c.minFlow, 0)} °C${c.limit != null ? `, kein Bedarf ab ${fmt(c.limit, 0)} °C außen` : ""}; die Linien mit Punkten zeigen das Mittel je Grad Außentemperatur, das blasse Band die übliche Spanne (Stundenwerte der letzten 14 Tage, nur wenn die Therme heizen wollte${this._boilerHist?.busy && !pts.length ? ", wird geladen" : pts.length ? "" : " – keine Statistik"}). Beispiel: Richtwerte aus der myVaillant-App für ${c.old ? "ein älteres" : "ein gut gedämmtes"} Haus (Kurve für ${fmt(c.R, 0)} °C Raum), Heizgrenze ${fmt(c.L, 0)} °C – umstellen unter Einstellungen › Therme & Heizkurve.</p>`}
     </section>`;
   }
 
@@ -13104,6 +13105,23 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         if (Math.abs(m) >= 3) items.push(["info", `Die gemessenen Sollwerte liegen im Schnitt ${fmt(Math.abs(m), 0)} °C ${m > 0 ? "über" : "unter"} der Formel – die Therme nutzt eine gebogene Kurve bzw. Raumaufschaltung. Maßgeblich sind die Punkte im Diagramm.`]);
       }
     }
+    // 2b. Vaillant-Faustregel aus „benötigt“: fehlt Vorlauf bei Frost → Steilheit, nur bei mildem Wetter → minimale Vorlauftemperatur
+    if (c.therme) {
+      const np = Object.values(this._flow || {}).filter((f) => f.kind !== "flaeche").flatMap((f) => f.points || []).filter((q) => q.ta != null && q.need != null && c.therme(q.ta) != null);
+      const gap = (l) => l.filter((q) => q.need - c.therme(q.ta) >= 2);
+      const cold = np.filter((q) => q.ta <= 3), mild = np.filter((q) => q.ta >= 8);
+      const gc = gap(cold), gm = gap(mild);
+      if (mild.length >= 3 && gm.length >= Math.max(3, mild.length * 0.5) && gc.length < Math.max(2, cold.length * 0.3)) {
+        const want = Math.min(40, Math.ceil(Math.max(...gm.map((q) => q.need))));
+        items.push(["warn", `Nur bei mildem Wetter (ab 8 °C außen) fehlt Vorlauf – bei Frost reicht die Kurve. Nach Vaillant: <b>minimale Vorlauftemperatur</b> anheben${c.minFlow != null ? ` (jetzt ${fmt(c.minFlow, 0)} °C, Räume brauchen bis ${fmt(want, 0)} °C)` : ""}, Steilheit lassen.`]);
+      } else if (cold.length >= 3 && gc.length >= Math.max(3, cold.length * 0.5)) {
+        items.push(["warn", `Bei Frost (bis 3 °C außen) fehlt Vorlauf – nach Vaillant die <b>Steilheit</b> erhöhen (Vorschlag unter Benötigter Vorlauf).`]);
+      }
+    }
+    // 2c. minimale Vorlauftemperatur gegen den Richtwert
+    const radRooms = this._rooms().filter((r) => r.enabled !== false && r.type !== "flaeche").length;
+    if (c.minFlow != null && radRooms && c.minFlow < 25)
+      items.push(["info", `Minimale Vorlauftemperatur ${fmt(c.minFlow, 0)} °C – für Heizkörper empfiehlt Vaillant ${c.old ? "etwa 30" : "etwa 25"} °C (Fußboden 15–20 °C). Zu niedrig wird es bei mildem Wetter in Räumen mit Heizkörpern schnell kühl; die Fußbodenheizung begrenzt ihr Mischer.`]);
     // 3. Heizkreis: Ist gegen Soll
     const vl = n("circuit_flow"), set = n("flow_set");
     if (vl != null && set != null && /heat|heiz/i.test(this._hass.states[E.state]?.state || "") && set - vl >= 8)
@@ -13909,7 +13927,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       })(),
       // Anlage
       { g: G.plant, id: "boiler", val: gap >= 1 ? `+${fmt(gap, 1)} K fehlen` : steep != null ? `Steilheit ${this._stp(steep)}` : s.boiler?.found ? "" : "keine", warn: gap >= 1, why: gap >= 1 ? `Vorlauf reicht nicht – ${fmt(gap, 1)} K fehlen` : "", icon: "mdi:water-boiler", c: "#f97316", title: "Therme & Heizkurve",
-        sum: gap >= 1 ? "Einem Raum fehlt Vorlauf – Heizwerk › Therme › Benötigter Vorlauf" : `Beispiel: ${fmt(p.curve_design_flow ?? 55, 0)} °C Vorlauf bei ${fmt(p.curve_design_out ?? -12, 0)} °C außen${s.boiler?.found ? "" : " · keine Therme gefunden"}`,
+        sum: gap >= 1 ? "Einem Raum fehlt Vorlauf – Heizwerk › Therme › Benötigter Vorlauf" : `Beispiel: Vaillant-Richtwerte, ${(p.curve_house || "old") === "new" ? "gut gedämmtes" : "älteres"} Haus${s.boiler?.found ? "" : " · keine Therme gefunden"}`,
         words: "therme vaillant heizkurve steilheit vorlauf rücklauf fußbodenheizung fbh heizkreis auslegung" },
       { g: G.plant, id: "heatmeter", val: p.heat_meter ? "gewählt" : "automatisch", icon: "mdi:meter-gas-outline", c: "#f97316", title: "Gaszähler für den Bericht",
         sum: p.heat_meter ? `${this._entityName(p.heat_meter)} · ${fmt(p.gas_factor ?? 10.3, 1)} kWh je m³` : "Energie-Dashboard bzw. erster Gaszähler",
@@ -15483,12 +15501,10 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           .filter(([k]) => E[k]).map(([k, l]) => `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:#16a34a"></ha-icon><span class="grow"><b>${l}</b><small>${esc(E[k])} · ${esc(this._hass.states[E[k]]?.state ?? "–")}</small></span></div>`).join("");
         return {
           icon: "mdi:water-boiler", c: "#f97316", title: "Therme & Heizkurve", sub: "Heizwerk › Therme",
-          body: `${head("mdi:chart-bell-curve-cumulative", "Beispiel-Heizkurve (Auslegung)")}
-            <label class="field narrow"><span><ha-icon icon="mdi:radiator"></ha-icon> Vorlauf Heizkörper bei Normaußentemperatur</span>${minutes("curve_design_flow", 55, 25, 80, 1, "°C")}</label>
-            <label class="field narrow"><span><ha-icon icon="mdi:heating-coil"></ha-icon> Vorlauf Fußbodenheizung bei Normaußentemperatur</span>${minutes("curve_fbh_flow", 35, 25, 55, 1, "°C")}</label>
-            <label class="field narrow"><span><ha-icon icon="mdi:snowflake-thermometer"></ha-icon> Normaußentemperatur (Leipzig ca. −12 °C)</span>${minutes("curve_design_out", -12, -25, 0, 1, "°C")}</label>
-            <label class="field narrow"><span><ha-icon icon="mdi:home-thermometer-outline"></ha-icon> Raumtemperatur der Kurve</span>${minutes("curve_room", 21, 16, 25, 0.5, "°C")}</label>
-            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Faustwerte: Heizkörper im Bestand 55–65 °C, gedämmt 45–55 °C; Fußbodenheizung 30–35 °C. Heizgrenze kommt aus Heizwerk › Saison.</p>
+          body: `${head("mdi:chart-bell-curve-cumulative", "Beispiel-Heizkurve (Vaillant-Richtwerte)")}
+            <div class="segs">${[["old", "Älteres Haus"], ["new", "Gut gedämmt"]].map(([v, l]) => `<button class="seg ${(p.curve_house || "old") === v ? "on" : ""}" data-action="set-seg" data-key="curve_house" data-v="${v}" ${dis}>${l}</button>`).join("")}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Richtwerte aus der myVaillant-App: Heizkörper ${(p.curve_house || "old") === "new" ? "Steilheit ~1,1, mind. 25 °C" : "Steilheit ~1,5, mind. 30 °C"} · Fußboden ${(p.curve_house || "old") === "new" ? "Steilheit ~0,4, mind. 15 °C" : "Steilheit ~0,6, mind. 20 °C"}. Bei Frost zu kalt → Steilheit erhöhen; nur bei mildem Wetter zu kalt → minimale Vorlauftemperatur erhöhen. Heizgrenze kommt aus Heizwerk › Saison.</p>
+            <label class="field narrow"><span><ha-icon icon="mdi:home-thermometer-outline"></ha-icon> Raumtemperatur der Beispielkurve</span>${minutes("curve_room", 21, 16, 25, 0.5, "°C")}</label>
             ${head("mdi:thermometer-lines", "Fühler")}
             ${pk("circuit_flow", "Heizkreis Vorlauf", "mdi:thermometer-chevron-up")}${pk("circuit_return", "Heizkreis Rücklauf", "mdi:thermometer-chevron-down")}
             ${pk("fbh_flow", "Vorlauf Fußbodenheizung", "mdi:thermometer-chevron-up")}${pk("fbh_return", "Rücklauf Fußbodenheizung", "mdi:thermometer-chevron-down")}

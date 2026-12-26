@@ -659,6 +659,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("curve_design_out"): vol.All(vol.Coerce(float), vol.Range(min=-25, max=0)),
         vol.Optional("curve_room"): vol.All(vol.Coerce(float), vol.Range(min=16, max=25)),
         vol.Optional("curve_fbh_flow"): vol.All(vol.Coerce(float), vol.Range(min=25, max=55)),
+        vol.Optional("curve_house"): vol.In(["old", "new"]),
         **{vol.Optional(f"boiler_{k}"): _opt(vol.All(str, vol.Match(r"^sensor\.[a-z0-9_]+$"))) for k in ("circuit_flow", "circuit_return", "fbh_flow", "fbh_return")},
         vol.Optional("demand_action"): vol.In(["lower", "off"]),
         vol.Optional("demand_low"): vol.All(vol.Coerce(float), vol.Range(min=5, max=25)),

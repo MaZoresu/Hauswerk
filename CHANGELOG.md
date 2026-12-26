@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.172 – 26. Dezember 2026
+
+### Heizkurve nach den Vaillant-Richtwerten
+- **Beispielkurven** in der Heizkurve folgen jetzt den Richtwerten aus der myVaillant-App (gleiche gebogene Kurve, für 21 °C Raum): **älteres Haus** Heizkörper Steilheit 1,5 / mind. 30 °C, Fußboden 0,6 / mind. 20 °C; **gut gedämmt** Heizkörper 1,1 / mind. 25 °C, Fußboden 0,4 / mind. 15 °C. Umschalten unter Einstellungen › Therme & Heizkurve (ersetzt die Felder zur Auslegung).
+- **Vaillant-Faustregel im Abgleich und im Vorschlag:** Fehlt den Heizkörper-Räumen nur bei mildem Wetter (ab 8 °C außen) Vorlauf, bei Frost aber nicht, schlägt Hauswerk vor, die **minimale Vorlauftemperatur** anzuheben (mit Zielwert) – nicht die Steilheit. Fehlt er bei Frost, bleibt es beim Vorschlag zur Steilheit.
+- **Hinweis zur minimalen Vorlauftemperatur:** Liegt sie unter 25 °C und gibt es Räume mit Heizkörpern, nennt der Abgleich den Vaillant-Richtwert (25–30 °C, Fußboden 15–20 °C).
+
 ## 2026.12.171 – 26. Dezember 2026
 
 ### Heizkurve wie in der myVaillant-App
