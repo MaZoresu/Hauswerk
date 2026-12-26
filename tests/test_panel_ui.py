@@ -3615,7 +3615,7 @@ def test_tablet_modulleiste_passt(tablet):
 
 
 def test_tablet_wachwerk_spalten(tablet):
-    """Wand-Tablet Wachwerk: feste Spalten – Schutz & System · Draußen · Garten-Wache & Heute; Pollen ohne Belastung ausgeblendet."""
+    """Wand-Tablet Wachwerk: feste Spalten – Schutz & System · Draußen sichern & Klingel · Garten-Wache, Wetter & Heute; Pollen ohne Belastung ausgeblendet."""
     p = tablet
     p.view("security")
     p.wait(600)
@@ -3623,8 +3623,8 @@ def test_tablet_wachwerk_spalten(tablet):
     assert len(cols) == 3, cols
     assert cols[0][:3] == ["Alarmanlage", "Türen & Tore", "Melder"], cols
     assert "Haus-Technik" in cols[0] and "Sicherheits-Check" in cols[0], cols
-    assert "Wetter & Draußen" in cols[1] and "Klingel" in cols[1] and "Garten-Wache" not in cols[1], cols
-    assert cols[2][0] == "Garten-Wache" and "Heute" in cols[2] and "Haus-Technik" not in cols[2], cols
+    assert "Klingel" in cols[1] and "Wetter & Draußen" not in cols[1] and "Garten-Wache" not in cols[1], cols
+    assert "Garten-Wache" in cols[2] and "Wetter & Draußen" in cols[2] and cols[2][-1] == "Heute" and "Haus-Technik" not in cols[2], cols
 
 
 
@@ -5014,3 +5014,29 @@ def test_briefing_morgens_und_abends(panel):
     assert p.js(f"{EL}._settings.hd_eve_blocks") == ["open", "tomorrow", "e_energy", "e_heat"]
     assert "Gesaugt" not in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
+
+
+def test_tablet_ansichten_abgestimmt(tablet):
+    """Tablet 1280 × 800: Protokoll zweispaltig, Therme/Netzwerk/Wartung dreispaltig, Wartung höchstens 4 je Liste, Rollwerk 4 je Reihe."""
+    p = tablet
+    p.view("log")
+    p.wait(500)
+    assert p.has(".lg-wall-g > .lg-f") and p.has(".lg-wall-g > .lg-r #log-list") and not p.has("#main .back")
+    p.view("boiler")
+    p.wait(500)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-boil-g > *').length") == 3
+    p.view("network")
+    p.wait(500)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-ww3.mc-cols > .mc-col').length") == 3
+    p.view("maint")
+    p.wait(500)
+    assert p.has(".mc-mt2.mc-mt3")
+    due = p.js(f"{EL}.shadowRoot.querySelectorAll('#mc-mt-due .mrow, #mc-mt-due .mc-mt-row, #mc-mt-due > :not(.mc-ch):not(.mc-mt-more)').length")
+    if p.has("#mc-mt-due [data-action='mt-all']"):
+        assert due <= 4
+        p.click("#mc-mt-due [data-action='mt-all']")
+        p.wait(300)
+        assert "weniger zeigen" in p.js(f"{EL}.shadowRoot.querySelector('#mc-mt-due').innerText")
+    p.view("printams")
+    p.wait(500)
+    assert "Jede Bambu-Spule" not in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText") and p.has("[data-pop='dwspinfo']")

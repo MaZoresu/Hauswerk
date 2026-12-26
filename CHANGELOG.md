@@ -2,6 +2,19 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.165 – 26. Dezember 2026
+
+### Wand-Tablet (1280 × 800): alle Ansichten durchgesehen und angepasst
+- **Protokoll:** war am Tablet verrutscht (Liste halb außerhalb) – jetzt links Kopf, Filter und Suche (bleibt stehen), rechts die Liste.
+- **Heizwerk › Therme:** drei Spalten – Anlage & Wächter · Abgleich & benötigter Vorlauf · Heizkurve & Probelauf; Grafik größer, lange Erklärtexte am Tablet ausgeblendet.
+- **Wachwerk › Sicherheit:** Spalte 2 Draußen sichern & Klingel, Spalte 3 Garten-Wache, Wetter & Draußen und Heute (Spalte 1 unverändert).
+- **Netzwerk › Übersicht:** drei Spalten – Zu tun & Bildschirmzeit · Funk & Mesh · NAS.
+- **Wartung:** drei Spalten – Tickets & Gerätezustand · Fällig · Updates, Demnächst, Später, Kosten; je Liste höchstens 4 Einträge, Rest über „alle zeigen“.
+- **Einstellungen:** drei Spalten statt zwei.
+- **Rollwerk:** ab 4 Rollläden 4 Kacheln je Reihe.
+- **Druckwerk › Filament:** Erklärtext zu den Spulen hinter ⓘ, „Spule ins Lager“ wieder sichtbar.
+- Therme, Wachwerk und Protokoll scrollen, falls mit echten Daten doch mehr da ist, statt abzuschneiden.
+
 ## 2026.12.164 – 26. Dezember 2026
 
 ### Berichte: Putzwerk und Druckwerk wieder in den Modulen, ohne Kopfzeile, am Tablet sofort sichtbar
