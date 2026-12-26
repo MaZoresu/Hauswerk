@@ -5000,3 +5000,24 @@ def test_berichte_eigener_bereich(panel):
     p.view("printhist")
     chips = p.js(f"{EL}.shadowRoot.getElementById('chips').innerText")
     assert "Putzwerk" in chips and "Druckwerk" in chips
+
+
+def test_briefing_morgens_und_abends(panel):
+    """Briefing-Fenster: Reiter Morgens/Abends, „Nur wenn es etwas gibt“, Abend-Rückblick mit eigenen Bausteinen und Vorschau."""
+    p = panel
+    p.view("house")
+    p.js(f"{EL}._openPop('brief')")
+    p.wait(500)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Morgens" in txt and "Abends" in txt and "Nur wenn es etwas gibt" in txt
+    p.click('#pop [data-action="brief-mode"][data-v="1"]')
+    p.wait(500)
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    for w in ("Abend-Rückblick", "Rückblick senden", "Noch offen", "Erledigt heute", "Gelber Sack", "Nur wenn es etwas gibt"):
+        assert w in txt, (w, txt)
+    assert any(m["type"] == "hauswerk/dienste/brief" and m.get("eve") for m in p.sent())
+    p.click('#pop [data-action="brief-block"][data-k="done"]')
+    p.wait(400)
+    assert p.js(f"{EL}._settings.hd_eve_blocks") == ["open", "tomorrow", "e_energy", "e_heat"]
+    assert "Gesaugt" not in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")

@@ -608,6 +608,15 @@ const hass = {
         { key: "clean", icon: "mdi:robot-vacuum", c: "#14b8a6", title: "Saugen", big: "1.940 m²", small: "gesaugt", sub: ["58 Fahrten · 41 Std."] },
         { key: "maint", icon: "mdi:wrench-check-outline", c: "#64748b", title: "Wartung", big: "14 erledigt", small: "240 €", sub: ["Rauchmelder testen, Filter wechseln"] }] }; }
     if (msg.type === "hauswerk/dienste/brief") {
+      if (msg.eve) {
+        const E = { open: "🚪", tomorrow: "📅", e_energy: "⚡", e_heat: "🔥", done: "✅" };
+        const all = [["open", 1, "Fenster noch offen: Bad"], ["tomorrow", 1, "Morgen Müllabfuhr: Gelber Sack – heute Abend rausstellen"], ["tomorrow", 2, "Wetter morgen: Bewölkt, −3 bis 4 °C, Frost bis −3 °C – Auto abdecken, Glätte"],
+          ["e_energy", 2, "3,4 kWh Sonne, 9,8 kWh aus dem Netz, ca. 3,10 € Netzstrom – 26 % selbst erzeugt"], ["e_heat", 2, "18,5 Std. geheizt (alle Räume), 6× Fenster geöffnet"], ["done", 2, "Gesaugt: Küche, Flur"], ["done", 2, "Gedruckt: Gridfinity Base"]];
+        const on = msg.blocks || Object.keys(E);
+        const lines = all.filter((l) => on.includes(l[0])).map(([b, prio, text]) => ({ b, prio, text, icon: E[b] }));
+        return { title: `Guten Abend – Rückblick ${new Date().toLocaleDateString("de-DE", { weekday: "long" })}`, eve: true, lines: lines.slice(0, 8), more: Math.max(0, lines.length - 8), all: lines,
+          skipped: {}, quiet: !lines.some((l) => l.prio < 2), text: "", how: msg.send ? "Probe gesendet an Pixel 8" : undefined };
+      }
       const B = { warn: "⚠️", weather: "🌤️", cal: "📅", heat: "🔥", energy: "⚡", waste: "🗑️", garden: "🌱", clean: "🧹", tech: "🖥️" };
       const all = [["warn", 0, "Amtliche Warnung vor Sturmböen"], ["heat", 1, "Lüften: Gästebad Erdgeschoss"], ["energy", 1, "Trockner fertig – ausräumen"],
         ["weather", 2, "Bewölkt, −1 bis 5 °C, ab 15 Uhr Regen, Glätte möglich"], ["cal", 2, "Termine: 09:30 Zahnarzt Jule, 15:00 Training"],

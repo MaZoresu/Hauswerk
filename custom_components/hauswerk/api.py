@@ -537,6 +537,11 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("hd_brief_time_we"): _opt(_hm),
         vol.Optional("hd_brief_blocks"): vol.All([vol.In(["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"])], vol.Length(max=12)),
         vol.Optional("hd_brief_vacation"): bool,
+        vol.Optional("hd_brief_quiet"): bool,
+        vol.Optional("hd_eve"): bool,
+        vol.Optional("hd_eve_time"): _hm,
+        vol.Optional("hd_eve_blocks"): vol.All([vol.In(["open", "tomorrow", "e_energy", "e_heat", "done"])], vol.Length(max=8)),
+        vol.Optional("hd_eve_quiet"): bool,
         vol.Optional("hd_updates"): bool,
         vol.Optional("hd_updates_backup"): bool,
         vol.Optional("hd_updates_time"): _hm,
@@ -1171,8 +1176,9 @@ async def ws_tagesplan_skip(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], tagesplan.build(hass))
 
 
-@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/brief", vol.Optional("send", default=False): bool,
-                                  vol.Optional("blocks"): vol.All([vol.In(["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"])], vol.Length(max=12))})
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/dienste/brief", vol.Optional("send", default=False): bool, vol.Optional("eve", default=False): bool,
+                                  vol.Optional("blocks"): vol.All([vol.In(["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech",
+                                                                           "open", "tomorrow", "e_energy", "e_heat", "done"])], vol.Length(max=14))})
 @require_editor
 @websocket_api.async_response
 async def ws_brief(hass: HomeAssistant, connection, msg) -> None:
@@ -1180,9 +1186,9 @@ async def ws_brief(hass: HomeAssistant, connection, msg) -> None:
     hd = _hd(hass)
     if hd is None:
         return _not_ready(connection, msg)
-    rep = await hd.briefing().async_build(msg.get("blocks"))
+    rep = await hd.briefing().async_build(msg.get("blocks"), eve=msg["eve"])
     if msg["send"]:
-        rep["how"] = hd.brief_send(rep, key=f"brief:test:{dt_util.utcnow().timestamp():.0f}", test=True)
+        rep["how"] = hd.brief_send(rep, key=f"{'eve' if msg['eve'] else 'brief'}:test:{dt_util.utcnow().timestamp():.0f}", test=True)
     connection.send_result(msg["id"], rep)
 
 

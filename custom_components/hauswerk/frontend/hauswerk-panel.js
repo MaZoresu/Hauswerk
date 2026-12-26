@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.162";
+const VERSION = "2026.12.163";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -179,7 +179,7 @@ const NK_KINDS = [
   { k: "maint", g: "Hauswerk", icon: "mdi:wrench-clock", c: "#14b8a6", title: "Wartung fällig", def: "log", ex: ["Wartung fällig", "Rauchmelder testen"], text: "Eine Aufgabe unter Hauswerk › Wartung ist fällig – steht immer unter der Glocke." },
   { k: "weekly", g: "Hauswerk", icon: "mdi:newspaper-variant-outline", c: "#14b8a6", title: "Wochenbericht", def: "normal", ex: ["Wochenbericht", "🔥 Heizwerk: 84 Std. geheizt · 💡 Lichtwerk: 46 Std. Licht"], text: "Einmal pro Woche das Wichtigste aus allen Modulen (Hauswerk › Wochenbericht)." },
   { k: "radio", g: "Netzwerk", icon: "mdi:access-point-network", c: "#64748b", title: "Funk-Wächter", def: "normal", ex: ["Funk fast am Limit: HmIP-CCU3 85 %", "Befehle können verloren gehen. Am meisten funkt: Heizung Bad"], text: "Homematic: Zentrale fast voll oder voll, Funkstörung, Gerät am Funk-Limit, Funk-Gerät antwortet nicht (Netzwerk › Funk-Wächter)." },
-  { k: "brief", g: "Hauswerk", icon: "mdi:weather-sunset-up", c: "#14b8a6", title: "Morgen-Briefing", def: "normal", ex: ["Guten Morgen – Sonntag, 13. Dez.", "🌤️ Bewölkt, 1 bis 5 °C · 🗑️ Heute Müllabfuhr: Papier"], text: "Einmal am Morgen das, was heute im Haus wichtig ist – aus allen Modulen (Hauswerk › Morgen-Briefing). Kommt zur gewählten Uhrzeit auch in der Ruhezeit." },
+  { k: "brief", g: "Hauswerk", icon: "mdi:weather-sunset-up", c: "#14b8a6", title: "Briefing morgens & abends", def: "normal", ex: ["Guten Morgen – Sonntag, 13. Dez.", "🌤️ Bewölkt, 1 bis 5 °C · 🗑️ Heute Müllabfuhr: Papier"], text: "Einmal am Morgen das, was heute im Haus wichtig ist – aus allen Modulen (Hauswerk › Morgen-Briefing). Kommt zur gewählten Uhrzeit auch in der Ruhezeit." },
   { k: "updates", g: "Hauswerk", icon: "mdi:update", c: "#14b8a6", title: "Updates warten", def: "log", ex: ["3 Updates warten", "Home Assistant Core 2026.12.1, Zeitarchiv v1.11.0, Bambu Lab 2.2.0"], text: "Einmal am Tag ab der Uhrzeit unter Hauswerk › Wartung › Updates – nur, wenn neue Versionen dazugekommen sind." },
   { k: "waste", g: "Hauswerk", icon: "mdi:trash-can-outline", c: "#64748b", title: "Müllabfuhr morgen", def: "off", ex: ["Morgen Müllabfuhr", "Restabfall, Papier – Tonne heute Abend rausstellen."], text: "Am Vorabend ab der Uhrzeit unter Hauswerk › Kalender › Müllabholung, einmal je Abholtag." },
 ];
@@ -772,6 +772,8 @@ const LOCKED_OK = new Set([
   "rq-apply", "boost", "room-quick", "mc-resume", "ww-prep", "bw-busy", "rw-scene", "pw-clean", "pw-room", "pw-room-clear",
 ]);
 
+// Abend-Rückblick: Bausteine (wie briefing.EVE_BLOCKS)
+const BRIEF_EVE_BLOCKS = [["open", "🚪", "Noch offen"], ["tomorrow", "📅", "Morgen"], ["e_energy", "⚡", "Strom heute"], ["e_heat", "🔥", "Heizung heute"], ["done", "✅", "Erledigt heute"]];
 const HOUSE_POPS = ["presence", "vacation", "calendars", "weather", "notify", "radio", "access", "look", "maint", "brief", "weekly", "year", "updates", "autos"];
 // Kategorien des Protokolls (Filter-Chips); off = standardmäßig ausgeblendet
 const LOG_CATS = {
@@ -7538,45 +7540,60 @@ class HauswerkPanel extends HTMLElement {
           foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
       }
       case "brief": {
-        const BL = [["warn", "⚠️", "Warnungen & Nacht"], ["weather", "🌤️", "Wetter"], ["cal", "📅", "Termine"], ["heat", "🔥", "Heizung & Fenster"], ["energy", "⚡", "Strom & Geräte"],
-          ["waste", "🗑️", "Müll & Wartung"], ["garden", "🌱", "Garten"], ["clean", "🧹", "Putzen"], ["tech", "🖥️", "Drucker & Netzwerk"]];
-        const on = new Set(p.hd_brief_blocks || BL.map((b) => b[0]));
         const d = this._pop?.draft || {};
-        const key = [...on].sort().join(",");
+        // Morgens: Briefing für den Tag · Abends: Rückblick auf den Tag und Blick auf morgen
+        const eve = !!d.eve;
+        const BL = eve ? BRIEF_EVE_BLOCKS : [["warn", "⚠️", "Warnungen & Nacht"], ["weather", "🌤️", "Wetter"], ["cal", "📅", "Termine"], ["heat", "🔥", "Heizung & Fenster"], ["energy", "⚡", "Strom & Geräte"],
+          ["waste", "🗑️", "Müll & Wartung"], ["garden", "🌱", "Garten"], ["clean", "🧹", "Putzen"], ["tech", "🖥️", "Drucker & Netzwerk"]];
+        const on = new Set((eve ? p.hd_eve_blocks : p.hd_brief_blocks) || BL.map((b) => b[0]));
+        const key = `${eve ? "eve:" : ""}${[...on].sort().join(",")}`;
         if ((!d.brief || d.briefKey !== key) && !d.briefBusy) this._briefLoad(key);
         const rep = d.brief;
         const skip = rep?.skipped || {};
         const chans = this._channels(this._nkUsed(p)).filter((c) => c.ok && (["App", "Home Assistant", "Pushover", "Telegram", "E-Mail"].includes(c.group) || this._nkUsed(p).includes(c.id)));
         if (p.notify_channels == null) p.notify_channels = [...(p.notify_targets || []).map((t) => `svc:${t}`), ...(p.notify_ha ? ["ha"] : [])];
         const mine = new Set(["off", "log"].includes(p.notify_brief) ? [] : this._nkChannels("brief", p));
-        const last = hd.brief_last;
+        const last = eve ? hd.eve_last : hd.brief_last;
         const when = (iso) => { const t = new Date(iso); const today = t.toDateString() === new Date().toDateString();
           return `${today ? "heute" : t.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} ${t.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`; };
         const prev = rep ? `<div class="br-prev">
             <div class="br-ph"><ha-icon icon="mdi:cellphone-message"></ha-icon><b>${esc(rep.title)}</b></div>
-            ${rep.lines.length ? rep.lines.map((l) => `<p class="br-l p${l.prio}"><span>${l.icon}</span>${esc(l.text)}</p>`).join("") : `<p class="br-l"><span>✨</span>Alles ruhig im Haus – nichts Besonderes heute.</p>`}
-            ${rep.more ? `<p class="br-more">+${rep.more} weitere in Hauswerk</p>` : ""}</div>`
-          : `<div class="br-prev busy"><div class="spinner"></div><small>Hauswerk stellt das Briefing für heute zusammen …</small></div>`;
+            ${rep.lines.length ? rep.lines.map((l) => `<p class="br-l p${l.prio}"><span>${l.icon}</span>${esc(l.text)}</p>`).join("") : `<p class="br-l"><span>✨</span>${eve ? "Ein ruhiger Tag – nichts offen, morgen nichts Besonderes." : "Alles ruhig im Haus – nichts Besonderes heute."}</p>`}
+            ${rep.more ? `<p class="br-more">+${rep.more} weitere in Hauswerk</p>` : ""}
+            ${rep.quiet && ((eve && p.hd_eve_quiet) || (!eve && p.hd_brief_quiet)) ? `<p class="br-more">Heute nur Info-Zeilen – wird mit „Nur wenn es etwas gibt“ nicht gesendet.</p>` : ""}</div>`
+          : `<div class="br-prev busy"><div class="spinner"></div><small>Hauswerk stellt ${eve ? "den Rückblick" : "das Briefing für heute"} zusammen …</small></div>`;
+        const tabs = `<div class="segs br-mode"><button class="seg ${eve ? "" : "on"}" data-action="brief-mode" data-v="0"><ha-icon icon="mdi:weather-sunset-up"></ha-icon>Morgens${p.hd_brief ? " · an" : ""}</button><button class="seg ${eve ? "on" : ""}" data-action="brief-mode" data-v="1"><ha-icon icon="mdi:weather-night"></ha-icon>Abends${p.hd_eve ? " · an" : ""}</button></div>`;
+        const blocksHtml = `${head("mdi:puzzle-outline", "Bausteine")}
+            <div class="br-blocks">${BL.map(([k, ic, n]) => { const why = on.has(k) && rep ? skip[k] : null;
+              return `<button class="br-b ${on.has(k) ? "on" : ""} ${why ? "idle" : ""}" data-action="brief-block" data-k="${k}" data-eve="${eve ? 1 : 0}" ${dis} title="${esc(why ? `heute nicht dabei: ${why}` : n)}"><span>${ic}</span><b>${esc(n)}</b>${why ? `<small>${esc(why)}</small>` : ""}</button>`; }).join("")}</div>
+            <p class="muted small">Ein Baustein ohne Neuigkeiten fällt einfach weg – der Grund steht klein darunter.</p>`;
+        const chHtml = `${head("mdi:send-outline", "Senden an")}
+            <div class="br-ch">${chans.length ? chans.map((c) => `<button class="pill ${mine.has(c.id) ? "on" : ""}" data-action="nk-cell" data-k="brief" data-ch="${esc(c.id)}" ${dis}><ha-icon icon="${NK_GICON[c.group] || "mdi:bell-outline"}"></ha-icon>${esc(c.label)}</button>`).join("")
+              : `<p class="muted small">Noch kein Kanal – unter Benachrichtigungen einrichten.</p>`}</div>
+            <p class="muted small">Morgens und abends gehen an dieselben Empfänger.</p>`;
+        const prevHtml = `${head("mdi:eye-outline", eve ? "So sähe es heute Abend aus" : "So sähe es heute aus")}
+            ${prev}
+            ${last ? `<p class="muted small br-last"><ha-icon icon="mdi:history"></ha-icon>Zuletzt ${last.test ? "als Probe " : ""}${esc(when(last.at))} · ${esc(last.how)}</p>` : ""}`;
+        const foot = `<button class="secondary br-send" data-action="brief-send" ${this._admin ? "" : "disabled"}><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Probe senden</button><span class="grow"></span>${this._admin ? `<button class="primary" data-action="pop-save"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button>` : ""}`;
+        if (eve) return { icon: "mdi:weather-night", c: "#6366f1", title: "Abend-Rückblick", sub: "Hauswerk · der Tag im Haus und morgen",
+          body: `${tabs}<div class="wxrows">${this._setRow("hdev", "Rückblick senden", "jeden Abend: was offen ist, was morgen ansteht, wie der Tag war", sw("hd_eve"), "Noch offene Fenster, Türen und Tore; morgen Müll (heute rausstellen), Termine und Wetter (Frost, Sturm); Strom heute mit Sonne, Netz und Kosten; Heizstunden; was gesaugt, gemäht und gedruckt wurde – höchstens 8 Zeilen, Offenes zuerst.")}</div>
+            <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Uhrzeit</span><input type="time" data-set="hd_eve_time" value="${esc(p.hd_eve_time || "21:00")}" ${dis}></label>
+            ${blocksHtml}
+            <div class="wxrows">${this._setRow("hdevq", "Nur wenn es etwas gibt", "kein Rückblick, wenn nichts offen ist und morgen nichts ansteht", sw("hd_eve_quiet"), "Zahlen (Strom, Heizung, Erledigtes) allein lösen keinen Rückblick aus – nur offene Fenster/Tore, Müll morgen, Geburtstage, Frost oder Sturm. Ausgelassenes steht im Protokoll.")}
+              ${this._setRow("hdbrv", "Im Urlaub pausieren", "nichts senden, solange Urlaub ist", sw("hd_brief_vacation"), "Gilt morgens und abends.")}</div>
+            ${chHtml}${prevHtml}`, foot };
         return { icon: "mdi:weather-sunset-up", c: "#14b8a6", title: "Morgen-Briefing", sub: "Hauswerk · eine Nachricht am Morgen",
-          body: `<div class="wxrows">${this._setRow("hdbr", "Briefing senden", "jeden Morgen das, was heute wichtig ist", sw("hd_brief"), "Warnungen und was nachts war, Wetter, Termine, offene Fenster und Lüften, Sonnenstrom und Geräte, Müll und Wartung, Garten, Putzen und Technik – höchstens 6 Zeilen, das Wichtigste zuerst. Kommt zur gewählten Uhrzeit, auch in der Ruhezeit der Benachrichtigungen.")}</div>
+          body: `${tabs}<div class="wxrows">${this._setRow("hdbr", "Briefing senden", "jeden Morgen das, was heute wichtig ist", sw("hd_brief"), "Warnungen und was nachts war, Wetter, Termine, offene Fenster und Lüften, Sonnenstrom und Geräte, Müll und Wartung, Garten, Putzen und Technik – höchstens 6 Zeilen, das Wichtigste zuerst. Kommt zur gewählten Uhrzeit, auch in der Ruhezeit der Benachrichtigungen.")}</div>
             <div class="br-times">
               <label class="field narrow"><span><ha-icon icon="mdi:clock-outline"></ha-icon> Werktags</span><input type="time" data-set="hd_brief_time" value="${esc(p.hd_brief_time || "06:30")}" ${dis}></label>
               ${p.hd_brief_time_we ? `<label class="field narrow"><span><ha-icon icon="mdi:sofa-outline"></ha-icon> Wochenende</span><input type="time" data-set="hd_brief_time_we" value="${esc(p.hd_brief_time_we)}" ${dis}></label>
                 <button class="link" data-action="brief-we" data-v="" ${dis}><ha-icon icon="mdi:close"></ha-icon>wie werktags</button>`
                 : `<button class="link" data-action="brief-we" data-v="08:00" ${dis}><ha-icon icon="mdi:sofa-outline"></ha-icon>Am Wochenende später</button>`}
             </div>
-            ${head("mdi:puzzle-outline", "Bausteine")}
-            <div class="br-blocks">${BL.map(([k, ic, n]) => { const why = on.has(k) && rep ? skip[k] : null;
-              return `<button class="br-b ${on.has(k) ? "on" : ""} ${why ? "idle" : ""}" data-action="brief-block" data-k="${k}" ${dis} title="${esc(why ? `heute nicht dabei: ${why}` : n)}"><span>${ic}</span><b>${esc(n)}</b>${why ? `<small>${esc(why)}</small>` : ""}</button>`; }).join("")}</div>
-            <p class="muted small">Ein Baustein ohne Neuigkeiten fällt einfach weg – der Grund steht klein darunter.</p>
-            ${head("mdi:send-outline", "Senden an")}
-            <div class="br-ch">${chans.length ? chans.map((c) => `<button class="pill ${mine.has(c.id) ? "on" : ""}" data-action="nk-cell" data-k="brief" data-ch="${esc(c.id)}" ${dis}><ha-icon icon="${NK_GICON[c.group] || "mdi:bell-outline"}"></ha-icon>${esc(c.label)}</button>`).join("")
-              : `<p class="muted small">Noch kein Kanal – unter Benachrichtigungen einrichten.</p>`}</div>
-            <div class="wxrows">${this._setRow("hdbrv", "Im Urlaub pausieren", "kein Briefing, solange Urlaub ist", sw("hd_brief_vacation"), "Urlaub laut Hauswerk › Urlaub & Abwesenheit. Danach kommt es wieder von selbst.")}</div>
-            ${head("mdi:eye-outline", "So sähe es heute aus")}
-            ${prev}
-            ${last ? `<p class="muted small br-last"><ha-icon icon="mdi:history"></ha-icon>Zuletzt ${last.test ? "als Probe " : ""}${esc(when(last.at))} · ${esc(last.how)}</p>` : ""}`,
-          foot: `<button class="secondary br-send" data-action="brief-send" ${this._admin ? "" : "disabled"}><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Probe senden</button><span class="grow"></span>${this._admin ? `<button class="primary" data-action="pop-save"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button>` : `<button class="secondary" data-action="pop-close">Schließen</button>`}` };
+            ${blocksHtml}
+            <div class="wxrows">${this._setRow("hdbrq", "Nur wenn es etwas gibt", "kein Briefing, wenn heute nichts Besonderes ist", sw("hd_brief_quiet"), "Gesendet wird nur, wenn mindestens eine Warnung oder etwas zu tun dabei ist (z. B. Unwetter, Müll heute, Geburtstag, Fenster offen, Gerät fertig). Reine Info-Zeilen wie Wetter und Sonnenstrom allein lösen kein Briefing aus. Ausgelassenes steht im Protokoll.")}
+              ${this._setRow("hdbrv", "Im Urlaub pausieren", "kein Briefing, solange Urlaub ist", sw("hd_brief_vacation"), "Urlaub laut Hauswerk › Urlaub & Abwesenheit. Danach kommt es wieder von selbst.")}</div>
+            ${chHtml}${prevHtml}`, foot };
       }
       case "weekly": {
         const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -9736,7 +9753,9 @@ class HauswerkPanel extends HTMLElement {
     if (!this._pop) return;
     this._pop.draft = { ...(this._pop.draft || {}), briefBusy: true };
     try {
-      const rep = await this._ws({ type: "hauswerk/dienste/brief", send, blocks: key ? key.split(",") : [] });
+      const eve = String(key || "").startsWith("eve:");
+      const bl = String(key || "").replace(/^eve:/, "");
+      const rep = await this._ws({ type: "hauswerk/dienste/brief", send, eve, blocks: bl ? bl.split(",") : [] });
       if (this._pop?.id === "brief") this._pop.draft = { ...this._pop.draft, brief: rep, briefKey: key, briefBusy: false };
       if (send) this._toast(rep.how?.startsWith("Probe") ? "Probe gesendet" : `Nicht gesendet: ${rep.how}`);
     } catch (err) {
@@ -13731,7 +13750,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
           return s.dienste ? [
             { g: "Alltag", id: "maint", t: "oft", icon: "mdi:wrench-clock", c: "#14b8a6", title: "Wartung", sum: due.length ? `fällig: ${due.slice(0, 3).map((t) => t.name).join(", ")}${due.length > 3 ? " …" : ""}` : `${(hd.tasks || []).length} Aufgaben · nichts fällig`, val: due.length ? String(due.length) : "", warn: due.length > 0, words: "wartung fällig rauchmelder filter entlüften batterie aufgabe erinnerung" },
-            { g: "Alltag", id: "brief", icon: "mdi:weather-sunset-up", c: "#14b8a6", title: "Morgen-Briefing", sum: p.hd_brief ? `täglich ${p.hd_brief_time || "06:30"} Uhr${p.hd_brief_time_we ? ` · Wochenende ${p.hd_brief_time_we}` : ""}` : "aus – eine Nachricht am Morgen mit dem, was heute wichtig ist", val: p.hd_brief ? "an" : "aus", on: !!p.hd_brief, words: "morgen briefing guten morgen tagesüberblick zusammenfassung heute nachricht" },
+            { g: "Alltag", id: "brief", icon: "mdi:weather-sunset-up", c: "#14b8a6", title: "Briefing morgens & abends", sum: p.hd_brief || p.hd_eve ? [p.hd_brief ? `morgens ${p.hd_brief_time || "06:30"} Uhr${p.hd_brief_time_we ? ` (Wochenende ${p.hd_brief_time_we})` : ""}` : "", p.hd_eve ? `abends ${p.hd_eve_time || "21:00"} Uhr` : ""].filter(Boolean).join(" · ") : "aus – morgens was heute wichtig ist, abends Rückblick und Blick auf morgen", val: p.hd_brief || p.hd_eve ? "an" : "aus", on: !!(p.hd_brief || p.hd_eve), words: "morgen briefing guten morgen tagesüberblick zusammenfassung heute nachricht" },
             { g: "Alltag", id: "weekly", icon: "mdi:newspaper-variant-outline", c: "#14b8a6", title: "Wochenbericht", sum: p.hd_weekly !== false ? `${DAYS[Number(p.hd_weekly_day ?? 6)]} ${p.hd_weekly_time || "18:00"} Uhr` : "aus", val: p.hd_weekly !== false ? "an" : "aus", words: "wochenbericht bericht woche zusammenfassung" },
             { g: "Alltag", id: "updates", icon: "mdi:update", c: "#14b8a6", title: "Updates", sum: p.hd_updates === false ? "aus" : (hd.updates?.items || []).length ? `${hd.updates.items.length} warten · ${hd.updates.items.slice(0, 2).map((u) => u.name).join(", ")}` : "alles aktuell", val: p.hd_updates === false ? "aus" : String((hd.updates?.items || []).length || ""), warn: (hd.updates?.items || []).some((u) => u.prio), words: "update updates aktualisierung version hacs firmware add-on core backup release notes breaking" },
             { g: "Alltag", id: "year", icon: "mdi:calendar-star", c: "#14b8a6", title: "Jahresrückblick", sum: `${new Date().getFullYear()} bis heute ansehen${p.hd_yearly !== false ? " · am 1. Januar als Nachricht" : ""}`, words: "jahresrückblick jahr rückblick bilanz vorjahr heizkosten solar mähen saugen" },
@@ -18409,13 +18428,19 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         break;
       }
       case "brief-block": {
-        const all = ["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"];
-        const cur = new Set(this._settings.hd_brief_blocks || all);
+        const eve = el.dataset.eve === "1";
+        const all = eve ? BRIEF_EVE_BLOCKS.map((b) => b[0]) : ["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"];
+        const sk = eve ? "hd_eve_blocks" : "hd_brief_blocks";
+        const cur = new Set(this._settings[sk] || all);
         if (cur.has(el.dataset.k)) cur.delete(el.dataset.k); else cur.add(el.dataset.k);
-        this._settings.hd_brief_blocks = all.filter((k) => cur.has(k));
+        this._settings[sk] = all.filter((k) => cur.has(k));
         this._refreshSettings();
         break;
       }
+      case "brief-mode":
+        if (this._pop) this._pop.draft = { ...(this._pop.draft || {}), eve: el.dataset.v === "1", brief: null, briefKey: null };
+        this._renderPop();
+        break;
       case "brief-we":
         this._settings.hd_brief_time_we = el.dataset.v || null;
         this._refreshSettings();
@@ -18425,8 +18450,9 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         const old = this._data.settings;
         const diff = Object.fromEntries(Object.entries(this._settings).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(old[k] ?? null)));
         if (Object.keys(diff).length) this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: diff });
-        const on = this._settings.hd_brief_blocks || ["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"];
-        await this._briefLoad([...on].sort().join(","), true);
+        const eve = !!this._pop?.draft?.eve;
+        const on = (eve ? this._settings.hd_eve_blocks : this._settings.hd_brief_blocks) || (eve ? BRIEF_EVE_BLOCKS.map((b) => b[0]) : ["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"]);
+        await this._briefLoad(`${eve ? "eve:" : ""}${[...on].sort().join(",")}`, true);
         break;
       }
       case "weekly": {

@@ -3301,6 +3301,40 @@ def test_wachwerk_und_hausdienste(hw):
         assert not b.due_now(datetime(2026, 11, 23, 6, 30))
         how = hd.brief_send(await b.async_build(), key="brief:test", test=True)
         assert "Probe" in how or "kein Empfänger" in how
+        # Stufe 2: „Nur wenn es etwas gibt“ – nur Info-Zeilen → ausgelassen (Protokoll), sonst gesendet
+        B = importlib.import_module("hw.briefing")
+        assert B.only_info([{"prio": 2}, {"prio": 2}]) and not B.only_info([{"prio": 2}, {"prio": 1}]) and B.only_info([])
+        await hd.async_save_settings({"hd_brief": True, "hd_brief_quiet": True, "hd_brief_time_we": None}, by="Test")
+        hd._persist.pop("brief_sent", None)
+        NOW[0] = datetime(2026, 11, 23, 5, 31, tzinfo=timezone.utc)
+        orig = b.async_build
+
+        async def fake(blocks=None, eve=False):
+            r = await orig(blocks, eve)
+            r["quiet"] = True
+            return r
+        b.async_build = fake
+        n0 = gm()
+        await hd._async_brief()
+        assert gm() == n0 and "ausgelassen" in hd.status()["brief_last"]["how"]
+        assert any(e.get("title") == "Morgen-Briefing ausgelassen" for e in log.entries)
+        b.async_build = orig
+        # Abend-Rückblick: eigene Uhrzeit, einmal am Tag, Bausteine Noch offen / Morgen / Strom / Heizung / Erledigt
+        ev = await b.async_build(eve=True)
+        assert ev["title"].startswith("Guten Abend – Rückblick") and ev["eve"]
+        assert {x["k"] for x in ev["blocks"]} == {"open", "tomorrow", "e_energy", "e_heat", "done"}
+        assert ev["lines"] or ev["text"].startswith("Ein ruhiger Tag")
+        assert not b.eve_due(datetime(2026, 11, 23, 21, 0))  # aus
+        await hd.async_save_settings({"hd_eve": True, "hd_eve_time": "21:00"}, by="Test")
+        assert b.eve_due(datetime(2026, 11, 23, 21, 5)) and not b.eve_due(datetime(2026, 11, 23, 20, 59)) and not b.eve_due(datetime(2026, 11, 23, 23, 30))
+        NOW[0] = datetime(2026, 11, 23, 20, 5, tzinfo=timezone.utc)  # 21:05 Ortszeit
+        ga = lambda: sum("Guten Abend" in t for t in hass.sent())  # noqa: E731
+        n0 = ga()
+        await hd._async_eve()
+        await hd._async_eve()
+        await asyncio.sleep(0)
+        assert ga() == n0 + 1, hass.sent()
+        assert hd.status()["eve_last"]["title"].startswith("Guten Abend")
         await ww.async_stop()
         await hd.async_stop()
 
@@ -8011,6 +8045,17 @@ def test_kindersicherung_bediensperre(hw):
     log = asyncio.run(run())
     titles = [e["title"] for e in log.entries]
     assert "Kindersicherung an" in titles and "Kindersicherung aufgehoben" in titles and "Kindersicherung aus" in titles
+
+
+def test_abend_rueckblick_bausteine(hw):
+    """Abend-Rückblick: Morgen Müll (heute rausstellen) und Frost als „zu tun“, offene Fenster/Tore, Fälligkeit nach Uhrzeit."""
+    B = importlib.import_module("hw.briefing")
+    from datetime import date as _d
+    assert B.due_at(datetime(2026, 12, 26, 21, 0), "21:00", "21:00", None)
+    assert not B.due_at(datetime(2026, 12, 26, 21, 0), "21:00", "21:00", "2026-12-26")
+    assert not B.due_at(datetime(2026, 12, 26, 23, 1), "21:00", "21:00", None, late_min=120)
+    assert B.due_at(datetime(2026, 12, 26, 6, 40), "bad", "06:30", None)
+    assert B.eve_title(_d(2026, 12, 26)) == "Guten Abend – Rückblick Samstag"
 
 
 def test_briefing_geburtstage(hw):

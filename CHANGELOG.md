@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.163 – 26. Dezember 2026
+
+### Morgen-Briefing Stufe 2: Abend-Rückblick und „Nur wenn es etwas gibt“
+- **Abend-Rückblick** (eigene Uhrzeit, Standard 21:00, bis 2 Std. nachholen): der Tag im Haus und der Blick auf morgen – höchstens 8 Zeilen, Offenes zuerst. Bausteine:
+  - 🚪 **Noch offen:** Fenster (Heizwerk), Türen und Tore (Wachwerk)
+  - 📅 **Morgen:** Müllabfuhr („heute Abend rausstellen“), Termine und Geburtstage, Wetter mit Frost („Auto abdecken, Glätte“) und Sturm („Gartenmöbel sichern“)
+  - ⚡ **Strom heute:** Sonne, Netz, Einspeisung, Kosten (Preis aus dem Energie-Dashboard), Anteil selbst erzeugt
+  - 🔥 **Heizung heute:** Heizstunden, Fenster geöffnet, Räume mit langer Fensterpause
+  - ✅ **Erledigt heute:** gesaugt (Räume), gemäht, gedruckt, Geräte fertig (noch ausräumen)
+- **„Nur wenn es etwas gibt“** – getrennt für morgens und abends: Sind nur Info-Zeilen dabei (keine Warnung, nichts zu tun), wird nichts gesendet; steht im Protokoll und unter „Zuletzt“.
+- Fenster unter Einstellungen › Alltag › **Briefing morgens & abends** mit den Reitern Morgens/Abends, je eigene Bausteine, Vorschau und „Probe senden“. Gleiche Empfänger, im Urlaub beide pausiert.
+
 ## 2026.12.162 – 26. Dezember 2026
 
 ### Garagentore: zuverlässiger bei trägem Antrieb

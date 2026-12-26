@@ -1,4 +1,5 @@
-"""Morgen-Briefing: eine Nachricht am Morgen mit dem, was heute im Haus wichtig ist – aus allen Modulen.
+"""Morgen-Briefing und Abend-Rückblick: eine Nachricht am Morgen mit dem, was heute im Haus wichtig ist, und am Abend
+der Tag im Haus mit Blick auf morgen – aus allen Modulen.
 
 Jeder Baustein liefert Zeilen (Wichtigkeit, Text) oder einen Grund, warum er heute fehlt („kein Wetterdienst“).
 Zeilen werden nach Wichtigkeit sortiert (Warnungen → zu tun → Info), höchstens MAX_LINES; der Rest steht als
@@ -35,7 +36,16 @@ BLOCKS: list[tuple[str, str, str]] = [
     ("tech", "🖥️", "Drucker, Netzwerk & Updates"),
 ]
 BLOCK_KEYS = [b[0] for b in BLOCKS]
-ICON = {b[0]: b[1] for b in BLOCKS}
+# Abend-Rückblick
+EVE_BLOCKS: list[tuple[str, str, str]] = [
+    ("open", "🚪", "Noch offen"),
+    ("tomorrow", "📅", "Morgen"),
+    ("e_energy", "⚡", "Strom heute"),
+    ("e_heat", "🔥", "Heizung heute"),
+    ("done", "✅", "Erledigt heute"),
+]
+EVE_KEYS = [b[0] for b in EVE_BLOCKS]
+ICON = {b[0]: b[1] for b in BLOCKS + EVE_BLOCKS}
 
 COND = {"sunny": "Sonnig", "clear-night": "Klar", "partlycloudy": "Teils bewölkt", "cloudy": "Bewölkt", "fog": "Nebel",
         "rainy": "Regen", "pouring": "Starkregen", "snowy": "Schnee", "snowy-rainy": "Schneeregen", "hail": "Hagel",
@@ -95,6 +105,27 @@ def clean_title(title: str, kind: str) -> str:
 
 def title_for(day: date) -> str:
     return f"Guten Morgen – {WEEKDAY[day.weekday()]}, {day.day}. {MONTH[day.month - 1]}"
+
+
+def eve_title(day: date) -> str:
+    return f"Guten Abend – Rückblick {WEEKDAY[day.weekday()]}"
+
+
+def only_info(lines: list[dict[str, Any]]) -> bool:
+    """Nur Info-Zeilen (keine Warnung, nichts zu tun)? Dann darf „Nur wenn es etwas gibt“ das Briefing auslassen."""
+    return all(x.get("prio", INFO) >= INFO for x in lines)
+
+
+def due_at(now: datetime, hm: str | None, default: str, sent: str | None, late_min: int = 180) -> bool:
+    """Uhrzeit erreicht, heute noch nicht gesendet, höchstens `late_min` Minuten verspätet (Neustart)."""
+    if sent == now.date().isoformat():
+        return False
+    try:
+        h, m = (int(x) for x in str(hm or default).split(":")[:2])
+    except ValueError:
+        h, m = (int(x) for x in default.split(":"))
+    mins = now.hour * 60 + now.minute
+    return h * 60 + m <= mins < h * 60 + m + late_min
 
 
 class Briefing:
@@ -169,12 +200,13 @@ class Briefing:
             lvl = TODO
         return [(lvl, ", ".join(b for b in bits if b))]
 
-    async def _cal(self) -> list[tuple[int, str]] | str:
+    async def _cal(self, day_offset: int = 0) -> list[tuple[int, str]] | str:
         p = self.haus.settings
         cals = list(dict.fromkeys([c for c in [p.get("main_calendar"), *(p.get("calendars") or [])] if c]))
         if not cals:
             return "kein Termin-Kalender gewählt"
-        start = dt_util.start_of_local_day()
+        start = dt_util.start_of_local_day() + timedelta(days=day_offset)
+        word = "Morgen" if day_offset else "Heute"
         try:
             res = await asyncio.wait_for(self.hass.services.async_call(
                 "calendar", "get_events", {"entity_id": cals, "start_date_time": start.isoformat(), "end_date_time": (start + timedelta(days=1)).isoformat()},
@@ -201,12 +233,12 @@ class Briefing:
                     evs.append((tm or "", f"{tm} {title}" if tm else title))
         out: list[tuple[int, str]] = []
         if bdays:
-            out.append((TODO, "Heute Geburtstag: " + _names(bdays, 4)))
+            out.append((TODO, f"{word} Geburtstag: " + _names(bdays, 4)))
         if days:
-            out.append((INFO, "Heute: " + _names(days, 3)))
+            out.append((INFO, f"{word}: " + _names(days, 3)))
         if evs:
             evs.sort(key=lambda x: (x[0] != "", x[0]))  # ganztägig zuerst, dann nach Uhrzeit
-            out.append((INFO, "Termine: " + _names([x[1] for x in evs], 4)))
+            out.append((INFO, ("Termine morgen: " if day_offset else "Termine: ") + _names([x[1] for x in evs], 4)))
         return out
 
     def _heat(self) -> list[tuple[int, str]] | str:
@@ -353,12 +385,150 @@ class Briefing:
             out.append((INFO, f"{len(ups)} {'Update wartet' if len(ups) == 1 else 'Updates warten'}"))
         return out
 
+    # ------------------------------------------------------------ Abend-Rückblick
+    def _open(self) -> list[tuple[int, str]] | str:
+        """Was am Abend noch offen ist: Fenster, Türen und Tore."""
+        out: list[tuple[int, str]] = []
+        ctl = self.hd._mod(MODULE_HEATING)
+        if ctl is not None and ctl.rooms:
+            st = ctl.status().get("rooms") or {}
+            openw = [(ctl.rooms.get(r) or {}).get("name") or r for r, x in st.items() if x.get("windows_open")]
+            if openw:
+                out.append((TODO, "Fenster noch offen: " + _names(openw)))
+        ww = self.hd._mod(MODULE_SECURITY)
+        if ww is not None:
+            try:
+                doors = ww.entities().get("doors") or []
+            except Exception:  # noqa: BLE001
+                doors = []
+            names = [ww._name(d) for d in doors if (x := self.hass.states.get(d)) is not None and x.state in ("on", "open", "opening")]
+            if names:
+                out.append((TODO, "Offen: " + _names(names)))
+        return out
+
+    async def _tomorrow(self) -> list[tuple[int, str]] | str:
+        """Blick auf morgen: Müll (heute rausstellen), Termine, Wetter (Frost, Regen, Sturm)."""
+        out: list[tuple[int, str]] = []
+        tm = dt_util.now().date() + timedelta(days=1)
+        types = list(dict.fromkeys(e["type"] for e in self.haus.waste() if e.get("date") == tm.isoformat()))
+        if types:
+            out.append((TODO, f"Morgen Müllabfuhr: {_names(types)} – heute Abend rausstellen"))
+        cal = await self._cal(day_offset=1)
+        if isinstance(cal, list):
+            out += cal
+        day = next((d for d in getattr(self.haus, "daily", []) or [] if d.get("date") == tm.isoformat()), None)
+        if day is not None:
+            lo, hi, wind = _f(day.get("lo")), _f(day.get("hi")), _f(day.get("wind"))
+            cond = str(day.get("cond"))
+            bits, lvl = [COND.get(cond, "")], INFO
+            if lo is not None and hi is not None:
+                bits.append(f"{_de(lo)} bis {_de(hi)} °C")
+            if lo is not None and lo <= 0:
+                bits.append(f"Frost bis {_de(lo)} °C – Auto abdecken, Glätte")
+                lvl = TODO
+            if wind is not None and wind >= 60:
+                bits.append(f"Sturmböen bis {_de(wind)} km/h – Gartenmöbel sichern")
+                lvl = TODO
+            if cond in ("pouring", "hail", "lightning", "lightning-rainy"):
+                lvl = TODO
+            out.append((lvl, "Wetter morgen: " + ", ".join(b for b in bits if b)))
+        return out
+
+    async def _e_energy(self) -> list[tuple[int, str]] | str:
+        """Strom heute aus dem Energie-Dashboard: Solar, Netzbezug, Einspeisung, Kosten (Preis aus Kraftwerk)."""
+        try:
+            from homeassistant.components.energy.data import async_get_manager  # noqa: PLC0415
+            prefs = (await async_get_manager(self.hass)).data or {}
+        except Exception:  # noqa: BLE001
+            return "kein Energie-Dashboard"
+        src = prefs.get("energy_sources") or []
+        solar = [x["stat_energy_from"] for x in src if x.get("type") == "solar" and x.get("stat_energy_from")]
+        gin = [f["stat_energy_from"] for x in src if x.get("type") == "grid" for f in x.get("flow_from") or [] if f.get("stat_energy_from")]
+        gout = [f["stat_energy_to"] for x in src if x.get("type") == "grid" for f in x.get("flow_to") or [] if f.get("stat_energy_to")]
+        if not (solar or gin):
+            return "kein Energie-Dashboard"
+        start = dt_util.start_of_local_day()
+        stats = await geraet.async_stats(self.hass, solar + gin + gout, start, dt_util.now(), "hour", {"change"})
+        tot = lambda g: sum((r.get("change") or 0) for sid in g for r in stats.get(sid) or [])  # noqa: E731
+        sol, imp, exp = tot(solar), tot(gin), tot(gout)
+        bits = []
+        if solar:
+            bits.append(f"{_de(sol, 1)} kWh Sonne")
+        bits.append(f"{_de(imp, 1)} kWh aus dem Netz")
+        if gout and exp >= 0.1:
+            bits.append(f"{_de(exp, 1)} kWh eingespeist")
+        kw = self.hd._mod(MODULE_POWER)
+        try:
+            price = kw.watch._price(prefs) if kw is not None else None
+        except Exception:  # noqa: BLE001
+            price = None
+        if price:
+            bits.append(f"ca. {_de(imp * price, 2)} € Netzstrom")
+        out = [(INFO, ", ".join(bits))]
+        if sol + imp > 0 and solar:
+            used = max(0.0, sol - exp)
+            share = used / max(0.01, used + imp) * 100
+            out[0] = (INFO, out[0][1] + f" – {share:.0f} % selbst erzeugt")
+        return out
+
+    def _e_heat(self) -> list[tuple[int, str]] | str:
+        ctl = self.hd._mod(MODULE_HEATING)
+        if ctl is None or not ctl.rooms:
+            return "Heizwerk ohne Räume"
+        rep = ctl.report(1)
+        heat = sum(r.get("heat_min", 0) for rows in rep.values() for r in rows) / 60
+        opens = sum(r.get("openings", 0) for rows in rep.values() for r in rows)
+        long_open = [(ctl.rooms.get(rid) or {}).get("name") or rid for rid, rows in rep.items() for r in rows if (r.get("pause_min") or 0) >= 60]
+        out = [(INFO, f"{_de(heat, 1)} Std. geheizt (alle Räume), {opens}× Fenster geöffnet")]
+        if long_open:
+            out.append((INFO, "Heizung lange pausiert (Fenster offen): " + _names(long_open)))
+        return out
+
+    def _done(self) -> list[tuple[int, str]] | str:
+        """Was die Module heute erledigt haben: gesaugt, gemäht, gedruckt, Geräte fertig."""
+        out: list[tuple[int, str]] = []
+        t0 = dt_util.start_of_local_day().timestamp()
+        pw = self.hd._mod(MODULE_CLEAN)
+        if pw is not None and pw.settings.get("pw_vacuum"):
+            runs = [r for r in pw._persist.get("runs") or [] if r.get("t", 0) >= t0]
+            if runs:
+                names = {r["key"]: r["name"] for r in pw.rooms()} if hasattr(pw, "rooms") else {}
+                rooms = list(dict.fromkeys(names.get(k, k) for r in runs for k in r.get("rooms") or []))
+                err = sum(1 for r in runs if r.get("err"))
+                out.append((TODO if err else INFO, f"Gesaugt: {_names(rooms, 4) if rooms else f'{len(runs)}×'}" + (f" ({err}× mit Fehler)" if err else "")))
+        bw = self.hd._mod(MODULE_GARDEN)
+        if bw is not None and bw.mower():
+            try:
+                d = next((x for x in bw.stats()["days"] if x["day"] == dt_util.now().date().isoformat()), None)
+            except Exception:  # noqa: BLE001
+                d = None
+            if d and (d.get("hours") or 0) >= 0.1:
+                out.append((INFO, f"Gemäht: {_de(d['hours'], 1)} Std." + (f", {d['errors']} Fehler" if d.get("errors") else "")))
+        dw = self.hd._mod(MODULE_PRINT)
+        if dw is not None and dw.settings.get("dw_printer"):
+            runs = [r for r in dw._persist.get("runs") or [] if r.get("t", 0) >= t0]
+            if runs:
+                out.append((INFO, "Gedruckt: " + _names([r.get("task") or "ohne Namen" for r in runs], 3)))
+        kw = self.hd._mod(MODULE_POWER)
+        if kw is not None:
+            try:
+                aps = kw.appliances.status() or {}
+                cfg = {c.get("id"): c for c in kw.settings.get("kw_appliances") or []}
+                done = [(cfg.get(i) or {}).get("name") or i for i, a in aps.items() if isinstance(a, dict) and a.get("state") == "done"]
+                if done:
+                    out.append((TODO, f"{_names(done)} fertig – noch ausräumen"))
+            except Exception:  # noqa: BLE001
+                pass
+        return out
+
     # ------------------------------------------------------------ Zusammenbauen
-    async def async_build(self, blocks: list[str] | None = None) -> dict[str, Any]:
-        """Briefing für heute: Titel, Zeilen (sortiert, gekürzt), weggelassene Bausteine mit Grund, fertiger Text."""
-        want = [b for b in (blocks if blocks is not None else self.hd.settings.get("hd_brief_blocks") or BLOCK_KEYS) if b in BLOCK_KEYS]
+    async def async_build(self, blocks: list[str] | None = None, eve: bool = False) -> dict[str, Any]:
+        """Briefing für heute (bzw. Abend-Rückblick): Titel, Zeilen (sortiert, gekürzt), weggelassene Bausteine mit Grund, Text."""
+        keys, defs = (EVE_KEYS, EVE_BLOCKS) if eve else (BLOCK_KEYS, BLOCKS)
+        want = [b for b in (blocks if blocks is not None else self.hd.settings.get("hd_eve_blocks" if eve else "hd_brief_blocks") or keys) if b in keys]
         fns: dict[str, Callable] = {"warn": self._warn, "weather": self._weather, "cal": self._cal, "heat": self._heat, "energy": self._energy,
-                                    "waste": self._waste, "garden": self._garden, "clean": self._clean, "tech": self._tech}
+                                    "waste": self._waste, "garden": self._garden, "clean": self._clean, "tech": self._tech,
+                                    "open": self._open, "tomorrow": self._tomorrow, "e_energy": self._e_energy, "e_heat": self._e_heat, "done": self._done}
         lines: list[dict[str, Any]] = []
         skipped: dict[str, str] = {}
         for b in want:
@@ -378,25 +548,27 @@ class Briefing:
                 continue
             for prio, text in res:
                 lines.append({"b": b, "icon": ICON[b], "prio": prio, "text": text})
-        lines.sort(key=lambda x: (x["prio"], BLOCK_KEYS.index(x["b"])))
-        shown, more = lines[:MAX_LINES], max(0, len(lines) - MAX_LINES)
-        text = "\n".join(f"{x['icon']} {x['text']}" for x in shown) or "Alles ruhig im Haus – nichts Besonderes heute."
+        lines.sort(key=lambda x: (x["prio"], keys.index(x["b"])))
+        mx = MAX_LINES + (2 if eve else 0)
+        shown, more = lines[:mx], max(0, len(lines) - mx)
+        text = "\n".join(f"{x['icon']} {x['text']}" for x in shown) or ("Ein ruhiger Tag – nichts offen, morgen nichts Besonderes." if eve else "Alles ruhig im Haus – nichts Besonderes heute.")
         if more:
             text += f"\n+{more} weitere in Hauswerk"
-        return {"title": title_for(dt_util.now().date()), "lines": shown, "more": more, "all": lines, "skipped": skipped,
-                "text": text, "blocks": [{"k": k, "icon": i, "name": n, "on": k in want, "skip": skipped.get(k)} for k, i, n in BLOCKS]}
+        today = dt_util.now().date()
+        return {"title": eve_title(today) if eve else title_for(today), "eve": eve, "lines": shown, "more": more, "all": lines, "skipped": skipped,
+                "quiet": only_info(lines), "text": text, "blocks": [{"k": k, "icon": i, "name": n, "on": k in want, "skip": skipped.get(k)} for k, i, n in defs]}
 
     def due_now(self, now: datetime) -> bool:
         """Jetzt dran? Uhrzeit (am Wochenende ggf. eigene) erreicht und heute noch nicht gesendet."""
         p = self.hd.settings
         if not p.get("hd_brief"):
             return False
-        if self.hd._persist.get("brief_sent") == now.date().isoformat():
+        t = p.get("hd_brief_time_we") if now.weekday() >= 5 and p.get("hd_brief_time_we") else p.get("hd_brief_time")
+        return due_at(now, t, "06:30", self.hd._persist.get("brief_sent"))  # bis 3 Std. später nachholen (z. B. nach einem Neustart)
+
+    def eve_due(self, now: datetime) -> bool:
+        """Abend-Rückblick dran? Eigene Uhrzeit, höchstens 2 Std. nachholen."""
+        p = self.hd.settings
+        if not p.get("hd_eve"):
             return False
-        t = p.get("hd_brief_time_we") if now.weekday() >= 5 and p.get("hd_brief_time_we") else p.get("hd_brief_time") or "06:30"
-        try:
-            h, m = (int(x) for x in str(t).split(":")[:2])
-        except ValueError:
-            h, m = 6, 30
-        mins = now.hour * 60 + now.minute
-        return h * 60 + m <= mins < h * 60 + m + 180  # bis 3 Std. später nachholen (z. B. nach einem Neustart), danach nicht mehr
+        return due_at(now, p.get("hd_eve_time"), "21:00", self.hd._persist.get("eve_sent"), late_min=120)

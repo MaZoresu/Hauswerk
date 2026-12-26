@@ -126,6 +126,11 @@ HD_DEFAULTS: dict[str, Any] = {
     "hd_brief_time_we": None,     # Samstag/Sonntag (leer = wie werktags)
     "hd_brief_blocks": ["warn", "weather", "cal", "heat", "energy", "waste", "garden", "clean", "tech"],
     "hd_brief_vacation": True,    # im Urlaub pausieren
+    "hd_brief_quiet": False,      # Morgen-Briefing nur, wenn es etwas gibt (Warnung oder zu tun)
+    "hd_eve": False,              # Abend-Rückblick senden
+    "hd_eve_time": "21:00",
+    "hd_eve_blocks": ["open", "tomorrow", "e_energy", "e_heat", "done"],
+    "hd_eve_quiet": False,        # Abend-Rückblick nur, wenn etwas offen ist oder morgen etwas ansteht
 }
 HD_KEYS = set(HD_DEFAULTS)
 
@@ -256,6 +261,7 @@ class Dienste:
         await self._async_bat_watch()
         await self._async_weekly()
         await self._async_brief()
+        await self._async_eve()
         self._autos_scan()
         await self._async_ha_scan()
         await self._async_host_scan()
@@ -1773,7 +1779,31 @@ class Dienste:
             self.log.add("notify", "Morgen-Briefing pausiert", "Urlaub", module="haus")
             return
         rep = await b.async_build()
+        if self.settings.get("hd_brief_quiet") and rep.get("quiet"):
+            self.log.add("notify", "Morgen-Briefing ausgelassen", "Nichts Besonderes heute (nur Info-Zeilen) – „Nur wenn es etwas gibt“ ist an.", module="haus")
+            self._persist["brief_last"] = {"at": dt_util.utcnow().isoformat(), "title": rep["title"], "text": rep["text"], "how": "ausgelassen – nichts Besonderes", "test": False}
+            self._save()
+            return
         self.brief_send(rep, key=f"brief:{now.date().isoformat()}")
+
+    async def _async_eve(self) -> None:
+        """Abend-Rückblick: der Tag im Haus und der Blick auf morgen – gleiche Empfänger wie das Morgen-Briefing."""
+        b = self.briefing()
+        now = dt_util.now()
+        if not b.eve_due(now):
+            return
+        self._persist["eve_sent"] = now.date().isoformat()
+        self._save()
+        if self.settings.get("hd_brief_vacation", True) and getattr(self.haus, "vacation", False):
+            self.log.add("notify", "Abend-Rückblick pausiert", "Urlaub", module="haus")
+            return
+        rep = await b.async_build(eve=True)
+        if self.settings.get("hd_eve_quiet") and rep.get("quiet"):
+            self.log.add("notify", "Abend-Rückblick ausgelassen", "Nichts offen, morgen nichts Besonderes – „Nur wenn es etwas gibt“ ist an.", module="haus")
+            self._persist["eve_last"] = {"at": dt_util.utcnow().isoformat(), "title": rep["title"], "text": rep["text"], "how": "ausgelassen – nichts Besonderes", "test": False}
+            self._save()
+            return
+        self.brief_send(rep, key=f"eve:{now.date().isoformat()}")
 
     def brief_send(self, rep: dict[str, Any], key: str, test: bool = False) -> str:
         """Briefing verschicken – zur gewählten Uhrzeit auch in der Ruhezeit (die Uhrzeit ist bewusst gewählt). Rückgabe: wie/wohin."""
@@ -1792,7 +1822,7 @@ class Dienste:
             how = f"{'Probe ' if test else ''}gesendet an {', '.join(haus.channel_name(c) for c in sent) or '– (kein Kanal erreichbar)'}"
         haus._hist(rep["title"], rep["text"], "brief", "sent" if sent else "log", how)
         self.log.add("notify", rep["title"], f"{rep['text']} · {how}", module="haus")
-        self._persist["brief_last"] = {"at": dt_util.utcnow().isoformat(), "title": rep["title"], "text": rep["text"], "how": how, "test": test}
+        self._persist["eve_last" if rep.get("eve") else "brief_last"] = {"at": dt_util.utcnow().isoformat(), "title": rep["title"], "text": rep["text"], "how": how, "test": test}
         self._save()
         self._changed()
         return how
@@ -2079,6 +2109,7 @@ class Dienste:
             "templates": TASK_TEMPLATES,
             "weekly_sent": self._persist.get("weekly_sent"),
             "brief_last": self._persist.get("brief_last"),
+            "eve_last": self._persist.get("eve_last"),
             "autos": getattr(self, "_autos", []),
             "autos_ignored": len(self._persist.get("auto_ignore") or []),
             "ai_entity": self.ai_entity(),
