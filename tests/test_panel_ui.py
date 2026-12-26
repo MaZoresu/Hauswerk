@@ -498,8 +498,10 @@ def test_tablet_ohne_scrollen(tablet):
         assert r[0] > 60 and r[1] <= r[2] + 1, f"{view}: Modul-Leiste nicht links {r}"
         assert r[5] == "none" and r[6] == "none", f"{view}: alte Leisten sichtbar {r}"
         assert r[7] >= 60, f"{view}: Modul-Tasten zu klein {r}"
-        if view not in ("start", "house", "shutset"):  # Einstellungen haben keine Modul-Unterleiste
+        if view not in ("start", "house", "shutset", "shutters", "lights"):  # Einstellungen und Module mit nur einer Seite haben keine Unterleiste
             assert r[3] is not None and r[3] <= r[4] + 1, f"{view}: Unterleiste nicht oben {r}"
+        elif view in ("shutters", "lights"):
+            assert r[3] is None, f"{view}: Unterleiste mit nur einem Reiter {r}"
         p.ok(f"Tablet {view}")
     # Einstellungen immer auf einer Seite
     for view in ("settings", "shutset", "kwset", "house"):

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.167 – 26. Dezember 2026
+
+### Unterleiste mit nur einem Reiter entfällt
+- Seit die Berichte einen eigenen Bereich haben, hatten Lichtwerk („Licht“) und Rollwerk („Rollläden“) nur noch einen Reiter – die Leiste ist dort jetzt weg (Computer, Tablet, Handy). Module mit mehreren Seiten behalten ihre Leiste.
+
 ## 2026.12.166 – 26. Dezember 2026
 
 ### Wand-Tablet: Wachwerk, Druckwerk und Netzwerk mit echten Inhalten nachgebessert

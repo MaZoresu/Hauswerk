@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.166";
+const VERSION = "2026.12.167";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1621,7 +1621,9 @@ class HauswerkPanel extends HTMLElement {
     if (this._setHtml(rail, this._data && !this._error && this._tablet ? this._railHtml() : "")) this._railFit();
     const chips = this.shadowRoot.getElementById("chips");
     const curMod = MODULES.find((m) => m.views.includes(this._tab))?.id;
-    const withInfo = (html) => (curMod && MOD_HELP[curMod] && /<\/nav>\s*$/.test(html) ? html.replace(/<\/nav>\s*$/, `<span class="grow"></span><button class="hnav mc-info" data-action="pop-open" data-pop="modinfo:${curMod}" title="So funktioniert ${esc(MODULES.find((m) => m.id === curMod)?.name || "")}" aria-label="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button></nav>`) : html);
+    // Unterleiste mit nur einem Reiter (z. B. Lichtwerk „Licht“, Rollwerk „Rollläden“) weglassen – sie bringt nichts
+    const one = (html) => html.replace(/<nav class="heatnav[^"]*">[\s\S]*?<\/nav>/g, (nav) => ((nav.match(/class="hnav /g) || []).length <= 1 ? "" : nav));
+    const withInfo = (html0) => { const html = one(html0); return (curMod && MOD_HELP[curMod] && /<\/nav>\s*$/.test(html) ? html.replace(/<\/nav>\s*$/, `<span class="grow"></span><button class="hnav mc-info" data-action="pop-open" data-pop="modinfo:${curMod}" title="So funktioniert ${esc(MODULES.find((m) => m.id === curMod)?.name || "")}" aria-label="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button></nav>`) : html); };
     const strip = curMod && !["wachwerk", "netzwerk"].includes(curMod) && this._data && !this._error ? this._modTodoStrip(curMod) : "";
     if (chips)
       this._setHtml(chips,
