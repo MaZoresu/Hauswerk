@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.164 – 26. Dezember 2026
+
+### Berichte: Putzwerk und Druckwerk wieder in den Modulen, ohne Kopfzeile, am Tablet sofort sichtbar
+- Die Verläufe von Putzwerk und Druckwerk stehen wieder als Reiter „Verlauf“ im jeweiligen Modul; Berichte zeigt Heizwerk · Lichtwerk · Kraftwerk.
+- Druckwerk: Wartung wieder unter „Verlauf“ (wie vor 2026.12.162).
+- **Ohne Kopfzeile:** Die Karte „n Hinweise / Alles gut“ oben in den Berichten entfällt. Hinweise stehen weiter gelb an der Karte und als Zahl am Reiter (jetzt auch am ersten Reiter).
+- **Tablet: Berichte sofort sichtbar** – die Karten stehen mit Inhalt (Diagramme, Listen) in zwei Spalten, ohne Antippen und ohne Pop-up; Zuklappen gibt es am Tablet nicht mehr.
+
 ## 2026.12.163 – 26. Dezember 2026
 
 ### Morgen-Briefing Stufe 2: Abend-Rückblick und „Nur wenn es etwas gibt“

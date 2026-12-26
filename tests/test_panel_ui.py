@@ -1282,7 +1282,7 @@ def test_lichtwerk_bericht(panel):
     p.view("lwrep")
     p.wait()
     main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    for t in ("Hinweis", "Vorschläge", "Gerätezustand", "Funk schwach (-91 dBm)", "Batterie 12 %"):
+    for t in ("Vorschläge", "Gerätezustand", "Funk schwach (-91 dBm)", "Batterie 12 %"):
         assert t in main, t
     assert main.index("Vorschläge") < main.rindex("Gerätezustand"), "Vorschläge zuerst"
     p.click('[data-action="rep-tab"][data-mod="lw"][data-v="lights"]')
@@ -1826,8 +1826,9 @@ def test_heizwerk_zusatzberichte(panel):
     main = lambda: p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     # Überblick: Unterreiter, „Das Wichtigste“ mit Sprung zur Karte
     assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('.rep-tabs button')].map((b) => b.textContent.trim().replace(/\\d+$/, ''))") == ["Überblick", "Räume", "Energie & Kosten", "Geräte"]
-    assert "Antippen springt zur Karte" in main() and "Raum braucht Aufmerksamkeit" in main()
-    p.click('[data-action="rep-jump"][data-id="hw-rooms"]')
+    assert "Antippen springt zur Karte" not in main()  # keine Kopfzeile mehr – Hinweise als Zahl am Reiter
+    assert p.js(f"{EL}.shadowRoot.querySelector('.rep-tabs button[data-v=\"rooms\"] i')?.textContent") == "1"
+    p.click('.rep-tabs [data-v="rooms"]')
     p.wait(300)
     txt = main()
     for w in ("Wohnzimmer", "62 %", "Anteil", "pünktlich", "Zu schwach"):
@@ -2302,16 +2303,15 @@ def test_gruenlandtemperatursumme(panel):
 
 
 def test_bericht_tablet_kacheln(tablet):
-    """Tablet: Berichtskarten als Kacheln in zwei Spalten, Inhalt im Pop-up."""
+    """Tablet: Berichtskarten in zwei Spalten, Inhalt sofort sichtbar (kein Pop-up, kein Zuklappen); keine Kopfzeile."""
     p = tablet
     p.view("report")
     p.wait(800)
     assert p.js(f"getComputedStyle({EL}.shadowRoot.querySelector('.rc-wrap')).gridTemplateColumns.split(' ').length") == 2
-    assert p.has(".rc-tile[data-pop='repc:hw-heat']")
-    p.click(".rc-tile[data-pop='repc:hw-heat']")
-    p.wait(300)
-    assert "Heizdauer pro Tag" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .rc-pop svg, #pop .rc-pop .bars, #pop .rc-pop div').length") > 0
+    assert not p.has(".rc-tile") and not p.has(".mc-hh.mc-rep")
+    assert p.has("#rc-hw-heat.open .rc-b") and p.has("#rc-hw-pause.open .rc-b")
+    assert not p.has("#rc-hw-heat [data-action='rc-toggle']")
+    assert "Heizdauer pro Tag" in p.js(f"{EL}.shadowRoot.querySelector('#rc-hw-heat').innerText")
 
 
 def test_benoetigter_vorlauf_panel(panel):
@@ -2724,10 +2724,10 @@ def test_minimal_control_heizwerk_lueften_therme_bericht(panel):
         p.js(f"{EL}._closePop()")
     p.view("report")
     p.wait(500)
-    assert p.has(".mc-hh.mc-rep") and p.has(".mc-rep-i")
+    assert not p.has(".mc-hh.mc-rep")
     p.view("kwrep")
     p.wait(500)
-    assert p.has(".mc-hh.mc-rep") and "var(--en-solar)" in p.js(f"{EL}.shadowRoot.querySelector('.kks').innerHTML")
+    assert not p.has(".mc-hh.mc-rep") and "var(--en-solar)" in p.js(f"{EL}.shadowRoot.querySelector('.kks').innerHTML")
     p.js("localStorage.removeItem('hauswerk.mc')")
 
 
@@ -3352,13 +3352,7 @@ def test_druckwerk_seiten_und_einstellungen(panel):
     p.view("printhist")
     p.wait()
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("30 Tage", "83 %", "Kabelhalter", "1:30 Std.", "abgebrochen bei 35 %"):
-        assert w in page, (w, page)
-    assert "Druckplatte reinigen" not in page  # Wartung steht jetzt beim Drucker
-    p.view("print")
-    p.wait()
-    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("Wartung", "Druckplatte reinigen", "fällig"):
+    for w in ("30 Tage", "83 %", "Kabelhalter", "1:30 Std.", "abgebrochen bei 35 %", "Wartung", "Druckplatte reinigen", "fällig"):
         assert w in page, (w, page)
     p.click('[data-action="dw-mt"][data-id="plate"]')
     p.wait(200)
@@ -4994,12 +4988,11 @@ def test_berichte_eigener_bereich(panel):
     assert p.js(f"{EL}._viewFromPath('/hauswerk/kraftwerk/verlauf')") == "kwrep"
     assert p.js(f"{EL}._viewFromPath('/hauswerk/berichte')") == "report"
     assert p.js(f"{EL}._viewFromPath('/hauswerk/putzwerk/verlauf')") == "vachist"
-    assert p.js(f"{EL}._viewFromPath('/hauswerk/berichte/druckwerk')") == "printhist"
     p.view("vacuum")
-    assert "Verlauf" not in p.js(f"{EL}.shadowRoot.getElementById('chips').innerText")
-    p.view("printhist")
+    assert "Verlauf" in p.js(f"{EL}.shadowRoot.getElementById('chips').innerText")
+    p.view("report")
     chips = p.js(f"{EL}.shadowRoot.getElementById('chips').innerText")
-    assert "Putzwerk" in chips and "Druckwerk" in chips
+    assert "Putzwerk" not in chips and "Druckwerk" not in chips
 
 
 def test_briefing_morgens_und_abends(panel):

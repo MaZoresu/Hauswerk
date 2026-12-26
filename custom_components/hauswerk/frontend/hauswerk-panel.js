@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.163";
+const VERSION = "2026.12.164";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -563,12 +563,14 @@ const WW_VIEWS = [
 const PW_VIEWS = [
   { id: "vacuum", slug: "saugroboter", name: "Räume", icon: "mdi:floor-plan" },
   { id: "vacrobot", slug: "roboter", name: "Roboter", icon: "mdi:robot-vacuum" },
+  { id: "vachist", slug: "verlauf", name: "Verlauf", icon: "mdi:chart-timeline-variant" },
   { id: "vacset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const PW_POPS = ["pwvac", "pwgarage", "pwrooms", "pwauto"];
 const DW_VIEWS = [
   { id: "print", slug: "drucker", name: "Drucker", icon: "mdi:printer-3d" },
   { id: "printams", slug: "filament", name: "Filament", icon: "mdi:printer-3d-nozzle" },
+  { id: "printhist", slug: "verlauf", name: "Verlauf", icon: "mdi:chart-timeline-variant" },
   { id: "printset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const NW_VIEWS = [
@@ -666,8 +668,6 @@ const REPORT_VIEWS = [
   { id: "report", slug: "heizwerk", name: "Heizwerk", icon: "logo:heizen", mod: "heizen", old: "heizen/bericht" },
   { id: "lwrep", slug: "lichtwerk", name: "Lichtwerk", icon: "logo:lichtwerk", mod: "lichtwerk", old: "lichtwerk/bericht" },
   { id: "kwrep", slug: "kraftwerk", name: "Kraftwerk", icon: "logo:kraftwerk", mod: "kraftwerk", old: "kraftwerk/verlauf" },
-  { id: "vachist", slug: "putzwerk", name: "Putzwerk", icon: "logo:putzwerk", mod: "putzwerk", old: "putzwerk/verlauf" },
-  { id: "printhist", slug: "druckwerk", name: "Druckwerk", icon: "logo:druckwerk", mod: "druckwerk", old: "druckwerk/verlauf" },
 ];
 const REPORT_IDS = REPORT_VIEWS.map((v) => v.id);
 const MODULES = [
@@ -1738,7 +1738,7 @@ class HauswerkPanel extends HTMLElement {
     const due = this._maintDue();
     return { icon: "mdi:dots-grid", c: "var(--accent)", title: "Mehr", sub: "Module und Einstellungen",
       body: `<div class="bnm-grid">${more.map((m) => { const b = this._modBadges()[m.id]; return tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, b?.n ? `${b.n} ${b.lvl === "alarm" ? "Alarm" : "zu tun"}` : b?.run ? "läuft" : "", !!b?.n); }).join("")}
-        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("day", "mdi:timeline-clock-outline", "Tagesablauf", this._dayNextText())}${tile(this._repLast(), "mdi:chart-box-outline", "Berichte", "Heizung · Licht · Strom · Putzen · Druck")}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
+        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("day", "mdi:timeline-clock-outline", "Tagesablauf", this._dayNextText())}${tile(this._repLast(), "mdi:chart-box-outline", "Berichte", "Heizung · Licht · Strom")}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
         <p class="muted small">Die untere Leiste zeigt die vier Module, die du auf diesem Gerät am häufigsten öffnest. Der Punkt an „Mehr“ zeigt, dass hier etwas wartet – die Kachel trägt denselben Punkt.</p>`,
       foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
   }
@@ -10794,7 +10794,7 @@ class HauswerkPanel extends HTMLElement {
     const hm2 = (t) => new Date(t * 1000).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" });
     const evs = [...(ds.events || [])].reverse().slice(0, 30).map((e) => ({ ...e, ic: "mdi:printer-3d", c: "var(--mc-print)" }));
     const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div>${this._tl(evs, hm2, 8)}</section>` : "";
-    const parts = { live: [[job, cam], [temps, plug, maint, info]], ams: [[ams], [amsR]], hist: [[hist], [evC]] }[part] || [[job], [temps]];
+    const parts = { live: [[job, cam], [temps, plug, info]], ams: [[ams], [amsR]], hist: [[hist], [maint, evC]] }[part] || [[job], [temps]];
     if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2">${parts.filter((c) => c.some(Boolean)).map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
     return `<div class="mc-page">${head}${parts.flat().filter(Boolean).join("")}</div>`;
   }
@@ -10896,7 +10896,7 @@ class HauswerkPanel extends HTMLElement {
     const wet = (ds.ams || []).some((u) => u.level === "wet");
     const due = (ds.maint || []).some((m) => m.due);
     const badge = (id) => (id === "print" && ["running", "prepare", "pause"].includes(st) ? `<em class="${st === "pause" ? "warn" : "ok"}">${st === "pause" ? "Pause" : prog ? `${prog} %` : "druckt"}</em>`
-      : id === "printams" && wet ? `<em class="warn">feucht</em>` : id === "print" && due ? `<em class="warn">Wartung</em>` : "");
+      : id === "printams" && wet ? `<em class="warn">feucht</em>` : id === "printhist" && due ? `<em class="warn">Wartung</em>` : "");
     return `<nav class="heatnav">${DW_VIEWS.filter((x) => !x.hidden).map((x) => `<button class="hnav ${this._tab === x.id ? "on" : ""}" data-action="tab" data-tab="${x.id}"><ha-icon icon="${x.icon}"></ha-icon><span>${x.name}</span>${badge(x.id)}</button>`).join("")}</nav>`;
   }
 
@@ -13113,18 +13113,13 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const pick = (re) => { const x = re.exec(p.body); return x ? (x[1] ?? x[0]).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : ""; };
     const key = o.key != null ? o.key : (o.keyRe && pick(o.keyRe)) || strip((warnTodo || todos[0])?.[2]);
     const st = this._rcState();
-    const open = st[id] ?? o.open ?? lvl === "warn";
+    // Tablet: alle Karten gleich offen (kein Pop-up, kein Zuklappen)
+    const open = this._tablet ? true : st[id] ?? o.open ?? lvl === "warn";
     const info = infos.length ? `<div class="rc-info">${infos.map((t) => `<p>${t}</p>`).join("")}</div>` : "";
     const title = p.title, icon = o.icon || p.icon;
-    if (this._tablet) {
-      (this._repBodies = this._repBodies || {})[id] = { icon, title, body: `${p.right ? `<div class="rc-r">${p.right}</div>` : ""}${body}${info}` };
-      return { id, lvl, key, title, icon, html: `<button class="rc-tile lvl-${lvl || "none"}" id="rc-${id}" data-action="pop-open" data-pop="repc:${id}">
-        <span class="rc-th"><ha-icon icon="${icon}"></ha-icon><b>${title}</b>${lvl === "warn" ? `<ha-icon class="rc-w" icon="mdi:alert-circle"></ha-icon>` : ""}</span>
-        <small>${esc(key) || "Details öffnen"}</small></button>` };
-    }
     const showInfo = open && info && (this._rcInfo || {})[id];
     return { id, lvl, key, title, icon, html: `<section class="card rc ${p.cls} ${open ? "open" : ""} lvl-${lvl || "none"}" id="rc-${id}">
-      <div class="rc-h"><button class="rc-tg" data-action="rc-toggle" data-id="${id}" aria-expanded="${open}"><ha-icon icon="${icon}"></ha-icon><span class="rc-t"><b>${title}</b>${key ? `<small class="rc-k">${esc(key)}</small>` : ""}</span><ha-icon class="rc-chev" icon="mdi:chevron-down"></ha-icon></button>
+      <div class="rc-h"><button class="rc-tg" ${this._tablet ? "" : `data-action="rc-toggle" data-id="${id}" aria-expanded="${open}"`}><ha-icon icon="${icon}"></ha-icon><span class="rc-t"><b>${title}</b>${key ? `<small class="rc-k">${esc(key)}</small>` : ""}</span><ha-icon class="rc-chev" icon="mdi:chevron-down"></ha-icon></button>
         ${open && p.right ? `<span class="rc-r">${p.right}</span>` : ""}${open && info ? `<button class="icon rc-i ${showInfo ? "on" : ""}" data-action="rc-info" data-id="${id}" title="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button>` : ""}</div>
       ${open ? `<div class="rc-b">${showInfo ? info : ""}${body}</div>` : ""}</section>` };
   }
@@ -13153,11 +13148,12 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const warn = all.flatMap((x) => (x.cards || []).filter((c) => c && c.lvl === "warn").map((c) => ({ ...c, t: x.v })));
     const nav = `<nav class="rep-tabs">${tabs.map(([v, l, i]) => {
       const n = warn.filter((c) => c.t === v).length;
-      return `<button class="${v === cur ? "on" : ""}" data-action="rep-tab" data-mod="${mod}" data-v="${v}">${i ? `<ha-icon icon="${i}"></ha-icon>` : ""}<span>${l}</span>${n && v !== tabs[0][0] ? `<i>${n}</i>` : ""}</button>`;
+      return `<button class="${v === cur ? "on" : ""}" data-action="rep-tab" data-mod="${mod}" data-v="${v}">${i ? `<ha-icon icon="${i}"></ha-icon>` : ""}<span>${l}</span>${n ? `<i>${n}</i>` : ""}</button>`;
     }).join("")}</nav>`;
     const pg = all.find((x) => x.v === cur);
     const cards = (pg.cards || []).filter(Boolean);
-    return `${nav}${pg.period || ""}${cur === tabs[0][0] ? this._repSummary(mod, warn) : ""}${pg.top || ""}
+    // ohne Kopfzeile: Hinweise stehen an der Karte (gelb) und als Zahl am Reiter
+    return `${nav}${pg.period || ""}${pg.top || ""}
       ${cards.length ? `<div class="rc-wrap">${cards.map((c) => c.html).join("")}</div>` : pg.empty || ""}`;
   }
 
@@ -19893,7 +19889,6 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       case "rep-jump": {
         const id = el.dataset.id;
         this._repTabs = { ...(this._repTabs || {}), [el.dataset.mod]: el.dataset.v };
-        if (this._tablet) { this._renderMain(); this._openPop(`repc:${id}`); break; }
         this._rcState()[id] = true;
         this._rcSave();
         this._renderMain();
@@ -21499,6 +21494,7 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .rc { padding-top:12px; padding-bottom:12px; }
 .rc-h { display:flex; align-items:center; gap:8px; }
 .rc-tg { all:unset; cursor:pointer; flex:1; min-width:0; display:flex; align-items:center; gap:10px; }
+:host([tablet]) .rc-tg { cursor:default; } :host([tablet]) .rc-tg .rc-c { display:none; }
 .rc-tg > ha-icon:first-child { color:var(--muted); flex:none; }
 .rc-t { flex:1; min-width:0; display:flex; flex-direction:column; }
 .rc-t b { font-size:16px; }
