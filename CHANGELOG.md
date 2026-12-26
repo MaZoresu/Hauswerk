@@ -2,6 +2,19 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.162 – 26. Dezember 2026
+
+### Garagentore: zuverlässiger bei trägem Antrieb
+- Auf/Stopp/Zu an den Garagentor-Kacheln (Rollwerk) und „Schließen“ in Wachwerk laufen jetzt über Hauswerk statt direkt an Home Assistant.
+- **Umschalten während der Fahrt** (z. B. öffnet → Zu): erst Stopp, 1,5 Sek. warten, dann die Gegenrichtung – viele Antriebe (z. B. Aqara) schlucken das direkte Umschalten.
+- **Geschluckter Befehl wird wiederholt:** meldet das Tor 6 Sek. lang keine Bewegung, sendet Hauswerk den Befehl einmal erneut (Protokoll: „Befehl wiederholt“); reagiert es auch dann nicht: „… reagiert nicht“ im Protokoll.
+- **Mehrfach tippen:** der letzte Befehl gilt, ältere werden verworfen.
+- Meldet das Tor schon das Ziel (Aqara meldet „zu“ teils falsch), wird einmal gesendet, ohne Wiederholung.
+
+### Berichte: auch Putzwerk und Druckwerk
+- Die Verläufe von Putzwerk (Woche, Fahrten) und Druckwerk (Druckbuch) stehen jetzt unter **Berichte**; die Reiter „Verlauf“ in den Modulen entfallen, alte Adressen funktionieren weiter.
+- Druckwerk: Die Wartung (Düse, Druckplatte …) steht jetzt auf der Seite „Drucker“, der Hinweis „Wartung“ am Reiter „Drucker“.
+
 ## 2026.12.161 – 26. Dezember 2026
 
 ### Neuer Bereich „Berichte“

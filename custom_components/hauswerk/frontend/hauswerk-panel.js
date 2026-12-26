@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.161";
+const VERSION = "2026.12.162";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -563,14 +563,12 @@ const WW_VIEWS = [
 const PW_VIEWS = [
   { id: "vacuum", slug: "saugroboter", name: "Räume", icon: "mdi:floor-plan" },
   { id: "vacrobot", slug: "roboter", name: "Roboter", icon: "mdi:robot-vacuum" },
-  { id: "vachist", slug: "verlauf", name: "Verlauf", icon: "mdi:chart-timeline-variant" },
   { id: "vacset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const PW_POPS = ["pwvac", "pwgarage", "pwrooms", "pwauto"];
 const DW_VIEWS = [
   { id: "print", slug: "drucker", name: "Drucker", icon: "mdi:printer-3d" },
   { id: "printams", slug: "filament", name: "Filament", icon: "mdi:printer-3d-nozzle" },
-  { id: "printhist", slug: "verlauf", name: "Verlauf", icon: "mdi:chart-timeline-variant" },
   { id: "printset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const NW_VIEWS = [
@@ -668,6 +666,8 @@ const REPORT_VIEWS = [
   { id: "report", slug: "heizwerk", name: "Heizwerk", icon: "logo:heizen", mod: "heizen", old: "heizen/bericht" },
   { id: "lwrep", slug: "lichtwerk", name: "Lichtwerk", icon: "logo:lichtwerk", mod: "lichtwerk", old: "lichtwerk/bericht" },
   { id: "kwrep", slug: "kraftwerk", name: "Kraftwerk", icon: "logo:kraftwerk", mod: "kraftwerk", old: "kraftwerk/verlauf" },
+  { id: "vachist", slug: "putzwerk", name: "Putzwerk", icon: "logo:putzwerk", mod: "putzwerk", old: "putzwerk/verlauf" },
+  { id: "printhist", slug: "druckwerk", name: "Druckwerk", icon: "logo:druckwerk", mod: "druckwerk", old: "druckwerk/verlauf" },
 ];
 const REPORT_IDS = REPORT_VIEWS.map((v) => v.id);
 const MODULES = [
@@ -760,7 +760,7 @@ const RW_BEHAVIOR = [["prevent_higher_position_closing", "Abends nicht höher fa
  *  Automationen, Alarmanlage, Wartung bearbeiten – erst nach dem Entsperren. */
 const LOCKED_OK = new Set([
   // ansehen, blättern, suchen
-  "tab", "menu", "pop-open", "pop-close", "bst", "dialog-close", "dialog-tab", "help", "hints-info", "hints-open", "bell-seen", "bell-run", "bell-go", "legend-open", "search-open", "gs-log",
+  "tab", "menu", "pop-open", "pop-close", "bst", "rw-gate", "dialog-close", "dialog-tab", "help", "hints-info", "hints-open", "bell-seen", "bell-run", "bell-go", "legend-open", "search-open", "gs-log",
   "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
   "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
   "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
@@ -1736,7 +1736,7 @@ class HauswerkPanel extends HTMLElement {
     const due = this._maintDue();
     return { icon: "mdi:dots-grid", c: "var(--accent)", title: "Mehr", sub: "Module und Einstellungen",
       body: `<div class="bnm-grid">${more.map((m) => { const b = this._modBadges()[m.id]; return tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, b?.n ? `${b.n} ${b.lvl === "alarm" ? "Alarm" : "zu tun"}` : b?.run ? "läuft" : "", !!b?.n); }).join("")}
-        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("day", "mdi:timeline-clock-outline", "Tagesablauf", this._dayNextText())}${tile(this._repLast(), "mdi:chart-box-outline", "Berichte", "Heizwerk · Licht · Strom")}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
+        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("day", "mdi:timeline-clock-outline", "Tagesablauf", this._dayNextText())}${tile(this._repLast(), "mdi:chart-box-outline", "Berichte", "Heizung · Licht · Strom · Putzen · Druck")}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
         <p class="muted small">Die untere Leiste zeigt die vier Module, die du auf diesem Gerät am häufigsten öffnest. Der Punkt an „Mehr“ zeigt, dass hier etwas wartet – die Kachel trägt denselben Punkt.</p>`,
       foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
   }
@@ -6647,7 +6647,7 @@ class HauswerkPanel extends HTMLElement {
       if (!gate || !d.on || !gate.close) return "";
       const dom = gate.close.split(".")[0];
       const svc = dom === "cover" ? "close_cover" : dom.endsWith("button") ? "press" : "turn_on";
-      return `<button class="mc-chip warn mc-ww-gbtn" data-action="bw-svc" data-d="${dom}" data-s="${svc}" data-e="${esc(gate.close)}" data-l="${esc(d.name)} schließen"><ha-icon icon="mdi:garage-variant-lock"></ha-icon><span>Schließen</span></button>`;
+      return `<button class="mc-chip warn mc-ww-gbtn" data-action="${dom === "cover" ? "rw-gate" : "bw-svc"}" data-d="${dom}" data-s="${svc}" data-e="${esc(gate.close)}" data-l="${esc(d.name)} schließen"><ha-icon icon="mdi:garage-variant-lock"></ha-icon><span>Schließen</span></button>`;
     };
     const doorRows = doors.map((d) => `<div class="mc-wwd ${d.on ? "on" : ""} ${bad(d) ? "dim" : ""}"><ha-icon icon="${gateOf(d.entity) ? (d.on ? "mdi:garage-open-variant" : "mdi:garage-variant") : d.on ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon><span class="grow">${esc(d.name)}</span><b>${bad(d) ? "–" : d.on ? `offen · ${esc(this._wwAgo(d.since).replace(/^vor /, ""))}` : "zu"}</b>${closeBtn(d)}</div>`).join("");
     const lv2 = ws.leave || [];
@@ -10435,7 +10435,7 @@ class HauswerkPanel extends HTMLElement {
     const moving = g.state === "opening" || g.state === "closing";
     const open = g.state === "open" || moving;
     const since = !bad && g.since ? this._wwAgo(g.since).replace(/^vor /, "seit ") : "";
-    const btn = (svc, icon, label, dis) => `<button data-action="bw-svc" data-d="cover" data-s="${svc}" data-e="${esc(g.id)}" data-l="${esc(g.name)} ${label.toLowerCase()}" aria-label="${label}" ${dis || bad ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon></button>`;
+    const btn = (svc, icon, label, dis) => `<button data-action="rw-gate" data-d="cover" data-s="${svc}" data-e="${esc(g.id)}" data-l="${esc(g.name)} ${label.toLowerCase()}" aria-label="${label}" ${dis || bad ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon></button>`;
     return `<div class="mc-tile mc-rw-t gt-t ${bad ? "off" : ""} ${moving ? "on" : ""} ${open && !moving ? "gt-open" : ""}" role="button" tabindex="0" data-action="pop-open" data-pop="rwgate:${esc(g.id)}">
         <span class="mc-rh"><span class="mc-rwin gt-ic">${this._gateSvg(g)}</span><span class="mc-fl">${open && !moving ? `<ha-icon icon="mdi:alert-circle-outline" style="color:var(--mc-warn)" title="Tor offen"></ha-icon>` : ""}</span></span>
         <span class="mc-n">${esc(g.name)}</span>
@@ -10480,7 +10480,7 @@ class HauswerkPanel extends HTMLElement {
     const lastOpen = [...opens].pop()?.t, lastClose = [...hist].reverse().find((x) => x.s === "closed")?.t;
     const ev = [...hist].reverse().filter((x, i, a) => x.s !== a[i + 1]?.s).slice(0, 8);
     const lbl = { open: ["mdi:garage-open-variant", "offen"], closed: ["mdi:garage-variant", "zu"], opening: ["mdi:arrow-up", "öffnet"], closing: ["mdi:arrow-down", "schließt"] };
-    const btn = (svc, icon, label, dis) => `<button class="${svc === "stop_cover" ? "secondary" : "primary"}" data-action="bw-svc" data-d="cover" data-s="${svc}" data-e="${esc(id)}" data-l="${esc(g.name)} ${label.toLowerCase()}" ${dis || bad ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
+    const btn = (svc, icon, label, dis) => `<button class="${svc === "stop_cover" ? "secondary" : "primary"}" data-action="rw-gate" data-d="cover" data-s="${svc}" data-e="${esc(id)}" data-l="${esc(g.name)} ${label.toLowerCase()}" ${dis || bad ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
     const body = `<div class="gt-hero"><span class="gt-pic">${this._gateSvg(g, true)}</span>
         <span class="grow"><b class="gt-big">${esc(this._gateText(g))}</b><small>${g.since && !bad ? `${moving ? "seit" : "seit"} ${t(g.since)}` : ""}</small>
         ${g.pos != null && !bad ? `<i class="gt-bar"><i style="width:${Math.max(0, Math.min(100, g.pos))}%"></i></i>` : ""}</span></div>
@@ -10775,7 +10775,7 @@ class HauswerkPanel extends HTMLElement {
     const hm2 = (t) => new Date(t * 1000).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" });
     const evs = [...(ds.events || [])].reverse().slice(0, 30).map((e) => ({ ...e, ic: "mdi:printer-3d", c: "var(--mc-print)" }));
     const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div>${this._tl(evs, hm2, 8)}</section>` : "";
-    const parts = { live: [[job, cam], [temps, plug, info]], ams: [[ams], [amsR]], hist: [[hist], [maint, evC]] }[part] || [[job], [temps]];
+    const parts = { live: [[job, cam], [temps, plug, maint, info]], ams: [[ams], [amsR]], hist: [[hist], [evC]] }[part] || [[job], [temps]];
     if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2">${parts.filter((c) => c.some(Boolean)).map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
     return `<div class="mc-page">${head}${parts.flat().filter(Boolean).join("")}</div>`;
   }
@@ -10877,7 +10877,7 @@ class HauswerkPanel extends HTMLElement {
     const wet = (ds.ams || []).some((u) => u.level === "wet");
     const due = (ds.maint || []).some((m) => m.due);
     const badge = (id) => (id === "print" && ["running", "prepare", "pause"].includes(st) ? `<em class="${st === "pause" ? "warn" : "ok"}">${st === "pause" ? "Pause" : prog ? `${prog} %` : "druckt"}</em>`
-      : id === "printams" && wet ? `<em class="warn">feucht</em>` : id === "printhist" && due ? `<em class="warn">Wartung</em>` : "");
+      : id === "printams" && wet ? `<em class="warn">feucht</em>` : id === "print" && due ? `<em class="warn">Wartung</em>` : "");
     return `<nav class="heatnav">${DW_VIEWS.filter((x) => !x.hidden).map((x) => `<button class="hnav ${this._tab === x.id ? "on" : ""}" data-action="tab" data-tab="${x.id}"><ha-icon icon="${x.icon}"></ha-icon><span>${x.name}</span>${badge(x.id)}</button>`).join("")}</nav>`;
   }
 
@@ -18148,6 +18148,17 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._wwTodayAll = !this._wwTodayAll;
         this._renderMain();
         break;
+      case "rw-gate": {
+        // Garagentor über Rollwerk: Umschalten während der Fahrt per Stopp, geschluckter Befehl wird wiederholt
+        const cmd = { open_cover: "open", close_cover: "close", stop_cover: "stop" }[el.dataset.s];
+        try {
+          await this._ws({ type: "hauswerk/rollwerk/gate", entity: el.dataset.e, cmd });
+          this._toast(`${el.dataset.l} – gesendet`);
+        } catch (e) {
+          try { await this._hass.callService("cover", el.dataset.s, { entity_id: el.dataset.e }); this._toast(`${el.dataset.l} – gesendet`); } catch (e2) { this._toast(`Das hat nicht geklappt: ${e2?.message || e2}`); }
+        }
+        break;
+      }
       case "bw-svc": {
         try {
           await this._hass.callService(el.dataset.d, el.dataset.s, { entity_id: el.dataset.e });

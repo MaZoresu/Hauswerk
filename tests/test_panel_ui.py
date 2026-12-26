@@ -2741,7 +2741,7 @@ def test_minimal_control_wachwerk_heute_tor_stumm(panel):
     assert len(tl) == 5 and "Garagentor geöffnet" in tl[0] and ("15:02" in tl[0] or "vor " in tl[0] or "gerade" in tl[0]), tl  # frische Einträge relativ (je nach Uhrzeit des Testlaufs)
     assert "1× Klingel" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-today .mc-ch').innerText")
     assert p.has(".mc-ww-dots2 i.mute") and "seit 31 Std. still" in p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-c[data-pop=wwdet]').innerText")
-    btn = '.mc-ww-gbtn[data-action="bw-svc"][data-d="cover"][data-s="close_cover"][data-e="cover.garagentor"]'
+    btn = '.mc-ww-gbtn[data-action="rw-gate"][data-d="cover"][data-s="close_cover"][data-e="cover.garagentor"]'
     assert p.has(btn)
     p.js("localStorage.removeItem('hauswerk.mc')")
     for pop, words in (("wwwater", ["Hauptwasser-Ventil", "Steckdosen ausschalten"]), ("wwgate", ["Erinnern, wenn noch offen", "Danach selbst schließen", "Spätestens um"]),
@@ -3352,7 +3352,13 @@ def test_druckwerk_seiten_und_einstellungen(panel):
     p.view("printhist")
     p.wait()
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("30 Tage", "83 %", "Kabelhalter", "1:30 Std.", "abgebrochen bei 35 %", "Wartung", "Druckplatte reinigen", "fällig"):
+    for w in ("30 Tage", "83 %", "Kabelhalter", "1:30 Std.", "abgebrochen bei 35 %"):
+        assert w in page, (w, page)
+    assert "Druckplatte reinigen" not in page  # Wartung steht jetzt beim Drucker
+    p.view("print")
+    p.wait()
+    page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
+    for w in ("Wartung", "Druckplatte reinigen", "fällig"):
         assert w in page, (w, page)
     p.click('[data-action="dw-mt"][data-id="plate"]')
     p.wait(200)
@@ -4230,7 +4236,7 @@ def test_rollwerk_garagentore(panel):
     assert "Garagentor Links" in txt and "40 % offen" in txt and "seit 10 Min." in txt, txt
     assert p.has(".gt-t svg.gt-svg"), "Garagentor-Bild fehlt"
     for svc in ("open_cover", "stop_cover", "close_cover"):
-        assert p.has(f'.gt-t [data-action="bw-svc"][data-s="{svc}"][data-e="cover.garagentor"]'), svc
+        assert p.has(f'.gt-t [data-action="rw-gate"][data-s="{svc}"][data-e="cover.garagentor"]'), svc
     # gleiche Größe wie eine Rollladen-Kachel
     if p.has(".mc-rw-g .mc-rw-t:not(.gt-t)"):
         wg, wc = p.js(f"[{EL}.shadowRoot.querySelector('.gt-t').getBoundingClientRect().width, {EL}.shadowRoot.querySelector('.mc-rw-t:not(.gt-t)').getBoundingClientRect().width]")
@@ -4987,3 +4993,10 @@ def test_berichte_eigener_bereich(panel):
     assert p.js(f"{EL}._viewFromPath('/hauswerk/heizen/bericht')") == "report"
     assert p.js(f"{EL}._viewFromPath('/hauswerk/kraftwerk/verlauf')") == "kwrep"
     assert p.js(f"{EL}._viewFromPath('/hauswerk/berichte')") == "report"
+    assert p.js(f"{EL}._viewFromPath('/hauswerk/putzwerk/verlauf')") == "vachist"
+    assert p.js(f"{EL}._viewFromPath('/hauswerk/berichte/druckwerk')") == "printhist"
+    p.view("vacuum")
+    assert "Verlauf" not in p.js(f"{EL}.shadowRoot.getElementById('chips').innerText")
+    p.view("printhist")
+    chips = p.js(f"{EL}.shadowRoot.getElementById('chips').innerText")
+    assert "Putzwerk" in chips and "Druckwerk" in chips

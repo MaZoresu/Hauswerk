@@ -8135,3 +8135,49 @@ def test_glocke_als_kanal_synchron(hw):
         assert not [c for c in hass.calls if c[0] == "notify" and c[2].get("title", "").endswith("Nur Glocke")]
 
     asyncio.run(run())
+
+
+def test_garagentor_umschalten_und_wiederholen(hw):
+    """Garagentor von Hand: Umschalten während der Fahrt per Stopp, geschluckter Befehl einmal wiederholt, letzter Befehl gilt."""
+    RW = sys.modules[hw.Rollwerk.__module__]
+    RW.GATE_STOP_WAIT, RW.GATE_CHECK_S = 0, 0.5
+
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        hass.set("cover.garage", "opening", {"current_position": 40, "supported_features": 11, "device_class": "garage"}, "Garage")
+        hass.frozen_covers = True
+        log, haus, ctl = await _setup(hw, hass)
+        rw = hw.Rollwerk(hass, log, haus)
+        await rw.async_load()
+        # Umschalten während der Fahrt: erst Stopp, dann Schließen; Antrieb reagiert nicht → einmal wiederholen
+        hass.calls.clear()
+        await rw.async_gate("cover.garage", "close", by="Test")
+        cmds = [s for d, s, data in hass.calls if d == "cover"]
+        assert cmds == ["stop_cover", "close_cover", "close_cover"], cmds
+        assert any("reagiert nicht" in (e.get("title") or "") for e in log.entries)
+        # Antrieb reagiert beim ersten Mal: kein zweiter Befehl
+        hass.set("cover.garage", "closed", {"current_position": 0, "supported_features": 11, "device_class": "garage"}, "Garage")
+        hass.calls.clear()
+        task = asyncio.ensure_future(rw.async_gate("cover.garage", "open", by="Test"))
+        await asyncio.sleep(0.05)
+        hass.set("cover.garage", "opening", {"current_position": 5, "supported_features": 11, "device_class": "garage"}, "Garage")
+        await task
+        assert [s for d, s, data in hass.calls if d == "cover"] == ["open_cover"]
+        # meldet schon „zu“ (Aqara): Schließen einmal senden, nicht wiederholen
+        hass.set("cover.garage", "closed", {"current_position": 0, "supported_features": 11, "device_class": "garage"}, "Garage")
+        hass.calls.clear()
+        await rw.async_gate("cover.garage", "close", by="Test")
+        assert [s for d, s, data in hass.calls if d == "cover"] == ["close_cover"]
+        # Schnell hintereinander: der letzte Befehl gilt
+        hass.set("cover.garage", "open", {"current_position": 100, "supported_features": 11, "device_class": "garage"}, "Garage")
+        hass.calls.clear()
+        t1 = asyncio.ensure_future(rw.async_gate("cover.garage", "close", by="Test"))
+        await asyncio.sleep(0.01)
+        t2 = asyncio.ensure_future(rw.async_gate("cover.garage", "open", by="Test"))
+        await asyncio.gather(t1, t2)
+        cmds = [s for d, s, data in hass.calls if d == "cover"]
+        assert cmds[0] == "close_cover" and cmds.count("close_cover") == 1 and "open_cover" not in cmds[:1], cmds
+
+    asyncio.run(run())

@@ -1889,6 +1889,18 @@ async def ws_rw_scene(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], rw.status())
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/rollwerk/gate", vol.Required("entity"): vol.Match(r"^cover\.[a-z0-9_]+$"),
+                                  vol.Required("cmd"): vol.In(["open", "close", "stop"])})
+@websocket_api.async_response
+async def ws_rw_gate(hass: HomeAssistant, connection, msg) -> None:
+    """Garagentor von Hand (bedienen – dürfen alle): sicheres Umschalten, Wiederholen bei geschlucktem Befehl."""
+    rw = _rw(hass)
+    if rw is None:
+        return _not_ready(connection, msg)
+    hass.async_create_task(rw.async_gate(msg["entity"], msg["cmd"], by=_who(connection)))
+    connection.send_result(msg["id"], {"ok": True})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/rollwerk/learn", vol.Required("suggestion"): str, vol.Required("accept"): bool})
 @require_editor
 @websocket_api.async_response
@@ -2280,6 +2292,7 @@ COMMANDS = (
     ws_ww_bell_test,
     ws_ww_prep,
     ws_rw_scene,
+    ws_rw_gate,
     ws_rw_learn,
     ws_rw_profile_save,
     ws_rw_profile_delete,

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date, timedelta
+import asyncio
 import logging
 import re
 import random
@@ -32,6 +33,10 @@ from .rwcal import REF_RUN_CHOICES, cal_due, parse_master, run_estimate, run_sta
 from .logic import FACADES, _in_azimuth, parse_hm, predict_open_close, shade_conditions, shade_wanted
 
 _LOGGER = logging.getLogger(__name__)
+
+# Garagentore von Hand: Antriebe wie Aqara reagieren oft spät und schlucken ein schnelles Umschalten
+GATE_STOP_WAIT = 1.5   # s – nach „Stopp“ warten, bevor die Gegenrichtung kommt
+GATE_CHECK_S = 6.0     # s – so lange auf eine Reaktion warten, sonst den Befehl einmal wiederholen
 
 BAD = {"unavailable", "unknown", None}
 STARTUP_GRACE = 180  # Sekunden nach dem Start: Wartezeiten gelten noch nicht, es wird nur der Stand übernommen
@@ -1373,6 +1378,65 @@ class Rollwerk:
             rt["manual_at"] = None
         self._log("shutter", f"Szene „{(sc or {}).get('name') or sid}“ beendet", f"{why} – der Plan übernimmt wieder")
         self._save()
+
+    async def async_gate(self, entity_id: str, cmd: str, by: str | None = None) -> None:
+        """Garagentor von Hand: Umschalten während der Fahrt über „Stopp“ (kurz warten, dann Gegenrichtung),
+        Reaktion prüfen und einen geschluckten Befehl einmal wiederholen. Mehrfaches Tippen: der letzte Befehl gilt."""
+        if cmd not in ("open", "close", "stop") or not entity_id.startswith("cover."):
+            raise ValueError("unbekannt")
+        if not hasattr(self, "_gate_locks"):
+            self._gate_locks: dict[str, asyncio.Lock] = {}
+            self._gate_want: dict[str, int] = {}
+        token = self._gate_want.get(entity_id, 0) + 1
+        self._gate_want[entity_id] = token
+        lock = self._gate_locks.setdefault(entity_id, asyncio.Lock())
+        name = self._name(entity_id) if hasattr(self, "_name") else entity_id
+        svc = {"open": "open_cover", "close": "close_cover", "stop": "stop_cover"}[cmd]
+        async with lock:
+            if self._gate_want.get(entity_id) != token:
+                return  # inzwischen anders entschieden
+            st = self.hass.states.get(entity_id)
+            features = int((st.attributes.get("supported_features") if st else 0) or 0)
+            moving = st is not None and st.state in ("opening", "closing")
+            reverse = moving and ((cmd == "close" and st.state == "opening") or (cmd == "open" and st.state == "closing"))
+            if reverse and features & 8:
+                await self._call("cover", "stop_cover", {"entity_id": entity_id})
+                await asyncio.sleep(GATE_STOP_WAIT)
+                if self._gate_want.get(entity_id) != token:
+                    return
+            if cmd == "stop":
+                await self._call("cover", "stop_cover", {"entity_id": entity_id})
+                return
+            for attempt in (1, 2):
+                before = self.hass.states.get(entity_id)
+                b_key = (before.state, before.attributes.get("current_position")) if before else None
+                await self._call("cover", svc, {"entity_id": entity_id})
+                if await self._gate_reacted(entity_id, cmd, b_key, token):
+                    if attempt == 2:
+                        self.log.add("cover", f"{name}: Befehl wiederholt",
+                                     f"Der Antrieb hat auf „{'Öffnen' if cmd == 'open' else 'Schließen'}“ erst beim zweiten Mal reagiert.", module="rollwerk")
+                    return
+                if self._gate_want.get(entity_id) != token:
+                    return
+            self.log.add("cover", f"{name} reagiert nicht",
+                         f"„{'Öffnen' if cmd == 'open' else 'Schließen'}“ zweimal gesendet ({by or 'von Hand'}) – keine Bewegung gemeldet. Antrieb, Funk bzw. Strom prüfen.", module="rollwerk")
+
+    async def _gate_reacted(self, entity_id: str, cmd: str, before: tuple | None, token: int) -> bool:
+        """Hat das Tor reagiert? Zustand oder Stellung ändert sich bzw. Fahrt in die gewünschte Richtung."""
+        want_move, want_end = ("opening", "open") if cmd == "open" else ("closing", "closed")
+        if before and before[0] == want_end:
+            return True  # meldet schon das Ziel – nicht prüfbar (Aqara meldet „zu“ teils falsch), nicht wiederholen
+        loops = max(1, int(GATE_CHECK_S / 0.25))
+        for _ in range(loops):
+            st = self.hass.states.get(entity_id)
+            if st is not None:
+                key = (st.state, st.attributes.get("current_position"))
+                if st.state == want_move or (key != before and st.state not in ("unavailable", "unknown")):
+                    return True
+            if self._gate_want.get(entity_id) != token:
+                return True
+            await asyncio.sleep(0.25)
+        return False
 
     async def async_scene(self, sid: str, on: bool, by: str | None = None) -> None:
         """Szene starten (hält die Rollläden bis zur Uhrzeit) bzw. vorzeitig beenden."""
