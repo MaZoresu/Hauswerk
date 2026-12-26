@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.169";
+const VERSION = "2026.12.170";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -13009,19 +13009,42 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     };
     const grid = [-15, -10, -5, 0, 5, 10, 15, 20].map((ta) => `<line x1="${x(ta)}" y1="${Y1}" x2="${x(ta)}" y2="${Y0}" class="bgrid"/><text x="${x(ta)}" y="${Y0 + 16}" class="bs c">${ta}°</text>`).join("")
       + [20, 30, 40, 50, 60, 70].map((v) => `<line x1="${X0}" y1="${y(v)}" x2="${X1}" y2="${y(v)}" class="bgrid"/><text x="${X0 - 6}" y="${y(v) + 4}" class="bs e">${v}</text>`).join("");
-    const dots = (i, col, r = 2.6) => pts.filter((p) => p[i] != null && p[1] >= tMin && p[1] <= tMax).map((p) => `<circle cx="${x(p[1]).toFixed(1)}" cy="${y(Math.max(vMin, Math.min(vMax, p[i]))).toFixed(1)}" r="${r}" fill="${col}" opacity=".45"/>`).join("");
+    // Statt Punktwolke: Mittel je 1 °C Außentemperatur als Linie mit Punkten, dazu blasses Band (übliche Spanne 10–90 %).
+    // Gemessene Vorlauftemperaturen nur aus Stunden, in denen die Therme heizen wollte (Soll ≥ 20 °C) – sonst ziehen Pausen die Linie nach unten.
+    const binned = (vals) => {
+      const by = new Map();
+      for (const [ta, v] of vals) { if (ta == null || v == null || ta < tMin || ta > tMax) continue; const k = Math.round(ta); (by.get(k) || by.set(k, []).get(k)).push(v); }
+      return [...by.entries()].filter(([, l]) => l.length >= 3).sort((a, b) => a[0] - b[0]).map(([k, l]) => {
+        const so = [...l].sort((a, b) => a - b), q = (f) => so[Math.min(so.length - 1, Math.max(0, Math.round(f * (so.length - 1))))];
+        return { ta: k, m: l.reduce((a, b) => a + b, 0) / l.length, lo: q(0.1), hi: q(0.9), n: l.length };
+      });
+    };
+    const heat = pts.filter((p) => p[2] != null && p[2] >= 20);
+    const series = (b, col, { band = false, dash = "", mark = "c" } = {}) => {
+      if (b.length < 2) return "";
+      const cy = (v) => y(Math.max(vMin, Math.min(vMax, v))).toFixed(1);
+      const bandP = band ? `<path d="M${b.map((p) => `${x(p.ta).toFixed(1)},${cy(p.hi)}`).join(" L")} L${[...b].reverse().map((p) => `${x(p.ta).toFixed(1)},${cy(p.lo)}`).join(" L")} Z" fill="${col}" opacity=".13"/>` : "";
+      const ln = `<path d="M${b.map((p) => `${x(p.ta).toFixed(1)},${cy(p.m)}`).join(" L")}" fill="none" stroke="${col}" stroke-width="2.4" ${dash ? `stroke-dasharray="${dash}"` : ""} stroke-linejoin="round"/>`;
+      const mk = b.map((p) => mark === "t" ? `<path d="M${x(p.ta).toFixed(1)} ${(+cy(p.m) - 5).toFixed(1)} l5 8 h-10 z" fill="${col}"><title>${p.ta} °C außen: ⌀ ${fmt(p.m, 0)} °C (${p.n} Werte)</title></path>`
+        : `<circle cx="${x(p.ta).toFixed(1)}" cy="${cy(p.m)}" r="3.4" fill="${col}"><title>${p.ta} °C außen: ⌀ ${fmt(p.m, 0)} °C, meist ${fmt(p.lo, 0)}–${fmt(p.hi, 0)} °C (${p.n} Std.)</title></circle>`).join("");
+      return bandP + ln + mk;
+    };
+    const bSet = binned(heat.map((p) => [p[1], p[2]]));
+    const bCirc = binned(heat.map((p) => [p[1], p[3]]));
+    const bFbh = binned(heat.map((p) => [p[1], p[4]]));
+    const dotsSvg = series(bCirc, "#ef4444", { band: true }) + series(bFbh, "#14b8a6", { band: true }) + series(bSet, "#f97316", { dash: "2 4" });
     const nowSet = this._bNum(E.flow_set);
     const now = out != null && nowSet != null ? `<circle cx="${x(out)}" cy="${y(nowSet)}" r="7" fill="none" stroke="#f97316" stroke-width="3"/><text x="${x(out) + 10}" y="${y(nowSet) - 10}" class="bv">jetzt ${fmt(nowSet, 0)} °C</text>` : "";
-    const has = (i) => pts.some((p) => p[i] != null);
+    const has = (i) => ({ 2: bSet, 3: bCirc, 4: bFbh })[i]?.length >= 2;
     const needPts = Object.entries(this._flow || {}).flatMap(([, f]) => (f.points || []).map((p) => ({ ...p, fbh: f.kind === "flaeche" }))).filter((p) => p.ta >= tMin && p.ta <= tMax);
-    const need = needPts.map((p) => `<path d="M${x(p.ta).toFixed(1)} ${(y(Math.max(vMin, Math.min(vMax, p.need))) - 4).toFixed(1)} l4 7 h-8 z" fill="${p.fbh ? "#14b8a6" : "#a855f7"}" opacity=".8"/>`).join("");
+    const need = series(binned(needPts.filter((p) => !p.fbh).map((p) => [p.ta, p.need])), "#a855f7", { mark: "t" }) + series(binned(needPts.filter((p) => p.fbh).map((p) => [p.ta, p.need])), "#0d9488", { mark: "t", dash: "5 3" });
     const legend = [
       c.therme ? `<span><i style="background:#f97316"></i>Therme (Steilheit ${fmt(c.S, 1)}, Raum ${fmt(c.room)} °C)</span>` : "",
       `<span><i class="dash" style="border-color:#22c55e"></i>Beispiel Heizkörper (${fmt(c.D, 0)} °C bei ${fmt(c.O, 0)} °C ≈ Steilheit ${fmt(c.k, 1)})</span>`,
       E.fbh_flow ? `<span><i class="dash" style="border-color:#14b8a6"></i>Beispiel Fußboden (${fmt(c.F, 0)} °C bei ${fmt(c.O, 0)} °C)</span>` : "",
-      has(2) ? `<span><i class="dot" style="background:#f97316"></i>Vorlauf-Soll gemessen</span>` : "",
-      has(3) ? `<span><i class="dot" style="background:#ef4444"></i>Heizkreis gemessen</span>` : "",
-      has(4) ? `<span><i class="dot" style="background:#14b8a6"></i>FBH-Vorlauf gemessen</span>` : "",
+      has(2) ? `<span><i class="dash" style="border-color:#f97316;border-top-style:dotted"></i>Vorlauf-Soll der Therme (Mittel)</span>` : "",
+      has(3) ? `<span><i class="dot" style="background:#ef4444"></i>Heizkreis gemessen (Mittel, Band = übliche Spanne)</span>` : "",
+      has(4) ? `<span><i class="dot" style="background:#14b8a6"></i>FBH-Vorlauf gemessen (Mittel, Band = übliche Spanne)</span>` : "",
       needPts.length ? `<span><i class="dot" style="background:#a855f7;border-radius:0"></i>benötigt (Räume bei ganz offenem Ventil)</span>` : "",
     ].filter(Boolean).join("");
     // Vergleich an drei Außentemperaturen: Kurve und gemessenes Mittel (±1,5 °C)
@@ -13039,7 +13062,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       <div class="bcurve"><svg viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Heizkurve">
         ${grid}
         <text x="${X1}" y="${H + 6}" class="bs e">Außentemperatur</text><text x="${X0}" y="${Y1 - 2}" class="bs">Vorlauf °C</text>
-        ${dots(2, "#f97316")}${dots(3, "#ef4444")}${dots(4, "#14b8a6")}${need}
+        ${dotsSvg}${need}
         <path d="${line(c.exFbh)}" class="bl" stroke="#14b8a6" stroke-dasharray="6 5" style="${E.fbh_flow ? "" : "display:none"}"/>
         <path d="${line(c.example)}" class="bl" stroke="#22c55e" stroke-dasharray="6 5"/>
         <path d="${line(c.therme)}" class="bl" stroke="#f97316"/>
@@ -13048,7 +13071,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       </svg></div>
       <div class="blegend">${compact ? short : legend}</div>
       ${compact ? "" : `<div class="table-wrap"><table class="btable"><thead><tr><th>Außen</th><th>Therme</th><th>Beispiel</th>${E.fbh_flow ? "<th>Bsp. FBH</th>" : ""}<th>gemessen</th>${E.fbh_flow ? "<th>FBH gem.</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="muted small">Therme: Raumsoll + Steilheit × (Raumsoll − außen), unten begrenzt auf ${fmt(c.minFlow, 0)} °C${c.limit != null ? `, kein Bedarf ab ${fmt(c.limit, 0)} °C außen` : ""} – eine Näherung der Vaillant-Kurve; die Punkte zeigen, was die Therme wirklich wollte (Stundenmittel, 14 Tage${this._boilerHist?.busy && !pts.length ? ", wird geladen" : pts.length ? "" : " – keine Statistik"}). Beispiel: Gerade durch ${fmt(c.R, 0)} °C Raum und die Auslegung, Heizgrenze ${fmt(c.L, 0)} °C.</p>`}
+      <p class="muted small">Therme: Raumsoll + Steilheit × (Raumsoll − außen), unten begrenzt auf ${fmt(c.minFlow, 0)} °C${c.limit != null ? `, kein Bedarf ab ${fmt(c.limit, 0)} °C außen` : ""} – eine Näherung der Vaillant-Kurve; die Linien mit Punkten zeigen das Mittel je Grad Außentemperatur, das blasse Band die übliche Spanne (Stundenwerte der letzten 14 Tage, nur wenn die Therme heizen wollte${this._boilerHist?.busy && !pts.length ? ", wird geladen" : pts.length ? "" : " – keine Statistik"}). Beispiel: Gerade durch ${fmt(c.R, 0)} °C Raum und die Auslegung, Heizgrenze ${fmt(c.L, 0)} °C.</p>`}
     </section>`;
   }
 
@@ -21724,7 +21747,7 @@ input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px col
 .sheet-head h2 { margin:0 0 2px; font-size:20px; }
 .rr-ic.big { width:46px; height:46px; border-radius:14px; }
 .rr-ic.big ha-icon { --mdc-icon-size:26px; }
-.sheet-body { padding:16px 24px 8px; overflow:auto; flex:1; }
+.sheet-body { padding:16px 24px 8px; overflow:auto; flex:1; min-width:0; width:100%; box-sizing:border-box; }
 .dtabs { display:flex; gap:4px; padding:0 18px; border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none; flex:none; }
 .dtab { all:unset; cursor:pointer; position:relative; flex:none; display:inline-flex; align-items:center; gap:7px; padding:11px 10px 12px; color:var(--muted); font-weight:600; font-size:13px; border-bottom:2px solid transparent; margin-bottom:-1px; }
 .dtab:hover { color:var(--text); }

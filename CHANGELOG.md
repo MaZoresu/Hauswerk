@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.170 – 26. Dezember 2026
+
+### Heizkurve: Linien statt Punktwolke
+- Gemessene Werte (Heizkreis, FBH-Vorlauf, Vorlauf-Soll) erscheinen jetzt als **Mittel je Grad Außentemperatur** – Linie mit Punkten, dazu ein blasses Band für die übliche Spanne (10–90 %). Antippen/Zeigen eines Punkts nennt Mittel, Spanne und Anzahl Stunden.
+- Gezählt werden nur Stunden, in denen die Therme heizen wollte (Soll ≥ 20 °C) – Pausen mit Vorlauf-Soll 0 ziehen die Linien nicht mehr nach unten (die Punkte am unteren Rand sind weg).
+- „Benötigt“ (Räume bei ganz offenem Ventil) ebenfalls als Linie mit Dreiecken, Heizkörper und Fußboden getrennt.
+- Handy: Das Fenster „Heizkurve“ (und andere breite Fenster) war seitlich abgeschnitten – passt jetzt in die Breite, die Tabelle scrollt für sich.
+
 ## 2026.12.169 – 26. Dezember 2026
 
 ### Wachwerk: aufgeklappte Karten wieder zuklappen
