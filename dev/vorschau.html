@@ -14,6 +14,8 @@
 const now = new Date().toISOString();
 const st = (state, attributes = {}) => ({ state, attributes, last_changed: now, last_updated: now });
 const states = {
+  "image.keller_p2s_x_titelbild": { state: "2026-12-26", attributes: { friendly_name: "P2S Titelbild", entity_picture: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 120'><rect width='160' height='120' fill='%2335c'/><rect x='50' y='40' width='60' height='40' fill='%23ccd'/></svg>" } },
+  "camera.keller_p2s_x_kamera": { state: "streaming", attributes: { friendly_name: "P2S Kamera", entity_picture: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 90'><rect width='160' height='90' fill='%23334'/><rect x='50' y='40' width='60' height='30' fill='%23889'/></svg>" } },
   "sensor.keller_p2s_x_druckstatus": { state: "running", attributes: { friendly_name: "P2S Druckstatus" } },
   "sensor.keller_p2s_x_druckfortschritt": { state: "64", attributes: { unit_of_measurement: "%" } },
   "sensor.keller_p2s_x_aktueller_arbeitsschritt": { state: "printing", attributes: {} },
@@ -217,7 +219,7 @@ const status = {
       events: [{ t: Math.floor(Date.now() / 1000) - 93000, x: "Reinigung gestartet" }, { t: Math.floor(Date.now() / 1000) - 92000, x: "Fertig – 11 m² · 21 Min." }, { t: Math.floor(Date.now() / 1000) - 91900, x: "Garage schließt – Roboter in der Station" }],
       parts: {} },
     druckwerk: { configured: true, name: "3D-Drucker", entity: "sensor.keller_p2s_x_druckstatus", status: "running", status_txt: "Druckt", stage: "printing", stage_txt: "druckt", fault_pause: false, active: true,
-      parts: { status: "sensor.keller_p2s_x_druckstatus", progress: "sensor.keller_p2s_x_druckfortschritt", stage: "sensor.keller_p2s_x_aktueller_arbeitsschritt", layer: "sensor.keller_p2s_x_aktuelle_schicht", layers: "sensor.keller_p2s_x_gesamtzahl_der_schichten",
+      parts: { camera: "camera.keller_p2s_x_kamera", cover: "image.keller_p2s_x_titelbild", status: "sensor.keller_p2s_x_druckstatus", progress: "sensor.keller_p2s_x_druckfortschritt", stage: "sensor.keller_p2s_x_aktueller_arbeitsschritt", layer: "sensor.keller_p2s_x_aktuelle_schicht", layers: "sensor.keller_p2s_x_gesamtzahl_der_schichten",
         nozzle: "sensor.keller_p2s_x_temperatur_der_duse", nozzle_t: "sensor.keller_p2s_x_zieltemperatur_der_duse", bed: "sensor.keller_p2s_x_druckbetttemperatur", bed_t: "sensor.keller_p2s_x_zieltemperatur_vom_druckbett", chamber: "sensor.keller_p2s_x_temperatur_im_druckraum",
         task: "sensor.keller_p2s_x_name_der_aufgabe", end: "sensor.keller_p2s_x_endzeit", remaining: "sensor.keller_p2s_x_verbleibende_zeit", light: "light.keller_p2s_x_druckraumbeleuchtung" },
       task: "Gridfinity Base", progress: 64, layer: 12, layers: 15, remaining_h: 0.42, temps: { nozzle: 220, nozzle_t: 220, bed: 55, bed_t: 55, chamber: 27 }, weight: 38.2, length: 12.6, usage_h: 55.9,

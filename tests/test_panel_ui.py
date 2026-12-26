@@ -3623,8 +3623,8 @@ def test_tablet_wachwerk_spalten(tablet):
     assert len(cols) == 3, cols
     assert cols[0][:3] == ["Alarmanlage", "Türen & Tore", "Melder"], cols
     assert "Haus-Technik" in cols[0] and "Sicherheits-Check" in cols[0], cols
-    assert "Klingel" in cols[1] and "Wetter & Draußen" not in cols[1] and "Garten-Wache" not in cols[1], cols
-    assert "Garten-Wache" in cols[2] and "Wetter & Draußen" in cols[2] and cols[2][-1] == "Heute" and "Haus-Technik" not in cols[2], cols
+    assert "Klingel" in cols[1] and "Wetter & Draußen" in cols[1] and "Garten-Wache" not in cols[1], cols
+    assert cols[2] == ["Garten-Wache", "Heute"], cols
 
 
 
@@ -5028,6 +5028,14 @@ def test_tablet_ansichten_abgestimmt(tablet):
     p.view("network")
     p.wait(500)
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-ww3.mc-cols > .mc-col').length") == 3
+    assert p.has(".mc-nm-list") and p.has("[data-pop='nwmesh']")  # Mesh kompakt, Karte im Fenster
+    p.click("[data-pop='nwmesh']")
+    p.wait(300)
+    assert p.has("#pop .mc-net-mesh")
+    p.js(f"{EL}._closePop()")
+    p.view("print")
+    p.wait(500)
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-ww3.mc-cols > .mc-col').length") == 3 and p.has(".mc-dw-cam")
     p.view("maint")
     p.wait(500)
     assert p.has(".mc-mt2.mc-mt3")
@@ -5040,3 +5048,23 @@ def test_tablet_ansichten_abgestimmt(tablet):
     p.view("printams")
     p.wait(500)
     assert "Jede Bambu-Spule" not in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText") and p.has("[data-pop='dwspinfo']")
+
+
+def test_haus_technik_nas_schlaeft_nicht_auffaellig(panel):
+    """Haus-Technik: ein schlafender NAS (Wake-on-LAN) steht grau als „schläft“ und zählt nicht als auffällig."""
+    p = panel
+    p.view("security")
+    p.wait(500)
+    p.js(f"""() => {{ const st = {EL}._status; const ns = st.netzwerk?.nas || st.wachwerk?.nas;
+      const x = ns.list[0]; Object.assign(x, {{ on: false, sleep: true, wol: true, lvl: "na", issues: [{{ id: "off", text: "nicht erreichbar" }}] }});
+      {EL}._renderMain(); }}""")
+    p.wait(300)
+    card = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mc-tc')].map((c) => c.innerText).join(' | ')")
+    if "Haus-Technik" in card:
+        assert "schläft" in card and "nicht erreichbar" not in card, card
+    head = p.js(f"{EL}._wwTech({EL}._status.wachwerk?.more || {{}}, {EL}._nwSt().nas)")
+    assert "auffällig" not in head.split("</small>")[0] or "1 auffällig" not in head, head[:400]
+    # wirklich aus (nicht weckbar) zählt weiter
+    p.js(f"() => {{ const ns = {EL}._nwSt().nas; Object.assign(ns.list[0], {{ sleep: false, wol: false, lvl: 'bad' }}); }}")
+    head = p.js(f"{EL}._wwTech({EL}._status.wachwerk?.more || {{}}, {EL}._nwSt().nas)")
+    assert "auffällig" in head.split("</small>")[0]

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.165";
+const VERSION = "2026.12.166";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6709,11 +6709,11 @@ class HauswerkPanel extends HTMLElement {
     const guardCard = [guardC, mo.guard?.armed && (mo.guard?.today || []).length];
     const pick = (list) => { const l = list.filter(([h]) => h); return [...l.filter(([, a]) => a), ...l.filter(([, a]) => !a)].map(([h]) => h); };
     if (T) {
-      // Wand-Tablet: feste Spalten – Schutz & System (Alarmanlage, Türen, Melder, Haus-Technik, Sicherheits-Check) · Draußen sichern & Klingel · Garten-Wache, Wetter & Heute; Auffälliges je Gruppe nach oben
+      // Wand-Tablet: feste Spalten – Schutz & System (Alarmanlage, Türen, Melder, Haus-Technik, Sicherheits-Check) · Draußen (Wetter, Klingel) · Garten-Wache & Heute; Auffälliges je Gruppe nach oben
       const A = [alarmC, ...pick([doorCard, detCard]), ...pick([techCard, secCard])].filter(Boolean);
-      // Spalte 2: Draußen sichern, Klingel · Spalte 3: Garten-Wache, Wetter & Draußen, Heute (Auffälliges zuerst)
-      const B = [prepC, bell].filter(Boolean);
-      const Cc = pick([guardCard, warnCard]);
+      // Spalte 2: Draußen sichern, Wetter & Draußen, Klingel · Spalte 3: Garten-Wache (Kamerabild) und Heute
+      const B = [prepC, ...pick([warnCard, [bell, false]])].filter(Boolean);
+      const Cc = pick([guardCard]);
       const col = (l) => `<div class="mc-col">${l.join("")}</div>`;
       const n = (this.clientWidth || window.innerWidth) <= 1100 ? 2 : 3;
       const grid = n === 3 ? `${col(A)}${col(B)}${col([...Cc, todayC])}` : `${col([...A, ...B])}${col([...Cc, todayC])}`;
@@ -7128,7 +7128,9 @@ class HauswerkPanel extends HTMLElement {
     if (fr) rows.push(fr.state === "ok" ? li("mdi:fridge-outline", "var(--mc-on)", fr.name, fr.w >= 3 ? "kühlt gerade" : "Pause", `${Math.round(fr.w)} W`)
       : li("mdi:fridge-alert-outline", "var(--mc-err)", fr.name, fr.state === "off" ? `seit ${ago(fr.since)} kein Strom` : `seit ${ago(fr.since)} ohne Pause – Tür offen?`, fr.state === "off" ? "aus?" : "läuft durch"));
     for (const x of nasL) {
-      const c = { ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)" }[x.lvl] || "var(--mc-on)";
+      // Schlafender NAS (per Wake-on-LAN weckbar) ist kein Problem: grau, „schläft“, zählt nicht als auffällig
+      if (!x.on && x.sleep) { rows.push(li("mdi:sleep", "var(--muted)", x.name, "weckbar über Netzwerk › Server", "schläft")); continue; }
+      const c = { ok: "var(--mc-on)", warn: "var(--mc-warn)", bad: "var(--mc-err)" }[x.lvl] || (x.on ? "var(--mc-on)" : "var(--mc-err)");
       const fullV = [...(x.volumes || [])].filter((v) => v.pct != null).sort((a, b) => b.pct - a.pct)[0];
       rows.push(li("mdi:nas", c, x.name, x.issues?.length ? x.issues.map((i) => i.text).join(" · ")
         : [x.drives?.length ? `${x.drives.length} Platten ok` : "", fullV ? `${fullV.name} ${Math.round(fullV.pct)} %` : "", x.temp != null ? `${Math.round(x.temp)} °C` : ""].filter(Boolean).join(" · "),
@@ -7136,7 +7138,7 @@ class HauswerkPanel extends HTMLElement {
     }
     const bk = ns?.backup;
     if (bk?.failed) rows.push(li("mdi:backup-restore", "var(--mc-err)", "Backup", `fehlgeschlagen ${when(bk.failed.at)}`, "Fehler"));
-    const bad = nasL.filter((x) => x.lvl !== "ok").length + (bk?.failed ? 1 : 0) + pr.length + (n?.devices || []).filter((d) => !d.on).length + (n?.aps || []).filter((d) => !d.on).length + (n?.online === false ? 1 : 0) + (pw?.down ? 1 : 0) + (fr && fr.state !== "ok" ? 1 : 0);
+    const bad = nasL.filter((x) => !(x.sleep && !x.on) && (x.lvl !== "ok" || !x.on)).length + (bk?.failed ? 1 : 0) + pr.length + (n?.devices || []).filter((d) => !d.on).length + (n?.aps || []).filter((d) => !d.on).length + (n?.online === false ? 1 : 0) + (pw?.down ? 1 : 0) + (fr && fr.state !== "ok" ? 1 : 0);
     return `<section class="card mc-card mc-ww-c mc-tc" role="button" data-action="pop-open" data-pop="wwprob"><div class="mc-ch"><span>Haus-Technik</span><small style="${bad ? "color:var(--mc-warn);font-weight:600" : ""}">${bad ? `${bad} auffällig` : "alles läuft"}</small></div>${rows.join("")}</section>`;
   }
 
@@ -10800,7 +10802,8 @@ class HauswerkPanel extends HTMLElement {
     const hm2 = (t) => new Date(t * 1000).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" });
     const evs = [...(ds.events || [])].reverse().slice(0, 30).map((e) => ({ ...e, ic: "mdi:printer-3d", c: "var(--mc-print)" }));
     const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div>${this._tl(evs, hm2, 8)}</section>` : "";
-    const parts = { live: [[job, cam], [temps, plug, info]], ams: [[ams], [amsR]], hist: [[hist], [maint, evC]] }[part] || [[job], [temps]];
+    const wide3 = T && (this.clientWidth || window.innerWidth) > 1100;
+    const parts = { live: wide3 && cam ? [[job], [cam], [temps, plug, info]] : [[job, cam], [temps, plug, info]], ams: [[ams], [amsR]], hist: [[hist], [maint, evC]] }[part] || [[job], [temps]];
     if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2">${parts.filter((c) => c.some(Boolean)).map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
     return `<div class="mc-page">${head}${parts.flat().filter(Boolean).join("")}</div>`;
   }
@@ -11030,8 +11033,8 @@ class HauswerkPanel extends HTMLElement {
       const scrC = this._netScreenCard(D?.screen);
       const funkC = this._funkCard();
       const wide = T || (this.clientWidth || window.innerWidth) >= 900;
-      // Tablet: drei Spalten – Zu tun & Bildschirmzeit · Funk & Mesh · NAS
-      body = T && (this.clientWidth || window.innerWidth) > 1100 ? `<div class="mc-ww3 mc-cols"><div class="mc-col">${todo.html}${scrC}</div><div class="mc-col">${funkC}${meshC}</div><div class="mc-col">${nasC}</div></div>`
+      // Tablet: drei Spalten – Zu tun & Bildschirmzeit · Funk · NAS & Mesh
+      body = T && (this.clientWidth || window.innerWidth) > 1100 ? `<div class="mc-ww3 mc-cols"><div class="mc-col">${todo.html}${scrC}</div><div class="mc-col">${funkC}</div><div class="mc-col">${nasC}${this._netMesh(D?.mesh, true)}</div></div>`
         : wide ? `<div class="mc-ww3 mc-cols mc-pw2"><div class="mc-col">${todo.html}${scrC}${meshC}</div><div class="mc-col">${funkC}${nasC}</div></div>` : `${todo.html}${scrC}${meshC}${funkC}${nasC}`;
       body = this._netTiles(D, nas, net) + body;
     }
@@ -11239,9 +11242,20 @@ class HauswerkPanel extends HTMLElement {
 
   /** Mesh live (wie der Energiefluss in Kraftwerk): Internet → FRITZ!Box → Repeater, Leuchtpunkte wandern die Leitungen entlang.
    *  Internet: Tempo und Punkte nach aktuellem Durchsatz (↓ hinunter, ↑ hinauf); Repeater: Tempo nach Verbindungsrate, Punkte nach Zahl der Geräte. */
-  _netMesh(M) {
+  _netMesh(M, compact = false) {
     const raw = M?.nodes || [];
     if (raw.length < 2) return "";
+    if (compact) {
+      // Tablet: kompakte Liste (Box, Repeater) – die Karte mit Linien öffnet sich über „Karte“
+      const reps0 = raw.filter((n) => n.role === "repeater"), off0 = reps0.filter((n) => !n.online).length;
+      const box0 = raw.find((n) => n.role === "box") || raw[0];
+      const rows = [box0, ...raw.filter((n) => n !== box0)].map((n) => {
+        const c = !n.online ? "var(--mc-err)" : n.link === "WLAN" && n.mbit && n.mbit < 200 ? "var(--mc-warn)" : "var(--mc-on)";
+        const sub = !n.online ? "offline" : [n.role === "box" ? "Router" : n.link === "WLAN" ? `WLAN${n.mbit ? ` ${fmt(n.mbit, 0)} Mbit/s` : ""}` : n.link || "", `${n.clients || 0} Geräte`].filter(Boolean).join(" · ");
+        return `<div class="mc-ww-li" role="button" data-action="net-node" data-v="${esc(n.id)}"><ha-icon icon="${n.role === "box" ? "mdi:router-wireless" : n.online ? "mdi:access-point-network" : "mdi:access-point-network-off"}" style="color:${c}"></ha-icon><span class="grow"><b>${esc(n.short || n.name)}</b><small>${esc(sub)}</small></span></div>`;
+      }).join("");
+      return `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Mesh</span><span class="mc-nm-h"><small style="${off0 ? "color:var(--mc-err);font-weight:600" : ""}">${off0 ? `${off0} Repeater offline` : `${reps0.length} Repeater verbunden`}</small><button class="link tiny" data-action="pop-open" data-pop="nwmesh">Karte</button></span></div><div class="mc-nm-list">${rows}</div></section>`;
+    }
     const D = this._netData || {};
     const tp = D.throughput || {};
     const inetOn = this._status?.wachwerk?.more?.net?.online !== false;
@@ -14904,6 +14918,8 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     }
     if (String(id).startsWith("rwc:")) { const [eid, tab] = id.slice(4).split("|"); return this._rwcPop(eid, tab); }
     if (String(id).startsWith("bstat:")) return this._bStatPop(id.slice(6));
+    if (id === "nwmesh") return { icon: "mdi:access-point-network", c: "#14b8a6", title: "Mesh", sub: "Netzwerk · Verbindungen", wide: true,
+      body: this._netMesh(this._netData?.mesh) || `<p class="muted small">Kein Mesh gefunden.</p>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     if (id === "dwspinfo") return { icon: "mdi:information-outline", c: "#7c3aed", title: "Spulen", sub: "Druckwerk · Filament",
       body: `<p>Jede Bambu-Spule wird am RFID-Chip erkannt. Hauswerk rechnet das Gewicht jedes Drucks der benutzten Spule zu, bei mehreren Farben nach dem Rückgang ihres Rests.</p>`, foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
     if (String(id).startsWith("rwpos:")) return this._rwPosPop(id.slice(6));
@@ -20868,6 +20884,7 @@ ha-icon.fl-flick { animation:mcFlame 1.4s ease-in-out infinite; transform-origin
 .nm-c ha-icon { --mdc-icon-size:21px; color:var(--c); } .nm-n b { font-size:12px; line-height:1.15; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96px; } .nm-n small { font-size:10.5px; color:var(--muted); white-space:nowrap; }
 .nm-n.off .nm-c { border-style:dashed; animation:kwpulse 1.6s ease-in-out infinite; } .nm-n.off small { color:var(--mc-err); font-weight:600; }
 .nm-n.inet .nm-c { width:46px; height:46px; } .nm-leg { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; margin-top:6px; font-size:11.5px; color:var(--muted); }
+.mc-nm-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); column-gap:12px; } .mc-nm-list .mc-ww-li b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .nm-leg span { display:inline-flex; align-items:center; gap:5px; } .nm-leg i.d { width:8px; height:8px; border-radius:50%; background:var(--c); box-shadow:0 0 4px var(--c); }
 .nm-leg i.l { width:16px; height:0; border-top:2.5px solid var(--c); } .nm-leg i.l.w { border-top-style:dashed; }
 .mc-nm-h { display:inline-flex; align-items:center; gap:10px; }

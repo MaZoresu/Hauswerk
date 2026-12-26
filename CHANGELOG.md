@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.166 – 26. Dezember 2026
+
+### Wand-Tablet: Wachwerk, Druckwerk und Netzwerk mit echten Inhalten nachgebessert
+- **Wachwerk:** Spalte 2 wieder Wetter & Draußen und Klingel, Spalte 3 Garten-Wache (Kamerabild) und Heute – die Haus-Technik bleibt eingeklappt, solange nichts auffällig ist.
+- **Druckwerk › Drucker:** drei Spalten – Druck · Kamera · Temperaturen, Steckdose, Drucker (die Kamera war unten abgeschnitten).
+- **Netzwerk › Übersicht:** Mesh am Tablet als kompakte Liste unter dem NAS (zwei Spalten), die Karte mit Linien über „Karte“.
+- Vorschau-Testdaten um Druckerkamera und Titelbild ergänzt, damit Prüfungen näher an den echten Seiten sind.
+
+### Haus-Technik: schlafender NAS ist nicht „auffällig“
+- Ein NAS, der aus ist, sich aber per Wake-on-LAN wecken lässt, steht in der Karte Haus-Technik jetzt grau als „schläft · weckbar über Netzwerk › Server“ und zählt nicht mehr als „1 auffällig“ (die Karte bleibt am Tablet eingeklappt mit „alles läuft“).
+- Ein NAS, der wirklich nicht erreichbar ist (nicht weckbar), steht rot als „offline“ und zählt weiter.
+
 ## 2026.12.165 – 26. Dezember 2026
 
 ### Wand-Tablet (1280 × 800): alle Ansichten durchgesehen und angepasst
