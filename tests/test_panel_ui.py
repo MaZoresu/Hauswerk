@@ -5081,3 +5081,26 @@ def test_wachwerk_handy_reihenfolge(panel):
     i = lambda s: next(k for k, x in enumerate(t) if x.startswith(s))  # noqa: E731
     assert i("Alarmanlage") < i("Wetter & Draußen") < i("Garten-Wache") < i("Klingel") < i("Türen"), t
     assert i("Wetter & Draußen") < i("Draußen sichern") < i("Garten-Wache"), t
+
+
+@pytest.mark.parametrize("size", [(390, 900), (1280, 800), (1440, 900)])
+def test_wachwerk_aufklappen_und_zuklappen(browser, server, size):
+    """Wachwerk: ruhige Karten (Türen, Melder, Haus-Technik) lassen sich aufklappen und mit dem Pfeil im Kopf wieder zuklappen – Handy, Tablet, Computer."""
+    page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+    page.goto(f"{server}/dev/vorschau.html" + ("?tablet" if size == (1280, 800) else ""))
+    page.wait_for_function(f"{EL} && {EL}._data")
+    p = Panel(page)
+    p.js(f"""() => {{ const w = {EL}._status.wachwerk; (w.smoke || []).forEach((x) => {{ x.on = false; x.silent_h = 0; x.state = "off"; }});
+      (w.doors || []).forEach((x) => {{ x.open = false; x.on = false; }}); }}""")
+    p.view("security")
+    p.wait(500)
+    calm = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mc-calm[data-action=ww-x]')].map((c) => c.dataset.k)")
+    assert calm, "keine ruhige Karte"
+    for k in calm:
+        p.js(f"{EL}.shadowRoot.querySelector('.mc-calm[data-k={k}]').click()")
+        p.wait(300)
+        assert not p.has(f'.mc-calm[data-k="{k}"]') and p.has(f'.mc-ww-shut[data-k="{k}"]'), k
+        p.js(f"{EL}.shadowRoot.querySelector('.mc-ww-shut[data-k={k}]').click()")
+        p.wait(300)
+        assert p.has(f'.mc-calm[data-k="{k}"]'), k
+    page.close()

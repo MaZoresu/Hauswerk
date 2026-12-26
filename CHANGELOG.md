@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.169 – 26. Dezember 2026
+
+### Wachwerk: aufgeklappte Karten wieder zuklappen
+- Türen & Tore, Melder und Haus-Technik ließen sich aus der ruhigen Zeile aufklappen, aber nicht wieder zuklappen. Jetzt sitzt rechts im Kopf der aufgeklappten Karte ein Pfeil nach oben (Handy, Tablet, Computer).
+
 ## 2026.12.168 – 26. Dezember 2026
 
 ### Wachwerk am Handy: feste Reihenfolge

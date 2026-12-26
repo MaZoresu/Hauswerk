@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.168";
+const VERSION = "2026.12.169";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6699,7 +6699,9 @@ class HauswerkPanel extends HTMLElement {
     const secC = this._wwSec(ws.security);
     // Ruhiges auf eine Zeile einklappen (antippen klappt auf); Auffälliges nach oben
     const xo = this._wwOpen || (this._wwOpen = new Set());
-    const calm = (k, icon, title, sum, html) => html && !xo.has(k) ? `<section class="card mc-card mc-calm" role="button" data-action="ww-x" data-k="${k}"><ha-icon icon="${icon}"></ha-icon><b>${esc(title)}</b><small>${esc(sum)}</small><ha-icon class="nk-chev" icon="mdi:chevron-down"></ha-icon></section>` : html;
+    const calm = (k, icon, title, sum, html) => html && !xo.has(k) ? `<section class="card mc-card mc-calm" role="button" data-action="ww-x" data-k="${k}"><ha-icon icon="${icon}"></ha-icon><b>${esc(title)}</b><small>${esc(sum)}</small><ha-icon class="nk-chev" icon="mdi:chevron-down"></ha-icon></section>`
+      // aufgeklappt: Pfeil nach oben im Kopf der Karte klappt wieder zu
+      : html && xo.has(k) ? html.replace(/(<div class="mc-ch">[\s\S]*?)(<\/div>)/, `$1<button class="mc-ww-shut" data-action="ww-x" data-k="${k}" data-v="close" title="Zuklappen" aria-label="Zuklappen"><ha-icon icon="mdi:chevron-up"></ha-icon></button>$2`) : html;
     const detOk = det.length && !det.some(([, x]) => x.on || bad(x) || x.silent_h);
     const detSum = kinds.map(([k, l]) => `${l.length} ${k === "water" ? "trocken" : "ruhig"}`).join(" · ");
     const techOk = !!techC && !/auffällig/.test(techC.slice(0, 400));
@@ -18192,7 +18194,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         break;
       case "ww-x": {
         const o = this._wwOpen || (this._wwOpen = new Set());
-        o.add(el.dataset.k);
+        if (el.dataset.v === "close") o.delete(el.dataset.k); else o.add(el.dataset.k);
         this._renderMain();
         break;
       }
@@ -20890,6 +20892,8 @@ ha-icon.fl-flick { animation:mcFlame 1.4s ease-in-out infinite; transform-origin
 .nm-c ha-icon { --mdc-icon-size:21px; color:var(--c); } .nm-n b { font-size:12px; line-height:1.15; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:96px; } .nm-n small { font-size:10.5px; color:var(--muted); white-space:nowrap; }
 .nm-n.off .nm-c { border-style:dashed; animation:kwpulse 1.6s ease-in-out infinite; } .nm-n.off small { color:var(--mc-err); font-weight:600; }
 .nm-n.inet .nm-c { width:46px; height:46px; } .nm-leg { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; margin-top:6px; font-size:11.5px; color:var(--muted); }
+.mc-ww-shut { all:unset; cursor:pointer; margin-left:6px; display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; color:var(--muted); }
+.mc-ww-shut:hover { background:var(--hover, rgba(127,127,127,.12)); } .mc-ww-shut ha-icon { --mdc-icon-size:20px; }
 .mc-nm-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); column-gap:12px; } .mc-nm-list .mc-ww-li b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .nm-leg span { display:inline-flex; align-items:center; gap:5px; } .nm-leg i.d { width:8px; height:8px; border-radius:50%; background:var(--c); box-shadow:0 0 4px var(--c); }
 .nm-leg i.l { width:16px; height:0; border-top:2.5px solid var(--c); } .nm-leg i.l.w { border-top-style:dashed; }
