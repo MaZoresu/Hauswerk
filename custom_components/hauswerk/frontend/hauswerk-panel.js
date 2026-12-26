@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.167";
+const VERSION = "2026.12.168";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -6721,8 +6721,12 @@ class HauswerkPanel extends HTMLElement {
       const grid = n === 3 ? `${col(A)}${col(B)}${col([...Cc, todayC])}` : `${col([...A, ...B])}${col([...Cc, todayC])}`;
       return `<div class="mc-page mc-ww-wall">${head}<div class="mc-ww3 mc-cols mc-ww-fix">${grid}</div></div>`;
     }
-    const order = pick([warnCard, techCard, secCard, detCard, doorCard, guardCard, [alarmC, false], [bell, false]]);
-    return `<div class="mc-page">${head}${prepC}${order.join("")}${todayC}</div>`;
+    // Handy: feste Reihenfolge – Alarmanlage, Wetter & Draußen, Garten-Wache, Klingel; danach Türen, Melder, Technik, Sicherheit (Auffälliges zuerst)
+    const phone = (this.clientWidth || window.innerWidth) <= 700;
+    // „Draußen sichern“ (bei Unwetter) gehört zu Wetter & Draußen
+    const order = phone ? [alarmC, warn, prepC, guardC, bell, ...pick([doorCard, detCard, techCard, secCard])].filter(Boolean)
+      : [prepC, ...pick([warnCard, techCard, secCard, detCard, doorCard, guardCard, [alarmC, false], [bell, false]])].filter(Boolean);
+    return `<div class="mc-page">${head}${order.join("")}${todayC}</div>`;
   }
 
   // ------------------------------------------------------------ Putzwerk (Saugroboter)

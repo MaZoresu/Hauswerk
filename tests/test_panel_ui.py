@@ -5070,3 +5070,14 @@ def test_haus_technik_nas_schlaeft_nicht_auffaellig(panel):
     p.js(f"() => {{ const ns = {EL}._nwSt().nas; Object.assign(ns.list[0], {{ sleep: false, wol: false, lvl: 'bad' }}); }}")
     head = p.js(f"{EL}._wwTech({EL}._status.wachwerk?.more || {{}}, {EL}._nwSt().nas)")
     assert "auffällig" in head.split("</small>")[0]
+
+
+def test_wachwerk_handy_reihenfolge(panel):
+    """Wachwerk am Handy: Alarmanlage, Wetter & Draußen (mit „Draußen sichern“), Garten-Wache, Klingel – dann der Rest."""
+    p = panel
+    p.view("security")
+    p.wait(500)
+    t = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#main .mc-page > section')].map(c => (c.querySelector('.mc-ch span, b')||c).textContent.trim())")
+    i = lambda s: next(k for k, x in enumerate(t) if x.startswith(s))  # noqa: E731
+    assert i("Alarmanlage") < i("Wetter & Draußen") < i("Garten-Wache") < i("Klingel") < i("Türen"), t
+    assert i("Wetter & Draußen") < i("Draußen sichern") < i("Garten-Wache"), t

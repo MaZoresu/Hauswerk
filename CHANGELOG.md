@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.168 – 26. Dezember 2026
+
+### Wachwerk am Handy: feste Reihenfolge
+- Alarmanlage · Wetter & Draußen (bei Unwetter direkt darunter „Draußen sichern“) · Garten-Wache · Klingel – danach Türen & Tore, Melder, Haus-Technik und Sicherheits-Check (Auffälliges zuerst) und Heute. Computer und Tablet unverändert.
+
 ## 2026.12.167 – 26. Dezember 2026
 
 ### Unterleiste mit nur einem Reiter entfällt
