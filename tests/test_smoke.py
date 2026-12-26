@@ -8226,3 +8226,12 @@ def test_garagentor_umschalten_und_wiederholen(hw):
         assert cmds[0] == "close_cover" and cmds.count("close_cover") == 1 and "open_cover" not in cmds[:1], cmds
 
     asyncio.run(run())
+
+
+def test_vaillant_heizkurve(hw):
+    """Heizkurve wie in der myVaillant-App (Steilheit 1,4, Raum 21 °C): 20° → 24, 10° → 42, 0° → 57, −10° → 69, −20° → 81 °C."""
+    L = importlib.import_module("hw.logic")
+    for ta, want in ((20, 24), (10, 42), (0, 57), (-10, 69), (-20, 81)):
+        assert abs(L.vaillant_flow(21, 1.4, ta) - want) <= 1.0, (ta, L.vaillant_flow(21, 1.4, ta))
+    assert L.vaillant_flow(21, 1.4, 25) == 21  # über dem Raumsoll kein Zuschlag
+    assert L.vaillant_flow(21, 1.0, 0) < L.vaillant_flow(21, 1.4, 0) < L.vaillant_flow(23.5, 1.4, 0)

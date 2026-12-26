@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.170";
+const VERSION = "2026.12.171";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12630,7 +12630,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const room = this._bNum(E.room_set) ?? (E.climate ? Number(this._hass.states[E.climate]?.attributes?.temperature) || null : null);
     const minFlow = this._bNum(E.min_flow) ?? 15;
     const limit = this._bNum(E.limit_out);
-    const therme = S != null && room != null ? (ta) => (limit != null && ta >= limit ? null : Math.min(80, Math.max(minFlow, room + S * (room - ta)))) : null;
+    const therme = S != null && room != null ? (ta) => (limit != null && ta >= limit ? null : Math.min(85, Math.max(minFlow, room + S * 2.3 * Math.max(0, room - ta) ** 0.788))) : null;
     const R = Number(p.curve_room ?? 21), D = Number(p.curve_design_flow ?? 55), O = Number(p.curve_design_out ?? -12), F = Number(p.curve_fbh_flow ?? 35);
     const L = Number(p.summer_temp ?? 16);
     const k = (D - R) / (R - O), kf = (F - R) / (R - O);
@@ -12998,7 +12998,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
   _bCurveCard(E, c, out, compact = false) {
     const pts = this._bHist();
     const W = 640, H = 300, X0 = 44, X1 = 624, Y0 = 268, Y1 = 14;
-    const tMin = -15, tMax = 20, vMin = 15, vMax = 75;
+    const tMin = -15, tMax = 20, vMin = 15, vMax = 85;
     const x = (ta) => X1 - ((ta - tMin) / (tMax - tMin)) * (X1 - X0);
     const y = (v) => Y0 - ((v - vMin) / (vMax - vMin)) * (Y0 - Y1);
     const line = (f) => {
@@ -13008,7 +13008,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       return seg.length ? `M${seg.join(" L")}` : "";
     };
     const grid = [-15, -10, -5, 0, 5, 10, 15, 20].map((ta) => `<line x1="${x(ta)}" y1="${Y1}" x2="${x(ta)}" y2="${Y0}" class="bgrid"/><text x="${x(ta)}" y="${Y0 + 16}" class="bs c">${ta}°</text>`).join("")
-      + [20, 30, 40, 50, 60, 70].map((v) => `<line x1="${X0}" y1="${y(v)}" x2="${X1}" y2="${y(v)}" class="bgrid"/><text x="${X0 - 6}" y="${y(v) + 4}" class="bs e">${v}</text>`).join("");
+      + [20, 30, 40, 50, 60, 70, 80].map((v) => `<line x1="${X0}" y1="${y(v)}" x2="${X1}" y2="${y(v)}" class="bgrid"/><text x="${X0 - 6}" y="${y(v) + 4}" class="bs e">${v}</text>`).join("");
     // Statt Punktwolke: Mittel je 1 °C Außentemperatur als Linie mit Punkten, dazu blasses Band (übliche Spanne 10–90 %).
     // Gemessene Vorlauftemperaturen nur aus Stunden, in denen die Therme heizen wollte (Soll ≥ 20 °C) – sonst ziehen Pausen die Linie nach unten.
     const binned = (vals) => {
@@ -13071,7 +13071,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       </svg></div>
       <div class="blegend">${compact ? short : legend}</div>
       ${compact ? "" : `<div class="table-wrap"><table class="btable"><thead><tr><th>Außen</th><th>Therme</th><th>Beispiel</th>${E.fbh_flow ? "<th>Bsp. FBH</th>" : ""}<th>gemessen</th>${E.fbh_flow ? "<th>FBH gem.</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="muted small">Therme: Raumsoll + Steilheit × (Raumsoll − außen), unten begrenzt auf ${fmt(c.minFlow, 0)} °C${c.limit != null ? `, kein Bedarf ab ${fmt(c.limit, 0)} °C außen` : ""} – eine Näherung der Vaillant-Kurve; die Linien mit Punkten zeigen das Mittel je Grad Außentemperatur, das blasse Band die übliche Spanne (Stundenwerte der letzten 14 Tage, nur wenn die Therme heizen wollte${this._boilerHist?.busy && !pts.length ? ", wird geladen" : pts.length ? "" : " – keine Statistik"}). Beispiel: Gerade durch ${fmt(c.R, 0)} °C Raum und die Auslegung, Heizgrenze ${fmt(c.L, 0)} °C.</p>`}
+      <p class="muted small">Therme: Vaillant-Heizkurve – Raumsoll + Steilheit × 2,3 × (Raumsoll − außen)^0,79 (wie in der myVaillant-App), unten begrenzt auf ${fmt(c.minFlow, 0)} °C${c.limit != null ? `, kein Bedarf ab ${fmt(c.limit, 0)} °C außen` : ""}; die Linien mit Punkten zeigen das Mittel je Grad Außentemperatur, das blasse Band die übliche Spanne (Stundenwerte der letzten 14 Tage, nur wenn die Therme heizen wollte${this._boilerHist?.busy && !pts.length ? ", wird geladen" : pts.length ? "" : " – keine Statistik"}). Beispiel: Gerade durch ${fmt(c.R, 0)} °C Raum und die Auslegung, Heizgrenze ${fmt(c.L, 0)} °C.</p>`}
     </section>`;
   }
 
@@ -13086,7 +13086,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     // 1. Raumsoll der Therme
     if (c.room != null && maxComfort != null && c.room - maxComfort >= 1 && c.S != null) {
       const d = c.room - maxComfort;
-      items.push(["warn", `Die Therme rechnet mit <b>${fmt(c.room)} °C</b> Raumtemperatur, deine Räume brauchen höchstens ${fmt(maxComfort)} °C (Komfort). Das hebt die ganze Kurve an: bei ${fmt(ta, 0)} °C außen ca. <b>${fmt((1 + c.S) * d, 0)} °C</b> mehr Vorlauf als nötig. Raumsoll an der Therme auf ${fmt(maxComfort)} °C stellen – die Räume regelt Hauswerk ohnehin selbst.`]);
+      items.push(["warn", `Die Therme rechnet mit <b>${fmt(c.room)} °C</b> Raumtemperatur, deine Räume brauchen höchstens ${fmt(maxComfort)} °C (Komfort). Das hebt die ganze Kurve an: bei ${fmt(ta, 0)} °C außen ca. <b>${fmt(((r) => r + c.S * 2.3 * Math.max(0, r - ta) ** 0.788)(c.room) - ((r) => r + c.S * 2.3 * Math.max(0, r - ta) ** 0.788)(maxComfort), 0)} °C</b> mehr Vorlauf als nötig. Raumsoll an der Therme auf ${fmt(maxComfort)} °C stellen – die Räume regelt Hauswerk ohnehin selbst.`]);
     }
     // 2. Steilheit gegen das Beispiel – nur flacher, wenn kein Raum zu schwach ist
     const an = this._analysis?.[14] || this._analysis?.[7] || {};

@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.171 – 26. Dezember 2026
+
+### Heizkurve wie in der myVaillant-App
+- Die Therme-Kurve rechnet jetzt mit der gebogenen Vaillant-Kurve statt einer Geraden: Vorlauf = Raumsoll + Steilheit × 2,3 × (Raumsoll − außen)^0,79 – angepasst an die Kurve der App (Steilheit 1,4, Raum 21 °C: 20° → 24, 10° → 42, 0° → 57, −10° → 69, −20° → 81 °C; Abweichung unter 1 K).
+- Grafik bis 85 °C, damit die Kurve bei Frost nicht oben abgeschnitten ist; Tabelle (−10/0/10 °C) und der Hinweis „Raumsoll der Therme zu hoch“ rechnen mit derselben Kurve.
+- Der Vorschlag zur Steilheit (aus „benötigt“) nutzt dieselbe Kurve: wie viel Kelvin mehr Vorlauf 0,1 Steilheit bei dieser Außentemperatur bringt.
+
 ## 2026.12.170 – 26. Dezember 2026
 
 ### Heizkurve: Linien statt Punktwolke

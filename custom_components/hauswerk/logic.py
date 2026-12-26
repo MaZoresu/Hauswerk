@@ -1928,6 +1928,17 @@ def solar_gain_hours(hours: list[dict], now_ts: float, lat: float, lon: float, f
 
 
 # ---------------------------------------------------------------- Heizkurve begleiten
+# Heizkurve der Vaillant-Regler (sensoCOMFORT/myVaillant): aus der Kurve in der App angepasst
+# (Steilheit 1,4, Raum 21 °C: 20° → 24, 10° → 42, 0° → 57, −10° → 69, −20° → 81 °C)
+VAILLANT_A = 2.3
+VAILLANT_N = 0.788
+
+
+def vaillant_flow(room: float, steep: float, ta: float) -> float:
+    """Vorlauf-Soll der Vaillant-Heizkurve bei Außentemperatur `ta`."""
+    return room + steep * VAILLANT_A * max(0.0, room - ta) ** VAILLANT_N
+
+
 def curve_suggestion(analysis: dict[str, dict], steep: float | None, names: dict[str, str] | None = None,
                      lo: float = 0.2, hi: float = 3.5, step: float = 0.1) -> dict:
     """Vorschlag für die Steilheit der Heizkurve aus dem Bericht › Heizleistung (14 Tage).
@@ -2015,7 +2026,8 @@ def flow_need_summary(samples: list[tuple[str, list]], kind: str = "heizkoerper"
                 at[str(t)] = round(fit[0] + fit[1] * t, 1)
             elif abs(t - med(tas)) <= 3:
                 at[str(t)] = round(med([p["need"] for p in pts]), 1)
-    ds = med([p["gap"] / max(3.0, room_set - p["ta"]) for p in pts])
+    # Vaillant-Kurve: Vorlauf = Raum + Steilheit · 2,3 · (Raum − außen)^0,79 → je 0,1 Steilheit so viel K mehr Vorlauf
+    ds = med([p["gap"] / (VAILLANT_A * max(3.0, room_set - p["ta"]) ** VAILLANT_N) for p in pts])
     return {"n": len(pts), "days": len(days), "gap": round(gap, 1), "ta": [round(lo, 1), round(hi, 1)], "fit": fit, "at": at,
             "ds": round(ds, 3), "sure": len(pts) >= 8 and len(days) >= 2, "points": pts[-60:]}
 
