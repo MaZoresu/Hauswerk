@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.161 – 26. Dezember 2026
+
+### Neuer Bereich „Berichte“
+- Die Berichte sind aus den Modulen herausgelöst und haben einen eigenen Bereich – wie Tagesablauf, Termine und Wartung. Oben wechselt man zwischen **Heizwerk · Lichtwerk · Kraftwerk**; der zuletzt geöffnete Bericht kommt beim nächsten Mal wieder.
+- Erreichbar über die Leiste links am Tablet (über Einstellungen), die Modulleiste am Computer, „Mehr“ am Handy und die Suche.
+- In Heizwerk, Lichtwerk und Kraftwerk entfällt der Reiter „Bericht“; Links wie „Bericht“ in den Karten führen weiter dorthin.
+- Neue Adressen `/hauswerk/berichte/heizwerk`, `…/lichtwerk`, `…/kraftwerk`; die alten (`/hauswerk/heizen/bericht` …) funktionieren weiter.
+
 ## 2026.12.160 – 25. Dezember 2026
 
 ### Wand-Tablet: abgestimmt auf das Galaxy Tab A8 (1280 × 800)

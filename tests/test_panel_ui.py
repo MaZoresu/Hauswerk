@@ -4965,3 +4965,25 @@ def test_lichtwerk_lichtrollen_ui(panel):
     p.js(f"""() => {{ const e = {EL}; const ls = e._lwLights(); ls.slice(0, 2).forEach((l, i) => {{ e._lwStatus.lights[l.id] = {{ ...(e._lwStatus.lights[l.id] || {{}}), role: i ? 'accent' : 'ceiling', area: 'Testraum' }}; }}); e._memoGen++; }}""")
     html = p.js(f"(() => {{ const e = {EL}; const ls = e._lwLights().slice(0, 2); return e._lwRoomTile('Testraum', ls); }})()")
     assert "lw-roles" in html and "Decke" in html and "Akzent" in html, html[:400]
+
+
+def test_berichte_eigener_bereich(panel):
+    """Berichte: eigener Bereich (wie Tagesablauf) mit Heizwerk · Lichtwerk · Kraftwerk – nicht mehr als Reiter in den Modulen."""
+    p = panel
+    p.view("overview")
+    chips = p.js(f"{EL}.shadowRoot.getElementById('chips').innerText")
+    assert "Bericht" not in chips
+    p.view("kwflow")
+    assert "Bericht" not in p.js(f"{EL}.shadowRoot.getElementById('chips').innerText")
+    p.view("report")
+    chips = p.js(f"{EL}.shadowRoot.getElementById('chips').innerText")
+    assert "Heizwerk" in chips and "Lichtwerk" in chips and "Kraftwerk" in chips
+    assert p.js(f"{EL}.shadowRoot.querySelector('.repnav .hnav.on').innerText").strip() == "Heizwerk"
+    p.click('.repnav [data-tab="lwrep"]')
+    p.wait(300)
+    assert p.js(f"{EL}._tab") == "lwrep" and p.js(f"{EL}._repLast()") == "lwrep"
+    # Adressen: neu und alt
+    assert p.js(f"{EL}._viewFromPath('/hauswerk/berichte/kraftwerk')") == "kwrep"
+    assert p.js(f"{EL}._viewFromPath('/hauswerk/heizen/bericht')") == "report"
+    assert p.js(f"{EL}._viewFromPath('/hauswerk/kraftwerk/verlauf')") == "kwrep"
+    assert p.js(f"{EL}._viewFromPath('/hauswerk/berichte')") == "report"

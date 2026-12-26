@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.160";
+const VERSION = "2026.12.161";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -543,7 +543,6 @@ const HEAT_VIEWS = [
   { id: "plans", slug: "heizplaene", name: "Heizpläne", icon: "mdi:calendar-clock", hidden: true }, // über Einstellungen › Heizpläne
   { id: "room", slug: "raum", name: "Raum", icon: "mdi:door", hidden: true }, // Raum-Detailseite
   { id: "boiler", slug: "therme", name: "Therme", icon: "mdi:water-boiler" },
-  { id: "report", slug: "bericht", name: "Bericht", icon: "mdi:chart-bar" },
   { id: "settings", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true }, // nur noch unter Einstellungen
 ];
 const SHUT_VIEWS = [
@@ -601,7 +600,6 @@ const POLLEN_LVL = { 0.5: "keine–gering", 1: "gering", 1.5: "gering–mittel",
 const BW_POPS = ["bwmower", "bwplan", "bwwater", "bwpause", "bwcare", "bwguard", "bwwatch", "bwzones", "bwprice", "bwtake", "bwheat", "bwseason", "bwplanw", "bwplanx"];
 const LW_VIEWS = [
   { id: "lights", slug: "licht", name: "Licht", icon: "mdi:lightbulb-group-outline" },
-  { id: "lwrep", slug: "bericht", name: "Bericht", icon: "mdi:chart-bar" },
   { id: "lightset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 // Abschnitte des Lichtwerk-Profils (wie die Bereiche des Blueprints „Smart Light“)
@@ -658,7 +656,6 @@ const LW_PRESETS = {
 const KW_VIEWS = [
   { id: "kwflow", slug: "energiefluss", name: "Energiefluss", icon: "mdi:transmission-tower" },
   { id: "kwdev", slug: "geraete", name: "Geräte", icon: "mdi:washing-machine" },
-  { id: "kwrep", slug: "verlauf", name: "Bericht", icon: "mdi:chart-bar" },
   { id: "kwset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 // Einstellungsseiten der Module: nur noch über Einstellungen (Zahnrad) erreichbar, nicht in der Unterleiste der Module
@@ -666,6 +663,13 @@ const SET_VIEWS = ["house", "settings", "shutset", "kwset", "lightset", "gardens
 // Farbe je Modul für den Streifen links an „Zu tun“
 const MOD_STRIPE = { heizen: "var(--mc-heat)", rollwerk: "var(--mc-shutter)", kraftwerk: "var(--mc-power)", lichtwerk: "var(--mc-light)", beetwerk: "var(--mc-garden)",
   wachwerk: "var(--mc-err)", putzwerk: "var(--mc-clean)", druckwerk: "var(--mc-print)", netzwerk: "var(--mc-net)", wartung: "#1D9E75", hauswerk: "#1D9E75", termine: "var(--mc-cal)" };
+// Berichte: eigener Bereich (wie Tagesablauf, Termine) – je Modul ein Bericht, nicht mehr als Reiter im Modul
+const REPORT_VIEWS = [
+  { id: "report", slug: "heizwerk", name: "Heizwerk", icon: "logo:heizen", mod: "heizen", old: "heizen/bericht" },
+  { id: "lwrep", slug: "lichtwerk", name: "Lichtwerk", icon: "logo:lichtwerk", mod: "lichtwerk", old: "lichtwerk/bericht" },
+  { id: "kwrep", slug: "kraftwerk", name: "Kraftwerk", icon: "logo:kraftwerk", mod: "kraftwerk", old: "kraftwerk/verlauf" },
+];
+const REPORT_IDS = REPORT_VIEWS.map((v) => v.id);
 const MODULES = [
   { id: "heizen", no: 1, name: "Heizwerk", icon: "mdi:radiator", logo: "heizen", views: HEAT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
   { id: "rollwerk", no: 2, name: "Rollwerk", icon: "mdi:window-shutter", logo: "rollwerk", views: SHUT_VIEWS.map((v) => v.id).filter((v) => !SET_VIEWS.includes(v)) },
@@ -700,7 +704,7 @@ const APP_STATE = { idle: ["Bereit", "#64748b", "mdi:power-sleep"], running: ["L
 const KW_POPS = ["kwdetect", "kwsolar", "kwgrid", "kwbatt", "kwhome", "kwcons", "kwinvest", "kwbill", "kwsur", "kwsby", "kwprot"];
 // Geplante Module: nur ausgegraut angezeigt, noch ohne Funktion.
 const COMING = [];
-const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint: "wartung", agenda: "termine", day: "tagesablauf", ...Object.fromEntries(HEAT_VIEWS.map((v) => [v.id, `heizen/${v.slug}`])),
+const SLUGS = { start: "start", house: "einstellungen", log: "protokoll", maint: "wartung", agenda: "termine", day: "tagesablauf", ...Object.fromEntries(REPORT_VIEWS.map((v) => [v.id, `berichte/${v.slug}`])), ...Object.fromEntries(HEAT_VIEWS.map((v) => [v.id, `heizen/${v.slug}`])),
   ...Object.fromEntries(SHUT_VIEWS.map((v) => [v.id, `rollwerk/${v.slug}`])), ...Object.fromEntries(KW_VIEWS.map((v) => [v.id, `kraftwerk/${v.slug}`])),
   ...Object.fromEntries(LW_VIEWS.map((v) => [v.id, `lichtwerk/${v.slug}`])), ...Object.fromEntries(BW_VIEWS.map((v) => [v.id, `beetwerk/${v.slug}`])),
   ...Object.fromEntries(WW_VIEWS.map((v) => [v.id, `wachwerk/${v.slug}`])), ...Object.fromEntries(PW_VIEWS.map((v) => [v.id, `putzwerk/${v.slug}`])),
@@ -1459,9 +1463,11 @@ class HauswerkPanel extends HTMLElement {
     return `/${this._panel?.url_path || "hauswerk"}`;
   }
 
-  _viewFromPath() {
-    const parts = location.pathname.split("/").filter(Boolean);
+  _viewFromPath(path = location.pathname) {
+    const parts = path.split("/").filter(Boolean);
     if (parts[0] !== (this._panel?.url_path || "hauswerk")) return null;
+    const oldRep = REPORT_VIEWS.find((v) => v.old === `${parts[1]}/${parts[2] || ""}`);
+    if (oldRep) return oldRep.id;
     if (parts[1] === "heizen" && parts[2] === "raum" && parts[3]) {
       this._roomId = decodeURIComponent(parts[3]);
       return "room";
@@ -1471,7 +1477,10 @@ class HauswerkPanel extends HTMLElement {
       const slug = `heizen/${parts[2] || "raeume"}`;
       return Object.keys(SLUGS).find((k) => SLUGS[k] === slug) || "overview";
     }
-    if (parts[1] === "wachwerk" && parts[2] === "netzwerk") return "network";   // alte Adresse (bis 2026.12.67)
+    if (parts[1] === "wachwerk" && parts[2] === "netzwerk") return "network";
+    // Berichte: /hauswerk/berichte/<modul>; alte Adressen (/hauswerk/heizen/bericht …) weiter verstehen
+    if (parts[1] === "berichte") return REPORT_VIEWS.find((v) => v.slug === parts[2])?.id || REPORT_IDS[0];
+   // alte Adresse (bis 2026.12.67)
     // Module mit Unterseiten: /hauswerk/<modul>/<unterseite>, ohne Unterseite die erste
     const mod = MODULES.find((m) => m.id !== "heizen" && m.id === parts[1]);
     if (mod) return Object.keys(SLUGS).find((k) => SLUGS[k] === `${mod.id}/${parts[2] || ""}`) || mod.views[0];
@@ -1495,6 +1504,7 @@ class HauswerkPanel extends HTMLElement {
       if (this._tFit) delete this._tFit[view];
     }
     this._tab = view;
+    if (REPORT_IDS.includes(view)) { try { localStorage.setItem("hauswerk-rep-last", view); } catch (e) { /* ohne Speicher */ } }
     if (view === "settings" || view === "house") this._settings = null;
     // Adresse nur innerhalb von Home Assistant ändern (nicht in der Vorschau-Datei)
     if (push && location.pathname.startsWith(this._base)) {
@@ -1614,7 +1624,7 @@ class HauswerkPanel extends HTMLElement {
     if (chips)
       this._setHtml(chips,
         this._data && !this._error
-          ? withInfo((MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security"].includes(this._tab) ? this._wwNavHtml() : "") + (NW_LIVE.includes(this._tab) ? this._nwNavHtml() : "")) + strip
+          ? withInfo((REPORT_IDS.includes(this._tab) ? this._repNavHtml() : "") + (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security"].includes(this._tab) ? this._wwNavHtml() : "") + (NW_LIVE.includes(this._tab) ? this._nwNavHtml() : "")) + strip
           : "");
   }
 
@@ -1648,6 +1658,12 @@ class HauswerkPanel extends HTMLElement {
     this._renderMain();
   }
 
+  /** Zuletzt geöffneter Bericht (je Gerät) – „Berichte“ öffnet dort. */
+  _repLast() {
+    try { const v = localStorage.getItem("hauswerk-rep-last"); if (REPORT_IDS.includes(v)) return v; } catch (e) { /* ohne Speicher */ }
+    return REPORT_IDS[0];
+  }
+
   /** Tablet: Modul-Leiste links – große Symbole, darunter der Name; Einstellungen unten. */
   _railHtml() {
     const mod = MODULES.find((m) => m.views.includes(this._tab));
@@ -1658,6 +1674,7 @@ class HauswerkPanel extends HTMLElement {
     return `${item("start", "Start", "mdi:view-dashboard-outline", "start", this._tab === "start")}
       ${MODULES.map((m) => item(m.id, m.name, m.logo ? `logo:${m.logo}` : m.icon, mod?.id === m.id ? this._tab : m.views[0], mod?.id === m.id)).join("")}
       <span class="grow"></span>
+      ${item("reports", "Berichte", "mdi:chart-box-outline", REPORT_IDS.includes(this._tab) ? this._tab : this._repLast(), REPORT_IDS.includes(this._tab))}
       ${item("house", "Einstellungen", "mdi:cog-outline", "house", [...SET_VIEWS, "log"].includes(this._tab))}`;
   }
 
@@ -1690,7 +1707,7 @@ class HauswerkPanel extends HTMLElement {
     const B = this._data ? this._modBadges() : {};
     const badge = (m) => this._badgeHtml(B[m.id]);
     const { top, more } = this._bnavMods();
-    const moreOn = [...more.flatMap((m) => m.views), ...SET_VIEWS, "log", "maint", "agenda", "day"].includes(this._tab);
+    const moreOn = [...more.flatMap((m) => m.views), ...SET_VIEWS, "log", "maint", "agenda", "day", ...REPORT_IDS].includes(this._tab);
     // „Mehr“: Summe der Module darunter und der Wartung, Farbe nach der höchsten Stufe
     const mb = [...more.map((m) => B[m.id]), B.wartung, B.hauswerk].filter(Boolean);
     const moreN = mb.reduce((a, b) => a + (b.n || 0), 0);
@@ -1719,7 +1736,7 @@ class HauswerkPanel extends HTMLElement {
     const due = this._maintDue();
     return { icon: "mdi:dots-grid", c: "var(--accent)", title: "Mehr", sub: "Module und Einstellungen",
       body: `<div class="bnm-grid">${more.map((m) => { const b = this._modBadges()[m.id]; return tile(m.views[0], m.logo ? `logo:${m.logo}` : m.icon, m.name, b?.n ? `${b.n} ${b.lvl === "alarm" ? "Alarm" : "zu tun"}` : b?.run ? "läuft" : "", !!b?.n); }).join("")}
-        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("day", "mdi:timeline-clock-outline", "Tagesablauf", this._dayNextText())}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
+        ${tile("maint", "mdi:wrench-clock", "Wartung", due ? `${due} fällig` : "", due > 0)}${tile("agenda", "mdi:calendar-month-outline", "Termine")}${tile("day", "mdi:timeline-clock-outline", "Tagesablauf", this._dayNextText())}${tile(this._repLast(), "mdi:chart-box-outline", "Berichte", "Heizwerk · Licht · Strom")}${tile("house", "mdi:cog-outline", "Einstellungen")}${tile("log", "mdi:text-box-search-outline", "Protokoll")}</div>
         <p class="muted small">Die untere Leiste zeigt die vier Module, die du auf diesem Gerät am häufigsten öffnest. Der Punkt an „Mehr“ zeigt, dass hier etwas wartet – die Kachel trägt denselben Punkt.</p>`,
       foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
   }
@@ -1850,7 +1867,7 @@ class HauswerkPanel extends HTMLElement {
     const mod = MODULES.find((m) => m.views.includes(this._tab));
     const sub = SUB_VIEWS.find((v) => v.id === this._tab);
     const roomName = this._tab === "room" ? this._data?.rooms?.[this._roomId]?.name : null;
-    const title = mod ? `${mod.name}${roomName ? ` · ${roomName}` : sub ? ` · ${sub.name}` : ""}` : SET_VIEWS.includes(this._tab) ? "Einstellungen" : this._tab === "log" ? "Protokoll" : this._tab === "maint" ? "Wartung" : this._tab === "agenda" ? "Termine" : this._tab === "day" ? "Tagesablauf" : "Start";
+    const title = mod ? `${mod.name}${roomName ? ` · ${roomName}` : sub ? ` · ${sub.name}` : ""}` : SET_VIEWS.includes(this._tab) ? "Einstellungen" : this._tab === "log" ? "Protokoll" : this._tab === "maint" ? "Wartung" : this._tab === "agenda" ? "Termine" : this._tab === "day" ? "Tagesablauf" : REPORT_IDS.includes(this._tab) ? `Berichte · ${REPORT_VIEWS.find((v) => v.id === this._tab).name}` : "Start";
     const f = this._data ? this._facts() : null;
     const badge = (id) => {
       if (!f || id !== "heizen") return "";
@@ -1888,11 +1905,17 @@ class HauswerkPanel extends HTMLElement {
       <nav class="mtabs">
         ${tab("start", "Start", "mdi:view-dashboard-outline", "start")}
         ${MODULES.map((m) => tab(m.id, m.name, m.logo ? `logo:${m.logo}` : m.icon, mod?.id === m.id ? this._tab : m.views[0])).join("")}
+        ${tab("reports", "Berichte", "mdi:chart-box-outline", REPORT_IDS.includes(this._tab) ? this._tab : this._repLast())}
         ${COMING.map(soon).join("")}
       </nav>`;
   }
 
   /** Unterleiste im Modul Heizen: Räume, Heizpläne, Bericht, Einstellungen. */
+  /** Berichte: Unterleiste Heizwerk · Lichtwerk · Kraftwerk. */
+  _repNavHtml() {
+    return `<nav class="heatnav repnav">${REPORT_VIEWS.map((v) => `<button class="hnav ${this._tab === v.id ? "on" : ""}" data-action="tab" data-tab="${v.id}">${modIcon(v.icon)}<span>${esc(v.name)}</span></button>`).join("")}</nav>`;
+  }
+
   _heatNavHtml() {
     const f = this._facts();
     const badge = (id) => {
@@ -14489,6 +14512,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     // Seiten
     add("Seiten", "mdi:view-dashboard-outline", "#2dd4bf", "Start", "Übersicht mit allen Modulen", "dashboard startseite home", a("tab", { tab: "start" }));
     for (const m of MODULES) for (const v of SUB_VIEWS.filter((x) => m.views.includes(x.id) && x.slug)) add("Seiten", `logo:${m.logo}`, "#94a3b8", `${m.name} › ${v.name}`, "", m.id, a("tab", { tab: v.id }));
+    for (const v of REPORT_VIEWS) add("Seiten", v.icon, "#0ea5e9", `Berichte › ${v.name}`, "Verbrauch, Kosten, Verlauf", `bericht auswertung statistik ${v.mod}`, a("tab", { tab: v.id }));
     add("Seiten", "mdi:cog-outline", "#64748b", "Hauswerk › Einstellungen", "für alle Module", "zahnrad", a("tab", { tab: "house" }));
     add("Seiten", "mdi:text-box-search-outline", "#64748b", "Protokoll", "was wann warum entschieden wurde", "log verlauf", a("tab", { tab: "log" }));
     // Räume und ihre Geräte
