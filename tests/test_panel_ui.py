@@ -5216,12 +5216,20 @@ def test_tablet_unterleiste_in_fusszeile(tablet):
 
 
 def test_kein_info_knopf(panel):
-    """Kein ⓘ-Knopf in den Navigationsleisten."""
+    """ⓘ-Knopf nur in Heizwerk, in den anderen Navigationsleisten nicht."""
     p = panel
-    for v in ("lights", "shutters", "boiler", "kwflow", "network", "security"):
+    for v in ("lights", "shutters", "kwflow", "network", "security"):
         p.view(v)
         p.wait(300)
         assert not p.has(".heatnav .mc-info") and not p.has("[data-pop^=\"modinfo:\"]") and not p.has(".hn-solo"), v
+    for v in ("overview", "vent", "boiler"):
+        p.view(v)
+        p.wait(300)
+        assert p.has('#chips .heatnav .mc-info[data-pop="modinfo:heizen"]'), v
+    p.click('#chips .mc-info[data-pop="modinfo:heizen"]')
+    p.wait(300)
+    assert "Heizkurve" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
 
 def test_therme_grenze_und_durchlauf(panel):
     """Grenze des Vorlauf-Solls als Linie und Hinweis; Durchlauf: keine Legionellen-Zeile, Hinweis in den Einstellungen."""

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.184 – 27. Dezember 2026
+
+**ⓘ wieder in Heizwerk**
+- Heizwerk hat den ⓘ-Knopf „So funktioniert Heizwerk“ wieder in seiner Leiste (Räume · Lüften · Therme, auf dem Tablet in der Fußzeile) – mit Erklärungen zu Komfort/Eco, Fenster, Heizkurve, Befunden und Legionellenschutz. Die anderen Module bleiben ohne.
+
 ## 2026.12.183 – 27. Dezember 2026
 
 **Navigationsleisten ohne ⓘ**
