@@ -489,17 +489,17 @@ def test_tablet_ohne_scrollen(tablet):
         if view in ("shutset", "house", "report"):  # Einstellungen und Bericht: vollständig, innen scrollbar statt abgeschnitten
             assert p.js(f"{EL}.shadowRoot.querySelector('.tpages').classList.contains('tscroll')")
         assert p.js(f"{EL}._tPages") <= (1 if view in ("shutset", "house", "report") else 2), f"{view}: {p.js(f'{EL}._tPages')} Seiten"
-        # Modul-Leiste links (große Tasten), Unterseiten oben als Umschalter, keine Leisten unten
+        # Modul-Leiste links (große Tasten), Unterseiten unten in der Fußzeile, keine alten Leisten
         r = p.js(f"""(() => {{ const r = {EL}.shadowRoot; const rail = r.getElementById('rail').getBoundingClientRect();
-            const main = r.getElementById('main').getBoundingClientRect(); const sub = r.querySelector('#chips nav');
+            const main = r.getElementById('main').getBoundingClientRect(); const sub = r.querySelector('#tfoot nav');
             const btn = r.querySelector('#rail .ri').getBoundingClientRect();
-            return [rail.width, rail.right, main.left, sub ? sub.getBoundingClientRect().bottom : null, main.top, getComputedStyle(r.getElementById('bnav')).display,
+            return [rail.width, rail.right, main.left, sub ? sub.getBoundingClientRect().top : null, main.top, getComputedStyle(r.getElementById('bnav')).display,
               getComputedStyle(r.querySelector('.mtabs')).display, btn.height]; }})()""")
         assert r[0] > 60 and r[1] <= r[2] + 1, f"{view}: Modul-Leiste nicht links {r}"
         assert r[5] == "none" and r[6] == "none", f"{view}: alte Leisten sichtbar {r}"
         assert r[7] >= 60, f"{view}: Modul-Tasten zu klein {r}"
         if view not in ("start", "house", "shutset", "shutters", "lights"):  # Einstellungen und Module mit nur einer Seite haben keine Unterleiste
-            assert r[3] is not None and r[3] <= r[4] + 1, f"{view}: Unterleiste nicht oben {r}"
+            assert r[3] is not None and r[3] >= r[4] + 300 and not p.has("#chips nav"), f"{view}: Unterleiste nicht in der Fußzeile {r}"
         elif view in ("shutters", "lights"):
             assert r[3] is None, f"{view}: Unterleiste mit nur einem Reiter {r}"
         p.ok(f"Tablet {view}")
@@ -5166,6 +5166,33 @@ def test_tablet_therme_zwei_seiten(tablet):
     p.wait(300)
     assert p.has("#main .mc-bp2 .bflow .hr-row")
     # Knopf „Anlage“ → zurück
-    p.click('#main .mc-bpg [data-i="0"]')
+    p.click('#tfoot .mc-bpg [data-i="0"]')
     p.wait(400)
     assert p.js(f"{EL}._bPage") == 0 and vis(".mc-bp1")
+
+
+def test_kopfkacheln_ohne_einstellen(panel):
+    """Kopfkacheln haben keinen Knopf „Einstellen“ mehr; Wartung einstellen unten auf der Seite."""
+    p = panel
+    for v in ["boiler", "vent", "maint", "security", "vacuum", "garden", "print"]:
+        p.view(v)
+        p.wait(300)
+        assert not p.js(f"[...{EL}.shadowRoot.querySelectorAll('#main .mc-chips .mc-chip')].some((c) => c.innerText.trim() === 'Einstellen' && !c.closest('.mc-upd'))"), v
+    p.view("maint")
+    p.wait(300)
+    assert p.has('#main .mc-mt-set[data-pop="mset"]')
+
+
+def test_tablet_unterleiste_in_fusszeile(tablet):
+    """Tablet: Reiter des Moduls (und bei der Therme die Seitenknöpfe) stehen in der Fußzeile, nicht oben."""
+    p = tablet
+    p.view("vacuum")
+    p.wait(500)
+    assert p.has("#tfoot .heatnav .hnav") and not p.has("#chips .heatnav")
+    assert p.js(f"{EL}.shadowRoot.querySelector('#tfoot').getBoundingClientRect().bottom") > 760
+    p.view("boiler")
+    p.wait(500)
+    assert p.has("#tfoot .heatnav") and p.has('#tfoot .mc-bpg [data-i="1"]')
+    p.click('#tfoot .mc-bpg [data-i="1"]')
+    p.wait(400)
+    assert p.js(f"{EL}._bPage") == 1 and p.has("#tfoot .mc-bpg [data-i='1'].on")

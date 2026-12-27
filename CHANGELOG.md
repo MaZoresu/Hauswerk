@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.180 – 27. Dezember 2026
+
+**Kopfkacheln ohne „Einstellen“**
+- Der Knopf „Einstellen“ ist aus allen Kopfkacheln entfernt (Therme, Lüften, Wartung, Wachwerk, Putzwerk, Beetwerk, Druckwerk). Die Einstellungen erreichst du weiter über Einstellungen; die Wartung hat unten auf der Seite „Wartung einstellen“.
+
+**Tablet: Unterleiste in der Fußzeile**
+- Die Reiter eines Moduls (z. B. Räume · Lüften · Therme, Räume · Roboter · Verlauf) stehen im Tabletmodus jetzt unten in der Fußzeile statt oben – oben bleibt mehr Platz für den Inhalt.
+- Bei der Therme stehen daneben die Seitenknöpfe „Anlage“ und „Heizkurve“.
+
 ## 2026.12.179 – 27. Dezember 2026
 
 **Tablet: Therme neu aufgeteilt**

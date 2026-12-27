@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.179";
+const VERSION = "2026.12.180";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1399,6 +1399,7 @@ class HauswerkPanel extends HTMLElement {
         <div id="chips"></div>
         <main id="main"><div class="loading"><div class="spinner"></div></div></main>
         <div id="tdots" class="tdots"></div>
+        <div id="tfoot" class="tfoot"></div>
       </div>
       <nav id="bnav" class="bnav" aria-label="Navigation"></nav>
       <div id="ptr" class="ptr" aria-hidden="true"><ha-icon icon="mdi:refresh"></ha-icon></div>
@@ -1625,11 +1626,14 @@ class HauswerkPanel extends HTMLElement {
     const one = (html) => html.replace(/<nav class="heatnav[^"]*">[\s\S]*?<\/nav>/g, (nav) => ((nav.match(/class="hnav /g) || []).length <= 1 ? "" : nav));
     const withInfo = (html0) => { const html = one(html0); return (curMod && MOD_HELP[curMod] && /<\/nav>\s*$/.test(html) ? html.replace(/<\/nav>\s*$/, `<span class="grow"></span><button class="hnav mc-info" data-action="pop-open" data-pop="modinfo:${curMod}" title="So funktioniert ${esc(MODULES.find((m) => m.id === curMod)?.name || "")}" aria-label="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button></nav>`) : html); };
     const strip = curMod && !["wachwerk", "netzwerk"].includes(curMod) && this._data && !this._error ? this._modTodoStrip(curMod) : "";
-    if (chips)
-      this._setHtml(chips,
-        this._data && !this._error
-          ? withInfo((REPORT_IDS.includes(this._tab) ? this._repNavHtml() : "") + (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security"].includes(this._tab) ? this._wwNavHtml() : "") + (NW_LIVE.includes(this._tab) ? this._nwNavHtml() : "")) + strip
-          : "");
+    const ok = this._data && !this._error;
+    const navs = ok ? withInfo((REPORT_IDS.includes(this._tab) ? this._repNavHtml() : "") + (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security"].includes(this._tab) ? this._wwNavHtml() : "") + (NW_LIVE.includes(this._tab) ? this._nwNavHtml() : "")) : "";
+    // Tablet: Unterleiste (Reiter des Moduls) und Seitenknöpfe in die Fußzeile – oben bleibt mehr Platz
+    const foot = this.shadowRoot.getElementById("tfoot");
+    const T = this._tablet && !!foot;
+    if (foot) this._setHtml(foot, T && ok ? navs + (this._tab === "boiler" ? this._bPagesNav() : "") : "");
+    if (chips) this._setHtml(chips, ok ? (T ? "" : navs) + strip : "");
+
   }
 
   /** Bildschirmschoner an oder Seite im Hintergrund: nicht zeichnen – beim Aufwachen einmal nachholen. */
@@ -2603,10 +2607,19 @@ class HauswerkPanel extends HTMLElement {
     window.addEventListener("pointercancel", stop);
   }
 
-  /** Therme auf dem Tablet: Seite Grafiken (0) bzw. Hinweise (1). */
+  /** Therme auf dem Tablet: Knöpfe „Anlage“ / „Heizkurve“ (in der Fußzeile). */
+  _bPagesNav() {
+    const pg = this._bPage === 1 ? 1 : 0;
+    const nAl = (this._status?.boiler_alerts || []).length;
+    return `<div class="mc-bpg" role="tablist">${[["mdi:water-boiler", `Anlage${nAl ? ` <em>${nAl}</em>` : ""}`], ["mdi:chart-bell-curve-cumulative", "Heizkurve"]].map(([i, l], k) =>
+      `<button class="${k === pg ? "on" : ""}" role="tab" data-action="bpage" data-i="${k}"><ha-icon icon="${i}"></ha-icon><span>${l}</span></button>`).join("")}</div>`;
+  }
+
+  /** Therme auf dem Tablet: Seite Anlage (0) bzw. Heizkurve (1). */
   _bGoPage(i) {
     if ((this._bPage || 0) === i) return;
     this._bPage = i;
+    this._renderChrome();
     this._renderMain();
     const box = this.shadowRoot.querySelector("#main .tpages");
     if (box) box.scrollTop = 0;
@@ -3167,7 +3180,6 @@ class HauswerkPanel extends HTMLElement {
         ${(plan?.times || []).map((t) => chip("mdi:clock-check-outline", `am besten ${hh(t.at)} · ${fmt(t.temp, 0)}°`, "", `data-action="pop-open" data-pop="ventinfo"`)).join("")}
         ${plan && !plan.times?.length ? chip("mdi:weather-rainy", "heute kaum trockene Luft", "warn", `data-action="pop-open" data-pop="ventinfo"`) : ""}
         ${chip("mdi:information-outline", "So lüftet Hauswerk", "", `data-action="pop-open" data-pop="ventinfo"`)}
-        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="settings-go" data-sub="vent"`) : ""}
       </div></section>`;
     const strip = `<section class="card mc-card"><div class="mc-ch"><span>Lüftzeiten · 24 Std.</span></div>${this._ventDayStrip(false)}</section>`;
     const tile = ({ r, s, v }) => {
@@ -4372,7 +4384,6 @@ class HauswerkPanel extends HTMLElement {
         ${chip("mdi:ticket-outline", "Ticket", "", `data-action="pop-open" data-pop="tk:new"`)}
         ${this._admin ? chip("mdi:plus", "Aufgabe", "", `data-action="pop-open" data-pop="mtask:new"`) : ""}
         ${(hd.history || []).length ? chip("mdi:history", "Zuletzt erledigt", "", `data-action="pop-open" data-pop="mchist"`) : ""}
-        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="pop-open" data-pop="mset"`) : ""}
       </div></section>`;
     // Tablet: je Liste höchstens 4 Einträge, Rest über „alle zeigen“
     const lim = (id, list) => (T && list.length > 4 && !(this._mtAll || {})[id] ? list.slice(0, 4) : list);
@@ -4392,9 +4403,11 @@ class HauswerkPanel extends HTMLElement {
     const healthC = this._mcHealth(hd.health);
     const updC = this._mcUpdates(hd.updates);
     // Tablet: drei Spalten – Tickets & Gerätezustand · Fällig · Updates, Demnächst, Später, Kosten
-    if (T && (this.clientWidth || window.innerWidth) > 1100) return `<div class="mc-page mc-mt-wall">${head}<div class="mc-mt2 mc-mt3"><div>${tkC}${healthC}</div><div>${ok}${empty}${card("due", "Fällig", due)}</div><div>${updC}${soonC}${restC}${costC}</div></div></div>`;
-    if (T) return `<div class="mc-page mc-mt-wall">${head}<div class="mc-mt2"><div>${dueC}${healthC}</div><div>${updC}${soonC}${restC}${costC}</div></div></div>`;
-    return `<div class="mc-page">${head}${dueC}${soonC}${restC}${healthC}${updC}${costC}</div>`;
+    // Einstellungen der Wartung (früher Knopf „Einstellen“ in der Kopfkachel) – unten auf der Seite
+    const setL = this._admin ? `<button class="link small mc-mt-set" data-action="pop-open" data-pop="mset"><ha-icon icon="mdi:tune-variant"></ha-icon>Wartung einstellen</button>` : "";
+    if (T && (this.clientWidth || window.innerWidth) > 1100) return `<div class="mc-page mc-mt-wall">${head}<div class="mc-mt2 mc-mt3"><div>${tkC}${healthC}</div><div>${ok}${empty}${card("due", "Fällig", due)}</div><div>${updC}${soonC}${restC}${costC}${setL}</div></div></div>`;
+    if (T) return `<div class="mc-page mc-mt-wall">${head}<div class="mc-mt2"><div>${dueC}${healthC}</div><div>${updC}${soonC}${restC}${costC}${setL}</div></div></div>`;
+    return `<div class="mc-page">${head}${dueC}${soonC}${restC}${healthC}${updC}${costC}${setL}</div>`;
   }
 
   /** Eine Wartungs-Aufgabe als flache Zeile: Symbol in der Farbe der Fälligkeit, Name, Raum bzw. Gerät, wann – darunter die Knöpfe. */
@@ -6636,7 +6649,6 @@ class HauswerkPanel extends HTMLElement {
       <span class="mc-bgicon" aria-hidden="true">${MODULE_LOGOS.wachwerk}</span>
       <b class="mc-v" style="color:${col}">${esc(big)}</b><small>${esc(line)}</small>
       <div class="mc-chips">
-        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="tab" data-tab="secset"`) : ""}
       </div></section>`;
     const tile = (icon, c, name, val, sub, cls = "") => `<div class="mc-tile mc-ww-t ${cls}" style="--c:${c}"><span class="mc-ww-ic"><ha-icon icon="${icon}"></ha-icon></span>
       <span class="mc-ww-tx"><span class="mc-n">${esc(name)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</span><b class="mc-ww-v">${esc(val)}</b></div>`;
@@ -6796,7 +6808,6 @@ class HauswerkPanel extends HTMLElement {
         ${["docked", "idle"].includes(v.state) && !ps.busy ? chip("mdi:water-outline", "Rausfahren", "", `data-action="pw-cmd" data-v="out" title="Fährt aus der Station und hält an – Wischpad nass machen, dann Reinigung starten"`) : ""}
         ${v.state !== "docked" ? chip("mdi:home-import-outline", "Zur Station", "", `data-action="pw-cmd" data-v="home"`) : ""}
         ${chip("mdi:map-marker-question-outline", "Finden", "", `data-action="pw-cmd" data-v="locate"`)}
-        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="tab" data-tab="vacset"`) : ""}
       </div></section>`;
     // Roboter: Akku, Saugstärke, Wisch-Einstellungen
     const fans = v.fans.length ? `<div class="field"><span>Saugstärke</span><div class="segs small mc-pw-seg">${v.fans.map((x) => `<button class="seg ${x === v.fan ? "on" : ""}" data-action="pw-cmd" data-v="fan" data-fan="${esc(x)}">${esc(({ quiet: "leise", balanced: "normal", turbo: "stark", max: "max", max_plus: "max+", gentle: "sanft", off: "aus", custom: "eigen" })[x] || x)}</button>`).join("")}</div></div>` : "";
@@ -7678,7 +7689,6 @@ class HauswerkPanel extends HTMLElement {
         ${mv && mv.k !== "winter" && set.bw_guard !== false ? (busy ? chip("mdi:check", `belegt bis ${hm(busy)} · frei geben`, "warn", `data-action="bw-busy" data-v="clear"`)
           : guard ? chip("mdi:human-child", "jemand im Garten", "warn") : chip("mdi:grill-outline", "Garten belegen", "", `data-action="bw-busy" data-v="2"`)) : ""}
         ${Object.keys(bs.wear || {}).length ? chip("mdi:wrench-outline", `${Object.keys(bs.wear).length} Verschleiß`, "warn", `data-action="pop-open" data-pop="bwmow"`) : ""}
-        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="tab" data-tab="gardenset"`) : ""}
       </div></section>`;
     // Mähroboter
     let mower = "";
@@ -10783,7 +10793,6 @@ class HauswerkPanel extends HTMLElement {
         ${ds.control && v.active ? chip("mdi:stop", "Abbrechen", "", `data-action="dw-cmd" data-v="stop" data-confirm="Druck wirklich abbrechen?"`) : ""}
         ${v.light != null ? chip(v.light ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-outline", v.light ? "Licht aus" : "Licht an", v.light ? "on" : "", `data-action="dw-cmd" data-v="light"`) : ""}
         ${ds.plug && !v.active ? chip("mdi:power", v.plugOn ? "Ausschalten" : "Einschalten", v.plugOn ? "" : "on", `data-action="dw-cmd" data-v="${v.plugOn ? "plug_off" : "plug_on"}"`) : ""}
-        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="tab" data-tab="printset"`) : ""}
       </div></section>`;
     const kv = (k, val) => (val ? `<div class="mc-dw-kv"><span>${esc(k)}</span><b>${val}</b></div>` : "");
     const R = ds.run;
@@ -12692,7 +12701,6 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       <div class="mc-chips">
         ${pressure != null ? chip("mdi:gauge", `${fmt(pressure, 1)} bar${pressure < 1 ? " – nachfüllen" : pressure > 2.5 ? " – hoch" : ""}`, pressure < 1 || pressure > 2.5 ? "warn" : "") : ""}
         ${dhw != null ? chip("mdi:water-boiler", `Warmwasser ${fmt(dhw, 0)}${dhwSet != null ? ` / ${fmt(dhwSet, 0)}` : ""} °C`, dhwOn ? "on" : "") : ""}
-        ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="settings-go" data-sub="boiler"`) : ""}
       </div></section>`;
     const biTxt = bi ? `<b>${esc(bi.name ? `Integration ${bi.title || bi.name} gestört` : "Therme nicht erreichbar")}</b> – ${esc(bi.problem)}. Die angezeigten Werte sind evtl. veraltet${bi.reauth ? " – unter Einstellungen › Geräte & Dienste neu anmelden" : ""}.` : "";
     const g = `<section class="card mc-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${bi ? this._todo("warn", biTxt) : ""}${this._bGraphic(E, { burning, dhwOn, trouble })}</section>`;
@@ -12713,17 +12721,13 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       ${!watch ? `<p class="muted small">Aus – Hauswerk prüft die Therme nicht.</p>` : al.length ? `<div class="evlist">${al.map((x) => `<div class="ev"><ha-icon icon="${x.lvl === "err" ? "mdi:alert-circle" : "mdi:alert-outline"}" style="color:${x.lvl === "err" ? "var(--mc-err)" : "var(--mc-warn)"}"></ha-icon><span class="grow"><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span></div>`).join("")}</div>`
         : `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow"><b>Alles unauffällig</b><small>Druck, Störungen, Warmwasser, Vorlauf, Fußbodenheizung, Takten, Gas, Heizkurve und Ventile werden laufend geprüft.</small></span></div>`}${watch ? ftLine : ""}${lgLine}</section>`;
     const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
-    // Tablet: drei Spalten – Anlage & Wächter · Abgleich & Vorlauf · Heizkurve & Probelauf
     if (T) {
-      // Tablet: zwei Seiten zum Wischen – 1 Grafiken (Anlage, Heizkurve), 2 Text (Wächter, Abgleich, benötigter Vorlauf, Kurve begleiten)
+      // Tablet: zwei Seiten zum Wischen (Knöpfe in der Fußzeile)
       const pg = this._bPage === 1 ? 1 : 0;
-      const nAl = al.length;
-      const nav = `<div class="mc-bpg" role="tablist">${[["mdi:water-boiler", `Anlage${nAl ? ` <em>${nAl}</em>` : ""}`], ["mdi:chart-bell-curve-cumulative", "Heizkurve"]].map(([i, l], k) =>
-        `<button class="${k === pg ? "on" : ""}" role="tab" data-action="bpage" data-i="${k}"><ha-icon icon="${i}"></ha-icon><span>${l}</span></button>`).join("")}<span class="mc-bpg-hint">wischen</span></div>`;
       // Seite 1: Anlage jetzt · Wächter · Heizkurve begleiten – Seite 2: Heizkurve · benötigter Vorlauf (zugeklappt) · Abgleich
       const p1 = `<div class="mc-bp mc-bp1" ${pg ? "hidden" : ""}><div class="mc-boil-l">${g}</div><div class="mc-boil-l">${alerts}${this._bCurveTrial()}</div></div>`;
       const p2 = `<div class="mc-bp mc-bp2" ${pg ? "" : "hidden"}><div class="mc-boil-l">${this._bCurveCard(E, c, out, true)}${this._bFlowCard(true)}</div><div class="mc-boil-l mc-bp2-r">${this._bAdvice(E, c, out) || ""}</div></div>`;
-      return `<div class="mc-page mc-boil-wall mc-boil-pages">${head}${nav}${p1}${p2}</div>`;
+      return `<div class="mc-page mc-boil-wall mc-boil-pages">${head}${p1}${p2}</div>`;
     }
     return `<div class="mc-page">${head}${alerts}${g}${rest}</div>`;
   }
@@ -20634,12 +20638,17 @@ span.mc-chip { cursor:default; }
 .mc-boil-wall .bflow > p.muted.small { display:none; }
 .mc-bp { display:grid; gap:12px; align-items:start; animation:tflip .18s ease-out; } .mc-bp[hidden] { display:none; }
 .mc-bp1 { grid-template-columns:minmax(0, 1.1fr) minmax(0, 0.9fr); }
-.mc-boil-wall .mc-bp1 .bgraph svg { max-height:calc(100vh - 470px); min-height:180px; }
+.mc-boil-wall .mc-bp1 .bgraph svg { max-height:calc(100vh - 400px); min-height:180px; }
 :host([tablet]) .mc-boil-pages { -webkit-user-select:none; user-select:none; }
 .mc-bp2 { grid-template-columns:minmax(0, 1.15fr) minmax(0, 0.85fr); }
-.mc-bp2 .mc-bcurve .bcurve svg { max-height:calc(100vh - 570px); min-height:180px; }
+.mc-bp2 .mc-bcurve .bcurve svg { max-height:calc(100vh - 500px); min-height:180px; }
 .bflow-fold { cursor:pointer; } .bflow-fold .section-head, .bflow-fold > :first-child { margin-bottom:0; }
-.mc-bpg { display:flex; align-items:center; gap:6px; margin:0 0 10px; }
+.mc-mt-set { display:inline-flex; align-items:center; gap:6px; margin:4px 4px 12px; } .mc-mt-set ha-icon { --mdc-icon-size:16px; }
+.mc-bpg { display:flex; align-items:center; gap:6px; margin:0; }
+.tfoot { display:none; }
+:host([tablet]) .tfoot:not(:empty) { order:3; display:flex; align-items:center; justify-content:center; gap:12px; padding:6px 0 calc(8px + env(safe-area-inset-bottom)); flex:none; }
+:host([tablet]) .tfoot .heatnav { margin:0; flex:0 1 auto; min-width:0; }
+:host([tablet]) .tfoot .heatnav .hnav { padding:8px 16px; min-height:0; }
 .mc-bpg button { display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--muted); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
 .mc-bpg button ha-icon { --mdc-icon-size:16px; }
 .mc-bpg button.on { background:color-mix(in srgb, var(--accent, #0ea5e9) 16%, var(--card)); color:var(--text); border-color:color-mix(in srgb, var(--accent, #0ea5e9) 45%, var(--line)); }
