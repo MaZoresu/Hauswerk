@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.182 – 27. Dezember 2026
+
+**Therme: weniger Text, mehr Überblick**
+- **Nächster Schritt:** eine Karte mit genau einer Handlung – der wichtigste Befund (z. B. „Raumsoll an der Therme auf 22 °C stellen“), ein laufender Kurven-Test oder „Nichts zu tun“. „Warum?“ zeigt die Begründung. Ersetzt „Heizkurve begleiten“ auf der Seite (der Test startet von hier bzw. im Pop-up).
+- **Befunde statt Abgleich:** je Punkt eine Zeile mit Ampel, Kurztitel und Zahl („Vorlauf-Grenze · 50 °C“, „Steilheit passt · 1,4“, „Küche fehlt Vorlauf · +5 K“). Antippen öffnet die Erklärung. „Benötigter Vorlauf je Raum“ ist eine Zeile darunter.
+- **Wächter zeigt nur Auffälliges:** bei Ruhe eine Zeile „Alles unauffällig“; Legionellenschutz und Vorlauf-Entwicklung erscheinen nur, wenn etwas auffällt.
+- Heizkurve überall in der kurzen Form, „Werte & Erklärung“ im Pop-up. Grundwissen (Heizkurve, Steilheit, Grenze, Legionellenschutz, Ampel) steht im ⓘ von Heizwerk.
+- Tablet: Seite „Anlage“ mit Grafik, Wächter, Nächster Schritt; Seite „Heizkurve“ mit Diagramm und Befunden.
+
 ## 2026.12.181 – 27. Dezember 2026
 
 **Warmwasser im Durchlauf (Kombitherme ohne Speicher)**

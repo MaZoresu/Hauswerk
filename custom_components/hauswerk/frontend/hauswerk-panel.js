@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.181";
+const VERSION = "2026.12.182";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12708,25 +12708,27 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const al = this._status?.boiler_alerts || [];
     const watch = this._data.settings.boiler_watch !== false;
     const ft = this._status?.boiler_flow;
-    const ftLine = ft ? `<div class="ev"><ha-icon icon="mdi:chart-line" style="color:${Math.abs(ft.dev) >= (this._data.settings.boiler_flow_dev ?? 4) ? "var(--mc-warn)" : "var(--muted)"}"></ha-icon><span class="grow"><b>Vorlauf-Entwicklung: ${ft.dev > 0 ? "+" : ""}${fmt(ft.dev, 1)} K</b><small>Bei 0 °C außen ${fmt(ft.at0_new, 0)} °C (vorher ${fmt(ft.at0_old, 0)} °C) · letzte 7 Tage ⌀ ${fmt(ft.flow_new, 0)} °C bei ${fmt(ft.out_new, 1)} °C außen</small></span></div>` : "";
+    const ftLine = ft && Math.abs(ft.dev) >= (this._data.settings.boiler_flow_dev ?? 4) ? `<div class="ev"><ha-icon icon="mdi:chart-line" style="color:${Math.abs(ft.dev) >= (this._data.settings.boiler_flow_dev ?? 4) ? "var(--mc-warn)" : "var(--muted)"}"></ha-icon><span class="grow"><b>Vorlauf-Entwicklung: ${ft.dev > 0 ? "+" : ""}${fmt(ft.dev, 1)} K</b><small>Bei 0 °C außen ${fmt(ft.at0_new, 0)} °C (vorher ${fmt(ft.at0_old, 0)} °C) · letzte 7 Tage ⌀ ${fmt(ft.flow_new, 0)} °C bei ${fmt(ft.out_new, 1)} °C außen</small></span></div>` : "";
     const lg = this._status?.legionella;
     const lgLine = lg && lg.mode !== "off" && !lg.flow ? (() => {
       const since = lg.last_ok ? (Date.now() / 1000 - lg.last_ok) / 3600 : null;
       const late = since == null || since > (lg.interval === "daily" ? 24 : 168) + 24;
+      if (!late) return "";
       const when = since == null ? "noch nie gemessen" : since < 36 ? `vor ${fmt(since, 0)} Std.` : `vor ${fmt(since / 24, 0)} Tagen`;
       const sub = `${fmt(lg.min, 0)} °C zuletzt ${when}${lg.last_src === "Statistik" ? " (Tageshöchstwert)" : ""}${lg.tank != null ? ` · jetzt ${fmt(lg.tank, 0)} °C` : ""}`;
       return `<div class="ev" role="button" data-action="pop-open" data-pop="boilerwatch"><ha-icon icon="mdi:bacteria-outline" style="color:${late ? "var(--mc-warn)" : "var(--mc-on)"}"></ha-icon><span class="grow"><b>Legionellenschutz</b><small>${esc(sub)}</small></span></div>`;
     })() : "";
     const alerts = `<section class="card mc-card"><div class="mc-ch"><span>Wächter</span><span class="grow"></span>${this._admin ? `<button class="link tiny" data-action="pop-open" data-pop="boilerwatch">Einstellen</button>` : ""}</div>
       ${!watch ? `<p class="muted small">Aus – Hauswerk prüft die Therme nicht.</p>` : al.length ? `<div class="evlist">${al.map((x) => `<div class="ev"><ha-icon icon="${x.lvl === "err" ? "mdi:alert-circle" : "mdi:alert-outline"}" style="color:${x.lvl === "err" ? "var(--mc-err)" : "var(--mc-warn)"}"></ha-icon><span class="grow"><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span></div>`).join("")}</div>`
-        : `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow"><b>Alles unauffällig</b><small>Druck, Störungen, Warmwasser, Vorlauf, Fußbodenheizung, Takten, Gas, Heizkurve und Ventile werden laufend geprüft.</small></span></div>`}${watch ? ftLine : ""}${lgLine}</section>`;
-    const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
+        : `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow"><b>Alles unauffällig</b></span></div>`}${watch ? ftLine : ""}${lgLine}</section>`;
+    const next = this._bNextStep(E, c, out);
+    const rest = [next, this._bCurveCard(E, c, out, true), this._bAdvice(E, c, out)].join("");
     if (T) {
       // Tablet: zwei Seiten zum Wischen (Knöpfe in der Fußzeile)
       const pg = this._bPage === 1 ? 1 : 0;
-      // Seite 1: Anlage jetzt · Wächter · Heizkurve begleiten – Seite 2: Heizkurve · benötigter Vorlauf (zugeklappt) · Abgleich
-      const p1 = `<div class="mc-bp mc-bp1" ${pg ? "hidden" : ""}><div class="mc-boil-l">${g}</div><div class="mc-boil-l">${alerts}${this._bCurveTrial()}</div></div>`;
-      const p2 = `<div class="mc-bp mc-bp2" ${pg ? "" : "hidden"}><div class="mc-boil-l">${this._bCurveCard(E, c, out, true)}${this._bFlowCard(true)}</div><div class="mc-boil-l mc-bp2-r">${this._bAdvice(E, c, out) || ""}</div></div>`;
+      // Seite 1: Anlage jetzt · Wächter · nächster Schritt – Seite 2: Heizkurve · Befunde (Ampel, Erklärung per Tippen)
+      const p1 = `<div class="mc-bp mc-bp1" ${pg ? "hidden" : ""}><div class="mc-boil-l">${g}</div><div class="mc-boil-l">${alerts}${next}</div></div>`;
+      const p2 = `<div class="mc-bp mc-bp2" ${pg ? "" : "hidden"}><div class="mc-boil-l">${this._bCurveCard(E, c, out, true)}</div><div class="mc-boil-l mc-bp2-r">${this._bAdvice(E, c, out) || ""}</div></div>`;
       return `<div class="mc-page mc-boil-wall mc-boil-pages">${head}${p1}${p2}</div>`;
     }
     return `<div class="mc-page">${head}${alerts}${g}${rest}</div>`;
@@ -13122,7 +13124,9 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
   }
 
   /** Abgleich in Worten: was auffällt und was zu tun ist. */
-  _bAdvice(E, c, out, compact = false) {
+  /** Befunde der Therme: je Punkt Ampel (l), Kurztitel (t, ≤ 5 Wörter), Zahl (v), Erklärung (d) und ggf. Handlung (act). */
+  _bFindings(E, c, out) {
+    if (!this._flow) this._report(this._reportDays || 14); // benötigter Vorlauf je Raum
     const items = [];
     const n = (k) => this._bNum(E[k]);
     const pts = this._boilerHist?.points || [];
@@ -13132,28 +13136,28 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     // 1. Raumsoll der Therme
     if (c.room != null && maxComfort != null && c.room - maxComfort >= 1 && c.S != null) {
       const d = c.room - maxComfort;
-      items.push(["warn", `Die Therme rechnet mit <b>${fmt(c.room)} °C</b> Raumtemperatur, deine Räume brauchen höchstens ${fmt(maxComfort)} °C (Komfort). Das hebt die ganze Kurve an: bei ${fmt(ta, 0)} °C außen ca. <b>${fmt(((r) => r + c.S * 2.3 * Math.max(0, r - ta) ** 0.788)(c.room) - ((r) => r + c.S * 2.3 * Math.max(0, r - ta) ** 0.788)(maxComfort), 0)} °C</b> mehr Vorlauf als nötig. Raumsoll an der Therme auf ${fmt(maxComfort)} °C stellen – die Räume regelt Hauswerk ohnehin selbst.`]);
+      items.push({ l: "warn", t: "Raumsoll der Therme zu hoch", v: `${fmt(c.room)} → ${fmt(maxComfort)} °C`, act: `Raumsoll an der Therme auf ${fmt(maxComfort)} °C stellen`, d: `Die Therme rechnet mit <b>${fmt(c.room)} °C</b> Raumtemperatur, deine Räume brauchen höchstens ${fmt(maxComfort)} °C (Komfort). Das hebt die ganze Kurve an: bei ${fmt(ta, 0)} °C außen ca. <b>${fmt(((r) => r + c.S * 2.3 * Math.max(0, r - ta) ** 0.788)(c.room) - ((r) => r + c.S * 2.3 * Math.max(0, r - ta) ** 0.788)(maxComfort), 0)} °C</b> mehr Vorlauf als nötig. Raumsoll an der Therme auf ${fmt(maxComfort)} °C stellen – die Räume regelt Hauswerk ohnehin selbst.` });
     }
     // 1b. Vorlauf-Soll gedeckelt: an vielen Tagen genau derselbe Höchstwert
     const cap = this._status?.boiler_cap;
     if (cap != null && c.therme) {
       const tCap = [20, 15, 10, 5, 0, -5, -10, -15].find((t) => c.therme(t) > cap + 1);
-      items.push(["warn", `Das Vorlauf-Soll der Therme geht nie über <b>${fmt(cap, 0)} °C</b> – auch wenn die Heizkurve mehr will${tCap != null ? ` (ab etwa ${fmt(tCap, 0)} °C außen)` : ""}. Irgendwo ist eine Grenze von ${fmt(cap, 0)} °C eingestellt: im Regler die „maximale Vorlauftemperatur“ des Heizkreises bzw. an der Therme der Diagnosecode D.071 („max. Vorlauf-Solltemperatur Heizbetrieb“, Fachhandwerker-Ebene). Steht in der App ein höherer Wert, greift die Grenze der Therme. Bei Frost fehlt dadurch Vorlauf – die Steilheit zu erhöhen hilft dann nicht.`]);
+      items.push({ l: "warn", t: "Vorlauf-Grenze", v: `${fmt(cap, 0)} °C`, act: `Vorlauf-Grenze ${fmt(cap, 0)} °C an Therme/Regler prüfen lassen`, d: `Das Vorlauf-Soll der Therme geht nie über <b>${fmt(cap, 0)} °C</b> – auch wenn die Heizkurve mehr will${tCap != null ? ` (ab etwa ${fmt(tCap, 0)} °C außen)` : ""}. Irgendwo ist eine Grenze von ${fmt(cap, 0)} °C eingestellt: im Regler die „maximale Vorlauftemperatur“ des Heizkreises bzw. an der Therme der Diagnosecode D.071 („max. Vorlauf-Solltemperatur Heizbetrieb“, Fachhandwerker-Ebene). Steht in der App ein höherer Wert, greift die Grenze der Therme. Bei Frost fehlt dadurch Vorlauf – die Steilheit zu erhöhen hilft dann nicht.` });
     }
     // 2. Steilheit gegen das Beispiel – nur flacher, wenn kein Raum zu schwach ist
     const an = this._analysis?.[14] || this._analysis?.[7] || {};
     const weak = rooms.filter((r) => ["weak", "tight"].includes(an[r.id]?.verdict) || this._flowRoom(r.id)?.lvl === "warn");
     if (c.therme) {
       const d0 = (c.therme(0) ?? 0) - (c.example(0) ?? 0);
-      if (d0 >= 5 && !weak.length) items.push(["info", `Bei 0 °C außen will die Therme ${fmt(c.therme(0), 0)} °C, das Beispiel ${fmt(c.example(0), 0)} °C. Kein Raum ist laut Bericht zu schwach – die Kurve darf flacher: Steilheit versuchsweise in 0,1er-Schritten senken (z. B. ${fmt(c.S, 1)} → ${fmt(Math.max(0.2, c.S - 0.2), 1)}) und je Schritt ein paar Tage den Bericht › Heizleistung beobachten. Niedriger Vorlauf heißt beim Brennwertgerät mehr Brennwertnutzung.`]);
-      else if (d0 >= 5) items.push(["info", `Die Kurve liegt über dem Beispiel, aber ${esc(weak.map((r) => r.name).join(", "))} ${weak.length === 1 ? "wird" : "werden"} laut Bericht nur knapp warm – erst dort prüfen (Heizkörper entlüften, Abgleich), dann die Kurve flacher stellen.`]);
-      else if (d0 <= -5 && weak.length) items.push(["warn", `Die Kurve liegt unter dem Beispiel und ${esc(weak.map((r) => r.name).join(", "))} ${weak.length === 1 ? "wird" : "werden"} nicht richtig warm – Steilheit leicht anheben (in 0,1er-Schritten).`]);
-      else items.push(["ok", `Die Kurve der Therme liegt nah am Beispiel (bei 0 °C außen ${fmt(c.therme(0), 0)} statt ${fmt(c.example(0), 0)} °C).`]);
+      if (d0 >= 5 && !weak.length) items.push({ l: "info", t: "Kurve darf flacher", v: `${fmt(c.therme(0), 0)} statt ${fmt(c.example(0), 0)} °C`, d: `Bei 0 °C außen will die Therme ${fmt(c.therme(0), 0)} °C, das Beispiel ${fmt(c.example(0), 0)} °C. Kein Raum ist laut Bericht zu schwach – die Kurve darf flacher: Steilheit versuchsweise in 0,1er-Schritten senken (z. B. ${fmt(c.S, 1)} → ${fmt(Math.max(0.2, c.S - 0.2), 1)}) und je Schritt ein paar Tage den Bericht › Heizleistung beobachten. Niedriger Vorlauf heißt beim Brennwertgerät mehr Brennwertnutzung.` });
+      else if (d0 >= 5) items.push({ l: "info", t: "Erst Räume prüfen", v: `${weak.length} ${weak.length === 1 ? "Raum" : "Räume"}`, d: `Die Kurve liegt über dem Beispiel, aber ${esc(weak.map((r) => r.name).join(", "))} ${weak.length === 1 ? "wird" : "werden"} laut Bericht nur knapp warm – erst dort prüfen (Heizkörper entlüften, Abgleich), dann die Kurve flacher stellen.` });
+      else if (d0 <= -5 && weak.length) items.push({ l: "warn", t: "Kurve zu flach", v: `${fmt(c.therme(0), 0)} statt ${fmt(c.example(0), 0)} °C`, act: "Steilheit um 0,1 anheben", d: `Die Kurve liegt unter dem Beispiel und ${esc(weak.map((r) => r.name).join(", "))} ${weak.length === 1 ? "wird" : "werden"} nicht richtig warm – Steilheit leicht anheben (in 0,1er-Schritten).` });
+      else items.push({ l: "ok", t: "Steilheit passt", v: this._stp(c.S), d: `Die Kurve der Therme liegt nah am Beispiel (bei 0 °C außen ${fmt(c.therme(0), 0)} statt ${fmt(c.example(0), 0)} °C).` });
       // gemessene Sollwerte gegen die Formel
       const dev = pts.filter((p) => p[2] != null && p[1] != null && c.therme(p[1]) != null).map((p) => p[2] - c.therme(p[1]));
       if (dev.length >= 12) {
         const m = dev.reduce((a, b) => a + b, 0) / dev.length;
-        if (Math.abs(m) >= 3) items.push(["info", `Die gemessenen Sollwerte liegen im Schnitt ${fmt(Math.abs(m), 0)} °C ${m > 0 ? "über" : "unter"} der Formel – die Therme nutzt eine gebogene Kurve bzw. Raumaufschaltung. Maßgeblich sind die Punkte im Diagramm.`]);
+        if (Math.abs(m) >= 3) items.push({ l: "info", t: `Soll ${m > 0 ? "über" : "unter"} der Formel`, v: `${m > 0 ? "+" : "−"}${fmt(Math.abs(m), 0)} °C`, d: `Die gemessenen Sollwerte liegen im Schnitt ${fmt(Math.abs(m), 0)} °C ${m > 0 ? "über" : "unter"} der Formel – die Therme nutzt eine gebogene Kurve bzw. Raumaufschaltung. Maßgeblich sind die Punkte im Diagramm.` });
       }
     }
     // 2b. Vaillant-Faustregel aus „benötigt“: fehlt Vorlauf bei Frost → Steilheit, nur bei mildem Wetter → minimale Vorlauftemperatur
@@ -13164,42 +13168,75 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       const gc = gap(cold), gm = gap(mild);
       if (mild.length >= 3 && gm.length >= Math.max(3, mild.length * 0.5) && gc.length < Math.max(2, cold.length * 0.3)) {
         const want = Math.min(40, Math.ceil(Math.max(...gm.map((q) => q.need))));
-        items.push(["warn", `Nur bei mildem Wetter (ab 8 °C außen) fehlt Vorlauf – bei Frost reicht die Kurve. Nach Vaillant: <b>minimale Vorlauftemperatur</b> anheben${c.minFlow != null ? ` (jetzt ${fmt(c.minFlow, 0)} °C, Räume brauchen bis ${fmt(want, 0)} °C)` : ""}, Steilheit lassen.`]);
+        items.push({ l: "warn", t: "Mild fehlt Vorlauf", v: c.minFlow != null ? `min. ${fmt(c.minFlow, 0)} → ${fmt(want, 0)} °C` : "", act: `Minimale Vorlauftemperatur an der Therme auf ${fmt(want, 0)} °C`, d: `Nur bei mildem Wetter (ab 8 °C außen) fehlt Vorlauf – bei Frost reicht die Kurve. Nach Vaillant: <b>minimale Vorlauftemperatur</b> anheben${c.minFlow != null ? ` (jetzt ${fmt(c.minFlow, 0)} °C, Räume brauchen bis ${fmt(want, 0)} °C)` : ""}, Steilheit lassen.` });
       } else if (cold.length >= 3 && gc.length >= Math.max(3, cold.length * 0.5)) {
-        items.push(["warn", `Bei Frost (bis 3 °C außen) fehlt Vorlauf – nach Vaillant die <b>Steilheit</b> erhöhen (Vorschlag unter Benötigter Vorlauf).`]);
+        items.push({ l: "warn", t: "Bei Frost fehlt Vorlauf", v: "", act: "Steilheit erhöhen", d: `Bei Frost (bis 3 °C außen) fehlt Vorlauf – nach Vaillant die <b>Steilheit</b> erhöhen (Vorschlag unter Benötigter Vorlauf).` });
       }
     }
     // 2c. minimale Vorlauftemperatur gegen den Richtwert
     const radRooms = this._rooms().filter((r) => r.enabled !== false && r.type !== "flaeche").length;
     if (c.minFlow != null && radRooms && c.minFlow < 25)
-      items.push(["info", `Minimale Vorlauftemperatur ${fmt(c.minFlow, 0)} °C – für Heizkörper empfiehlt Vaillant ${c.old ? "etwa 30" : "etwa 25"} °C (Fußboden 15–20 °C). Zu niedrig wird es bei mildem Wetter in Räumen mit Heizkörpern schnell kühl; die Fußbodenheizung begrenzt ihr Mischer.`]);
+      items.push({ l: "info", t: "Min. Vorlauf niedrig", v: `${fmt(c.minFlow, 0)} °C`, d: `Minimale Vorlauftemperatur ${fmt(c.minFlow, 0)} °C – für Heizkörper empfiehlt Vaillant ${c.old ? "etwa 30" : "etwa 25"} °C (Fußboden 15–20 °C). Zu niedrig wird es bei mildem Wetter in Räumen mit Heizkörpern schnell kühl; die Fußbodenheizung begrenzt ihr Mischer.` });
     // 3. Heizkreis: Ist gegen Soll
     const vl = n("circuit_flow"), set = n("flow_set");
     if (vl != null && set != null && /heat|heiz/i.test(this._hass.states[E.state]?.state || "") && set - vl >= 8)
-      items.push(["info", `Der Heizkreis liegt ${fmt(set - vl, 0)} °C unter dem Soll der Therme – sie heizt gerade erst auf oder taktet. Bleibt das so, Fühlerposition prüfen.`]);
+      items.push({ l: "info", t: "Heizkreis unter Soll", v: `−${fmt(set - vl, 0)} °C`, d: `Der Heizkreis liegt ${fmt(set - vl, 0)} °C unter dem Soll der Therme – sie heizt gerade erst auf oder taktet. Bleibt das so, Fühlerposition prüfen.` });
     // 4. Fußbodenheizung
     const fv = n("fbh_flow"), fr = n("fbh_return");
-    if (fv != null && fv > Math.max(42, c.F + 7)) items.push(["warn", `FBH-Vorlauf ${fmt(fv, 1)} °C – für Fußbodenheizung hoch (Estrich verträgt meist höchstens 45 °C). Mischer bzw. Begrenzer prüfen.`]);
+    if (fv != null && fv > Math.max(42, c.F + 7)) items.push({ l: "warn", t: "FBH-Vorlauf hoch", v: `${fmt(fv, 1)} °C`, act: "Mischer der Fußbodenheizung prüfen", d: `FBH-Vorlauf ${fmt(fv, 1)} °C – für Fußbodenheizung hoch (Estrich verträgt meist höchstens 45 °C). Mischer bzw. Begrenzer prüfen.` });
     if (fv != null && fr != null && fv > fr) {
       const sp = fv - fr;
-      if (sp > 12) items.push(["info", `Spreizung der Fußbodenheizung ${fmt(sp, 1)} K – hoch. Zu wenig Durchfluss: Pumpenstufe bzw. Durchflussmesser am Verteiler prüfen.`]);
-      else if (sp < 3 && fv > 28) items.push(["info", `Spreizung der Fußbodenheizung nur ${fmt(sp, 1)} K – das Wasser gibt kaum Wärme ab. Entweder sind die Räume warm (Stellantriebe zu) oder der Durchfluss ist sehr hoch.`]);
-      else items.push(["ok", `Fußbodenheizung: Vorlauf ${fmt(fv, 1)} °C, Rücklauf ${fmt(fr, 1)} °C – Spreizung ${fmt(sp, 1)} K liegt im üblichen Bereich (3–10 K).`]);
+      if (sp > 12) items.push({ l: "info", t: "FBH-Spreizung hoch", v: `${fmt(sp, 1)} K`, d: `Spreizung der Fußbodenheizung ${fmt(sp, 1)} K – hoch. Zu wenig Durchfluss: Pumpenstufe bzw. Durchflussmesser am Verteiler prüfen.` });
+      else if (sp < 3 && fv > 28) items.push({ l: "info", t: "FBH-Spreizung klein", v: `${fmt(sp, 1)} K`, d: `Spreizung der Fußbodenheizung nur ${fmt(sp, 1)} K – das Wasser gibt kaum Wärme ab. Entweder sind die Räume warm (Stellantriebe zu) oder der Durchfluss ist sehr hoch.` });
+      else items.push({ l: "ok", t: "FBH-Spreizung passt", v: `${fmt(sp, 1)} K`, d: `Fußbodenheizung: Vorlauf ${fmt(fv, 1)} °C, Rücklauf ${fmt(fr, 1)} °C – Spreizung ${fmt(sp, 1)} K liegt im üblichen Bereich (3–10 K).` });
     }
     // 5. Druck und Störung
     const pr = n("pressure");
-    if (pr != null && pr < 1) items.push(["warn", `Anlagendruck ${fmt(pr, 1)} bar – zu niedrig. Heizungswasser nachfüllen (Richtwert 1,5–2,0 bar).`]);
-    else if (pr != null && pr > 2.5) items.push(["warn", `Anlagendruck ${fmt(pr, 1)} bar – hoch. Ausdehnungsgefäß prüfen lassen.`]);
-    if (E.trouble && this._hass.states[E.trouble]?.state === "on") items.push(["warn", "Die Therme meldet eine Störung – Anzeige an der Therme bzw. in der myVaillant-App prüfen."]);
-    if (!items.length) return "";
-    if (compact) {
-      const order = { warn: 0, info: 1, ok: 2 };
-      const top = [...items].sort((a, b) => order[a[0]] - order[b[0]]);
-      const IC = { warn: ["mdi:alert-outline", "var(--mc-warn)"], info: ["mdi:lightbulb-on-outline", "#0ea5e9"], ok: ["mdi:check-circle-outline", "var(--mc-on)"] };
-      return `<section class="card mc-card mc-badv" role="button" data-action="pop-open" data-pop="badvice"><div class="mc-ch"><span>Abgleich</span><small>${items.length > 2 ? `alle ${items.length}` : "mehr"} ›</small></div>
-        ${top.slice(0, 2).map(([l, t]) => `<div class="mc-badv-i"><ha-icon icon="${IC[l][0]}" style="color:${IC[l][1]}"></ha-icon><span>${t}</span></div>`).join("")}</section>`;
+    if (pr != null && pr < 1) items.push({ l: "warn", t: "Druck zu niedrig", v: `${fmt(pr, 1)} bar`, act: "Heizungswasser nachfüllen (1,5–2,0 bar)", d: `Anlagendruck ${fmt(pr, 1)} bar – zu niedrig. Heizungswasser nachfüllen (Richtwert 1,5–2,0 bar).` });
+    else if (pr != null && pr > 2.5) items.push({ l: "warn", t: "Druck hoch", v: `${fmt(pr, 1)} bar`, act: "Ausdehnungsgefäß prüfen lassen", d: `Anlagendruck ${fmt(pr, 1)} bar – hoch. Ausdehnungsgefäß prüfen lassen.` });
+    if (E.trouble && this._hass.states[E.trouble]?.state === "on") items.push({ l: "warn", t: "Therme meldet Störung", v: "", act: "Störung an der Therme bzw. in der App ablesen", d: "Die Therme meldet eine Störung – Anzeige an der Therme bzw. in der myVaillant-App prüfen." });
+    // Räume, denen Vorlauf fehlt (benötigter Vorlauf)
+    for (const r of rooms) {
+      const fr = this._flowRoom(r.id);
+      if (fr?.f && fr.f.gap >= 1) items.push({ l: fr.lvl === "warn" ? "warn" : "info", t: `${r.name} fehlt Vorlauf`, v: `+${fmt(fr.f.gap, 1)} K`, pop: "bflow", d: fr.text });
     }
-    return `<section class="card">${this._sectionHead("mdi:clipboard-check-outline", "Abgleich")}${items.map(([l, t]) => this._todo(l, t)).join("")}</section>`;
+    const order = { warn: 0, info: 1, ok: 2 };
+    return items.sort((a, b) => order[a.l] - order[b.l]);
+  }
+
+  /** Befunde als Kurzzeilen mit Ampel – Erklärung per Tippen. */
+  _bAdvice(E, c, out) {
+    const items = this._bFindings(E, c, out);
+    if (!items.length) return "";
+    this._bFind = items;
+    const col = { warn: "var(--mc-warn, #f59e0b)", info: "#0ea5e9", ok: "var(--mc-on, #22c55e)" };
+    const nWarn = items.filter((x) => x.l === "warn").length;
+    return `<section class="card mc-card bfind"><div class="mc-ch"><span>Befunde</span><small>${nWarn ? `${nWarn} zu prüfen` : "alles im Rahmen"}</small></div>
+      ${items.map((x, i) => `<button class="bf-row" data-action="pop-open" data-pop="${x.pop || `bfind:${i}`}"><i style="background:${col[x.l]}"></i><span class="grow">${esc(x.t)}</span>${x.v ? `<b>${esc(x.v)}</b>` : ""}<ha-icon icon="mdi:chevron-right"></ha-icon></button>`).join("")}
+      ${this._flow && Object.keys(this._flow).length ? `<button class="bf-row bf-more" data-action="pop-open" data-pop="bflow"><span class="grow">Benötigter Vorlauf je Raum</span><ha-icon icon="mdi:chevron-right"></ha-icon></button>` : ""}</section>`;
+  }
+
+  /** Nächster Schritt: genau eine Handlung – Kurven-Test, sonst der wichtigste Befund mit Handlung, sonst „nichts zu tun“. */
+  _bNextStep(E, c, out) {
+    this._bCurveTrial(); // lädt bei Bedarf den Stand des Kurven-Tests
+    const items = this._bFindings(E, c, out);
+    this._bFind = items;
+    const ci = this._curveInfo, t = ci?.trial, sg = ci?.suggestion || {};
+    const d1 = (v) => this._stp(v);
+    const card = (ic, col, title, sub, btns = "") => `<section class="card mc-card bnext" style="--c:${col}"><div class="mc-ch"><span>Nächster Schritt</span></div>
+      <div class="bn-main"><ha-icon icon="${ic}"></ha-icon><span class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span></div>${btns ? `<div class="bn-btns">${btns}</div>` : ""}</section>`;
+    const why = (pop) => `<button class="link small" data-action="pop-open" data-pop="${pop}">Warum?</button>`;
+    if (t) {
+      const day = Math.min(7, Math.max(0, Math.floor((Date.now() - t.at * 1000) / 86400000)));
+      return card("mdi:chart-timeline-variant-shimmer", "#0ea5e9", t.result ? (t.result.verdict === "ok" ? `Steilheit ${d1(t.new)} passt – übernehmen` : `Zurück auf Steilheit ${d1(t.old)}`) : `Steilheit ${d1(t.old)} → ${d1(t.new)} wird getestet`,
+        t.result ? "" : `Tag ${day} von 7`, why("bctrial"));
+    }
+    const top = items.find((x) => x.l === "warn" && x.act);
+    if (top) return card("mdi:wrench-outline", "var(--mc-warn, #f59e0b)", esc(top.act), "", why(top.pop || `bfind:${items.indexOf(top)}`));
+    if (sg.action === "up" || sg.action === "down")
+      return card(sg.action === "down" ? "mdi:trending-down" : "mdi:trending-up", sg.action === "down" ? "#22c55e" : "#f97316", `Steilheit ${d1(sg.from)} → ${d1(sg.to)} testen`, "7 Tage, Heizwerk prüft jeden Raum",
+        `${this._admin ? `<button class="primary small" data-action="curve-do" data-a="start" data-v="${sg.to}"><ha-icon icon="mdi:play"></ha-icon>Starten</button>` : ""}${why("bctrial")}`);
+    return card("mdi:check-circle-outline", "var(--mc-on, #22c55e)", "Nichts zu tun", "Die Therme ist passend eingestellt.", ci ? why("bctrial") : "");
   }
 
   /** Kernaussage eines Berichts: eine Zeile, was zu tun ist. */
@@ -15035,6 +15072,21 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       return { icon: "mdi:smoke-detector-variant", c: "var(--mc-on)", title: "Melder", sub: "Wachwerk", body: `<div class="ap-pop">${grp.map(([t, l, ic, okTxt]) => `<div class="lbl">${t}</div>
         ${l.map((x) => `<div class="mc-wwd ${x.on && !bad(x) ? "al" : ""} ${bad(x) ? "dim" : ""}"><ha-icon icon="${ic}"></ha-icon><span class="grow">${esc(x.name)}${x.battery != null ? `<small> · Batterie ${fmt(x.battery, 0)} %</small>` : ""}</span><b>${bad(x) ? "nicht erreichbar" : x.on ? "löst aus" : okTxt}</b></div>`).join("")}`).join("")}</div>`,
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
+    if (String(id).startsWith("bfind:") || id === "bflow" || id === "bctrial") {
+      const b = this._status?.boiler || {};
+      const E = b.entities || {};
+      const c = this._bCurves();
+      const out = this._bNum(E.outside) ?? this._weather()?.temp ?? null;
+      const strip = (h) => (h || "").replace(/^<section class="card[^"]*">/, '<div class="ap-pop">').replace(/<\/section>\s*$/, "</div>");
+      const foot = `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>`;
+      if (id === "bflow") return { icon: "mdi:thermometer-chevron-up", c: "var(--mc-heat, #f97316)", title: "Benötigter Vorlauf", sub: "Heizwerk · Therme", wide: true, body: strip(this._bFlowCard()), foot };
+      if (id === "bctrial") return { icon: "mdi:chart-timeline-variant-shimmer", c: "var(--mc-heat, #f97316)", title: "Heizkurve begleiten", sub: "Heizwerk · Therme", body: strip(this._bCurveTrial()), foot };
+      const x = (this._bFind || this._bFindings(E, c, out))[Number(id.slice(6))];
+      if (!x) return null;
+      const col = { warn: "var(--mc-warn, #f59e0b)", info: "#0ea5e9", ok: "var(--mc-on, #22c55e)" }[x.l];
+      return { icon: { warn: "mdi:alert-outline", info: "mdi:lightbulb-on-outline", ok: "mdi:check-circle-outline" }[x.l], c: col, title: x.t, sub: x.v ? `Heizwerk · Therme · ${x.v}` : "Heizwerk · Therme",
+        body: `<div class="ap-pop"><p class="bf-d">${x.d}</p>${x.act ? `<p class="rp-todo" style="--c:${col}"><ha-icon icon="mdi:wrench-outline"></ha-icon><span><b>${esc(x.act)}</b></span></p>` : ""}</div>`, foot };
     }
     if (id === "bcurve" || id === "badvice") {
       const b = this._status?.boiler || {};
@@ -20246,7 +20298,7 @@ const LW_ICON_CHOICES = ["mdi:ceiling-light", "mdi:ceiling-light-multiple", "mdi
 const LW_LK = { motion: "mdi:motion-sensor", button: "mdi:gesture-tap-button", other: "mdi:link-variant" };
 /** Kurze Erklärungen je Modul (ⓘ in der Modul-Leiste) – statt langer Sätze auf den Seiten. */
 const MOD_HELP = {
-  heizen: [["Komfort / Eco", "Jeder Raum folgt seinem Heizplan: Komfort, wenn jemand da ist, sonst Eco."], ["Fenster", "Offenes Fenster → Heizpause, danach geht es weiter."], ["Abwesend", "Niemand zu Hause bzw. Urlaub → alle Räume auf Eco bzw. Frostschutz."], ["Zu tun", "Batterie, Thermostat nicht erreichbar, Heizkörper bleibt kalt – antippen öffnet den Raum."]],
+  heizen: [["Komfort / Eco", "Jeder Raum folgt seinem Heizplan: Komfort, wenn jemand da ist, sonst Eco."], ["Fenster", "Offenes Fenster → Heizpause, danach geht es weiter."], ["Abwesend", "Niemand zu Hause bzw. Urlaub → alle Räume auf Eco bzw. Frostschutz."], ["Zu tun", "Batterie, Thermostat nicht erreichbar, Heizkörper bleibt kalt – antippen öffnet den Raum."], ["Therme: Nächster Schritt", "Genau eine Handlung – der wichtigste Befund, ein laufender Kurven-Test oder „nichts zu tun“. „Warum?“ zeigt die Begründung."], ["Therme: Befunde", "Ampel je Punkt: rot/orange zu prüfen, blau Hinweis, grün passt. Antippen zeigt die Erklärung."], ["Heizkurve", "Die Therme rechnet aus der Außentemperatur den Vorlauf: je kälter, desto wärmer. Die Steilheit sagt, wie stark der Vorlauf bei Kälte steigt; das Raumsoll der Therme verschiebt die ganze Kurve."], ["Grenze", "Wird das Vorlauf-Soll an vielen Tagen genau beim selben Wert gedeckelt, liegt irgendwo eine Höchstgrenze (Regler bzw. Therme)."], ["Legionellenschutz", "Nur mit Speicher: Hauswerk meldet, wenn der Speicher lange nicht 60 °C gehalten hat. Bei Durchlauf/Kombitherme entfällt das."]],
   rollwerk: [["Automatik", "Rollläden folgen Sonne, Uhrzeit und Profil; von Hand gefahren gilt bis zum nächsten Zeitpunkt."], ["Schutz", "Sturm fährt hoch, offene Tür verhindert das Schließen."], ["Fahrzeit", "Wird ein Rollladen langsamer, meldet Rollwerk das (Gurt, Lager)."]],
   kraftwerk: [["Energiefluss", "Solar, Netz, Akku und Verbrauch jetzt – Pfeile zeigen die Richtung."], ["Geräte", "Waschmaschine, Trockner & Co.: läuft, fertig, Verbrauch je Lauf."], ["Wächter", "Auffälliger Mehrverbrauch (z. B. Kühlschrank) erscheint unter Zu tun."]],
   lichtwerk: [["Bericht", "Energie aus der Messung am Gerät bzw. der eingetragenen Leistung. „Von Hand“ zählt nur Leuchten mit aktivem Profil; HmIP-Schaltungen zählen nicht."], ["Profile", "Wann ein Licht an und aus geht: Sonne, Uhrzeit, Bewegung, Anwesenheit."], ["Von Hand", "Selbst geschaltet bleibt so, bis das Profil wieder dran ist."], ["Zu tun", "Licht schaltet nicht, Batterie schwach – antippen öffnet die Leuchte."]],
@@ -20655,6 +20707,17 @@ span.mc-chip { cursor:default; }
 .mc-bp2 .mc-bcurve .bcurve svg { max-height:calc(100vh - 500px); min-height:180px; }
 .bflow-fold { cursor:pointer; } .bflow-fold .section-head, .bflow-fold > :first-child { margin-bottom:0; }
 .mc-mt-set { display:inline-flex; align-items:center; gap:6px; margin:4px 4px 12px; } .mc-mt-set ha-icon { --mdc-icon-size:16px; }
+.bfind .bf-row { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; width:100%; padding:10px 4px; border-top:1px solid var(--line); cursor:pointer; font-size:14px; }
+.bfind .bf-row:first-of-type { border-top:0; } .bfind .bf-more { color:var(--accent, #0ea5e9); font-weight:600; font-size:13px; }
+.bfind .bf-row > i { width:10px; height:10px; border-radius:50%; flex:none; }
+.bfind .bf-row b { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.bfind .bf-row ha-icon { --mdc-icon-size:18px; color:var(--muted); }
+.bnext .bn-main { display:flex; align-items:center; gap:12px; }
+.bnext .bn-main > ha-icon { --mdc-icon-size:28px; color:var(--c); flex:none; }
+.bnext .bn-main b { display:block; font-size:16px; line-height:1.3; }
+.bnext .bn-main small { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+.bnext .bn-btns { display:flex; align-items:center; gap:12px; margin-top:12px; }
+.bf-d { margin:0 0 10px; line-height:1.5; }
 .mc-bpg { display:flex; align-items:center; gap:6px; margin:0; }
 .tfoot { display:none; }
 :host([tablet]) .tfoot:not(:empty) { order:3; display:flex; align-items:center; justify-content:center; gap:12px; padding:6px 0 calc(8px + env(safe-area-inset-bottom)); flex:none; }

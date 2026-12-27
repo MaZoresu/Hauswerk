@@ -1870,8 +1870,14 @@ def test_therme(panel):
     p.view("boiler")
     p.wait(800)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    for w in ("Heizt", "Anlage jetzt", "Heizkurve", "Steilheit 1,4", "Abgleich", "23,5 °C", "Spreizung"):
+    for w in ("Heizt", "Anlage jetzt", "Heizkurve", "Nächster Schritt", "Befunde", "Steilheit passt", "23,5 °C", "FBH-Spreizung passt"):
         assert w in txt, w
+    # wenig Text: keine langen Erklärungen auf der Seite, die stehen im Pop-up
+    assert "Raumaufschaltung" not in txt and "werden laufend geprüft" not in txt
+    p.click('#main .bfind .bf-row[data-pop="bfind:0"]')
+    p.wait(300)
+    assert "Raumsoll an der Therme auf 22,0 °C stellen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
     assert p.has(".bgraph svg") and p.has(".bcurve svg circle") and p.js(f"{EL}.shadowRoot.querySelectorAll('.bcurve path.bl').length") == 3
     p.js(f"() => {EL}._openPop('boiler')")
     p.wait()
@@ -2270,12 +2276,17 @@ def test_heizwerk_sonne_heizkurve_ersparnis(panel):
     p.wait(800)
     p.js(f"{EL}._renderMain()")
     p.wait(300)
-    assert p.has(".ctrial") and "Steilheit senken" in p.js(f"{EL}.shadowRoot.querySelector('.ctrial').textContent")
-    p.click('.ctrial [data-action="curve-do"][data-a="start"]')
+    p.js(f"{EL}._openPop('bctrial')")
+    p.wait(300)
+    assert p.has("#pop .ct-head") and "Steilheit senken" in p.js(f"{EL}.shadowRoot.querySelector('#pop').textContent")
+    p.click('#pop [data-action="curve-do"][data-a="start"]')
     p.wait(300)
     m = [x for x in p.sent() if x["type"] == "hauswerk/heizen/curve" and x.get("action") == "start"]
     assert m and m[-1]["value"] == 1.1
-    assert "Test läuft" in p.js(f"{EL}.shadowRoot.querySelector('.ctrial').textContent")
+    p.js(f"{EL}._closePop()")
+    p.js(f"{EL}._renderMain()")
+    p.wait(300)
+    assert "wird getestet" in p.js(f"{EL}.shadowRoot.querySelector('#main .bnext').textContent")
     # Einstellung Sonne mitrechnen
     p.js(f"{EL}._openPop('solar')")
     p.wait(300)
@@ -2339,7 +2350,12 @@ def test_benoetigter_vorlauf_panel(panel):
     p.js(f"{EL}._renderMain()")
     p.wait(300)
     txt = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    assert "Benötigter Vorlauf" in txt and "+3,1 K" in txt and "reicht" in txt and "benötigt (Räume" in txt
+    assert "fehlt Vorlauf" in txt and "+3,1 K" in txt and "benötigt" in txt and "Benötigter Vorlauf je Raum" in txt
+    p.click('#main .bfind [data-pop="bflow"]')
+    p.wait(300)
+    pt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Benötigter Vorlauf" in pt and "reicht" in pt
+    p.js(f"{EL}._closePop()")
     p.js(f"{EL}._openPop('rrep:a1')")
     p.wait(300)
     assert "fehlen etwa 3,1 K Vorlauf" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
@@ -5136,23 +5152,25 @@ def test_heizkurve_vaillant_richtwerte(panel):
     p.js(f"() => {{ {EL}._data.settings.curve_house = 'new'; }}")
     assert p.js(f"{EL}._bCurves().k") == 1.1
     p.js(f"() => {{ {EL}._data.settings.curve_house = 'old'; }}")
-    p.js(f"{EL}._openPop('badvice')")
-    p.wait(400)
-    adv = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     if p.js(f"{EL}._bCurves().minFlow") < 25:
+        i = p.js(f"(() => {{ const b = {EL}._status.boiler.entities; const c = {EL}._bCurves(); return {EL}._bFindings(b, c, 4).findIndex((x) => x.t === 'Min. Vorlauf niedrig'); }})()")
+        assert i >= 0
+        p.js(f"{EL}._openPop('bfind:{{}}')".format(i) if False else f"{EL}._openPop('bfind:' + {i})")
+        p.wait(400)
+        adv = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
         assert "Minimale Vorlauftemperatur" in adv and "empfiehlt Vaillant" in adv, adv[:800]
     p.js(f"{EL}._closePop()")
 
 
 def test_tablet_therme_zwei_seiten(tablet):
-    """Therme auf dem Tablet: Seite 1 Anlage, Wächter, Heizkurve begleiten – Seite 2 Heizkurve, benötigter Vorlauf (zugeklappt), Abgleich."""
+    """Therme auf dem Tablet: Seite 1 Anlage, Wächter, nächster Schritt – Seite 2 Heizkurve und Befunde."""
     p = tablet
     p.view("boiler")
     p.wait(600)
     vis = lambda sel: p.js(f"(() => {{ const e = {EL}.shadowRoot.querySelector('#main {sel}'); return !!e && !e.closest('[hidden]') && e.getBoundingClientRect().height > 0; }})()")
     assert vis(".mc-bp1 .bgraph") and not vis(".mc-bp2")
     t1 = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-bp1').innerText")
-    assert "Anlage jetzt" in t1 and "Wächter" in t1 and "Heizkurve begleiten" in t1 and "Abgleich" not in t1 and "Benötigter Vorlauf" not in t1
+    assert "Anlage jetzt" in t1 and "Wächter" in t1 and "Nächster Schritt" in t1 and "Befunde" not in t1
     # Wischen nach links → Seite 2
     p.page.mouse.move(900, 500)
     p.page.mouse.down()
@@ -5161,12 +5179,9 @@ def test_tablet_therme_zwei_seiten(tablet):
     p.wait(500)
     assert p.js(f"{EL}._bPage") == 1 and vis(".mc-bp2 .mc-bcurve") and not vis(".mc-bp1")
     t2 = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-bp2').innerText")
-    assert "Abgleich" in t2 and "Benötigter Vorlauf" in t2 and "Abweichung" in t2 and "Wächter" not in t2
+    assert "Befunde" in t2 and "Heizkurve" in t2 and "Wächter" not in t2
     # benötigter Vorlauf: zugeklappt, Tippen klappt auf
-    assert not p.has("#main .mc-bp2 .bflow .hr-row")
-    p.click("#main .mc-bp2 .bflow-fold")
-    p.wait(300)
-    assert p.has("#main .mc-bp2 .bflow .hr-row")
+    assert p.has("#main .mc-bp2 .bfind .bf-row")
     # Knopf „Anlage“ → zurück
     p.click('#tfoot .mc-bpg [data-i="0"]')
     p.wait(400)
@@ -5221,7 +5236,13 @@ def test_therme_grenze_und_durchlauf(panel):
     p.js(f"() => {{ {EL}._status.boiler_cap = 50; {EL}._status.legionella = {{ mode: 'watch', flow: true, kind: 'auto', interval: 'weekly', min: 60, hold: 30, tank: 15, last_ok: null }}; {EL}._renderMain(); }}")
     p.wait(400)
     main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
-    assert "Grenze 50 °C" in main and "nie über 50 °C" in main and "D.071" in main
+    assert "Grenze 50 °C" in main, main[-400:]
+    assert "Vorlauf-Grenze" in main
+    i = p.js(f"(() => {{ const b = {EL}._status.boiler.entities; return {EL}._bFindings(b, {EL}._bCurves(), 4).findIndex((x) => x.t === 'Vorlauf-Grenze'); }})()")
+    p.js(f"{EL}._openPop('bfind:' + {i})")
+    p.wait(300)
+    assert "D.071" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
     assert "Legionellenschutz" not in main
     p.js(f"{EL}._openPop('boilerwatch')")
     p.wait(300)
