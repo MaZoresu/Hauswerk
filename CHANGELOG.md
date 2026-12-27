@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.178 – 27. Dezember 2026
+
+**Tablet: Therme auf zwei Seiten**
+- Seite 1 „Grafiken“: Anlage jetzt und Heizkurve – größer, nebeneinander.
+- Seite 2 „Hinweise“: Wächter, Abgleich (alle Punkte, zweispaltig), benötigter Vorlauf und Heizkurve begleiten.
+- Wechsel per Wischen oder über die Knöpfe „Grafiken“ / „Hinweise“ unter der Kopfzeile (die Zahl zeigt offene Wächter-Meldungen). Computer und Handy bleiben unverändert.
+
 ## 2026.12.177 – 27. Dezember 2026
 
 **Therme: Hinweis, wenn die Integration gestört ist**

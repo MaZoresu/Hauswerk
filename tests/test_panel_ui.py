@@ -5039,7 +5039,7 @@ def test_tablet_ansichten_abgestimmt(tablet):
     assert p.has(".lg-wall-g > .lg-f") and p.has(".lg-wall-g > .lg-r #log-list") and not p.has("#main .back")
     p.view("boiler")
     p.wait(500)
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-boil-g > *').length") == 3
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-bp1 > *').length") == 2 and p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-bp2 > *').length") == 2
     p.view("network")
     p.wait(500)
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-ww3.mc-cols > .mc-col').length") == 3
@@ -5140,3 +5140,27 @@ def test_heizkurve_vaillant_richtwerte(panel):
     if p.js(f"{EL}._bCurves().minFlow") < 25:
         assert "Minimale Vorlauftemperatur" in adv and "empfiehlt Vaillant" in adv, adv[:800]
     p.js(f"{EL}._closePop()")
+
+
+def test_tablet_therme_zwei_seiten(tablet):
+    """Therme auf dem Tablet: Seite 1 Grafiken (Anlage, Heizkurve), Seite 2 Text – per Wischen bzw. Knopf."""
+    p = tablet
+    p.view("boiler")
+    p.wait(600)
+    vis = lambda sel: p.js(f"(() => {{ const e = {EL}.shadowRoot.querySelector('#main {sel}'); return !!e && !e.closest('[hidden]') && e.getBoundingClientRect().height > 0; }})()")
+    assert vis(".mc-bp1 .bgraph") and vis(".mc-bp1 .mc-bcurve") and not vis(".mc-bp2")
+    main = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-bp1').innerText")
+    assert "Anlage jetzt" in main and "Heizkurve" in main and "Wächter" not in main and "Abgleich" not in main
+    # Wischen nach links → Seite 2
+    p.page.mouse.move(900, 500)
+    p.page.mouse.down()
+    p.page.mouse.move(700, 505, steps=5)
+    p.page.mouse.up()
+    p.wait(500)
+    assert p.js(f"{EL}._bPage") == 1 and vis(".mc-bp2") and not vis(".mc-bp1")
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-bp2').innerText")
+    assert "Wächter" in txt and "Abgleich" in txt and "Benötigter Vorlauf" in txt
+    # Knopf „Grafiken“ → zurück
+    p.click('#main .mc-bpg [data-i="0"]')
+    p.wait(400)
+    assert p.js(f"{EL}._bPage") == 0 and vis(".mc-bp1")
