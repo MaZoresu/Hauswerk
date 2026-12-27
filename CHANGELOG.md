@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.177 – 27. Dezember 2026
+
+**Therme: Hinweis, wenn die Integration gestört ist**
+- Ist die Integration der Therme gestört (z. B. myVAILLANT vorübergehend gesperrt oder Anmeldung abgelaufen) bzw. sind alle Werte nicht verfügbar, steht oben „Keine Verbindung“ und in „Anlage jetzt“ ein Hinweis mit Grund – die angezeigten Werte sind dann evtl. veraltet.
+
+**Tickets „Integration gestört“: Name jetzt auch bei bestehenden Tickets**
+- Auch schon angelegte Tickets – auch solche „in Arbeit“, deren Problem nicht mehr gemeldet wird – zeigen jetzt den Namen der Integration statt der E-Mail-Adresse.
+
 ## 2026.12.176 – 27. Dezember 2026
 
 **Gestörte Integrationen mit ihrem Namen**

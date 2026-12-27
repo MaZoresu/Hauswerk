@@ -1145,7 +1145,7 @@ class Heizen:
             "long_away": getattr(self, "_long_away", False),
             "night_learned": self._night_learned_text(),
             "homeward": (lambda h: None if h is None else (f"{h * 1000:.0f} m" if h < 1 else f"{self._t(h)} km") + " entfernt")(getattr(self, "_homeward", None)),
-            "boiler": self.boiler(),
+            "boiler": self.boiler(), "boiler_int": self._boiler_int(),
             "boiler_alerts": self.therme.status(), "boiler_flow": self.therme.flow_info, "legionella": self.legio.status(dt_util.now()) if hasattr(self, "legio") else None,
             "demand": {**{k: v for k, v in self.demand.items() if k != "since_no_need"},
                        "action": self.settings.get("demand_action") or "lower"} if self.settings.get("demand_entity") else None,
@@ -3202,6 +3202,16 @@ class Heizen:
         ("gas_dhw", ("sensor",), r"consumed_primary_energy_domestic_hot_water$"),
     )
     BOILER_OWN = ("circuit_flow", "circuit_return", "fbh_flow", "fbh_return")
+
+    def _boiler_int(self) -> dict[str, Any] | None:
+        """Integration der Therme gestört (z. B. myVAILLANT gesperrt bzw. Anmeldung abgelaufen)?"""
+        from . import technik  # noqa: PLC0415
+        ids = [e for k, e in (self.boiler().get("entities") or {}).items()
+               if e and k in ("climate", "flow_set", "curve", "room_set", "pressure", "state", "burner", "dhw_temp", "dhw_set", "trouble", "online", "min_flow")]
+        try:
+            return technik.entities_problem(self.hass, ids)
+        except Exception:  # noqa: BLE001
+            return None
 
     def boiler(self) -> dict[str, Any]:
         """Entitäten der Therme (automatisch erkannt bzw. gewählt) und der Temperaturfühler an Heizkreis und Fußbodenheizung."""

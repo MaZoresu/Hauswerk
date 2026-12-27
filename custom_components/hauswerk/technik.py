@@ -66,6 +66,43 @@ def entry_label(name: str, title: str | None) -> str:
     return f"{name} · {t}"
 
 
+def entities_problem(hass: HomeAssistant, entity_ids: list[str]) -> dict[str, Any] | None:
+    """Ist die Integration hinter diesen Entitäten gestört? {name, title, problem} des ersten gestörten Eintrags, sonst None.
+    Zählt auch „braucht neue Anmeldung“ und – ohne Eintrag – wenn alle Entitäten nicht erreichbar sind."""
+    try:
+        from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+        reg = er.async_get(hass)
+    except Exception:  # noqa: BLE001
+        reg = None
+    try:
+        reauth = {(f.get("context") or {}).get("entry_id") for f in hass.config_entries.flow.async_progress()
+                  if (f.get("context") or {}).get("source") == "reauth"}
+    except Exception:  # noqa: BLE001
+        reauth = set()
+    seen: set[str] = set()
+    for eid in entity_ids:
+        ent = reg.async_get(eid) if reg is not None else None
+        ceid = getattr(ent, "config_entry_id", None)
+        if not ceid or ceid in seen:
+            continue
+        seen.add(ceid)
+        entry = hass.config_entries.async_get_entry(ceid)
+        if entry is None or getattr(entry, "disabled_by", None):
+            continue
+        st = _state(entry)
+        problem = "braucht eine neue Anmeldung" if ceid in reauth else BAD_STATES.get(st)
+        if problem:
+            why = getattr(entry, "reason", None)
+            name = integration_name(hass, entry.domain)
+            return {"name": name, "title": entry_label(name, entry.title), "problem": problem + (f": {why}" if why and ceid not in reauth else ""),
+                    "reauth": ceid in reauth}
+    states = [hass.states.get(e) for e in entity_ids]
+    states = [x for x in states if x is not None]
+    if states and all(x.state in ("unavailable", "unknown") for x in states):
+        return {"name": None, "title": None, "problem": "alle Werte der Therme sind nicht verfügbar", "reauth": False}
+    return None
+
+
 def integrations(hass: HomeAssistant, now: float, since: dict[str, float]) -> list[dict[str, Any]]:
     """Gestörte Integrationen: {entry_id, domain, title, problem, since, reauth}."""
     out = []

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.176";
+const VERSION = "2026.12.177";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12669,8 +12669,9 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const trouble = E.trouble && S[E.trouble]?.state === "on";
     const pressure = n("pressure");
     const T = this._tablet;
-    const col = trouble ? "var(--mc-err)" : burning ? "var(--mc-heat)" : dhwOn ? "#0ea5e9" : "var(--muted)";
-    const big = trouble ? "Störung" : burning ? `Heizt · ${set != null ? `${fmt(set, 0)} °C` : "–"}` : dhwOn ? "Warmwasser" : "Brenner aus";
+    const bi = this._status?.boiler_int;
+    const col = trouble ? "var(--mc-err)" : bi ? "var(--mc-warn)" : burning ? "var(--mc-heat)" : dhwOn ? "#0ea5e9" : "var(--muted)";
+    const big = trouble ? "Störung" : bi ? "Keine Verbindung" : burning ? `Heizt · ${set != null ? `${fmt(set, 0)} °C` : "–"}` : dhwOn ? "Warmwasser" : "Brenner aus";
     const line = [out != null ? `außen ${fmt(out)} °C` : "", c.S != null ? `Heizkurve ${this._stp(c.S)}` : "", c.room != null ? `Raumsoll ${fmt(c.room)} °C` : ""].filter(Boolean).join(" · ");
     const dhw = n("dhw_temp"), dhwSet = n("dhw_set");
     const chip = (icon, text, tone, act = "") => `<button class="mc-chip ${tone}" ${act}><ha-icon icon="${icon}"></ha-icon><span>${esc(text)}</span></button>`;
@@ -12682,7 +12683,8 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         ${dhw != null ? chip("mdi:water-boiler", `Warmwasser ${fmt(dhw, 0)}${dhwSet != null ? ` / ${fmt(dhwSet, 0)}` : ""} °C`, dhwOn ? "on" : "") : ""}
         ${this._admin ? chip("mdi:tune-variant", "Einstellen", "", `data-action="settings-go" data-sub="boiler"`) : ""}
       </div></section>`;
-    const g = `<section class="card mc-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${this._bGraphic(E, { burning, dhwOn, trouble })}</section>`;
+    const biTxt = bi ? `<b>${esc(bi.name ? `Integration ${bi.title || bi.name} gestört` : "Therme nicht erreichbar")}</b> – ${esc(bi.problem)}. Die angezeigten Werte sind evtl. veraltet${bi.reauth ? " – unter Einstellungen › Geräte & Dienste neu anmelden" : ""}.` : "";
+    const g = `<section class="card mc-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${bi ? this._todo("warn", biTxt) : ""}${this._bGraphic(E, { burning, dhwOn, trouble })}</section>`;
     // Thermen-Wächter: was aus den Werten auffällt (Druck, Störung, Warmwasser, Fußbodenheizung, Takten, Gas, Heizkurve, Ventile)
     const al = this._status?.boiler_alerts || [];
     const watch = this._data.settings.boiler_watch !== false;

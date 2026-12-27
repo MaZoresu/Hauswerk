@@ -1926,6 +1926,12 @@ def test_therme(panel):
     p.wait(300)
     main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     assert "Legionellenschutz" in main and "vor 9 Tagen" in main and "jetzt 54 °C" in main
+    # Integration der Therme gestört → Hinweis in „Anlage jetzt“, oben „Keine Verbindung“
+    p.js(f"() => {{ {EL}._status.boiler_int = {{ name: 'myVAILLANT', title: 'myVAILLANT', problem: 'startet nicht – wird immer wieder versucht: API paused', reauth: false }}; {EL}._renderMain(); }}")
+    p.wait(300)
+    main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    assert "Keine Verbindung" in main and "Integration myVAILLANT gestört" in main and "evtl. veraltet" in main
+    p.js(f"() => {{ {EL}._status.boiler_int = null; {EL}._renderMain(); }}")
     p.js(f"{EL}._closePop()")
     assert p.js("() => NK_KINDS.filter((k) => k.k.startsWith('boiler')).length") == 2 if p.js("() => typeof NK_KINDS !== 'undefined'") else True
 

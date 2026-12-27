@@ -814,10 +814,31 @@ class Dienste:
             tk = self._tk_obj = Tickets(self._persist)
         return tk
 
+    def _ticket_int_names(self) -> None:
+        """Tickets „Integration gestört“ mit dem Namen der Integration – auch ältere und solche, die nicht mehr gemeldet werden
+        (vorher stand dort der Eintragstitel, z. B. eine E-Mail-Adresse)."""
+        for t in self._tk.items:
+            key = t.get("key") or ""
+            if not key.startswith("auto:int:"):
+                continue
+            try:
+                entry = self.hass.config_entries.async_get_entry(key[len("auto:int:"):])
+            except Exception:  # noqa: BLE001
+                entry = None
+            if entry is None:
+                if "@" in (t.get("title") or ""):
+                    t["title"] = "Integration gestört"
+                continue
+            name = technik.integration_name(self.hass, entry.domain)
+            title = f"Integration gestört: {technik.entry_label(name, entry.title)}"
+            if t.get("title") != title:
+                t["title"] = title[:120]
+
     def _ticket_sync(self, out: list[dict[str, Any]]) -> None:
         now = dt_util.utcnow()
         before = [(t["id"], t.get("status"), t.get("updated")) for t in self._tk.items]
         new, reopened = self._tk.sync(out, now)
+        self._ticket_int_names()
         ev = getattr(self, "_tk_events", None)
         if not isinstance(ev, dict):
             ev = self._tk_events = {"new": [], "reopened": []}

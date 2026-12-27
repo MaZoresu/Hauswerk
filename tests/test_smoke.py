@@ -3149,6 +3149,28 @@ def test_integration_name_im_ticket(hw):
     hass.config_entries = types.SimpleNamespace(async_entries=lambda: [entry], flow=types.SimpleNamespace(async_progress=lambda: []))
     out = T.integrations(hass, 10_000.0, {"e1": 0.0})
     assert out and out[0]["title"] == "myVaillant" and out[0]["name"] == "myVaillant", out
+    # Therme: Integration hinter den Entitäten gestört
+    REG.clear()
+    hass.config_entries.async_get_entry = lambda i: entry if i == "e1" else None
+    hass.states = types.SimpleNamespace(get=lambda e: types.SimpleNamespace(state="unavailable"))
+    ER = sys.modules["homeassistant.helpers.entity_registry"]
+    orig = ER.async_get
+    ER.async_get = lambda h: types.SimpleNamespace(async_get=lambda e: types.SimpleNamespace(config_entry_id="e1") if e.startswith("sensor.gauch") else None)
+    pr = T.entities_problem(hass, ["sensor.gauch_flow"])
+    assert pr["name"] == "myVaillant" and "wird immer wieder versucht" in pr["problem"], pr
+    entry.state = types.SimpleNamespace(value="loaded")
+    assert T.entities_problem(hass, ["sensor.gauch_flow"])["problem"].startswith("alle Werte")
+    hass.states = types.SimpleNamespace(get=lambda e: types.SimpleNamespace(state="50"))
+    assert T.entities_problem(hass, ["sensor.gauch_flow"]) is None
+    ER.async_get = orig
+    # vorhandene Tickets (auch nicht mehr gemeldete) bekommen den Namen der Integration
+    D = importlib.import_module("hw.dienste")
+    cls = next(v for v in vars(D).values() if isinstance(v, type) and "_ticket_int_names" in vars(v))
+    items = [{"key": "auto:int:e1", "title": "Integration gestört: jens@example.de", "status": "progress"},
+             {"key": "auto:int:weg", "title": "Integration gestört: a@b.de", "status": "progress"}, {"key": "auto:ent:x", "title": "x@y"}]
+    fake = types.SimpleNamespace(hass=hass, _tk=types.SimpleNamespace(items=items))
+    cls._ticket_int_names(fake)
+    assert [t["title"] for t in items] == ["Integration gestört: myVaillant", "Integration gestört", "x@y"]
 
 
 def test_therme_erkennen(hw):
