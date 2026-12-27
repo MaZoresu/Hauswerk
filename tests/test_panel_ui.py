@@ -5143,24 +5143,29 @@ def test_heizkurve_vaillant_richtwerte(panel):
 
 
 def test_tablet_therme_zwei_seiten(tablet):
-    """Therme auf dem Tablet: Seite 1 Grafiken (Anlage, Heizkurve), Seite 2 Text – per Wischen bzw. Knopf."""
+    """Therme auf dem Tablet: Seite 1 Anlage, Wächter, Heizkurve begleiten – Seite 2 Heizkurve, benötigter Vorlauf (zugeklappt), Abgleich."""
     p = tablet
     p.view("boiler")
     p.wait(600)
     vis = lambda sel: p.js(f"(() => {{ const e = {EL}.shadowRoot.querySelector('#main {sel}'); return !!e && !e.closest('[hidden]') && e.getBoundingClientRect().height > 0; }})()")
-    assert vis(".mc-bp1 .bgraph") and vis(".mc-bp1 .mc-bcurve") and not vis(".mc-bp2")
-    main = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-bp1').innerText")
-    assert "Anlage jetzt" in main and "Heizkurve" in main and "Wächter" not in main and "Abgleich" not in main
+    assert vis(".mc-bp1 .bgraph") and not vis(".mc-bp2")
+    t1 = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-bp1').innerText")
+    assert "Anlage jetzt" in t1 and "Wächter" in t1 and "Heizkurve begleiten" in t1 and "Abgleich" not in t1 and "Benötigter Vorlauf" not in t1
     # Wischen nach links → Seite 2
     p.page.mouse.move(900, 500)
     p.page.mouse.down()
     p.page.mouse.move(700, 505, steps=5)
     p.page.mouse.up()
     p.wait(500)
-    assert p.js(f"{EL}._bPage") == 1 and vis(".mc-bp2") and not vis(".mc-bp1")
-    txt = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-bp2').innerText")
-    assert "Wächter" in txt and "Abgleich" in txt and "Benötigter Vorlauf" in txt
-    # Knopf „Grafiken“ → zurück
+    assert p.js(f"{EL}._bPage") == 1 and vis(".mc-bp2 .mc-bcurve") and not vis(".mc-bp1")
+    t2 = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-bp2').innerText")
+    assert "Abgleich" in t2 and "Benötigter Vorlauf" in t2 and "Abweichung" in t2 and "Wächter" not in t2
+    # benötigter Vorlauf: zugeklappt, Tippen klappt auf
+    assert not p.has("#main .mc-bp2 .bflow .hr-row")
+    p.click("#main .mc-bp2 .bflow-fold")
+    p.wait(300)
+    assert p.has("#main .mc-bp2 .bflow .hr-row")
+    # Knopf „Anlage“ → zurück
     p.click('#main .mc-bpg [data-i="0"]')
     p.wait(400)
     assert p.js(f"{EL}._bPage") == 0 and vis(".mc-bp1")
