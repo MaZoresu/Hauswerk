@@ -192,7 +192,9 @@ class Hass:
             self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": 100})
         if (domain, service) == ("cover", "set_cover_position") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st and getattr(self, "move_covers", False):
             self.set(data["entity_id"], "open", {**self.st[data["entity_id"]].attributes, "current_position": data["position"]})
-        if domain == "vacuum" and service in ("pause", "start") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st:
+        if domain == "vacuum" and service == "pause" and getattr(self, "deaf_vacuum", 0) > 0:
+            self.deaf_vacuum -= 1  # Roboter überhört „Pause“
+        elif domain == "vacuum" and service in ("pause", "start") and isinstance(data.get("entity_id"), str) and data["entity_id"] in self.st:
             self.set(data["entity_id"], "paused" if service == "pause" else "cleaning", self.st[data["entity_id"]].attributes)
         if (domain, service) == ("roborock", "get_maps"):
             return {data["entity_id"]: {"maps": getattr(self, "maps", [])}}
@@ -5137,6 +5139,7 @@ def test_putzwerk_rausfahren_wischpad(hw):
         await pw.async_load()
         await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 0, "pw_out_s": 2}, by="Test")
         sys.modules[hw.Putzwerk.__module__].OUT_UNDOCK_S = 0
+        sys.modules[hw.Putzwerk.__module__].OUT_PAUSE_CHECK_S = 0.5
         task = asyncio.ensure_future(pw.async_cmd("out", "Test"))
         await asyncio.sleep(0.05)
         hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
@@ -5145,6 +5148,19 @@ def test_putzwerk_rausfahren_wischpad(hw):
         names = [(c[0], c[1]) for c in hass.calls]
         assert names.index(("cover", "open_cover")) < names.index(("vacuum", "start")) < names.index(("vacuum", "pause")), names
         assert sum(1 for c in names if c == ("cover", "open_cover")) == 1
+        assert sum(1 for c in names if c == ("vacuum", "pause")) == 1
+        # Roboter überhört „Pause“ (bleibt „saugt“): wiederholt, bis er steht; nach dreimal ohne Wirkung Hinweis
+        for deaf, n, warn in ((1, 2, False), (5, 3, True)):
+            hass.calls.clear()
+            hass.deaf_vacuum = deaf
+            hass.set("vacuum.s7", "docked", {}, "Robiboter")
+            task = asyncio.ensure_future(pw.async_cmd("out", "Test"))
+            await asyncio.sleep(0.05)
+            hass.set("vacuum.s7", "cleaning", {}, "Robiboter")
+            await task
+            assert sum(1 for c in hass.calls if c[:2] == ("vacuum", "pause")) == n
+            assert any(e.get("title") == "Robiboter hält nicht an" for e in log.entries) == warn
+        hass.deaf_vacuum = 0
         hass.set("vacuum.s7", "paused", {}, "Robiboter")
         await pw._on_vacuum("cleaning", "paused")
         assert pw.status()["prep"] is True and pw.status()["run"]["src"] == "hauswerk"
@@ -5175,6 +5191,7 @@ def test_putzwerk_garage_meldet_falsch_zu(hw):
         await pw.async_load()
         await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 60, "pw_out_s": 2}, by="Test")
         sys.modules[hw.Putzwerk.__module__].OUT_UNDOCK_S = 0
+        sys.modules[hw.Putzwerk.__module__].OUT_PAUSE_CHECK_S = 0.5
         task = asyncio.ensure_future(pw.async_cmd("out", "Test"))
         await asyncio.sleep(0.05)
         hass.set("cover.saug_garage", "opening", {"current_position": 0}, "Saugroboter Garage")

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.174 – 27. Dezember 2026
+
+**Putzwerk: Rausfahren hält wieder zuverlässig an**
+- Der Roboter überhört „Pause“ manchmal, solange er noch abdockt bzw. gerade losrollt – dann fuhr er einfach weiter. Hauswerk prüft jetzt, ob er wirklich steht, und sendet „Pause“ bis zu dreimal (alle 3 Sekunden). Hilft auch das nicht, steht „hält nicht an“ im Protokoll.
+
 ## 2026.12.173 – 27. Dezember 2026
 
 **Neu: Legionellenschutz nach DVGW W 551 / DIN 1988-200** (Heizwerk › Therme › Wächter)

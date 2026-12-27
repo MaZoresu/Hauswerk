@@ -14,6 +14,7 @@ Geräte werden nur nach Zuteilung genutzt (Einstellungen › Putzwerk); ohne Gar
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from datetime import timedelta
 from typing import Any
@@ -28,6 +29,8 @@ from .const import CLEAN_STORAGE_KEY
 from .core import Haus
 from .log import Protokoll, log_settings
 from . import geraet
+
+_LOGGER = logging.getLogger(__name__)
 
 BAD = ("unavailable", "unknown", None)
 PW_DEFAULTS: dict[str, Any] = {
@@ -54,6 +57,8 @@ PW_DEFAULTS: dict[str, Any] = {
     "pw_rooms": {},             # je Raum ("EG:16"): eigener Name, eigenes Ziel in Tagen, aus
 }
 DAY = 86400
+OUT_PAUSE_TRIES = 3  # „Pause“ beim Rausfahren so oft senden, bis er wirklich steht
+OUT_PAUSE_CHECK_S = 3.0  # so lange auf „pausiert“ warten, bevor erneut gesendet wird
 OUT_UNDOCK_S = 8.0  # Abdocken dauert, bevor er aus der Station rollt (Roborock meldet „saugt“ schon vorher)
 PENDING_S = 300                 # ein Befehl aus Putzwerk zählt für die Fahrt, die innerhalb von 5 Minuten beginnt
 CLOSE_RETRY_S = 180             # Schließen erst nach 3 Min. erneut senden, falls das Tor noch offen meldet
@@ -582,9 +587,27 @@ class Putzwerk:
                     break
                 await asyncio.sleep(1)
             await asyncio.sleep(OUT_UNDOCK_S + max(2.0, min(30.0, float(self.settings.get("pw_out_s") or 6))))
-            s = self._st(vac)
-            if s is not None and s.state == "cleaning":  # nur anhalten, wenn er noch fährt (nicht, wenn inzwischen jemand anders eingegriffen hat)
-                await self.hass.services.async_call("vacuum", "pause", {"entity_id": vac}, blocking=False, context=self._ctx)
+            # anhalten – nur, wenn er noch fährt (nicht, wenn inzwischen jemand anders eingegriffen hat). Während er noch abdockt bzw.
+            # gerade losrollt, überhört der Roboter „Pause“ manchmal: prüfen und bis zu dreimal wiederholen.
+            for attempt in range(OUT_PAUSE_TRIES):
+                s = self._st(vac)
+                if s is None or s.state != "cleaning":
+                    break
+                if attempt:
+                    self._event(f"Anhalten wiederholt ({attempt + 1}.)")
+                try:
+                    await self.hass.services.async_call("vacuum", "pause", {"entity_id": vac}, blocking=True, context=self._ctx)
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.warning("Putzwerk: Anhalten beim Rausfahren fehlgeschlagen: %s", err)
+                for _ in range(int(OUT_PAUSE_CHECK_S * 2)):
+                    await asyncio.sleep(0.5)
+                    s = self._st(vac)
+                    if s is None or s.state != "cleaning":
+                        break
+            else:
+                s = self._st(vac)
+                if s is not None and s.state == "cleaning":
+                    self.log.add("info", f"{self._name(vac)} hält nicht an", "Rausfahren: „Pause“ dreimal ohne Wirkung – bitte von Hand anhalten", module="putzwerk")
         finally:
             self._busy = None
         self.log.add("info", f"{self._name(vac)} fährt raus", f"Wischpad nass machen, dann Reinigung starten{f' · {by}' if by else ''}", module="putzwerk")
