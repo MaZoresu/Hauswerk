@@ -501,7 +501,7 @@ def test_tablet_ohne_scrollen(tablet):
         if view not in ("start", "house", "shutset", "shutters", "lights"):  # Einstellungen und Module mit nur einer Seite haben keine Unterleiste
             assert r[3] is not None and r[3] >= r[4] + 300 and not p.has("#chips nav"), f"{view}: Unterleiste nicht in der Fußzeile {r}"
         elif view in ("shutters", "lights"):
-            assert p.js(f"{EL}.shadowRoot.querySelectorAll('#tfoot .hnav:not(.mc-info)').length") == 0 and p.has("#tfoot .hn-solo .mc-info"), f"{view}: Unterleiste mit nur einem Reiter {r}"
+            assert not p.has("#tfoot .hnav") and not p.has("#tfoot .mc-info"), f"{view}: Unterleiste mit nur einem Reiter {r}"
         p.ok(f"Tablet {view}")
     # Einstellungen immer auf einer Seite
     for view in ("settings", "shutset", "kwset", "house"):
@@ -3544,8 +3544,9 @@ def test_wachwerk_netzwerk_seite(panel):
     p.wait(300)
     assert any(m["type"] == "hauswerk/wachwerk/network" and m.get("action") == "watch" and m.get("value") is True for m in p.sent())
     p.js(f"{EL}._closePop()")
-    # Erklärung hinter ⓘ
-    p.click('#chips [data-pop="modinfo:netzwerk"]')
+    # Erklärung (Pop-up bleibt erhalten, ⓘ-Knopf in der Leiste entfernt)
+    assert not p.has('[data-pop="modinfo:netzwerk"]')
+    p.js(f"{EL}._openPop('modinfo:netzwerk')")
     p.wait(300)
     assert "gestrichelt = WLAN" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
 
@@ -3633,8 +3634,7 @@ def test_netzwerk_modul(panel):
     p.view("security")
     p.wait(300)
     # nur ein Reiter: keine Reiter-Leiste, aber der ⓘ-Knopf bleibt
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.heatnav .hnav:not(.mc-info)').length") == 0
-    assert p.has('.heatnav.hn-solo .mc-info[data-pop="modinfo:wachwerk"]')
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.heatnav .hnav').length") == 0
 
 
 def test_tablet_modulleiste_passt(tablet):
@@ -3693,7 +3693,7 @@ def test_layout_zu_tun_einheitlich(panel):
     p.wait(400)
     strip = p.js(f"{EL}.shadowRoot.querySelector('#chips .mc-todo-strip').innerText")
     assert "Zu tun" in strip and "Kühlschrank" in strip, strip
-    p.click('#chips [data-pop="modinfo:kraftwerk"]')
+    p.js(f"{EL}._openPop('modinfo:kraftwerk')")
     p.wait(300)
     assert "Energiefluss" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
@@ -5215,18 +5215,13 @@ def test_tablet_unterleiste_in_fusszeile(tablet):
     assert p.js(f"{EL}._bPage") == 1 and p.has("#tfoot .mc-bpg [data-i='1'].on")
 
 
-def test_info_knopf_licht_rollwerk(panel):
-    """ⓘ-Knopf auch in Modulen mit nur einem Reiter (Lichtwerk, Rollwerk)."""
+def test_kein_info_knopf(panel):
+    """Kein ⓘ-Knopf in den Navigationsleisten."""
     p = panel
-    for v, mod in (("lights", "lichtwerk"), ("shutters", "rollwerk")):
+    for v in ("lights", "shutters", "boiler", "kwflow", "network", "security"):
         p.view(v)
         p.wait(300)
-        assert p.has(f'#chips .heatnav.hn-solo .mc-info[data-pop="modinfo:{mod}"]'), v
-        p.click(f'#chips .mc-info[data-pop="modinfo:{mod}"]')
-        p.wait(300)
-        assert p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText").strip()
-        p.js(f"{EL}._closePop()")
-
+        assert not p.has(".heatnav .mc-info") and not p.has("[data-pop^=\"modinfo:\"]") and not p.has(".hn-solo"), v
 
 def test_therme_grenze_und_durchlauf(panel):
     """Grenze des Vorlauf-Solls als Linie und Hinweis; Durchlauf: keine Legionellen-Zeile, Hinweis in den Einstellungen."""

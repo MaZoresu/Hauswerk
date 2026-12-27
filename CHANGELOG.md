@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.183 – 27. Dezember 2026
+
+**Navigationsleisten ohne ⓘ**
+- Der ⓘ-Knopf („So funktioniert …“) ist aus allen Navigationsleisten entfernt – auf Computer, Handy und in der Fußzeile des Tablets. Module mit nur einem Reiter haben damit gar keine Leiste mehr.
+
 ## 2026.12.182 – 27. Dezember 2026
 
 **Therme: weniger Text, mehr Überblick**
