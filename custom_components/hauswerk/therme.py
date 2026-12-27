@@ -371,6 +371,10 @@ class ThermeWatch:
             res["p_trend"] = {"title": "Heizung: Wasserdruck fällt langsam",
                               "text": f"In 10 Tagen um {de(drop)} bar gesunken – kleines Leck bzw. Ausdehnungsgefäß prüfen."}
         dm = [r.get("max") for r in stats.get(ent.get("dhw_temp")) or []][-7:]
+        # Legionellenschutz: ohne gemerkten Wert den letzten Tag mit ≥ 60 °C aus der Statistik nehmen
+        legio = getattr(self.ctl, "legio", None)
+        if legio is not None:
+            legio.seed_from_stats([(str(geraet.row_time(r).date()), r.get("max")) for r in stats.get(ent.get("dhw_temp")) or [] if geraet.row_time(r)])
         short = dhw_short(dm, self._val(ent.get("dhw_set")))
         if short is not None:
             res["dhw_short"] = {"title": "Warmwasser erreicht den Sollwert nicht",

@@ -575,6 +575,15 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("boiler_fbh_max"): vol.All(vol.Coerce(float), vol.Range(min=35, max=75)),
         vol.Optional("boiler_cycles"): vol.All(vol.Coerce(int), vol.Range(min=2, max=30)),
         vol.Optional("boiler_flow_dev"): vol.All(vol.Coerce(float), vol.Range(min=1, max=15)),
+        vol.Optional("leg_mode"): vol.In(["off", "watch", "auto"]),
+        vol.Optional("leg_interval"): vol.In(["weekly", "daily"]),
+        vol.Optional("leg_day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=6)),
+        vol.Optional("leg_time"): _hm,
+        vol.Optional("leg_temp"): vol.All(vol.Coerce(float), vol.Range(min=60, max=75)),
+        vol.Optional("leg_min"): vol.All(vol.Coerce(float), vol.Range(min=55, max=70)),
+        vol.Optional("leg_hold"): vol.All(vol.Coerce(int), vol.Range(min=5, max=120)),
+        vol.Optional("leg_max_h"): vol.All(vol.Coerce(float), vol.Range(min=1, max=8)),
+        vol.Optional("leg_heater"): vol.Any(None, vol.Match(r"^water_heater\.[a-z0-9_]+$")),
         vol.Optional("boiler_online"): vol.Any(None, ENTITY),
         # Rollwerk
         vol.Optional("rw_covers"): vol.All([vol.All(str, vol.Match(r"^cover\.[a-z0-9_]+$"))], vol.Length(max=60)),
@@ -1517,6 +1526,22 @@ async def ws_boiler_history(hass: HomeAssistant, connection, msg) -> None:
     connection.send_result(msg["id"], {"points": await ctl.async_boiler_history(msg["days"])})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "hauswerk/heizen/legionella", vol.Required("action"): vol.In(["start", "stop"])})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_legionella(hass: HomeAssistant, connection, msg) -> None:
+    """Legionellenschutz: Aufheizen jetzt starten bzw. abbrechen."""
+    ctl = _ctl(hass)
+    if ctl is None:
+        return _not_ready(connection, msg)
+    if msg["action"] == "start":
+        res = await ctl.legio.async_start(by=_who(connection) or "von Hand")
+    else:
+        await ctl.legio.async_finish(False, "Von Hand abgebrochen.")
+        res = "abgebrochen"
+    connection.send_result(msg["id"], {"result": res, "status": ctl.legio.status()})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "hauswerk/heizen/boiler/stats", vol.Required("key"): vol.All(str, vol.Length(max=20)),
                                   vol.Optional("span", default="day"): vol.In(["day", "month", "year"]),
                                   vol.Optional("offset", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=400))})
@@ -2283,6 +2308,7 @@ COMMANDS = (
     ws_bw_timer,
     ws_boiler_history,
     ws_boiler_stats,
+    ws_legionella,
     ws_hd_get,
     ws_task_done,
     ws_task_snooze,

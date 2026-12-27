@@ -340,6 +340,7 @@ const status = {
       { name: "Waschmaschine reinigen (Kochwäsche, Flusensieb)", icon: "mdi:washing-machine", days: 90, use: { kind: "runs", every: 30 } },
       { name: "Heizungswartung (Therme)", icon: "mdi:water-boiler", days: 365, pro: true, unit: "bar" },
       { name: "Vertikutieren", icon: "mdi:rake", days: 0, months: [4, 5], wx: "dry_mild", group: "garten" }] },
+  legionella: { mode: "watch", interval: "weekly", min: 60, hold: 30, temp: 65, tank: 54, heater: "water_heater.gauch_domestic_hot_water_0", boost: "switch.gauch_domestic_hot_water_0_boost", last_ok: Date.now() / 1000 - 12 * 86400, last_src: "Statistik", next: null, running: false },
   boiler: { found: true, entities: { climate: "climate.gauch_zone_zone_1_circuit_0_climate", flow_set: "sensor.gauch_circuit_0_flow_temperature_setpoint", curve: "number.gauch_circuit_0_heating_curve",
     min_flow: "number.gauch_circuit_0_min_flow_temperature_setpoint", limit_out: "number.gauch_circuit_0_heat_demand_limited_by_outside_temperature", outside: "sensor.gauch_outdoor_temperature",
     pressure: "sensor.gauch_system_water_pressure", state: "sensor.gauch_circuit_0_state", burner: "sensor.gauch_energy_manager_state", room_set: "sensor.gauch_zone_zone_1_circuit_0_desired_heating_temperature",
@@ -517,6 +518,10 @@ const hass = {
       for (let i = 0; i < 300; i++) { const out = 12 - 14 * Math.random(); const set = Math.min(75, 23.5 + 1.4 * (23.5 - out)) - 1 + 2 * Math.random();
         pts.push([Date.now() / 1000 - i * 3600, Math.round(out * 10) / 10, Math.round(set * 10) / 10, Math.round((set - 2 - 4 * Math.random()) * 10) / 10, Math.round((33 + (5 - out) * 0.3 + Math.random()) * 10) / 10, null, null]); }
       return { points: pts };
+    }
+    if (msg.type === "hauswerk/heizen/legionella") {
+      const L = status.legionella; L.running = msg.action === "start"; L.run = L.running ? { target: L.temp, start: Date.now() / 1000 } : null;
+      return { result: L.running ? "gestartet" : "abgebrochen", status: L };
     }
     if (msg.type === "hauswerk/heizen/boiler/stats") {
       // Verlauf eines Thermen-Werts (Tag/Monat/Jahr) – ausgedachte Werte

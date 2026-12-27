@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.173 – 27. Dezember 2026
+
+**Neu: Legionellenschutz nach DVGW W 551 / DIN 1988-200** (Heizwerk › Therme › Wächter)
+- **Überwachen** (Standard): Hauswerk merkt sich, wann der Warmwasserspeicher zuletzt mindestens 60 °C für 30 Minuten gehalten hat. Liegt das länger als eine Woche (bzw. einen Tag) zurück, kommt die Meldung „Legionellenschutz überfällig“; liegt der Speicher über 12 Stunden unter 50 °C, warnt Hauswerk ebenfalls. Startwert aus der Statistik der letzten Tage.
+- **Automatisch aufheizen** (selbst einschalten): Zum Termin (z. B. sonntags 13:00) hebt Hauswerk das Warmwasser-Soll an (Standard 65 °C), startet die Speicherladung, wartet bis der Speicher die Mindesttemperatur hält und stellt danach das alte Soll wieder her. Nach höchstens 3 Stunden wird abgebrochen und gemeldet. „Jetzt aufheizen“ startet von Hand.
+- Zeile „Legionellenschutz“ in der Wächter-Karte: wann zuletzt 60 °C, nächster Termin bzw. Fortschritt beim Aufheizen.
+- Hinweis auf Verbrühungsgefahr während der Aufheizung.
+
 ## 2026.12.172 – 26. Dezember 2026
 
 ### Heizkurve nach den Vaillant-Richtwerten

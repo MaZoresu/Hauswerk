@@ -1919,6 +1919,20 @@ def test_therme(panel):
     p.wait()
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert "Thermen-Wächter" in pop and "Dringend unter" in pop and "gleichem Wetter" in pop
+    assert "Legionellenschutz" in pop and "W 551" in pop and "Jetzt aufheizen" not in pop
+    # Legionellenschutz: Zeile im Wächter, automatisch → Termin, Soll, „Jetzt aufheizen“
+    p.js(f"{EL}._closePop()")
+    p.js(f"() => {{ {EL}._status.legionella = {{ mode: 'auto', interval: 'weekly', min: 60, hold: 30, temp: 65, tank: 54, heater: 'water_heater.gauch_domestic_hot_water_0', boost: null, last_ok: Date.now() / 1000 - 9 * 86400, last_src: 'gemessen', next: '2027-01-03T13:00:00+01:00', running: false }}; {EL}._renderMain(); }}")
+    p.wait(300)
+    main = p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
+    assert "Legionellenschutz" in main and "vor 9 Tagen" in main and "nächstes Aufheizen" in main
+    p.js(f"() => {{ {EL}._data.settings.leg_mode = 'auto'; {EL}._openPop('boilerwatch'); }}")
+    p.wait()
+    pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Jetzt aufheizen" in pop and "Verbrühungsgefahr" in pop and "Haltezeit" not in pop and "gehalten für" in pop
+    p.click('#pop [data-action="legio-run"]')
+    p.wait(400)
+    assert any(m.get("type") == "hauswerk/heizen/legionella" and m.get("action") == "start" for m in p.sent())
     p.js(f"{EL}._closePop()")
     assert p.js("() => NK_KINDS.filter((k) => k.k.startsWith('boiler')).length") == 2 if p.js("() => typeof NK_KINDS !== 'undefined'") else True
 

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.172";
+const VERSION = "2026.12.173";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12688,9 +12688,20 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const watch = this._data.settings.boiler_watch !== false;
     const ft = this._status?.boiler_flow;
     const ftLine = ft ? `<div class="ev"><ha-icon icon="mdi:chart-line" style="color:${Math.abs(ft.dev) >= (this._data.settings.boiler_flow_dev ?? 4) ? "var(--mc-warn)" : "var(--muted)"}"></ha-icon><span class="grow"><b>Vorlauf-Entwicklung: ${ft.dev > 0 ? "+" : ""}${fmt(ft.dev, 1)} K</b><small>Bei 0 °C außen ${fmt(ft.at0_new, 0)} °C (vorher ${fmt(ft.at0_old, 0)} °C) · letzte 7 Tage ⌀ ${fmt(ft.flow_new, 0)} °C bei ${fmt(ft.out_new, 1)} °C außen</small></span></div>` : "";
+    const lg = this._status?.legionella;
+    const lgLine = lg && lg.mode !== "off" ? (() => {
+      const since = lg.last_ok ? (Date.now() / 1000 - lg.last_ok) / 3600 : null;
+      const late = since == null || since > (lg.interval === "daily" ? 24 : 168) + 24;
+      const when = since == null ? "noch nie gemessen" : since < 36 ? `vor ${fmt(since, 0)} Std.` : `vor ${fmt(since / 24, 0)} Tagen`;
+      const nxt = lg.next ? new Date(lg.next) : null;
+      const sub = lg.running ? `heizt auf: ${lg.tank != null ? `${fmt(lg.tank, 0)} °C` : "–"} → ${fmt(lg.min, 0)} °C für ${lg.hold} Min. (Soll ${fmt(lg.run?.target ?? lg.temp, 0)} °C)`
+        : `${fmt(lg.min, 0)} °C zuletzt ${when}${lg.last_src === "Statistik" ? " (Tageshöchstwert)" : ""}${nxt ? ` · nächstes Aufheizen ${nxt.toLocaleDateString("de-DE", { weekday: "short" })} ${nxt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : lg.mode === "watch" ? " · nur überwachen" : ""}`;
+      const col = lg.running ? "#f97316" : late ? "var(--mc-warn)" : "var(--mc-on)";
+      return `<div class="ev" role="button" data-action="pop-open" data-pop="boilerwatch"><ha-icon icon="mdi:bacteria-outline" style="color:${col}"></ha-icon><span class="grow"><b>Legionellenschutz</b><small>${esc(sub)}</small></span></div>`;
+    })() : "";
     const alerts = `<section class="card mc-card"><div class="mc-ch"><span>Wächter</span><span class="grow"></span>${this._admin ? `<button class="link tiny" data-action="pop-open" data-pop="boilerwatch">Einstellen</button>` : ""}</div>
       ${!watch ? `<p class="muted small">Aus – Hauswerk prüft die Therme nicht.</p>` : al.length ? `<div class="evlist">${al.map((x) => `<div class="ev"><ha-icon icon="${x.lvl === "err" ? "mdi:alert-circle" : "mdi:alert-outline"}" style="color:${x.lvl === "err" ? "var(--mc-err)" : "var(--mc-warn)"}"></ha-icon><span class="grow"><b>${esc(x.title)}</b><small>${esc(x.text)}</small></span></div>`).join("")}</div>`
-        : `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow"><b>Alles unauffällig</b><small>Druck, Störungen, Warmwasser, Vorlauf, Fußbodenheizung, Takten, Gas, Heizkurve und Ventile werden laufend geprüft.</small></span></div>`}${watch ? ftLine : ""}</section>`;
+        : `<div class="ev"><ha-icon icon="mdi:check-circle-outline" style="color:var(--mc-on)"></ha-icon><span class="grow"><b>Alles unauffällig</b><small>Druck, Störungen, Warmwasser, Vorlauf, Fußbodenheizung, Takten, Gas, Heizkurve und Ventile werden laufend geprüft.</small></span></div>`}${watch ? ftLine : ""}${lgLine}</section>`;
     const rest = [this._bCurveCard(E, c, out), this._bFlowCard(), this._bCurveTrial(), this._bAdvice(E, c, out)].join("");
     // Tablet: drei Spalten – Anlage & Wächter · Abgleich & Vorlauf · Heizkurve & Probelauf
     if (T) return `<div class="mc-page mc-boil-wall">${head}<div class="mc-boil-g"><div class="mc-boil-l">${g}${alerts}</div><div class="mc-boil-l">${this._bAdvice(E, c, out, true)}${this._bFlowCard()}</div><div class="mc-boil-l">${this._bCurveCard(E, c, out, true)}${this._bCurveTrial()}</div></div></div>`;
@@ -15523,6 +15534,18 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             <label class="field narrow"><span>Vorlauf Fußbodenheizung höchstens</span>${minutes("boiler_fbh_max", 55, 35, 75, 1, "°C")}</label>
             <label class="field narrow"><span>„Takten“ ab Brennerstarts je Stunde</span>${minutes("boiler_cycles", 6, 2, 30, 1, "")}</label>
             <label class="field narrow"><span>Vorlauf weicht bei gleichem Wetter ab um</span>${minutes("boiler_flow_dev", 4, 1, 15, 0.5, "K")}</label>
+            ${head("mdi:bacteria-outline", "Legionellenschutz")}
+            <div class="segs">${[["off", "Aus"], ["watch", "Überwachen"], ["auto", "Automatisch aufheizen"]].map(([v, l]) => `<button class="seg ${(p.leg_mode || "watch") === v ? "on" : ""}" data-action="set-seg" data-key="leg_mode" data-v="${v}" ${dis}>${l}</button>`).join("")}</div>
+            <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nach DVGW W 551 / DIN 1988-200: am Speicheraustritt 60 °C, in der Zirkulation nicht unter 55 °C; in Ein- und Zweifamilienhäusern wird 60 °C empfohlen, 50 °C sollten nie unterschritten werden. <b>Überwachen</b> meldet, wenn der Speicher länger nicht ${fmt(p.leg_min ?? 60, 0)} °C gehalten hat oder dauerhaft unter 50 °C liegt. <b>Automatisch</b> hebt zum Termin das Warmwasser-Soll an, wartet bis der Speicher die Mindesttemperatur hält und stellt das alte Soll zurück. Achtung: In der Zeit ist das Warmwasser sehr heiß (Verbrühungsgefahr).</p>
+            ${(p.leg_mode || "watch") !== "off" ? `<div class="segs">${[["weekly", "Wöchentlich (Einfamilienhaus)"], ["daily", "Täglich (streng)"]].map(([v, l]) => `<button class="seg ${(p.leg_interval || "weekly") === v ? "on" : ""}" data-action="set-seg" data-key="leg_interval" data-v="${v}" ${dis}>${l}</button>`).join("")}</div>` : ""}
+            ${(p.leg_mode || "watch") === "auto" ? `${(p.leg_interval || "weekly") === "weekly" ? `<label class="field narrow"><span>Tag</span><select data-set="leg_day" ${dis}>${["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"].map((l, i) => `<option value="${i}" ${Number(p.leg_day ?? 6) === i ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
+              <label class="field narrow"><span>Uhrzeit</span><input type="time" data-set="leg_time" value="${esc(p.leg_time || "13:00")}" ${dis}></label>
+              <label class="field narrow"><span>Warmwasser-Soll beim Aufheizen</span>${minutes("leg_temp", 65, 60, 75, 1, "°C")}</label>
+              <label class="field narrow"><span>Speicher mindestens</span>${minutes("leg_min", 60, 55, 70, 1, "°C")}</label>
+              <label class="field narrow"><span>… gehalten für</span>${minutes("leg_hold", 30, 5, 120, 5, "Min.")}</label>
+              <label class="field narrow"><span>Abbrechen nach</span>${minutes("leg_max_h", 3, 1, 8, 0.5, "Std.")}</label>
+              ${this._status?.legionella?.heater ? `<p class="muted small">Warmwasserbereiter: ${esc(this._entityName(this._status.legionella.heater))}${this._status.legionella.boost ? " · Speicherladung über " + esc(this._entityName(this._status.legionella.boost)) : ""}</p>` : `<p class="muted small" style="color:var(--mc-warn)">Kein Warmwasserbereiter (water_heater) gefunden – automatisches Aufheizen nicht möglich.</p>`}
+              <button class="secondary" data-action="legio-run" data-v="${this._status?.legionella?.running ? "stop" : "start"}" ${this._admin ? "" : "disabled"}><ha-icon icon="${this._status?.legionella?.running ? "mdi:stop" : "mdi:play"}"></ha-icon>${this._status?.legionella?.running ? "Aufheizen abbrechen" : "Jetzt aufheizen"}</button>` : ""}
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nachrichten: „Therme“ (normal) bzw. „Therme – dringend“ (auch in der Ruhezeit) unter Einstellungen › Benachrichtigungen.</p>` };
 
       case "heatmeter":
@@ -19960,6 +19983,14 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._renderMain();
         break;
       }
+      case "legio-run":
+        try {
+          const r = await this._ws({ type: "hauswerk/heizen/legionella", action: el.dataset.v });
+          if (this._status) this._status.legionella = r.status;
+          this._toast(r.result === "gestartet" ? "Legionellenschutz: Aufheizen gestartet" : r.result === "abgebrochen" ? "Aufheizen abgebrochen" : `Legionellenschutz: ${r.result}`);
+          this._renderPop(); this._renderMain();
+        } catch (e) { this._toast(`Das hat nicht geklappt: ${e?.message || e}`); }
+        break;
       case "mt-all":
         this._mtAll = { ...(this._mtAll || {}), [el.dataset.id]: !(this._mtAll || {})[el.dataset.id] };
         this._renderMain();

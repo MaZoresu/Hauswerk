@@ -26,6 +26,7 @@ from homeassistant.util import dt as dt_util
 from . import perf
 from . import geraet
 from . import raumklima
+from .legionella import Legionella
 from .const import (
     CALENDAR_REFRESH,
     DOMAIN,
@@ -243,6 +244,9 @@ class Heizen:
         self.vent_tau: dict[str, list[float]] = stored.get("vent_tau") or {}
         from .therme import ThermeWatch  # noqa: PLC0415
         self.therme = ThermeWatch(self)
+        # Legionellenschutz (DVGW W 551): gemerkt, wann der Speicher zuletzt 60 °C gehalten hat, laufende Aufheizung
+        self.legio_data: dict = stored.get("legionella") or {}
+        self.legio = Legionella(self)
         # Nachtlüften: Beginn/Ende je Nacht (Minuten), getrennt Werktag „wd“ / Wochenende-Feiertag „we“ – für gelernte Schlafzeiten
         self.night_learn: dict[str, list] = stored.get("night_learn") or {"wd": [], "we": []}
         # „Kamin in Betrieb“ von Hand: Raum → gilt bis (Zeitstempel); übersteht Neustarts
@@ -313,6 +317,7 @@ class Heizen:
             "rh_morning": self.rh_morning,
             "rk_days": self.rk_days[-200:],
             "vent_tau": self.vent_tau,
+            "legionella": getattr(self, "legio_data", {}),
             "night_learn": self.night_learn,
             "fire_manual": self.fire_manual,
             "win_open": self.win_open,
@@ -1141,7 +1146,7 @@ class Heizen:
             "night_learned": self._night_learned_text(),
             "homeward": (lambda h: None if h is None else (f"{h * 1000:.0f} m" if h < 1 else f"{self._t(h)} km") + " entfernt")(getattr(self, "_homeward", None)),
             "boiler": self.boiler(),
-            "boiler_alerts": self.therme.status(), "boiler_flow": self.therme.flow_info,
+            "boiler_alerts": self.therme.status(), "boiler_flow": self.therme.flow_info, "legionella": self.legio.status(dt_util.now()) if hasattr(self, "legio") else None,
             "demand": {**{k: v for k, v in self.demand.items() if k != "since_no_need"},
                        "action": self.settings.get("demand_action") or "lower"} if self.settings.get("demand_entity") else None,
             "cold_rooms": [rid for rid in self.rooms if (self._rt(rid).get("result") or {}).get("cold_radiator")],
@@ -1711,6 +1716,7 @@ class Heizen:
         try:
             self.therme.check(now)
             await self.therme.async_daily(now)
+            await self.legio.async_tick(now, dt_util.now())
         except Exception as err:  # noqa: BLE001 - der Wächter darf das Heizen nie stören
             _LOGGER.debug("Thermen-Wächter: %s", err)
         week_min = week_minute(now_local.weekday(), now_local.hour, now_local.minute)
