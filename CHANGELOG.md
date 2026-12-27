@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.175 – 27. Dezember 2026
+
+**Legionellenschutz: nur noch Überwachung**
+- Hauswerk schaltet beim Legionellenschutz nichts mehr – kein automatisches Aufheizen, kein „Jetzt aufheizen“, keine Änderung am Warmwasser-Soll oder an der Speicherladung. Es meldet nur, wenn der Speicher länger nicht 60 °C gehalten hat (wöchentlich bzw. täglich) oder über 12 Stunden unter 50 °C liegt.
+- War „Automatisch aufheizen“ eingestellt, gilt jetzt „Überwachen“.
+- Die Wächter-Zeile zeigt zusätzlich die aktuelle Speichertemperatur.
+
 ## 2026.12.174 – 27. Dezember 2026
 
 **Putzwerk: Rausfahren hält wieder zuverlässig an**

@@ -3077,18 +3077,7 @@ def test_therme_waechter(hw):
 
 
 def test_legionellenschutz(hw):
-    """Legionellenschutz nach DVGW W 551: Termin, Überwachung (60 °C gehalten? dauerhaft unter 50 °C?), automatisches Aufheizen
-    mit Rückstellung des Solls, Abbruch nach Höchstdauer."""
-    L = importlib.import_module("hw.legionella")
-    sun = datetime(2026, 12, 27, 13, 5, tzinfo=TZ)  # Sonntag
-    assert sun.weekday() == 6
-    assert L.due(sun, None, "weekly", 6, "13:00") and not L.due(sun.replace(hour=12), None, "weekly", 6, "13:00")
-    assert not L.due(sun, sun.timestamp() - 3 * 86400, "weekly", 6, "13:00") and L.due(sun, sun.timestamp() - 7 * 86400, "weekly", 6, "13:00")
-    assert not L.due(sun - timedelta(days=1), None, "weekly", 6, "13:00") and L.due(sun - timedelta(days=1), None, "daily", 6, "13:00")
-    assert L.next_run(sun, "weekly", 6, "13:00").date() == (sun + timedelta(days=7)).date()
-    assert L.next_run(sun.replace(hour=9), "weekly", 6, "13:00").date() == sun.date()
-    assert L.next_run(sun, "daily", 6, "13:00").day == 28
-
+    """Legionellenschutz nach DVGW W 551 – nur Überwachung: 60 °C gehalten? dauerhaft unter 50 °C? Hauswerk schaltet nichts."""
     async def run():
         STORES.clear()
         REG.clear()
@@ -3100,61 +3089,49 @@ def test_legionellenschutz(hw):
         hass.set("switch.gauch_domestic_hot_water_0_boost", "off", {}, "Speicherladung")
         log, haus, ctl = await _setup(hw, hass)
         lg = ctl.legio
-        st = lg.status(sun)
-        assert st["mode"] == "watch" and st["heater"] == "water_heater.gauch_domestic_hot_water_0" and st["boost"] == "switch.gauch_domestic_hot_water_0_boost"
-        assert st["next"] is None
-        t0 = sun.timestamp()
-        # nie gehalten → überfällig (Überwachen), kein Eingriff an der Therme
-        await lg.async_tick(t0, sun)
-        assert "legio_due" in ctl.therme.active and not [c for c in hass.calls if c[0] == "water_heater"]
+        st = lg.status()
+        assert st["mode"] == "watch" and st["tank"] == 54 and "heater" not in st
+        t0 = NOW[0].timestamp()
+        # nie gehalten → überfällig
+        await lg.async_tick(t0)
+        assert "legio_due" in ctl.therme.active
         # 60 °C für 30 Min. gehalten → erledigt
         hass.set("sensor.gauch_domestic_hot_water_0_tank_temperature", "61", {"unit_of_measurement": "°C"}, "Speicher")
-        await lg.async_tick(t0 + 60, sun)
+        await lg.async_tick(t0 + 60)
         assert not lg.d.get("last_ok")
-        await lg.async_tick(t0 + 60 + 31 * 60, sun)
+        await lg.async_tick(t0 + 60 + 31 * 60)
         assert lg.d["last_ok"] and "legio_due" not in ctl.therme.active
+        # 9 Tage später (wöchentlich + 1 Tag) wieder überfällig
+        hass.set("sensor.gauch_domestic_hot_water_0_tank_temperature", "55", {"unit_of_measurement": "°C"}, "Speicher")
+        await lg.async_tick(t0 + 9 * 86400)
+        assert "seit 9 Tagen" in ctl.therme.active["legio_due"]["text"]
+        # täglich: schon nach 2 Tagen
+        await ctl.async_save_settings({"leg_interval": "daily"})
+        lg.d["last_ok"] = t0
+        await lg.async_tick(t0 + 86400)
+        assert "legio_due" not in ctl.therme.active
+        await lg.async_tick(t0 + 2.1 * 86400)
+        assert "legio_due" in ctl.therme.active
         # dauerhaft unter 50 °C → Warnung nach 12 Std.
         hass.set("sensor.gauch_domestic_hot_water_0_tank_temperature", "45", {"unit_of_measurement": "°C"}, "Speicher")
-        await lg.async_tick(t0 + 3600, sun)
-        await lg.async_tick(t0 + 3600 + 13 * 3600, sun)
+        await lg.async_tick(t0 + 3 * 86400)
+        assert "legio_cold" not in ctl.therme.active
+        await lg.async_tick(t0 + 3 * 86400 + 13 * 3600)
         assert "legio_cold" in ctl.therme.active
-        # Automatisch: eine Woche später Sonntag 13:05 → Soll 65, Speicherladung an
-        await ctl.async_save_settings({"leg_mode": "auto"})
-        nxt = sun + timedelta(days=7)
-        assert lg.status(sun)["next"].startswith(nxt.date().isoformat())
-        hass.set("sensor.gauch_domestic_hot_water_0_tank_temperature", "52", {"unit_of_measurement": "°C"}, "Speicher")
-        await lg.async_tick(nxt.timestamp(), nxt)
-        assert ("water_heater", "set_temperature", {"entity_id": "water_heater.gauch_domestic_hot_water_0", "temperature": 65.0}) in hass.calls
-        assert ("switch", "turn_on", {"entity_id": "switch.gauch_domestic_hot_water_0_boost"}) in hass.calls
-        assert lg.status(nxt)["running"] and lg.d["run"]["prev"] == 60
-        # Speicher 62 °C für 30 Min. → Soll zurück auf 60, Ladung aus
-        hass.set("sensor.gauch_domestic_hot_water_0_tank_temperature", "62", {"unit_of_measurement": "°C"}, "Speicher")
-        await lg.async_tick(nxt.timestamp() + 3600, nxt)
-        await lg.async_tick(nxt.timestamp() + 3600 + 31 * 60, nxt)
-        assert not lg.d.get("run")
-        assert ("water_heater", "set_temperature", {"entity_id": "water_heater.gauch_domestic_hot_water_0", "temperature": 60}) in hass.calls
-        assert ("switch", "turn_off", {"entity_id": "switch.gauch_domestic_hot_water_0_boost"}) in hass.calls
-        assert any(e["title"] == "Legionellenschutz erledigt" for e in ctl.log.entries), [e["title"] for e in ctl.log.entries][-5:]
-        # am selben Tag kein zweiter Start; von Hand starten, Speicher bleibt kalt → Abbruch nach 3 Std.
-        hass.calls.clear()
-        hass.set("sensor.gauch_domestic_hot_water_0_tank_temperature", "55", {"unit_of_measurement": "°C"}, "Speicher")
-        await lg.async_tick(nxt.timestamp() + 7200, nxt)
-        assert not lg.d.get("run")
-        assert await lg.async_start(by="Test") == "gestartet" and await lg.async_start() == "läuft schon"
-        t1 = lg.d["run"]["start"]
-        await lg.async_tick(t1 + 3 * 3600 + 60, nxt)
-        assert not lg.d.get("run") and "legio_fail" in ctl.therme.active and "55 °C" in ctl.therme.active["legio_fail"]["text"]
-        assert ctl.status()["legionella"]["mode"] == "auto"
-        # gemerkt wird über den Store
-        assert ctl._data()["legionella"]["last_ok"]
+        # nichts geschaltet – kein Dienstaufruf an Warmwasser bzw. Schalter
+        assert not [c for c in hass.calls if c[0] in ("water_heater", "switch")]
+        # alter Wert „auto“ aus 2026.12.173 gilt als Überwachen
+        ctl.settings["leg_mode"] = "auto"
+        assert lg.status()["mode"] == "watch"
+        assert ctl.status()["legionella"]["mode"] == "watch" and ctl._data()["legionella"]["last_ok"]
         # Statistik als Startwert
         lg.d.clear()
         lg.seed_from_stats([("2026-12-20", 58.0), ("2026-12-22", 61.0), ("2026-12-23", 57.0)])
         assert lg.d["last_src"] == "Statistik" and datetime.fromtimestamp(lg.d["last_ok"]).day == 22
         # aus → Meldungen weg
         await ctl.async_save_settings({"leg_mode": "off"})
-        await lg.async_tick(t1 + 5 * 3600, nxt)
-        assert "legio_due" not in ctl.therme.active and "legio_cold" not in ctl.therme.active
+        await lg.async_tick(t0 + 5 * 86400)
+        assert not any(k.startswith("legio") for k in ctl.therme.active)
 
     asyncio.run(run())
 
