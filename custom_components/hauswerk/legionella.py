@@ -4,6 +4,10 @@ Regel (vereinfacht): Am Austritt des Trinkwassererwärmers 60 °C, im Zirkulatio
 Vorwärmstufen von Großanlagen täglich einmal ganz auf 60 °C. In Ein- und Zweifamilienhäusern (Kleinanlagen) entscheidet der
 Betreiber – empfohlen sind 60 °C, 50 °C sollten nie unterschritten werden.
 
+Bei einem Durchlauferhitzer bzw. einer Kombitherme ohne Speicher steht kein warmes Wasser – nach W 551 gibt es dann keine
+Anforderung (Anlagen mit höchstens 3 l Leitungsinhalt). Hauswerk erkennt das selbst (der Warmwasser-Fühler fällt zwischen
+dem Zapfen auf Raumtemperatur) bzw. per Einstellung „Warmwasser: Speicher / Durchlauf“ und prüft dann nichts.
+
 Hauswerk schaltet nichts: Es merkt sich, wann der Speicher zuletzt die Mindesttemperatur eine Haltezeit lang gehalten hat,
 und meldet, wenn das zu lange her ist oder der Speicher dauerhaft unter 50 °C liegt.
 """
@@ -19,7 +23,10 @@ DEFAULTS: dict[str, Any] = {
     "leg_interval": "weekly",  # weekly (Kleinanlage, Empfehlung) · daily (wie Großanlage nach W 551)
     "leg_min": 60.0,          # so warm muss der Speicher werden …
     "leg_hold": 30,           # … und so viele Minuten bleiben
+    "dhw_kind": "auto",       # auto · tank (Speicher) · flow (Durchlauf/Kombitherme)
 }
+FLOW_BELOW = 30.0  # fällt der Warmwasser-Fühler darunter, ist es kein Speicher (ein Speicher kühlt nicht so weit aus)
+FLOW_DAYS = 14
 COLD = 50.0      # darunter dauerhaft (W 551: nie unter 50 °C)
 COLD_H = 12      # … so viele Stunden
 
@@ -65,6 +72,24 @@ class Legionella:
     def _mode(self) -> str:
         return "off" if self._s("leg_mode") == "off" else "watch"
 
+    def is_flow(self, now_ts: float | None = None) -> bool:
+        """Warmwasser im Durchlauf (kein Speicher)? Einstellung, sonst erkannt: Fühler in den letzten 14 Tagen unter 30 °C."""
+        kind = self._s("dhw_kind")
+        if kind in ("tank", "flow"):
+            return kind == "flow"
+        seen = self.d.get("flow_seen")
+        if not seen:
+            return False
+        if now_ts is None:
+            from homeassistant.util import dt as dt_util  # noqa: PLC0415
+            now_ts = dt_util.utcnow().timestamp()
+        return now_ts - seen < FLOW_DAYS * 86400
+
+    def note_temp(self, t: float | None, now_ts: float) -> None:
+        if t is not None and t < FLOW_BELOW and (not self.d.get("flow_seen") or now_ts - self.d["flow_seen"] > 3600):
+            self.d["flow_seen"] = now_ts
+            self.ctl._save(10)
+
     def _tank(self) -> float | None:
         eid = (self.ctl.boiler().get("entities") or {}).get("dhw_temp")
         st = self.ctl.hass.states.get(eid) if eid else None
@@ -75,11 +100,12 @@ class Legionella:
             self.ctl.therme._drop(k)
 
     async def async_tick(self, now_ts: float, now_local: datetime | None = None) -> None:
-        if self._mode() == "off":
+        t = self._tank()
+        self.note_temp(t, now_ts)
+        if self._mode() == "off" or self.is_flow(now_ts):
             self._drop_all()
             return
         self.ctl.therme._drop("legio_fail")
-        t = self._tank()
         if t is None:
             return
         lo, hold = float(self._s("leg_min")), float(self._s("leg_hold"))
@@ -113,8 +139,15 @@ class Legionella:
             self._cold_since = None
             self.ctl.therme._drop("legio_cold")
 
-    def seed_from_stats(self, days_max: list[tuple[str, float]]) -> None:
+    def seed_from_stats(self, days_max: list[tuple[str, float]], days_min: list[tuple[str, float]] | None = None) -> None:
         """Ohne gemerkten Wert: letzter Tag mit Tageshöchstwert ≥ Mindesttemperatur (Haltezeit unbekannt)."""
+        # Durchlauf erkennen: ein Tagestiefstwert unter 30 °C in der Statistik
+        for d, mn in days_min or []:
+            if mn is not None and mn < FLOW_BELOW:
+                ts = datetime.fromisoformat(d).timestamp() + 12 * 3600
+                if ts > (self.d.get("flow_seen") or 0):
+                    self.d["flow_seen"] = ts
+                    self.ctl._save(10)
         if self.d.get("last_ok"):
             return
         lo = float(self._s("leg_min"))
@@ -125,5 +158,5 @@ class Legionella:
             self.ctl._save(10)
 
     def status(self, now_local: datetime | None = None) -> dict[str, Any]:
-        return {"mode": self._mode(), "interval": self._s("leg_interval"), "min": float(self._s("leg_min")), "hold": int(self._s("leg_hold")),
+        return {"mode": self._mode(), "flow": self.is_flow(), "kind": self._s("dhw_kind"), "interval": self._s("leg_interval"), "min": float(self._s("leg_min")), "hold": int(self._s("leg_hold")),
                 "tank": self._tank(), "last_ok": self.d.get("last_ok"), "last_src": self.d.get("last_src")}

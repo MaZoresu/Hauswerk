@@ -576,6 +576,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("boiler_cycles"): vol.All(vol.Coerce(int), vol.Range(min=2, max=30)),
         vol.Optional("boiler_flow_dev"): vol.All(vol.Coerce(float), vol.Range(min=1, max=15)),
         vol.Optional("leg_mode"): vol.In(["off", "watch"]),
+        vol.Optional("dhw_kind"): vol.In(["auto", "tank", "flow"]),
         vol.Optional("leg_interval"): vol.In(["weekly", "daily"]),
         vol.Optional("leg_min"): vol.All(vol.Coerce(float), vol.Range(min=55, max=70)),
         vol.Optional("leg_hold"): vol.All(vol.Coerce(int), vol.Range(min=5, max=120)),

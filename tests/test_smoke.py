@@ -3132,6 +3132,34 @@ def test_legionellenschutz(hw):
         await ctl.async_save_settings({"leg_mode": "off"})
         await lg.async_tick(t0 + 5 * 86400)
         assert not any(k.startswith("legio") for k in ctl.therme.active)
+        # Durchlauf (Kombitherme): Fühler fällt unter 30 °C → erkannt, keine Legionellen- und „wird nicht warm“-Meldungen
+        await ctl.async_save_settings({"leg_mode": "watch"})
+        lg.d.pop("flow_seen", None)
+        assert not lg.is_flow(t0)
+        hass.set("sensor.gauch_domestic_hot_water_0_tank_temperature", "15", {"unit_of_measurement": "°C"}, "Speicher")
+        await lg.async_tick(t0 + 6 * 86400)
+        assert lg.is_flow(t0 + 6 * 86400) and lg.status()["flow"]
+        assert not any(k.startswith("legio") for k in ctl.therme.active)
+        ctl.therme._dhw_cold(ctl.boiler()["entities"], t0 + 6 * 86400)
+        ctl.therme._dhw_cold(ctl.boiler()["entities"], t0 + 6 * 86400 + 3 * 3600)
+        assert "dhw_cold" not in ctl.therme.active
+        await ctl.async_save_settings({"dhw_kind": "tank"})
+        ctl.therme._dhw_cold(ctl.boiler()["entities"], t0 + 6 * 86400 + 4 * 3600)
+        ctl.therme._dhw_cold(ctl.boiler()["entities"], t0 + 6 * 86400 + 7 * 3600)
+        assert "dhw_cold" in ctl.therme.active  # mit Speicher wäre das ein Fehler
+        # Einstellung „Speicher“ übersteuert die Erkennung
+        await ctl.async_save_settings({"dhw_kind": "tank"})
+        assert not lg.is_flow(t0 + 6 * 86400)
+        await ctl.async_save_settings({"dhw_kind": "auto"})
+        # Statistik: Tagestiefstwert unter 30 °C → Durchlauf
+        lg.d.pop("flow_seen", None)
+        lg.seed_from_stats([], [("2026-12-25", 14.0)])
+        assert lg.d["flow_seen"]
+        # Grenze des Vorlauf-Solls
+        Th = importlib.import_module("hw.therme")
+        assert Th.flow_cap([50, 50, 49.9, 50, 50, 50, 50, 41]) == 50.0
+        assert Th.flow_cap([48, 52, 50, 47, 55, 51, 53, 49]) is None
+        assert Th.flow_cap([50, 50, 50]) is None
 
     asyncio.run(run())
 

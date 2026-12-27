@@ -73,6 +73,17 @@ def pressure_trend(daily_means: list[float]) -> float | None:
     return round(sum(vals[:3]) / 3 - sum(vals[-3:]) / 3, 2)
 
 
+def flow_cap(maxes: list[float | None], min_days: int = 7) -> float | None:
+    """Wird das Vorlauf-Soll gedeckelt? Ja, wenn der Tageshöchstwert an mindestens `min_days` Tagen auf ±0,3 K gleich ist
+    (und das der höchste Wert überhaupt ist) – z. B. jeden Tag genau 50 °C. Liefert die Grenze, sonst None."""
+    v = [float(m) for m in maxes if m is not None and float(m) >= 25]
+    if len(v) < min_days:
+        return None
+    top = max(v)
+    at = [m for m in v if top - m <= 0.3]
+    return round(top, 1) if len(at) >= min_days else None
+
+
 def dhw_short(daily_max: list[float], setpoint: float | None) -> float | None:
     """Erreicht der Speicher seinen Sollwert in 7 Tagen nie? → höchster Wert (sonst None)."""
     vals = [v for v in daily_max if v is not None]
@@ -162,6 +173,7 @@ class ThermeWatch:
         self.daily: dict[str, Any] = {}     # Ergebnis der Tagesprüfung
         self.daily_at: float = 0.0
         self.flow_info: dict | None = None  # Entwicklung des Vorlaufs (Tagesprüfung)
+        self.flow_cap: float | None = None  # Vorlauf-Soll wird nie höher (Grenze in Therme bzw. Regler), aus der Statistik
         self.active: dict[str, dict] = {}   # Anlass → {lvl, title, text} (für die Anzeige)
 
     # ------------------------------------------------------------ Hilfen
@@ -263,9 +275,17 @@ class ThermeWatch:
         base = trouble.rsplit("_trouble_codes", 1)[0] if trouble.endswith("_trouble_codes") else None
         return f"{base}_online_status" if base else None
 
+    def _flow_dhw(self) -> bool:
+        """Warmwasser im Durchlauf (Kombitherme ohne Speicher): der Fühler ist zwischen dem Zapfen kalt – das ist kein Fehler."""
+        legio = getattr(self.ctl, "legio", None)
+        return bool(legio is not None and legio.is_flow())
+
     def _dhw_cold(self, ent: dict, now: float) -> None:
         t, s = self._val(ent.get("dhw_temp")), self._val(ent.get("dhw_set"))
-        cold = t is not None and s is not None and s >= 35 and t < s - 15
+        legio = getattr(self.ctl, "legio", None)
+        if legio is not None:
+            legio.note_temp(t, now)
+        cold = t is not None and s is not None and s >= 35 and t < s - 15 and not self._flow_dhw()
         if self._held("dhw_cold", cold, now, 120):
             self._raise("dhw_cold", "boiler", "Warmwasser wird nicht warm",
                         f"Speicher seit über 2 Std. nur {t:.0f} °C (Soll {s:.0f} °C) – Therme, Speicherladung bzw. Fühler prüfen.")
@@ -361,7 +381,7 @@ class ThermeWatch:
         end = dt_util.start_of_local_day()
         res: dict[str, Any] = {}
         try:
-            stats = await geraet.async_stats(self.hass, [ent.get("pressure"), ent.get("dhw_temp"), out_id], start, end, "day", {"mean", "max"})
+            stats = await geraet.async_stats(self.hass, [ent.get("pressure"), ent.get("dhw_temp"), out_id], start, end, "day", {"mean", "min", "max"})
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Thermen-Statistik nicht lesbar: %s", err)
             stats = {}
@@ -374,8 +394,9 @@ class ThermeWatch:
         # Legionellenschutz: ohne gemerkten Wert den letzten Tag mit ≥ 60 °C aus der Statistik nehmen
         legio = getattr(self.ctl, "legio", None)
         if legio is not None:
-            legio.seed_from_stats([(str(geraet.row_time(r).date()), r.get("max")) for r in stats.get(ent.get("dhw_temp")) or [] if geraet.row_time(r)])
-        short = dhw_short(dm, self._val(ent.get("dhw_set")))
+            rows = [r for r in stats.get(ent.get("dhw_temp")) or [] if geraet.row_time(r)]
+            legio.seed_from_stats([(str(geraet.row_time(r).date()), r.get("max")) for r in rows], [(str(geraet.row_time(r).date()), r.get("min")) for r in rows])
+        short = None if self._flow_dhw() else dhw_short(dm, self._val(ent.get("dhw_set")))
         if short is not None:
             res["dhw_short"] = {"title": "Warmwasser erreicht den Sollwert nicht",
                                 "text": f"In 7 Tagen höchstens {short:.0f} °C (Soll {self._val(ent.get('dhw_set')):.0f} °C) – für den Legionellenschutz "
@@ -396,6 +417,14 @@ class ThermeWatch:
                 res["gas"] = {"title": "Heizung braucht mehr Gas",
                               "text": f"Je Heizgradtag {an['up']} % mehr als in der Vorwoche ({de(an['cur'])} statt {de(an['prev'])} kWh) – "
                                       "Fenster, Heizkurve, Warmwasser bzw. Therme prüfen."}
+        # Grenze des Vorlauf-Solls: Tageshöchstwert an vielen Tagen gleich (z. B. immer genau 50 °C)
+        sid = ent.get("flow_set")
+        if sid:
+            try:
+                sst = await geraet.async_stats(self.hass, [sid], end - timedelta(days=14), end, "day", {"max"})
+            except Exception:  # noqa: BLE001
+                sst = {}
+            self.flow_cap = flow_cap([r.get("max") for r in sst.get(sid) or []])
         # Entwicklung des Vorlaufs bei gleichem Wetter (28 Tage)
         fid = ent.get("circuit_flow") or ent.get("fbh_flow")
         self.flow_info = None

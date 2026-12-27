@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.181 – 27. Dezember 2026
+
+**Warmwasser im Durchlauf (Kombitherme ohne Speicher)**
+- Hauswerk erkennt selbst, wenn es keinen Speicher gibt: Der Warmwasser-Fühler fällt zwischen dem Zapfen unter 30 °C. Einstellbar unter Therme › Wächter › Einstellen: „Automatisch“, „Speicher“ oder „Durchlauf / Kombitherme“.
+- Im Durchlauf gibt es keinen Legionellenschutz (nach DVGW W 551 keine Anforderung, es steht kein warmes Wasser) und keine Meldungen „Warmwasser wird nicht warm“ bzw. „erreicht den Sollwert nicht“ – die Zeile Legionellenschutz entfällt.
+
+**Grenze des Vorlauf-Solls**
+- Erreicht das Vorlauf-Soll der Therme an vielen Tagen genau denselben Höchstwert (z. B. immer 50 °C), zeigt die Heizkurve eine rote Linie „Grenze 50 °C“ und der Abgleich einen Hinweis: Die Grenze sitzt im Regler (max. Vorlauftemperatur des Heizkreises) bzw. an der Therme (Diagnosecode D.071); die Steilheit zu erhöhen hilft dann nicht.
+
+**ⓘ auch in Lichtwerk, Rollwerk und Wachwerk**
+- Module mit nur einem Reiter haben jetzt ebenfalls den ⓘ-Knopf „So funktioniert …“ – rechts neben der Zu-tun-Leiste, auf dem Tablet in der Fußzeile.
+
 ## 2026.12.180 – 27. Dezember 2026
 
 **Kopfkacheln ohne „Einstellen“**

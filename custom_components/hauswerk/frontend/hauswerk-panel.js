@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.180";
+const VERSION = "2026.12.181";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -1623,8 +1623,8 @@ class HauswerkPanel extends HTMLElement {
     const chips = this.shadowRoot.getElementById("chips");
     const curMod = MODULES.find((m) => m.views.includes(this._tab))?.id;
     // Unterleiste mit nur einem Reiter (z. B. Lichtwerk „Licht“, Rollwerk „Rollläden“) weglassen – sie bringt nichts
-    const one = (html) => html.replace(/<nav class="heatnav[^"]*">[\s\S]*?<\/nav>/g, (nav) => ((nav.match(/class="hnav /g) || []).length <= 1 ? "" : nav));
-    const withInfo = (html0) => { const html = one(html0); return (curMod && MOD_HELP[curMod] && /<\/nav>\s*$/.test(html) ? html.replace(/<\/nav>\s*$/, `<span class="grow"></span><button class="hnav mc-info" data-action="pop-open" data-pop="modinfo:${curMod}" title="So funktioniert ${esc(MODULES.find((m) => m.id === curMod)?.name || "")}" aria-label="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button></nav>`) : html); };
+    const one = (html) => html.replace(/<nav class="heatnav[^"]*">[\s\S]*?<\/nav>/g, (nav) => ((nav.match(/class="hnav /g) || []).length <= 1 ? (curMod && MOD_HELP[curMod] ? `<nav class="heatnav hn-solo"></nav>` : "") : nav));
+    const withInfo = (html0) => { const html = one(html0) || (curMod && MOD_HELP[curMod] && !REPORT_IDS.includes(this._tab) ? `<nav class="heatnav hn-solo"></nav>` : ""); return (curMod && MOD_HELP[curMod] && /<\/nav>\s*$/.test(html) ? html.replace(/<\/nav>\s*$/, `<span class="grow"></span><button class="hnav mc-info" data-action="pop-open" data-pop="modinfo:${curMod}" title="So funktioniert ${esc(MODULES.find((m) => m.id === curMod)?.name || "")}" aria-label="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button></nav>`) : html); };
     const strip = curMod && !["wachwerk", "netzwerk"].includes(curMod) && this._data && !this._error ? this._modTodoStrip(curMod) : "";
     const ok = this._data && !this._error;
     const navs = ok ? withInfo((REPORT_IDS.includes(this._tab) ? this._repNavHtml() : "") + (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security"].includes(this._tab) ? this._wwNavHtml() : "") + (NW_LIVE.includes(this._tab) ? this._nwNavHtml() : "")) : "";
@@ -12710,7 +12710,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const ft = this._status?.boiler_flow;
     const ftLine = ft ? `<div class="ev"><ha-icon icon="mdi:chart-line" style="color:${Math.abs(ft.dev) >= (this._data.settings.boiler_flow_dev ?? 4) ? "var(--mc-warn)" : "var(--muted)"}"></ha-icon><span class="grow"><b>Vorlauf-Entwicklung: ${ft.dev > 0 ? "+" : ""}${fmt(ft.dev, 1)} K</b><small>Bei 0 °C außen ${fmt(ft.at0_new, 0)} °C (vorher ${fmt(ft.at0_old, 0)} °C) · letzte 7 Tage ⌀ ${fmt(ft.flow_new, 0)} °C bei ${fmt(ft.out_new, 1)} °C außen</small></span></div>` : "";
     const lg = this._status?.legionella;
-    const lgLine = lg && lg.mode !== "off" ? (() => {
+    const lgLine = lg && lg.mode !== "off" && !lg.flow ? (() => {
       const since = lg.last_ok ? (Date.now() / 1000 - lg.last_ok) / 3600 : null;
       const late = since == null || since > (lg.interval === "daily" ? 24 : 168) + 24;
       const when = since == null ? "noch nie gemessen" : since < 36 ? `vor ${fmt(since, 0)} Std.` : `vor ${fmt(since / 24, 0)} Tagen`;
@@ -13076,6 +13076,9 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const bCirc = binned(heat.map((p) => [p[1], p[3]]));
     const bFbh = binned(heat.map((p) => [p[1], p[4]]));
     const dotsSvg = series(bCirc, "#ef4444", { band: true }) + series(bFbh, "#14b8a6", { band: true }) + series(bSet, "#f97316", { dash: "2 4" });
+    // Grenze des Vorlauf-Solls (aus der Statistik erkannt, z. B. immer genau 50 °C)
+    const cap = this._status?.boiler_cap;
+    const capSvg = cap != null && cap >= vMin && cap <= vMax ? `<line x1="${X0}" y1="${y(cap)}" x2="${X1}" y2="${y(cap)}" stroke="#ef4444" stroke-width="2" stroke-dasharray="7 5" opacity=".85"/><text x="${X1 - 4}" y="${y(cap) - 6}" class="bs e" fill="#ef4444">Grenze ${fmt(cap, 0)} °C</text>` : "";
     const nowSet = this._bNum(E.flow_set);
     const now = out != null && nowSet != null ? `<circle cx="${x(out)}" cy="${y(nowSet)}" r="7" fill="none" stroke="#f97316" stroke-width="3"/><text x="${x(out) + 10}" y="${y(nowSet) - 10}" class="bv">jetzt ${fmt(nowSet, 0)} °C</text>` : "";
     const has = (i) => ({ 2: bSet, 3: bCirc, 4: bFbh })[i]?.length >= 2;
@@ -13105,7 +13108,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       <div class="bcurve"><svg viewBox="0 0 ${W} ${H + 8}" role="img" aria-label="Heizkurve">
         ${grid}
         <text x="${X1}" y="${H + 6}" class="bs e">Außentemperatur</text><text x="${X0}" y="${Y1 - 2}" class="bs">Vorlauf °C</text>
-        ${dotsSvg}${need}
+        ${dotsSvg}${capSvg}${need}
         <path d="${line(c.exFbh)}" class="bl" stroke="#14b8a6" stroke-dasharray="6 5" style="${E.fbh_flow ? "" : "display:none"}"/>
         <path d="${line(c.example)}" class="bl" stroke="#22c55e" stroke-dasharray="6 5"/>
         <path d="${line(c.therme)}" class="bl" stroke="#f97316"/>
@@ -13130,6 +13133,12 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     if (c.room != null && maxComfort != null && c.room - maxComfort >= 1 && c.S != null) {
       const d = c.room - maxComfort;
       items.push(["warn", `Die Therme rechnet mit <b>${fmt(c.room)} °C</b> Raumtemperatur, deine Räume brauchen höchstens ${fmt(maxComfort)} °C (Komfort). Das hebt die ganze Kurve an: bei ${fmt(ta, 0)} °C außen ca. <b>${fmt(((r) => r + c.S * 2.3 * Math.max(0, r - ta) ** 0.788)(c.room) - ((r) => r + c.S * 2.3 * Math.max(0, r - ta) ** 0.788)(maxComfort), 0)} °C</b> mehr Vorlauf als nötig. Raumsoll an der Therme auf ${fmt(maxComfort)} °C stellen – die Räume regelt Hauswerk ohnehin selbst.`]);
+    }
+    // 1b. Vorlauf-Soll gedeckelt: an vielen Tagen genau derselbe Höchstwert
+    const cap = this._status?.boiler_cap;
+    if (cap != null && c.therme) {
+      const tCap = [20, 15, 10, 5, 0, -5, -10, -15].find((t) => c.therme(t) > cap + 1);
+      items.push(["warn", `Das Vorlauf-Soll der Therme geht nie über <b>${fmt(cap, 0)} °C</b> – auch wenn die Heizkurve mehr will${tCap != null ? ` (ab etwa ${fmt(tCap, 0)} °C außen)` : ""}. Irgendwo ist eine Grenze von ${fmt(cap, 0)} °C eingestellt: im Regler die „maximale Vorlauftemperatur“ des Heizkreises bzw. an der Therme der Diagnosecode D.071 („max. Vorlauf-Solltemperatur Heizbetrieb“, Fachhandwerker-Ebene). Steht in der App ein höherer Wert, greift die Grenze der Therme. Bei Frost fehlt dadurch Vorlauf – die Steilheit zu erhöhen hilft dann nicht.`]);
     }
     // 2. Steilheit gegen das Beispiel – nur flacher, wenn kein Raum zu schwach ist
     const an = this._analysis?.[14] || this._analysis?.[7] || {};
@@ -15566,11 +15575,13 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             <label class="field narrow"><span>„Takten“ ab Brennerstarts je Stunde</span>${minutes("boiler_cycles", 6, 2, 30, 1, "")}</label>
             <label class="field narrow"><span>Vorlauf weicht bei gleichem Wetter ab um</span>${minutes("boiler_flow_dev", 4, 1, 15, 0.5, "K")}</label>
             ${head("mdi:bacteria-outline", "Legionellenschutz")}
+            <div class="segs">${[["auto", `Automatisch${this._status?.legionella ? ` (${this._status.legionella.flow ? "Durchlauf" : "Speicher"})` : ""}`], ["tank", "Speicher"], ["flow", "Durchlauf / Kombitherme"]].map(([v, l]) => `<button class="seg ${(p.dhw_kind || "auto") === v ? "on" : ""}" data-action="set-seg" data-key="dhw_kind" data-v="${v}" ${dis}>${l}</button>`).join("")}</div>
+            ${this._status?.legionella?.flow ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Warmwasser im Durchlauf (kein Speicher): Es steht kein warmes Wasser, nach DVGW W 551 gibt es dafür keine Anforderung. Hauswerk prüft hier nichts – auch nicht „Warmwasser wird nicht warm“, denn der Fühler ist zwischen dem Zapfen kalt.</p>` : `
             <div class="segs">${[["off", "Aus"], ["watch", "Überwachen"]].map(([v, l]) => `<button class="seg ${(p.leg_mode || "watch") === v ? "on" : ""}" data-action="set-seg" data-key="leg_mode" data-v="${v}" ${dis}>${l}</button>`).join("")}</div>
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nach DVGW W 551 / DIN 1988-200: am Speicheraustritt 60 °C, in der Zirkulation nicht unter 55 °C; in Ein- und Zweifamilienhäusern wird 60 °C empfohlen, 50 °C sollten nie unterschritten werden. Hauswerk schaltet dabei nichts – es meldet nur, wenn der Speicher länger nicht ${fmt(p.leg_min ?? 60, 0)} °C gehalten hat oder dauerhaft unter 50 °C liegt.</p>
             ${(p.leg_mode || "watch") !== "off" ? `<div class="segs">${[["weekly", "Wöchentlich (Einfamilienhaus)"], ["daily", "Täglich (streng)"]].map(([v, l]) => `<button class="seg ${(p.leg_interval || "weekly") === v ? "on" : ""}" data-action="set-seg" data-key="leg_interval" data-v="${v}" ${dis}>${l}</button>`).join("")}</div>
               <label class="field narrow"><span>Speicher mindestens</span>${minutes("leg_min", 60, 55, 70, 1, "°C")}</label>
-              <label class="field narrow"><span>… gehalten für</span>${minutes("leg_hold", 30, 5, 120, 5, "Min.")}</label>` : ""}
+              <label class="field narrow"><span>… gehalten für</span>${minutes("leg_hold", 30, 5, 120, 5, "Min.")}</label>` : ""}`}
             <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Nachrichten: „Therme“ (normal) bzw. „Therme – dringend“ (auch in der Ruhezeit) unter Einstellungen › Benachrichtigungen.</p>` };
 
       case "heatmeter":
@@ -23298,6 +23309,12 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .mc-todo-strip { margin:0 0 10px; } .mc-todo-strip .mc-todo-l { white-space:nowrap; margin-right:4px; }
 .now-box .now-h .count { margin-left:6px; background:var(--mc-warn); color:#fff; border-radius:9px; padding:0 7px; font-size:12px; font-weight:700; }
 .now-r .sr-ic.logo { background:none; padding:0; } .now-r .sr-ic.logo svg { width:28px; height:28px; border-radius:22%; }
+.heatnav.hn-solo { background:none; border:0; box-shadow:none; padding:0; margin-bottom:4px; min-height:0; justify-content:flex-end; }
+.heatnav.hn-solo .hnav.mc-info { background:var(--card); border:1px solid var(--line); border-radius:999px; width:38px; height:38px; min-width:0; min-height:0; padding:0; flex:none; }
+:host([tablet]) .tfoot .heatnav.hn-solo { margin:0; }
+#chips:has(> .hn-solo) { display:flex; align-items:center; gap:8px; }
+#chips > .hn-solo { order:2; margin:0; flex:none; }
+#chips:has(> .hn-solo) > :not(.hn-solo) { flex:1; min-width:0; margin-top:0; margin-bottom:0; }
 .hnav.mc-info { flex:0 0 auto; min-width:40px; min-height:36px; padding-left:10px; padding-right:10px; justify-content:center; } .heatnav .grow { flex:1; }
 .sv-mod.sv-err.todo .sv-n { background:#f59e0b; color:#1f1300; }
 .sv-mod.sv-okk { opacity:.7; } .sv-mod.sv-okk ha-icon { color:var(--mc-on,#22c55e); }
