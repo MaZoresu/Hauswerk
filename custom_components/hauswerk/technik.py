@@ -40,6 +40,32 @@ def _state(entry: Any) -> str:
     return str(getattr(st, "value", st) or "")
 
 
+def integration_name(hass: HomeAssistant, domain: str) -> str:
+    """Anzeigename der Integration (z. B. „Google Mail“ statt der Kennung „google_mail“)."""
+    try:
+        from homeassistant.loader import async_get_loaded_integration  # noqa: PLC0415
+        name = async_get_loaded_integration(hass, domain).name
+        if name:
+            return name
+    except Exception:  # noqa: BLE001 - nicht geladen (z. B. Fehler beim Start) bzw. Tests
+        pass
+    try:
+        cached = (hass.data.get("integrations") or {}).get(domain)
+        if getattr(cached, "name", None):
+            return cached.name
+    except Exception:  # noqa: BLE001
+        pass
+    return domain.replace("_", " ").title()
+
+
+def entry_label(name: str, title: str | None) -> str:
+    """„Integration · Eintrag“ – den Eintragstitel nur, wenn er etwas sagt (keine E-Mail-Adresse, nicht gleich dem Namen)."""
+    t = (title or "").strip()
+    if not t or "@" in t or t.lower() == name.lower() or t.lower() in name.lower():
+        return name
+    return f"{name} · {t}"
+
+
 def integrations(hass: HomeAssistant, now: float, since: dict[str, float]) -> list[dict[str, Any]]:
     """Gestörte Integrationen: {entry_id, domain, title, problem, since, reauth}."""
     out = []
@@ -75,7 +101,8 @@ def integrations(hass: HomeAssistant, now: float, since: dict[str, float]) -> li
         t0 = since.setdefault(eid, now)
         if eid not in reauth and now - t0 < INT_GRACE_S:
             continue
-        out.append({"entry_id": eid, "domain": entry.domain, "title": entry.title or entry.domain, "problem": problem,
+        name = integration_name(hass, entry.domain)
+        out.append({"entry_id": eid, "domain": entry.domain, "name": name, "title": entry_label(name, entry.title), "problem": problem,
                     "since": round(t0), "reauth": eid in reauth})
     for k in [k for k in since if k not in seen]:
         since.pop(k, None)

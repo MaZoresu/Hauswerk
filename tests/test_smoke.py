@@ -3136,6 +3136,21 @@ def test_legionellenschutz(hw):
     asyncio.run(run())
 
 
+def test_integration_name_im_ticket(hw):
+    """Gestörte Integration: Name der Integration statt Eintragstitel (z. B. E-Mail-Adresse)."""
+    T = importlib.import_module("hw.technik")
+    assert T.entry_label("myVaillant", "jens@example.de") == "myVaillant"
+    assert T.entry_label("Roborock", "Robiboter") == "Roborock · Robiboter"
+    assert T.entry_label("Shelly", "shelly") == "Shelly" and T.entry_label("Tuya", "") == "Tuya"
+    hass = types.SimpleNamespace(data={"integrations": {"mypyllant": types.SimpleNamespace(name="myVaillant")}})
+    assert T.integration_name(hass, "mypyllant") == "myVaillant"
+    assert T.integration_name(hass, "google_mail") == "Google Mail"
+    entry = types.SimpleNamespace(entry_id="e1", domain="mypyllant", title="jens@example.de", disabled_by=None, state=types.SimpleNamespace(value="setup_retry"), reason=None)
+    hass.config_entries = types.SimpleNamespace(async_entries=lambda: [entry], flow=types.SimpleNamespace(async_progress=lambda: []))
+    out = T.integrations(hass, 10_000.0, {"e1": 0.0})
+    assert out and out[0]["title"] == "myVaillant" and out[0]["name"] == "myVaillant", out
+
+
 def test_therme_erkennen(hw):
     """Therme (myVaillant) und eigene Fühler werden erkannt; der Heizkreis-Fühler über das gemeinsame Gerät (Shelly)."""
     async def run():

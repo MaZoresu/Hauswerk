@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.176 – 27. Dezember 2026
+
+**Gestörte Integrationen mit ihrem Namen**
+- Tickets, Wartung, Haus-Technik und Briefing zeigen bei „Integration gestört“ jetzt den Namen der Integration (z. B. „myVAILLANT“) statt des Eintragstitels. E-Mail-Adressen als Titel werden nicht mehr angezeigt; ein sprechender Titel steht dahinter („Roborock · Robiboter“). Offene Tickets bekommen den neuen Titel beim nächsten Abgleich.
+
 ## 2026.12.175 – 27. Dezember 2026
 
 **Legionellenschutz: nur noch Überwachung**
