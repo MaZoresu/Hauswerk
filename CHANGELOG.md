@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.195 – 28. Dezember 2026
+
+- Druckwerk (Tablet): Die Kacheln Geschwindigkeit, Luftkanal, Druckplatte und Druckraumlicht sind kompakter und belegen nur noch 3 statt 4 Rasterzeilen. Die frei gewordene Zeile bekommt die Kamera.
+
 ## 2026.12.194 – 28. Dezember 2026
 
 - Startseite: Die Wartungskachel zeigt nur noch, was jetzt zu tun ist – fällige Aufgaben und offene Tickets („3 zu tun“). Was bald fällig wird, steht nur noch unter Wartung; ist nichts zu tun, zeigt die Kachel „erledigt“.

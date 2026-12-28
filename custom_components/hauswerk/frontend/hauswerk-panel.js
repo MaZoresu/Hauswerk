@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.194";
+const VERSION = "2026.12.195";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -21048,6 +21048,10 @@ span.mc-chip { cursor:default; }
 :host([tablet]) .tg-item.dwp { display:flex; flex-direction:column; padding:12px 14px; }
 :host([tablet]) .tg-item.dwp > .dwp-fig { flex:1 1 0; min-height:190px; aspect-ratio:auto; max-width:none; width:100%; }
 :host([tablet]) .tg-item.dwp > .dwp-fig > .dwp-svg { height:100%; }
+/* Tablet: Einstellungs-Kacheln (Geschwindigkeit, Luftkanal, Druckplatte, Licht) kompakt, damit sie in 3 Rasterzeilen passen */
+:host([tablet]) .tg-item.dwp:has(> .dwp-ms) { padding:10px 12px; }
+:host([tablet]) .tg-item.dwp > .dwp-ms { gap:6px; margin-top:0; }
+:host([tablet]) .tg-item.dwp > .dwp-ms > .dwp-m { padding:4px 12px; min-height:46px; }
 :host([tablet]) .tg-item.dwp .dwp-t { width:auto; max-width:30%; padding:6px 9px; }
 :host([tablet]) .dwp-job { gap:10px; padding:0 2px 8px; margin-bottom:4px; }
 :host([tablet]) .dwp-job > img, :host([tablet]) .dwp-job > ha-icon { width:40px !important; height:40px !important; --mdc-icon-size:24px; border-radius:10px; }
