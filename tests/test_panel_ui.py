@@ -1878,7 +1878,7 @@ def test_therme(panel):
     p.wait(300)
     assert "Raumsoll an der Therme auf 22,0 °C stellen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
-    assert p.has(".bgraph svg") and p.has(".bcurve svg circle") and p.js(f"{EL}.shadowRoot.querySelectorAll('.bcurve path.bl').length") == 3
+    assert p.has(".tf .tf-svg") and p.has(".tf .tf-flame") and p.js(f"{EL}.shadowRoot.querySelectorAll('.tf .dwp-t').length") == 4 and p.has(".bcurve svg circle") and p.js(f"{EL}.shadowRoot.querySelectorAll('.bcurve path.bl').length") == 3
     p.js(f"() => {EL}._openPop('boiler')")
     p.wait()
     assert "Beispiel-Heizkurve" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
@@ -1892,8 +1892,8 @@ def test_therme(panel):
     assert "Vorlauf-Entwicklung: +4,6 K" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     assert "Wasserdruck niedrig" in p.js(f"{EL}.shadowRoot.querySelector('#main').innerText")
     # Werte in der Grafik antippen: Verlauf Tag/Monat/Jahr
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.bgraph rect.bhit').length") >= 5
-    p.js(f"() => {EL}.shadowRoot.querySelector('.bgraph rect.bhit[data-pop=\"bstat:flow\"]').dispatchEvent(new MouseEvent('click', {{ bubbles: true, composed: true }}))")
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.tf [data-pop^=\"bstat:\"]').length") >= 5
+    p.click('.tf .dwp-t[data-pop="bstat:flow"]')
     p.wait(500)
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert "Vorlauf · Heizkreis" in pop and "Heute" in pop and "Min" in pop and "Soll" in pop
@@ -5171,7 +5171,7 @@ def test_tablet_therme_zwei_seiten(tablet):
     p.view("boiler")
     p.wait(600)
     vis = lambda sel: p.js(f"(() => {{ const e = {EL}.shadowRoot.querySelector('#main {sel}'); return !!e && !e.closest('[hidden]') && e.getBoundingClientRect().height > 0; }})()")
-    assert vis(".mc-bp1 .bgraph") and not vis(".mc-bp2")
+    assert vis(".mc-bp1 .tf .tf-svg") and not vis(".mc-bp2")
     t1 = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-bp1').innerText")
     assert "Anlage jetzt" in t1 and "Wächter" in t1 and "Nächster Schritt" in t1 and "Befunde" not in t1
     # Wischen nach links → Seite 2

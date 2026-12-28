@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.187 – 28. Dezember 2026
+
+**Therme: Grafik im Hauswerk-Stil**
+- „Anlage jetzt“ zeigt eine gezeichnete Wandtherme: Anzeige mit der Vorlauftemperatur, Brennerfenster mit Flamme (flackert beim Heizen, blau bei Warmwasser), Druckanzeige und die fünf Anschlüsse (Vorlauf, Warmwasser, Gas, Kaltwasser, Rücklauf) – Vorlauf und Rücklauf fließen sichtbar, wenn sie heizt.
+- Werte an Linien: Therme (Zustand, Vorlauf-Soll), Vorlauf (Ist / Soll), Druck und Rücklauf mit Spreizung. Darunter Warmwasser und Fußbodenheizung. Jede Kachel öffnet wie bisher den Verlauf (Tag, Monat, Jahr).
+- Wie beim Drucker: Computer und Tablet mit Linien, Handy mit Kacheln unter der Therme.
+
 ## 2026.12.186 – 28. Dezember 2026
 
 **Putzwerk: Rausfahren ohne Wartezeit, wenn die Garage hängen bleibt**
