@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.193";
+const VERSION = "2026.12.194";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4112,11 +4112,14 @@ class HauswerkPanel extends HTMLElement {
     }
     const mt = this._status?.dienste?.tasks;
     if (mt) {
-      const due = mt.filter((t) => t.left != null && t.left <= 0);
-      const soon = mt.filter((t) => !due.includes(t) && ((t.left != null && t.left <= 14) || t.book));
-      const list = due.length ? due : soon;
-      mods.push({ tab: "maint", logo: "wartung", c: due.some((t) => t.left < -14) ? "var(--mc-err)" : due.length ? "var(--mc-warn)" : soon.length ? "#1D9E75" : "var(--mc-on)", name: "Wartung",
-        val: due.length ? `${due.length} fällig` : soon.length ? `${soon.length} bald` : "erledigt", sub: list.length ? list.slice(0, 2).map((t) => t.name).join(", ") : mt.length ? "alles erledigt" : "noch keine Aufgaben", on: due.length > 0 });
+      // Startseite: nur, was jetzt zu tun ist – fällige Aufgaben und offene Tickets; „bald“ steht nur unter Wartung
+      const due = mt.filter((t) => !t.ticket && t.left != null && t.left <= 0);
+      const tks = (this._status?.dienste?.tickets || []).filter((t) => t.status === "open" || t.status === "work");
+      const n = due.length + tks.length;
+      const names = [...tks.map((t) => t.title), ...due.map((t) => t.name)];
+      const late = due.some((t) => t.left < -14);
+      mods.push({ tab: "maint", logo: "wartung", c: late ? "var(--mc-err)" : n ? "var(--mc-warn)" : "var(--mc-on)", name: "Wartung",
+        val: n ? `${n} zu tun` : "erledigt", sub: n ? names.slice(0, 2).join(", ") : mt.length || tks.length ? "nichts zu tun" : "noch keine Aufgaben", on: n > 0 });
     }
     {
       this._calLoad?.();

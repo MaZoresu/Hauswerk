@@ -5305,3 +5305,20 @@ def test_tablet_raster(tablet):
     p.view("settings")
     p.wait(500)
     assert not p.js(f"{EL}.shadowRoot.querySelector('#main .tpages').classList.contains('tgrid')")
+
+
+def test_startseite_wartung_nur_zu_tun(panel):
+    """Wartungskachel auf der Startseite: nur fällige Aufgaben und offene Tickets, kein „bald“."""
+    p = panel
+    p.js(f"""(() => {{ const d = {EL}._status.dienste;
+      d.tasks = [{{id:'a', name:'Heizkörper entlüften: Büro', left:5}}, {{id:'b', name:'Rauchmelder testen', left:-2}}];
+      d.tickets = [{{id:'t1', title:'Integration gestört: QNAP', status:'open'}}, {{id:'t2', title:'Alt', status:'done'}}]; }})()""")
+    p.view("start")
+    p.wait()
+    t = p.js(f"{EL}.shadowRoot.querySelector('.mc-mod[data-tab=\"maint\"]').innerText")
+    assert "2 zu tun" in t and "QNAP" in t and "Rauchmelder" in t and "bald" not in t and "Büro" not in t, t
+    p.js(f"(() => {{ const d = {EL}._status.dienste; d.tasks = [{{id:'a', name:'X', left:5}}]; d.tickets = []; }})()")
+    p.view("maint"); p.view("start")
+    p.wait()
+    t = p.js(f"{EL}.shadowRoot.querySelector('.mc-mod[data-tab=\"maint\"]').innerText")
+    assert "erledigt" in t and "bald" not in t, t
