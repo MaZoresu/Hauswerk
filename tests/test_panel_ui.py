@@ -5286,7 +5286,12 @@ def test_tablet_raster(tablet):
         r = p.js(f"""(() => {{ const R = {EL}.shadowRoot; const box = R.querySelector('#main .tpages'); const bb = box.getBoundingClientRect();
           const out = [...R.querySelectorAll('#main .tg-item:not(.tg-off)')].filter((e) => e.getBoundingClientRect().bottom > bb.bottom + 2).length;
           return [box.classList.contains('tgrid'), box.scrollHeight - box.clientHeight, out]; }})()""")
-        assert r[0] and r[1] <= 1 and r[2] == 0, (v, r)
+        # Kachel-Seiten (Räume, Lüften, Rollläden, Licht) behalten ihr Kachel-Raster – Kopfkarte und Kachelreihen zählen nicht als Spalten
+        tile = v in ("overview", "shutters", "lights", "vent")
+        assert (not r[0] if tile else r[0]) and r[1] <= 1 and r[2] == 0, (v, r)
+        if tile:
+            assert not p.has("#main .tg-col12") and not p.has("#main .mc-hh.tg-item"), v
+            continue
         # alle Modulseiten im Raster: je Spalte höchstens 12 Zeilen, nichts darüber hinaus
         sp = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#main .tg-col12')].map((c) => [...c.children].filter((x) => x.style.gridRow && !x.classList.contains('tg-off')).reduce((a, x) => a + parseInt(x.style.gridRow.replace('span ', '')), 0) + (c.classList.contains('tg-hasmore') ? 1 : 0))")
         assert sp and all(n <= 12 for n in sp), (v, sp)

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.196";
+const VERSION = "2026.12.197";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2335,11 +2335,21 @@ class HauswerkPanel extends HTMLElement {
     // nebeneinander liegende Spalten erkennen (Grid oder Flex): gleiche Oberkante, verschiedene linke Kante
     const sideBySide = (c) => {
       const ch = [...c.children].filter((x) => !x.hidden && x.getBoundingClientRect().height > 0);
-      if (ch.length < 2 || !ch.every((x) => x.matches("div, section"))) return false;
+      if (ch.length < 2 || !ch.every((x) => x.matches("div, section")) || ch.some((x) => x.matches(".mc-tile"))) return false;  // Kachelreihen sind keine Spalten
       const r = ch.map((x) => x.getBoundingClientRect());
       return r.every((q) => Math.abs(q.top - r[0].top) < 6) && new Set(r.map((q) => Math.round(q.left))).size === r.length;
     };
     const multi = kids.find((c) => sideBySide(c) || (c.matches(".mc-bp") && [...c.children].length >= 2));
+    // Kachel-Seiten (Lichtwerk, Rollwerk, Räume): eigenes Kachel-Raster mit Seiten zum Wischen, nicht das 12-Zeilen-Raster
+    const tiles = (c) => c.matches(".mc-grid") && !!c.querySelector(":scope > .mc-tile");
+    if (!multi && kids.some(tiles)) {
+      box.classList.remove("tgrid");
+      page.classList.remove("tg", "tg-one", "tg-col", "tg-col12", "tg-hasmore");
+      page.style.height = "";
+      page.querySelectorAll(".tg-ov").forEach((o) => o.remove());
+      page.querySelectorAll(".tg-cols, .tg-fix, .tg-col, .tg-col12, .tg-item").forEach((e) => { e.classList.remove("tg-cols", "tg-fix", "tg-col", "tg-col12", "tg-item", "tg-off", "tg-cut", "tg-grow"); e.style.gridRow = ""; delete e.dataset.tgspan; });
+      return;
+    }
     let cols;
     if (multi) {
       multi.classList.add("tg-cols");
@@ -2381,7 +2391,15 @@ class HauswerkPanel extends HTMLElement {
         col.classList.add("tg-col");
         col.style.display = "flex";
         col.style.height = "auto";
+        col.style.gridTemplateRows = "";
         const items = [...col.children].filter((c) => !c.hidden && c.getBoundingClientRect().height > 0 && !c.matches(".tg-more, .tg-ov"));
+        // Kopfkarte und „Zu tun“-Zeile oben zählen nicht zum Raster: eigene Zeilen davor, die 12 Zeilen teilen sich den Rest
+        const heads = [];
+        while (items.length > 1 && items[0].matches(".mc-hh, .hstrip, .brief, .mc-net-seg")) heads.push(items.shift());
+        heads.forEach((c) => { delete c.dataset.tgspan; c.classList.remove("tg-item", "tg-off", "tg-cut", "tg-grow"); c.style.gridRow = ""; c.style.flex = "none"; });
+        const headH = heads.reduce((a, c) => a + c.getBoundingClientRect().height + GAP, 0);
+        const fullH = colH;
+        colH -= headH;
         items.forEach((c) => { delete c.dataset.tgspan; c.classList.add("tg-item"); c.classList.remove("tg-grow", "tg-cut", "tg-off"); c.style.gridRow = ""; c.style.flex = "none"; });
         const nat = items.map((c) => c.getBoundingClientRect().height);
         const rowH = (colH - GAP * (ROWS - 1)) / ROWS;
@@ -2412,9 +2430,10 @@ class HauswerkPanel extends HTMLElement {
           if (tgt != null) span[tgt] += free;
         }
         col.style.display = "";
-        col.style.height = col === page ? `${colH}px` : "";
+        col.style.height = col === page ? `${fullH}px` : "";
         col.classList.add("tg-col12");
         if (off.length) col.classList.add("tg-hasmore");
+        if (heads.length) col.style.gridTemplateRows = `repeat(${heads.length}, auto) ${off.length ? "repeat(11, minmax(0, 1fr)) auto" : "repeat(12, minmax(0, 1fr))"}`;
         vis.forEach((k) => { items[k].style.gridRow = `span ${span[k]}`; items[k].style.flex = ""; });
         // Einstellung „Raster anzeigen“: 12 Zeilen als Linien, Spaltennummer und belegte Zeilen je Karte
         if (this._tabletOpt("grid", "0") === "1") {
@@ -2426,7 +2445,9 @@ class HauswerkPanel extends HTMLElement {
           ov.setAttribute("aria-hidden", "true");
           ov.innerHTML = Array.from({ length: ROWS }, (_, i) => `<i><span>${i + 1}${i ? "" : ` · Spalte ${ci}/${nc} · ${used()}/${ROWS} belegt`}</span></i>`).join("");
           col.appendChild(ov);
-          ov.style.gridTemplateRows = getComputedStyle(col).gridTemplateRows;  // genau wie die Spalte (auch mit Zeile für „+N weitere“)
+          // genau wie die Spalte (auch mit Zeile für „+N weitere“), ohne die Kopfzeilen davor
+          ov.style.gridTemplateRows = getComputedStyle(col).gridTemplateRows.split(" ").slice(heads.length).join(" ");
+          if (heads.length) ov.style.top = `${heads[heads.length - 1].offsetTop + heads[heads.length - 1].offsetHeight + GAP}px`;
         }
       };
       if (multi) cols.forEach((col) => fit12(col, multi.clientHeight));
