@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.191 – 28. Dezember 2026
+
+**Tablet: Wachwerk im Raster 12 × 12**
+- Wachwerk teilt die Fläche in 3 Spalten × 12 gleich hohe Zeilen. Jede Karte belegt ganze Zeilen, die Kanten liegen über alle Spalten auf denselben Linien.
+- Ruhige Karten („Melder ok“, „Haus-Technik: alles läuft“, „Türen & Tore: alle zu“) belegen genau eine Zeile; kleine Karten wie die Alarmanlage bleiben ganz; lange Listen werden auf mindestens drei Zeilen gekürzt („Mehr“). Übriger Platz geht an Garten-Wache, Klingel bzw. die Liste „Heute“.
+- Passt eine Spalte nicht, stehen die hinteren Karten hinter „+N weitere“ in der letzten Zeile.
+
 ## 2026.12.190 – 28. Dezember 2026
 
 **Tablet: Raster für alle Modulseiten**

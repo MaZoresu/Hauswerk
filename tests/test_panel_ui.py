@@ -5290,6 +5290,9 @@ def test_tablet_raster(tablet):
     # Wachwerk: zu viele Karten → „Mehr“ bzw. „+N weitere“ öffnet die ganze Karte im Fenster
     p.view("security")
     p.wait(600)
+    # Raster 12 × 12: jede Karte belegt ganze Zeilen, je Spalte zusammen genau 12
+    spans = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#main .tg-col12')].map((c) => [...c.children].filter((x) => x.style.gridRow).reduce((a, x) => a + parseInt(x.style.gridRow.replace('span ', '')), 0) + (c.classList.contains('tg-hasmore') ? 1 : 0))")
+    assert spans and all(n == 12 for n in spans), spans
     assert p.has("#main .tg-more")
     p.click("#main .tg-more")
     p.wait(400)
