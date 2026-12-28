@@ -5322,3 +5322,23 @@ def test_startseite_wartung_nur_zu_tun(panel):
     p.wait()
     t = p.js(f"{EL}.shadowRoot.querySelector('.mc-mod[data-tab=\"maint\"]').innerText")
     assert "erledigt" in t and "bald" not in t, t
+
+
+def test_tablet_raster_anzeigen(tablet):
+    """Einstellung „Raster anzeigen“: Linien der 12 Zeilen und belegte Zeilen je Karte – ausschaltbar."""
+    p = tablet
+    p.view("print")
+    p.wait(600)
+    assert not p.has(".tg-ov") and not p.has(".tg-item[data-tgspan]")
+    p.js(f"{EL}._tabletSet('grid', '1')")
+    p.view("start"); p.view("print")
+    p.wait(600)
+    n = p.js(f"{EL}.shadowRoot.querySelectorAll('.tg-col12 > .tg-ov').length")
+    assert n >= 2, n
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.tg-ov')[0].children.length") == 12
+    lab = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.tg-item[data-tgspan]')].map((e) => e.dataset.tgspan)")
+    assert any("12 Zeilen" in x for x in lab), lab
+    p.js(f"{EL}._tabletSet('grid', '0')")
+    p.view("start"); p.view("print")
+    p.wait(600)
+    assert not p.has(".tg-ov") and not p.has(".tg-item[data-tgspan]")

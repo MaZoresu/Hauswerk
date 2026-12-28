@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.196 – 28. Dezember 2026
+
+- Tablet: Neue Einstellung „Raster anzeigen“ (Einstellungen › Darstellung › Tabletmodus). Sie zeigt auf jeder Modulseite die 12 Zeilen je Spalte als Linien, die Spaltennummer mit belegten Zeilen und auf jeder Karte, welche Zeilen sie belegt („Z. 4–9 · 6 Zeilen“). Zum Ausblenden wieder ausschalten; gilt nur auf diesem Gerät.
+
 ## 2026.12.195 – 28. Dezember 2026
 
 - Druckwerk (Tablet): Die Kacheln Geschwindigkeit, Luftkanal, Druckplatte und Druckraumlicht sind kompakter und belegen nur noch 3 statt 4 Rasterzeilen. Die frei gewordene Zeile bekommt die Kamera.

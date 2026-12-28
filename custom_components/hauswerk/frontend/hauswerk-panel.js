@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.195";
+const VERSION = "2026.12.196";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2281,6 +2281,8 @@ class HauswerkPanel extends HTMLElement {
         <button class="seg ${this._tabletOpt("lock", "0") === "1" ? "on" : ""}" data-action="tablet-opt" data-k="lock" data-v="${this._tabletOpt("lock", "0") === "1" ? "0" : "1"}">${this._tabletOpt("lock", "0") === "1" ? "An" : "Aus"}</button></label>
       <label class="check"><span><b>Seitenleiste von Home Assistant ausblenden</b><small>Mehr Platz für Hauswerk. Über ☰ oben links lässt sie sich jederzeit kurz öffnen; ohne Tabletmodus kommt sie wie vorher zurück.</small></span>
         <button class="seg ${this._tabletOpt("sidebar", "1") === "1" ? "on" : ""}" data-action="tablet-opt" data-k="sidebar" data-v="${this._tabletOpt("sidebar", "1") === "1" ? "0" : "1"}">${this._tabletOpt("sidebar", "1") === "1" ? "An" : "Aus"}</button></label>
+      <label class="check"><span><b>Raster anzeigen</b><small>Zum Prüfen: zeigt auf jeder Modulseite die 12 Zeilen je Spalte und auf jeder Karte, welche Zeilen sie belegt. Zum Ausblenden wieder ausschalten.</small></span>
+        <button class="seg ${this._tabletOpt("grid", "0") === "1" ? "on" : ""}" data-action="tablet-opt" data-k="grid" data-v="${this._tabletOpt("grid", "0") === "1" ? "0" : "1"}">${this._tabletOpt("grid", "0") === "1" ? "An" : "Aus"}</button></label>
       ${window.fully ? `<label class="check"><span><b>Fully: Display mit abdunkeln</b><small>Senkt die Helligkeit über Fully, solange der Bildschirmschoner läuft.</small></span>
         <button class="seg ${fully ? "on" : ""}" data-action="tablet-opt" data-k="fully" data-v="${fully ? "0" : "1"}">${fully ? "An" : "Aus"}</button></label>` : ""}
       ${this._tabClockBox()}
@@ -2375,11 +2377,12 @@ class HauswerkPanel extends HTMLElement {
       const fit12 = (col, colH) => {
         // natürliche Höhen messen: Spalte vorübergehend als einfache Liste (nicht als Raster)
         col.classList.remove("tg-col12", "tg-hasmore");
+        col.querySelectorAll(":scope > .tg-ov").forEach((o) => o.remove());
         col.classList.add("tg-col");
         col.style.display = "flex";
         col.style.height = "auto";
-        const items = [...col.children].filter((c) => !c.hidden && c.getBoundingClientRect().height > 0 && !c.matches(".tg-more"));
-        items.forEach((c) => { c.classList.add("tg-item"); c.classList.remove("tg-grow", "tg-cut", "tg-off"); c.style.gridRow = ""; c.style.flex = "none"; });
+        const items = [...col.children].filter((c) => !c.hidden && c.getBoundingClientRect().height > 0 && !c.matches(".tg-more, .tg-ov"));
+        items.forEach((c) => { delete c.dataset.tgspan; c.classList.add("tg-item"); c.classList.remove("tg-grow", "tg-cut", "tg-off"); c.style.gridRow = ""; c.style.flex = "none"; });
         const nat = items.map((c) => c.getBoundingClientRect().height);
         const rowH = (colH - GAP * (ROWS - 1)) / ROWS;
         const fixed = (c) => c.matches(".mc-hh, .brief, .mc-net-seg, .mc-sec, .mc-lw-sec");
@@ -2413,6 +2416,18 @@ class HauswerkPanel extends HTMLElement {
         col.classList.add("tg-col12");
         if (off.length) col.classList.add("tg-hasmore");
         vis.forEach((k) => { items[k].style.gridRow = `span ${span[k]}`; items[k].style.flex = ""; });
+        // Einstellung „Raster anzeigen“: 12 Zeilen als Linien, Spaltennummer und belegte Zeilen je Karte
+        if (this._tabletOpt("grid", "0") === "1") {
+          const ci = (multi ? cols.indexOf(col) : 0) + 1, nc = multi ? cols.length : 1;
+          let r = 0;
+          vis.forEach((k) => { items[k].dataset.tgspan = `Z. ${r + 1}${span[k] > 1 ? `–${r + span[k]}` : ""} · ${span[k]} ${span[k] === 1 ? "Zeile" : "Zeilen"}`; r += span[k]; });
+          const ov = document.createElement("div");
+          ov.className = "tg-ov";
+          ov.setAttribute("aria-hidden", "true");
+          ov.innerHTML = Array.from({ length: ROWS }, (_, i) => `<i><span>${i + 1}${i ? "" : ` · Spalte ${ci}/${nc} · ${used()}/${ROWS} belegt`}</span></i>`).join("");
+          col.appendChild(ov);
+          ov.style.gridTemplateRows = getComputedStyle(col).gridTemplateRows;  // genau wie die Spalte (auch mit Zeile für „+N weitere“)
+        }
       };
       if (multi) cols.forEach((col) => fit12(col, multi.clientHeight));
       else fit12(page, Math.floor(H / z) - 2);
@@ -20096,7 +20111,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         if (el.dataset.k === "theme") this._applyLook(this._pop?.id === "look" ? this._settings : null);
         this._lastAct = Date.now();
         if (this._pop) this._renderPop();
-        if (["tview", "tstart"].includes(el.dataset.k)) { this._touched = false; this._renderMain(); }
+        if (["tview", "tstart", "grid"].includes(el.dataset.k)) { this._touched = false; this._renderMain(); }
         break;
       case "saver-test":
         this._closePopQuiet();
@@ -23344,6 +23359,13 @@ button:active, .mc-tile:active, [role="button"]:active { transform:scale(.97); f
   .si { padding:0 6px; }
 }
 /* ---------- Tabletmodus ---------- */
+/* Einstellung „Raster anzeigen“: Linien der 12 Zeilen und belegte Zeilen je Karte */
+:host([tablet]) .tg-col12 { position:relative; }
+:host([tablet]) .tg-ov { position:absolute; inset:0; display:grid; grid-template-rows:repeat(12, minmax(0, 1fr)); gap:8px; pointer-events:none; z-index:5; }
+:host([tablet]) .tg-ov > i { border:1px dashed rgba(244, 114, 182, .75); border-radius:6px; background:rgba(244, 114, 182, .06); position:relative; }
+:host([tablet]) .tg-ov > i > span { position:absolute; left:4px; top:2px; font:700 10px/1 system-ui, sans-serif; font-style:normal; color:#f472b6; white-space:nowrap; }
+:host([tablet]) .tg-col12 > .tg-item[data-tgspan] { outline:2px solid rgba(56, 189, 248, .8); outline-offset:-2px; position:relative; }
+:host([tablet]) .tg-col12 > .tg-item[data-tgspan]::after { content:attr(data-tgspan); position:absolute; right:6px; bottom:6px; z-index:6; padding:2px 7px; border-radius:999px; background:#0ea5e9; color:#fff; font:700 11px/1.4 system-ui, sans-serif; pointer-events:none; left:auto; top:auto; height:auto; width:auto; }
 :host([tablet]) { height:100vh; height:100dvh; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 /* als Dashboard (Strategie custom:hauswerk): unter der Kopfleiste von Home Assistant */
 :host([embedded]) { min-height:calc(100vh - var(--header-height, 56px)); }
