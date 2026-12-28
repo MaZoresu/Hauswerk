@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.192";
+const VERSION = "2026.12.193";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -21041,9 +21041,22 @@ span.mc-chip { cursor:default; }
 .dwp-bar { display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--muted) 22%, transparent); margin-top:6px; overflow:hidden; }
 .dwp-bar > i { display:block; height:100%; border-radius:3px; transition:width .6s; }
 .dwp-ms .dwp-m { min-height:52px; }
-:host([tablet]) .dwp-fig { max-width:480px; }
+/* Tablet: Drucker-Karte füllt ihre Rasterzeilen – Kopf und AMS kompakt, die Zeichnung nimmt die restliche Höhe */
+:host([tablet]) .tg-item.dwp { display:flex; flex-direction:column; padding:12px 14px; }
+:host([tablet]) .tg-item.dwp > .dwp-fig { flex:1 1 0; min-height:190px; aspect-ratio:auto; max-width:none; width:100%; }
+:host([tablet]) .tg-item.dwp > .dwp-fig > .dwp-svg { height:100%; }
+:host([tablet]) .tg-item.dwp .dwp-t { width:auto; max-width:30%; padding:6px 9px; }
+:host([tablet]) .dwp-job { gap:10px; padding:0 2px 8px; margin-bottom:4px; }
+:host([tablet]) .dwp-job > img, :host([tablet]) .dwp-job > ha-icon { width:40px !important; height:40px !important; --mdc-icon-size:24px; border-radius:10px; }
+:host([tablet]) .dwp-job b { font-size:20px; }
+:host([tablet]) .dwp-job em + em { display:none; }
+:host([tablet]) .dwp-job small { font-size:12px; }
 :host([tablet]) .dwp-ms { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-:host([tablet]) .dwp-ams { margin-top:6px; padding:8px 10px; } :host([tablet]) .dwp-sl svg { width:38px; height:38px; }
+:host([tablet]) .dwp-ams { margin-top:6px; padding:6px 10px; flex:none; }
+:host([tablet]) .dwp-sls { margin-top:4px; gap:6px; }
+:host([tablet]) .dwp-sl { flex-direction:row; justify-content:center; gap:6px; padding:4px 6px; }
+:host([tablet]) .dwp-sl svg { width:30px; height:30px; flex:none; }
+:host([tablet]) .dwp-sl > em { order:-1; }
 :host([tablet]) .dwp-job { padding-bottom:8px; } :host([tablet]) .dwp-job > img, :host([tablet]) .dwp-job > ha-icon { width:52px; height:52px; }
 :host([tablet]) .mc-dw-cam .mc-dw-pic { max-height:150px; overflow:hidden; } :host([tablet]) .mc-dw-cam .mc-dw-pic img { max-height:150px; width:100%; object-fit:cover; }
 .dwp-fig { position:relative; width:100%; max-width:640px; margin:0 auto; aspect-ratio:640 / 330; }
