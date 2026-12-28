@@ -85,6 +85,7 @@ PARTS = {
     "usage": r"^sensor\..*_(gesamtnutzung|total_usage)$",
     "speed": r"^sensor\..*_(geschwindigkeitsprofil|speed_profile)$",
     "plate": r"^sensor\..*_(druckbett_typ|plate_type)$",
+    "airduct": r"^sensor\..*_(luftkanalmodus|air_duct_mode|airduct_mode)$",
     "nozzle_d": r"^sensor\..*_(dusengrosse|nozzle_size)$",
     "nozzle_type": r"^sensor\..*_(dusentyp|nozzle_type)$",
     "wifi": r"^sensor\..*_(wi_fi_signal\w*|wifi_signal\w*)$",

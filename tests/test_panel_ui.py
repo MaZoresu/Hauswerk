@@ -3367,9 +3367,12 @@ def test_druckwerk_seiten_und_einstellungen(panel):
     p.view("print")
     p.wait()
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("Druckt · 64 %", "Gridfinity Base", "Schicht 12/15", "Temperaturen", "Düse", "Ziel 220 °C", "Steckdose", "aus nach dem Druck", "Strom bisher", "Pause und Abbrechen: in der Bambu-App"):
+    for w in ("Druckt · 64 %", "Gridfinity Base", "Schicht 12 / 15", "Düse", "220 °C", "Druckbett", "Druckraum", "Aktives Filament", "AMS 1", "Geschwindigkeit", "Standard",
+              "Luftkanal", "Kühlen", "Steckdose", "aus nach dem Druck", "Strom bisher", "Pause und Abbrechen: in der Bambu-App"):
         assert w in page, (w, page)
-    assert p.has(".mc-dw-ring")
+    # gezeichneter Drucker mit Linien zu den Werten, AMS-Spulen, aktives Fach hervorgehoben
+    assert p.has(".dwp .dwp-svg .dwp-head.run") and p.js(f"{EL}.shadowRoot.querySelectorAll('.dwp .dwp-t').length") == 4
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.dwp .dwp-sl').length") == 4 and p.has(".dwp .dwp-sl.on")
     assert p.js(f"[...{EL}.shadowRoot.querySelectorAll('.hnav')].map((b) => b.innerText.trim()).join('|')").startswith("Drucker")
     p.click('.mc-hh [data-action="dw-cmd"][data-v="light"]')
     p.wait(200)
@@ -5068,7 +5071,7 @@ def test_tablet_ansichten_abgestimmt(tablet):
     p.js(f"{EL}._closePop()")
     p.view("print")
     p.wait(500)
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-ww3.mc-cols > .mc-col').length") == 3 and p.has(".mc-dw-cam")
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-ww3.mc-cols > .mc-col').length") == 2 and p.has(".mc-dw-cam") and p.has(".dwp .dwp-fig")
     p.view("maint")
     p.wait(500)
     assert p.has(".mc-mt2.mc-mt3")

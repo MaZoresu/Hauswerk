@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.185 – 28. Dezember 2026
+
+**Druckwerk: Drucker-Ansicht im Hauswerk-Stil**
+- Neue Ansicht unter Druckwerk › Drucker: ein gezeichneter Drucker mit AMS obendrauf. Die Spulen haben ihre echte Farbe, das aktive Fach ist hervorgehoben, der Druckraum leuchtet bei eingeschaltetem Licht, der Druckkopf fährt während des Drucks, das Objekt wächst mit dem Fortschritt und das Bett glüht, wenn es heiß ist.
+- Werte an Linien: Düse, Druckraum, aktives Filament und Druckbett (Ist / Ziel). Oben der Auftrag mit Vorschaubild, Prozent, Balken, Schicht, Restzeit, Fertigzeit, Gewicht und Strom bisher.
+- Darunter das AMS: je Fach eine Spule mit Farbe und Restmenge, Luftfeuchte und Temperatur. Daneben Kacheln für Geschwindigkeit, Luftkanal, Druckplatte und Druckraumlicht (zum Schalten).
+- Tablet: Drucker links, Kacheln, Kamera und Steckdose rechts – ohne Scrollen; Druckstunden und Düse stehen dort unter Verlauf. Handy: Drucker oben, Werte als Kacheln darunter.
+
 ## 2026.12.184 – 27. Dezember 2026
 
 **ⓘ wieder in Heizwerk**

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.184";
+const VERSION = "2026.12.185";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -10822,7 +10822,7 @@ class HauswerkPanel extends HTMLElement {
     const info = `<section class="card mc-card"><div class="mc-ch"><span>${esc(ds.name)}</span><small>${esc(ds.online === false ? "offline" : "online")}</small></div>
       ${kv("Druckstunden gesamt", ds.usage_h != null ? `${fmt(ds.usage_h, 0)} Std.` : "")}${kv("Düse", [this._hass.states[v.P.nozzle_d]?.state ? `${this._hass.states[v.P.nozzle_d].state} mm` : "", ({ hardened_steel: "Stahl gehärtet", stainless_steel: "Edelstahl", brass: "Messing" })[this._hass.states[v.P.nozzle_type]?.state] || ""].filter(Boolean).join(" · "))}
       ${kv("Druckplatte", esc(this._hass.states[v.P.plate]?.state && this._hass.states[v.P.plate].state !== "unknown" ? this._hass.states[v.P.plate].state : ""))}
-      ${!ds.control ? `<p class="muted small">Pause und Abbrechen: in der Bambu-App (ⓘ).</p>` : ""}</section>`;
+      ${!ds.control ? `<p class="muted small">Pause und Abbrechen: in der Bambu-App.</p>` : ""}</section>`;
     const wide = T || (this.clientWidth || window.innerWidth) >= 900;
     // breit: links AMS, rechts Bald leer, Spulen, Lager – alles ohne Scrollen sichtbar
     const [amsL, amsR] = part === "ams" && wide ? this._dwAms(ds, true) : [this._dwAms(ds), ""];
@@ -10833,9 +10833,87 @@ class HauswerkPanel extends HTMLElement {
     const evs = [...(ds.events || [])].reverse().slice(0, 30).map((e) => ({ ...e, ic: "mdi:printer-3d", c: "var(--mc-print)" }));
     const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div>${this._tl(evs, hm2, 8)}</section>` : "";
     const wide3 = T && (this.clientWidth || window.innerWidth) > 1100;
-    const parts = { live: wide3 && cam ? [[job], [cam], [temps, plug, info]] : [[job, cam], [temps, plug, info]], ams: [[ams], [amsR]], hist: [[hist], [maint, evC]] }[part] || [[job], [temps]];
+    const prn = this._dwPrinter(ds, v, C, eta, restTxt);
+    const job2 = v.active ? "" : job; // läuft ein Druck, steht der Auftrag oben in der Drucker-Ansicht
+    // Tablet: Gerätedaten (Druckstunden, Düse) unter Verlauf, damit die Drucker-Seite ohne Scrollen passt
+    const parts = { live: [[prn.card], T ? [prn.minis, cam, job2, plug] : [prn.minis, cam, job2, plug, info]], ams: [[ams], [amsR]], hist: [[hist], T ? [maint, info, evC] : [maint, evC]] }[part] || [[prn.card], [temps]];
     if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2">${parts.filter((c) => c.some(Boolean)).map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
     return `<div class="mc-page">${head}${parts.flat().filter(Boolean).join("")}</div>`;
+  }
+
+  /** Drucker-Ansicht im Hauswerk-Stil: gezeichneter Drucker mit AMS, Werte an Linien, darunter AMS-Spulen und Kurzkacheln. */
+  _dwPrinter(ds, v, C, eta, restTxt) {
+    const st = (k) => { const e = v.P[k]; const x = e ? this._hass.states[e]?.state : null; return x && !["unknown", "unavailable", ""].includes(x) ? x : null; };
+    const units = ds.ams || [];
+    const slots = units.flatMap((u) => u.slots || []);
+    const act = slots.find((x) => x.active);
+    const run = v.active && v.status === "running";
+    const prog = Math.max(0, Math.min(100, Number(v.progress) || 0));
+    const fil = act?.color || "#38bdf8";
+    const lightOn = !!v.light;
+    const bedHot = (v.t.bed ?? 0) >= 40;
+    // Zeichnung (viewBox 300 × 330): AMS oben, Gehäuse mit Glasfront, Druckkopf, Bett, wachsendes Objekt
+    const sx = [96, 132, 168, 204];
+    const ams4 = sx.map((x, i) => { const sl = (units[0]?.slots || [])[i]; const col = sl && !sl.empty ? sl.color || "#888" : "transparent";
+      return `<circle cx="${x}" cy="40" r="14" fill="${col}" stroke="${sl?.active ? "#fff" : "rgba(255,255,255,.18)"}" stroke-width="${sl?.active ? 2.5 : 1}" ${sl && sl.empty ? 'stroke-dasharray="3 3"' : ""}/><circle cx="${x}" cy="40" r="5" fill="#1b222c"/>`; }).join("");
+    const objH = Math.round(44 * prog / 100);
+    const fig = `<svg class="dwp-svg" viewBox="0 0 300 330" aria-hidden="true">
+      <defs>
+        <linearGradient id="dwpBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4452"/><stop offset="1" stop-color="#1c232d"/></linearGradient>
+        <linearGradient id="dwpAms" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5563"/><stop offset="1" stop-color="#2a313c"/></linearGradient>
+        <radialGradient id="dwpGlow" cx=".5" cy=".25" r=".9"><stop offset="0" stop-color="${lightOn ? "#fff7e0" : "#2a3340"}" stop-opacity="${lightOn ? ".55" : ".9"}"/><stop offset="1" stop-color="#0f141b" stop-opacity=".95"/></radialGradient>
+      </defs>
+      <ellipse cx="150" cy="318" rx="112" ry="9" fill="#000" opacity=".25"/>
+      <rect x="62" y="12" width="176" height="56" rx="10" fill="url(#dwpAms)" stroke="rgba(255,255,255,.08)"/>
+      <rect x="70" y="20" width="160" height="40" rx="6" fill="#151b23" opacity=".85"/>
+      ${ams4}
+      <rect x="48" y="70" width="204" height="238" rx="14" fill="url(#dwpBody)" stroke="rgba(255,255,255,.08)"/>
+      <rect x="64" y="86" width="172" height="176" rx="8" fill="url(#dwpGlow)" stroke="rgba(255,255,255,.12)"/>
+      <line x1="70" y1="118" x2="230" y2="118" stroke="#9ca3af" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+      <g class="dwp-head ${run ? "run" : ""}"><rect x="138" y="106" width="24" height="22" rx="4" fill="#e5e7eb"/><rect x="141" y="109" width="18" height="6" rx="2" fill="${fil}"/><path d="M146 128 h8 l-4 6 z" fill="#f59e0b"/></g>
+      ${objH > 0 ? `<rect x="125" y="${232 - objH}" width="50" height="${objH}" rx="3" fill="${fil}" stroke="rgba(255,255,255,.4)"/>` : ""}
+      <rect x="80" y="232" width="140" height="7" rx="2" fill="${bedHot ? "#f97316" : "#6b7280"}" opacity="${bedHot ? ".9" : ".8"}"/>
+      <rect x="92" y="239" width="116" height="16" fill="#111827" opacity=".6"/>
+      ${lightOn ? `<rect x="70" y="90" width="160" height="3" rx="1.5" fill="#fff7e0" opacity=".9"/>` : ""}
+      <rect x="64" y="272" width="172" height="26" rx="6" fill="#141a22" opacity=".7"/>
+      <rect x="74" y="278" width="34" height="14" rx="3" fill="${C}" opacity=".85"/>
+      <circle cx="222" cy="285" r="4" fill="${v.active ? "#22c55e" : "#6b7280"}"/>
+      <g class="dwp-ld" fill="none" stroke="rgba(148,163,184,.55)" stroke-width="1.2">
+        <polyline points="138,117 100,117 86,90 0,90"/><circle cx="138" cy="117" r="2.5" fill="#94a3b8"/>
+        <polyline points="150,170 92,210 0,210"/><circle cx="150" cy="170" r="2.5" fill="#94a3b8"/>
+        ${act ? `<polyline points="${sx[(act.no || 1) - 1] || 168},26 ${sx[(act.no || 1) - 1] || 168},6 256,6 270,90 300,90"/><circle cx="${sx[(act.no || 1) - 1] || 168}" cy="26" r="2.5" fill="#94a3b8"/>` : ""}
+        <polyline points="200,235 236,210 300,210"/><circle cx="200" cy="235" r="2.5" fill="#94a3b8"/>
+      </g></svg>`;
+    const tile = (pos, icon, label, val, sub = "", col = "") => `<div class="dwp-t ${pos}"><ha-icon icon="${icon}" ${col ? `style="color:${col}"` : ""}></ha-icon><span><small>${esc(label)}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ""}</span></div>`;
+    const tv = (cur, tgt) => (cur == null ? "–" : `${fmt(cur, 0)} °C${tgt ? `<i> / ${fmt(tgt, 0)} °C</i>` : ""}`);
+    const tiles = tile("tl", "mdi:printer-3d-nozzle-heat-outline", "Düse", tv(v.t.nozzle, v.t.nozzle_t), "", (v.t.nozzle ?? 0) >= 170 ? "#f97316" : "")
+      + tile("bl", "mdi:thermometer", "Druckraum", tv(v.t.chamber, null))
+      + tile("tr", "mdi:printer-3d-nozzle", "Aktives Filament", act ? `<i class="sp" style="--fc:${esc(act.color || "#888")}"></i>${esc(String(act.no))} · ${esc(act.type || "–")}` : "–", act?.name && act.name !== act.type ? esc(act.name) : "")
+      + tile("br", "mdi:radiator", "Druckbett", tv(v.t.bed, v.t.bed_t), "", bedHot ? "#f97316" : "");
+    // Kopf: Auftrag mit Vorschau, Prozent, Balken
+    const hm = (t) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const job = v.active
+      ? `<div class="dwp-job">${v.cover ? `<img src="${esc(v.cover)}" alt="" loading="lazy">` : `<ha-icon icon="mdi:cube-outline"></ha-icon>`}<span class="grow"><small>${esc(v.task || "Druck")}</small><b style="color:${C}">${fmt(prog, 0)} %</b>
+          <i class="dwp-bar"><i style="width:${prog}%;background:${C}"></i></i><em>${esc([v.layers ? `Schicht ${fmt(v.layer, 0)} / ${fmt(v.layers, 0)}` : "", restTxt, eta ? `fertig ${hm(eta)}` : ""].filter(Boolean).join(" · "))}</em>
+          ${ds.run || ds.weight ? `<em>${esc([ds.weight ? `${fmt(ds.weight, 1)} g` : "", ds.run ? `Strom bisher ${fmt(ds.run.kwh, 2)} kWh${ds.run.cost ? ` · ${fmt(ds.run.cost, 2)} €` : ""}` : ""].filter(Boolean).join(" · "))}</em>` : ""}</span></div>`
+      : "";
+    // AMS-Spulen
+    const ring = (sl) => { const r = 17, c = 2 * Math.PI * r, rem = sl.remain == null ? 100 : Math.max(0, Math.min(100, sl.remain));
+      return `<div class="dwp-sl ${sl.active ? "on" : ""} ${sl.empty ? "empty" : ""}" title="${esc(sl.name || "")}"><em>${esc(String(sl.no))}</em>
+        <svg viewBox="0 0 44 44">${sl.empty ? `<circle cx="22" cy="22" r="${r}" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="4 4"/>`
+          : `<circle cx="22" cy="22" r="${r}" fill="none" stroke="rgba(148,163,184,.25)" stroke-width="7"/><circle cx="22" cy="22" r="${r}" fill="none" stroke="${esc(sl.color || "#888")}" stroke-width="7" stroke-dasharray="${(c * rem / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 22 22)"/><circle cx="22" cy="22" r="6" fill="#1b222c" stroke="rgba(255,255,255,.15)"/>`}</svg>
+        <small>${sl.empty ? "leer" : `${esc(sl.type || "–")}${sl.remain != null ? ` · ${fmt(sl.remain, 0)} %` : ""}`}</small></div>`; };
+    const ams = units.map((u) => `<div class="dwp-ams"><div class="dwp-ah"><ha-icon icon="mdi:tray-full"></ha-icon><b>AMS ${esc(u.no)}</b><span class="grow"></span>${u.humidity != null ? `<span class="dwp-hum ${u.level === "wet" ? "bad" : u.level === "soon" ? "mid" : ""}"><ha-icon icon="mdi:water-outline"></ha-icon>${fmt(u.humidity, 0)} %</span>` : ""}${u.temp != null ? `<span class="muted">${fmt(u.temp, 0)} °C</span>` : ""}</div>
+      <div class="dwp-sls">${(u.slots || []).map(ring).join("")}</div></div>`).join("");
+    // Kurzkacheln
+    const SPEED = { silent: "Leise", standard: "Standard", sport: "Sport", ludicrous: "Turbo" }, DUCT = { cooling: "Kühlen", heating: "Heizen" };
+    const sp = st("speed"), du = st("airduct"), pl = st("plate");
+    const mini = (icon, label, val, act2 = "") => `<div class="dwp-m" ${act2}><ha-icon icon="${icon}"></ha-icon><span><small>${esc(label)}</small><b>${val}</b></span></div>`;
+    const minis = [sp ? mini("mdi:speedometer", "Geschwindigkeit", esc(SPEED[sp] || sp)) : "", du ? mini("mdi:fan", "Luftkanal", esc(DUCT[du] || du)) : "",
+      pl ? mini("mdi:layers-outline", "Druckplatte", esc(pl.replace(/ Plate$/, "").replace("Textured PEI", "PEI strukturiert").replace("Smooth PEI", "PEI glatt"))) : "",
+      v.light != null ? `<button class="dwp-m ${lightOn ? "on" : ""}" data-action="dw-cmd" data-v="light"><ha-icon icon="${lightOn ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-outline"}"></ha-icon><span><small>Druckraumlicht</small><b>${lightOn ? "An" : "Aus"}</b></span><i class="dwp-sw ${lightOn ? "on" : ""}"></i></button>` : ""].filter(Boolean).join("");
+    return { card: `<section class="card mc-card dwp" style="--c:${C}">${job}<div class="dwp-fig">${fig}${tiles}</div>${ams}</section>`,
+      minis: minis ? `<section class="card mc-card dwp" style="--c:${C}"><div class="dwp-ms">${minis}</div></section>` : "" };
   }
 
   _dwDur(min) {
@@ -20720,6 +20798,55 @@ span.mc-chip { cursor:default; }
 .bnext .bn-main small { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
 .bnext .bn-btns { display:flex; align-items:center; gap:12px; margin-top:12px; }
 .bf-d { margin:0 0 10px; line-height:1.5; }
+.dwp { padding:16px; }
+.dwp-job { display:flex; align-items:center; gap:14px; padding:4px 2px 12px; border-bottom:1px solid var(--line); margin-bottom:8px; }
+.dwp-job > img, .dwp-job > ha-icon { width:64px; height:64px; border-radius:12px; object-fit:cover; background:color-mix(in srgb, var(--c) 12%, transparent); flex:none; --mdc-icon-size:34px; display:grid; place-items:center; color:var(--c); }
+.dwp-job small { display:block; color:var(--muted); font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dwp-job b { display:block; font-size:26px; line-height:1.1; font-variant-numeric:tabular-nums; }
+.dwp-job em { display:block; font-style:normal; color:var(--muted); font-size:12px; margin-top:4px; }
+.dwp-bar { display:block; height:6px; border-radius:3px; background:color-mix(in srgb, var(--muted) 22%, transparent); margin-top:6px; overflow:hidden; }
+.dwp-bar > i { display:block; height:100%; border-radius:3px; transition:width .6s; }
+.dwp-ms .dwp-m { min-height:52px; }
+:host([tablet]) .dwp-fig { max-width:480px; }
+:host([tablet]) .dwp-ms { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+:host([tablet]) .dwp-ams { margin-top:6px; padding:8px 10px; } :host([tablet]) .dwp-sl svg { width:38px; height:38px; }
+:host([tablet]) .dwp-job { padding-bottom:8px; } :host([tablet]) .dwp-job > img, :host([tablet]) .dwp-job > ha-icon { width:52px; height:52px; }
+:host([tablet]) .mc-dw-cam .mc-dw-pic { max-height:150px; overflow:hidden; } :host([tablet]) .mc-dw-cam .mc-dw-pic img { max-height:150px; width:100%; object-fit:cover; }
+.dwp-fig { position:relative; width:100%; max-width:640px; margin:0 auto; aspect-ratio:640 / 330; }
+.dwp-svg { position:absolute; left:50%; top:0; height:100%; transform:translateX(-50%); overflow:visible; }
+.dwp-svg .dwp-ld polyline { vector-effect:non-scaling-stroke; }
+.dwp-t { position:absolute; width:27%; display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:12px; background:var(--card); border:1px solid var(--line); box-shadow:0 2px 8px rgba(0,0,0,.08); box-sizing:border-box; }
+.dwp-t.tl { left:0; top:27%; transform:translateY(-50%); } .dwp-t.bl { left:0; top:64%; transform:translateY(-50%); }
+.dwp-t.tr { right:0; top:27%; transform:translateY(-50%); } .dwp-t.br { right:0; top:64%; transform:translateY(-50%); }
+.dwp-t ha-icon { --mdc-icon-size:20px; color:var(--muted); flex:none; }
+.dwp-t span { min-width:0; } .dwp-t small { display:block; font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dwp-t b { display:flex; align-items:center; gap:5px; font-size:15px; white-space:nowrap; font-variant-numeric:tabular-nums; } .dwp-t b i { font-style:normal; font-weight:500; font-size:11px; color:var(--muted); }
+.dwp-t em { display:block; font-style:normal; font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dwp-t .sp { width:12px; height:12px; }
+.dwp-head.run { animation:dwpMove 3.2s ease-in-out infinite alternate; }
+@keyframes dwpMove { from { transform:translateX(-46px); } to { transform:translateX(46px); } }
+@media (prefers-reduced-motion: reduce) { .dwp-head.run { animation:none; } }
+.dwp-ams { margin-top:10px; padding:10px 12px; border-radius:14px; border:1px solid var(--line); }
+.dwp-ah { display:flex; align-items:center; gap:8px; font-size:13px; } .dwp-ah ha-icon { --mdc-icon-size:18px; color:var(--muted); }
+.dwp-hum { display:inline-flex; align-items:center; gap:3px; font-weight:600; color:var(--mc-on); } .dwp-hum.mid { color:var(--mc-warn); } .dwp-hum.bad { color:var(--mc-err); } .dwp-hum ha-icon { --mdc-icon-size:15px; color:inherit; }
+.dwp-sls { display:grid; grid-template-columns:repeat(auto-fit, minmax(64px, 1fr)); gap:8px; margin-top:8px; }
+.dwp-sl { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 4px; border-radius:12px; border:1px solid var(--line); position:relative; }
+.dwp-sl.on { border-color:var(--c); box-shadow:0 0 0 1px var(--c) inset; }
+.dwp-sl > em { font-style:normal; font-size:11px; font-weight:700; color:var(--muted); } .dwp-sl.on > em { color:var(--c); }
+.dwp-sl svg { width:46px; height:46px; } .dwp-sl small { font-size:11px; color:var(--muted); white-space:nowrap; }
+.dwp-ms { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-top:10px; }
+.dwp-m { all:unset; box-sizing:border-box; display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; border:1px solid var(--line); }
+button.dwp-m { cursor:pointer; } .dwp-m ha-icon { --mdc-icon-size:20px; color:var(--muted); flex:none; } .dwp-m.on ha-icon { color:#f59e0b; }
+.dwp-m span { flex:1; min-width:0; } .dwp-m small { display:block; font-size:11px; color:var(--muted); } .dwp-m b { font-size:14px; }
+.dwp-sw { width:34px; height:20px; border-radius:10px; background:color-mix(in srgb, var(--muted) 35%, transparent); position:relative; flex:none; }
+.dwp-sw::after { content:""; position:absolute; top:3px; left:3px; width:14px; height:14px; border-radius:50%; background:#fff; transition:left .2s; }
+.dwp-sw.on { background:var(--mc-on, #22c55e); } .dwp-sw.on::after { left:17px; }
+@media (max-width: 640px) {
+  .dwp-fig { aspect-ratio:auto; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .dwp-svg { position:static; transform:none; grid-column:1 / -1; justify-self:center; width:72%; height:auto; }
+  .dwp-svg .dwp-ld { display:none; }
+  .dwp-t { position:static; width:auto; transform:none !important; }
+}
 .mc-bpg { display:flex; align-items:center; gap:6px; margin:0; }
 .tfoot { display:none; }
 :host([tablet]) .tfoot:not(:empty) { order:3; display:flex; align-items:center; justify-content:center; gap:12px; padding:6px 0 calc(8px + env(safe-area-inset-bottom)); flex:none; }
