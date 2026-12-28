@@ -5275,3 +5275,27 @@ def test_therme_grafik_stoerung(panel):
     p.wait(400)
     tf = p.js(f"{EL}.shadowRoot.querySelector('.tf').textContent")
     assert "F.28" in tf and "Störung" in tf and p.has(".tf .tf-disp.err") and p.has(".tf .tf-blink")
+
+
+def test_tablet_raster(tablet):
+    """Tablet-Raster: Modulseiten füllen genau die Fläche (kein Scrollen, nichts über den Rand), gekürzte Karten haben „Mehr“."""
+    p = tablet
+    for v in ("security", "maint", "print", "vacuum", "boiler", "garden", "network"):
+        p.view(v)
+        p.wait(600)
+        r = p.js(f"""(() => {{ const R = {EL}.shadowRoot; const box = R.querySelector('#main .tpages'); const bb = box.getBoundingClientRect();
+          const out = [...R.querySelectorAll('#main .tg-item:not(.tg-off)')].filter((e) => e.getBoundingClientRect().bottom > bb.bottom + 2).length;
+          return [box.classList.contains('tgrid'), box.scrollHeight - box.clientHeight, out]; }})()""")
+        assert r[0] and r[1] <= 1 and r[2] == 0, (v, r)
+    # Wachwerk: zu viele Karten → „Mehr“ bzw. „+N weitere“ öffnet die ganze Karte im Fenster
+    p.view("security")
+    p.wait(600)
+    assert p.has("#main .tg-more")
+    p.click("#main .tg-more")
+    p.wait(400)
+    assert p.has("#pop .tg-pop .card, #pop .tg-pop section")
+    p.js(f"{EL}._closePop()")
+    # Einstellungen bleiben scrollbar
+    p.view("settings")
+    p.wait(500)
+    assert not p.js(f"{EL}.shadowRoot.querySelector('#main .tpages').classList.contains('tgrid')")

@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.190 – 28. Dezember 2026
+
+**Tablet: Raster für alle Modulseiten**
+- Jede Modulseite (außer Start) füllt im Tabletmodus genau die Fläche zwischen Kopf- und Fußzeile: kein Scrollen mehr, nichts ragt über den Rand, die Spalten laufen bis zum unteren Rand.
+- Die Karten einer Spalte teilen sich die Höhe: Grafiken (Therme, Drucker, Heizkurve, Karte) bzw. die letzte Karte nehmen freien Platz; kleine Karten bleiben ganz, lange Listen werden gekürzt und bekommen „Mehr“ – das öffnet die ganze Karte im Fenster. Passt eine Spalte auch gekürzt nicht, stehen die hinteren Karten hinter „+N weitere“.
+- Einstellungen, Protokoll, Berichte und Kalender bleiben scrollbar.
+
 ## 2026.12.189 – 28. Dezember 2026
 
 **Therme-Grafik: mehr Aussage**

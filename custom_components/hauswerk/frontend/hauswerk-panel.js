@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.189";
+const VERSION = "2026.12.190";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -763,7 +763,7 @@ const LOCKED_OK = new Set([
   "tab", "menu", "pop-open", "pop-close", "bst", "rw-gate", "mt-all", "dialog-close", "dialog-tab", "help", "hints-info", "hints-open", "bell-seen", "bell-run", "bell-go", "legend-open", "search-open", "gs-log",
   "log-cat", "log-mod", "log-more", "log-room", "kw-log", "lw-log", "rw-log", "kw-month", "kw-range", "hw-month", "mt-month", "rep-tab", "rep-jump",
   "report-days", "net-tab", "net-f", "net-grp", "net-node", "net-reload", "hm-tab", "bw-tab", "rwc-tab", "lwl-tab", "room-open", "room-page",
-  "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "bpage", "bflow-fold", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
+  "room-view", "rw-view", "lw-view", "tpage", "tpage-step", "bpage", "bflow-fold", "tg-more", "set-nav", "cam-big", "more-info", "ww-today-all", "rc-info", "year-pick", "err-copy",
   "err-reload", "mh-open", "kw-dev-open", "maint-open", "up-open", "rk-open", "net-tp", "scr-more", "now-unack", "now-ack", "lrn-open", "tk-wait-fold", "mc-mt-jump", "bn-go", "bn-mod", "plan-open", "plan-sel", "plan-preview",
   "pw-map", "saver-test",
   // bedienen
@@ -2312,6 +2312,118 @@ class HauswerkPanel extends HTMLElement {
     rail.scrollTop = 0;
   }
 
+  /**
+   * Tablet-Raster: die Seite füllt genau die Fläche zwischen Kopf- und Fußzeile – ohne Scrollen und ohne leeren Rand.
+   * Spalten (2 oder 3, bzw. eine bei Kachel-Seiten) laufen bis zum unteren Rand; die Karten teilen sich die Höhe:
+   * Grafiken und die letzte Karte jeder Spalte wachsen, Listen werden gekürzt und bekommen „Mehr“ (öffnet die ganze Karte).
+   * Ausnahmen mit Scrollen: Einstellungen, Protokoll, Berichte, Kalender.
+   */
+  _tGridFit(box, tin, tab) {
+    const KEEP = /set$/.test(tab) || ["settings", "log", "report", "agenda", "day", "house", "netdev", "netsrv", "start", "lwrep", "kwrep"].includes(tab);
+    const page = tin.querySelector(":scope > .mc-page");
+    box.classList.toggle("tgrid", !KEEP && !!page);
+    tin.querySelectorAll(".tg-more").forEach((b) => b.remove());
+    if (KEEP || !page) return;
+    const H = box.clientHeight;
+    const z = parseFloat(tin.style.zoom) || 1;
+    page.classList.add("tg");
+    page.style.height = `${Math.floor(H / z) - 2}px`;
+    // Spalten-Behälter: erstes sichtbares Kind nach der Kopfkarte mit mehreren Spalten
+    const kids = [...page.children].filter((c) => !c.hidden && c.getBoundingClientRect().height > 0 && !c.matches(".mc-hh"));
+    // nebeneinander liegende Spalten erkennen (Grid oder Flex): gleiche Oberkante, verschiedene linke Kante
+    const sideBySide = (c) => {
+      const ch = [...c.children].filter((x) => !x.hidden && x.getBoundingClientRect().height > 0);
+      if (ch.length < 2 || !ch.every((x) => x.matches("div, section"))) return false;
+      const r = ch.map((x) => x.getBoundingClientRect());
+      return r.every((q) => Math.abs(q.top - r[0].top) < 6) && new Set(r.map((q) => Math.round(q.left))).size === r.length;
+    };
+    const multi = kids.find((c) => sideBySide(c) || (c.matches(".mc-bp") && [...c.children].length >= 2));
+    let cols;
+    if (multi) {
+      multi.classList.add("tg-cols");
+      kids.filter((c) => c !== multi).forEach((c) => c.classList.add("tg-fix"));
+      cols = [...multi.children].filter((c) => !c.hidden);
+      // Spalten, die selbst keine Karten sind (z. B. Tablet-Seiten der Therme): eine Ebene tiefer
+      if (cols.length && cols.every((c) => c.matches(".mc-bp")) ) cols = cols.flatMap((c) => [...c.children]);
+    } else {
+      // eine Spalte: alles unter der Kopfkarte
+      const rest = document.createElement("div");
+      cols = [page];
+    }
+    this._tgCut = [];
+    let nMore = 0;
+    const moreBtn = (host, html, title, label) => {
+      const k = nMore++;
+      this._tgCut[k] = { html, title };
+      const b = document.createElement("button");
+      b.className = "tg-more";
+      b.dataset.action = "tg-more";
+      b.dataset.i = String(k);
+      b.innerHTML = `${label} <ha-icon icon="mdi:chevron-right"></ha-icon>`;
+      host.appendChild(b);
+    };
+    const titleOf = (c) => c.querySelector(".mc-ch > span, .shead, h3, .section-head b, .mc-ch b")?.textContent?.trim() || "Mehr";
+    const clean = (c) => { const cl = c.cloneNode(true); cl.querySelectorAll(".tg-more").forEach((b) => b.remove()); cl.classList.remove("tg-item", "tg-grow", "tg-cut", "tg-off"); cl.style.flex = ""; return cl.outerHTML; };
+    cols.forEach((col) => {
+      col.classList.add("tg-col");
+      const items = [...col.children].filter((c) => !c.hidden && !c.matches(".mc-hh") && c.getBoundingClientRect().height > 0);
+      items.forEach((c) => { c.classList.add("tg-item"); c.classList.remove("tg-grow", "tg-cut", "tg-off"); c.style.flex = "none"; });
+      const isCard = (c) => c.matches(".card, section, article, .mc-tile, .mc-grid");
+      const gap = parseFloat(getComputedStyle(col).rowGap) || 12;
+      const avail = col.clientHeight;
+      const nat = items.map((c) => c.getBoundingClientRect().height);
+      const sum = (ks) => ks.reduce((a, k) => a + h[k], 0) + gap * Math.max(0, ks.length - 1);
+      const h = nat.slice();
+      const MIN = 150, SMALL = 210; // Karten bis 210 px bleiben ganz, größere (Listen) werden bis 150 px gekürzt
+      const minH = (k) => (isCard(items[k]) && nat[k] > SMALL ? MIN : nat[k]);
+      let vis = items.map((_, k) => k);
+      const BTN = 44;
+      const fitsMin = (ks, extra) => ks.reduce((a, k) => a + minH(k), 0) + gap * Math.max(0, ks.length - 1) + extra <= avail + 1;
+      if (sum(vis) > avail + 1) {
+        // 1. hintere Karten ausblenden, bis der Rest (gekürzt) passt – sie stehen hinter „+N weitere“
+        const off = [];
+        while (vis.length > 1 && !fitsMin(vis, off.length ? BTN : BTN)) { off.unshift(vis.pop()); if (fitsMin(vis, BTN)) break; }
+        if (!off.length && !fitsMin(vis, 0)) { /* eine einzige zu große Karte: wird gekürzt */ }
+        const room = avail - (off.length ? BTN : 0);
+        // 2. große Karten schrittweise kürzen – die größte zuerst, nie unter 150 px
+        let deficit = sum(vis) - room;
+        while (deficit > 0.5) {
+          const big = vis.filter((k) => h[k] > minH(k) + 0.5).sort((a, b) => h[b] - h[a]);
+          if (!big.length) break;
+          const k = big[0];
+          const next = big[1] != null ? Math.max(h[big[1]], minH(k)) : minH(k);
+          const cut = Math.min(deficit, Math.max(1, h[k] - next));
+          h[k] -= cut;
+          deficit -= cut;
+        }
+        off.forEach((k) => items[k].classList.add("tg-off"));
+        if (off.length) {
+          moreBtn(col, off.map((k) => clean(items[k])).join(""), off.length === 1 ? titleOf(items[off[0]]) : `${off.length} weitere Karten`, `+${off.length} ${off.length === 1 ? titleOf(items[off[0]]) : "weitere"}`);
+          col.classList.add("tg-hasmore");
+        }
+        // übrig gebliebener Platz geht an die letzte sichtbare Karte
+        const spare = room - sum(vis);
+        if (spare > 1 && vis.length) h[vis[vis.length - 1]] += spare - 1;
+        vis.forEach((k) => { items[k].style.flex = `0 0 ${Math.floor(h[k])}px`; });
+      } else {
+        // Platz übrig: Grafiken (bzw. die letzte Karte) wachsen bis zum unteren Rand
+        const g = items.filter((c) => c.querySelector(".tf-fig, .dwp-fig, .bcurve, .pw-map, .mc-dw-cam, .vmap, .mc-pw-map, .kwflow"));
+        items.forEach((c) => { c.style.flex = ""; });
+        // Kachel-Seiten (eine Spalte): Kacheln nicht in die Länge ziehen
+        if (g.length || multi) (g.length ? g : items.filter((c) => isCard(c) && !c.matches(".mc-grid")).slice(-1)).forEach((c) => c.classList.add("tg-grow"));
+      }
+    });
+    // gekürzte Karten: „Mehr“ öffnet die ganze Karte
+    requestAnimationFrame(() => {
+      tin.querySelectorAll(".tg-item:not(.tg-off)").forEach((c) => {
+        if (c.scrollHeight > c.clientHeight + 6 && c.matches(".card, section, article")) {
+          c.classList.add("tg-cut");
+          moreBtn(c, clean(c), titleOf(c), "Mehr");
+        }
+      });
+    });
+  }
+
   _tabletFit(full = false) {
     this._railFit();
     this._tabletWidth();
@@ -2338,6 +2450,7 @@ class HauswerkPanel extends HTMLElement {
       this._tPage[tab] = 0;
       const dots = this.shadowRoot.getElementById("tdots");
       if (dots) dots.innerHTML = "";
+      this._tGridFit(box, tin, tab);
       return;
     }
     const onePage = ["settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset", "house"].includes(tab);
@@ -15203,6 +15316,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         ${l.map((x) => `<div class="mc-wwd ${x.on && !bad(x) ? "al" : ""} ${bad(x) ? "dim" : ""}"><ha-icon icon="${ic}"></ha-icon><span class="grow">${esc(x.name)}${x.battery != null ? `<small> · Batterie ${fmt(x.battery, 0)} %</small>` : ""}</span><b>${bad(x) ? "nicht erreichbar" : x.on ? "löst aus" : okTxt}</b></div>`).join("")}`).join("")}</div>`,
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
     }
+    if (id === "tgmore") return { icon: "mdi:arrow-expand", c: "var(--accent, #0ea5e9)", title: this._tgMoreTitle || "Mehr", sub: "", wide: true, body: `<div class="tg-pop">${this._tgMoreHtml || ""}</div>`, foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
     if (String(id).startsWith("bfind:") || id === "bflow" || id === "bctrial") {
       const b = this._status?.boiler || {};
       const E = b.entities || {};
@@ -19897,6 +20011,14 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._bFlowOpen = !this._bFlowOpen;
         this._renderMain();
         break;
+      case "tg-more": {
+        const c = this._tgCut?.[Number(el.dataset.i)];
+        if (!c) break;
+        this._tgMoreHtml = c.html;
+        this._tgMoreTitle = c.title;
+        this._openPop("tgmore");
+        break;
+      }
       case "bpage":
         this._bGoPage(Number(el.dataset.i));
         break;
@@ -23191,6 +23313,25 @@ em.nb { font-style:normal; }
 :host([tablet]) #chips { order:0; flex:none; }
 :host([tablet]) .tpages { height:100%; overflow:hidden; touch-action:pan-y pinch-zoom; }
 :host([tablet]) .tpages.tscroll { overflow-y:auto; overscroll-behavior:contain; }
+/* Tablet-Raster: Seite = genau die verfügbare Fläche, Spalten bis zum unteren Rand, Karten teilen sich die Höhe */
+:host([tablet]) .tpages.tscroll.tgrid { overflow:hidden; }
+:host([tablet]) .mc-page.tg { display:flex; flex-direction:column; overflow:hidden; box-sizing:border-box; }
+:host([tablet]) .mc-page.tg > * { flex:none; margin-bottom:0; }
+:host([tablet]) .mc-page.tg > .tg-cols { flex:1 1 0; min-height:0; align-items:stretch !important; margin-top:12px; }
+:host([tablet]) .mc-page.tg > .tg-fix + .tg-fix { margin-top:12px; }
+:host([tablet]) .mc-page.tg .tg-cols > *:not([hidden]) { min-height:0; }
+:host([tablet]) .tg-col { display:flex !important; flex-direction:column; gap:12px; min-height:0; height:100%; overflow:hidden; }
+:host([tablet]) .mc-page.tg.tg-col { height:auto; }
+:host([tablet]) .tg-col > .tg-item { min-height:0; overflow:hidden; margin:0 !important; position:relative; }
+:host([tablet]) .tg-col > .tg-item.tg-off { display:none !important; }
+:host([tablet]) .tg-col.tg-hasmore { position:relative; padding-bottom:44px; box-sizing:border-box; }
+:host([tablet]) .tg-col.tg-hasmore > .tg-more { left:50%; right:auto; transform:translateX(-50%); bottom:4px; }
+:host([tablet]) .tg-col > .tg-item.tg-grow { flex:1 1 auto; }
+:host([tablet]) .tg-col > .mc-hh { flex:none; }
+:host([tablet]) .tg-item.tg-cut::after { content:""; position:absolute; left:0; right:0; bottom:0; height:44px; background:linear-gradient(transparent, var(--card)); pointer-events:none; border-radius:0 0 inherit inherit; }
+:host([tablet]) .tg-more { position:absolute; right:10px; bottom:8px; z-index:2; display:inline-flex; align-items:center; gap:2px; padding:5px 10px 5px 12px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--accent, #0ea5e9); font:inherit; font-size:12px; font-weight:700; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+:host([tablet]) .tg-more ha-icon { --mdc-icon-size:16px; }
+.tg-pop > .card, .tg-pop > section { box-shadow:none; border:0; margin:0; padding:0; background:none; }
 :host([tablet]) .tscroll .tin { column-fill:balance; padding-bottom:24px; }
 :host([tablet]) .tscroll #set-list { column-count:2; column-gap:16px; }
 :host([tablet]) .tscroll #set-list > * { break-inside:avoid; display:block; margin:0 0 14px; }
