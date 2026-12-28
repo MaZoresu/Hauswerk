@@ -1879,7 +1879,13 @@ def test_therme(panel):
     assert "Raumsoll an der Therme auf 22,0 °C stellen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
     assert p.has(".tf .tf-svg .tf-rad.on") and p.has('.tf .tf-svg .bhit[data-pop="bstat:fbh_flow"]') and p.has(".tf .tf-svg .tf-dash")
-    assert p.has(".tf .tf-svg") and p.has(".tf .tf-flame") and p.js(f"{EL}.shadowRoot.querySelectorAll('.tf .dwp-t').length") == 4 and p.has(".bcurve svg circle") and p.js(f"{EL}.shadowRoot.querySelectorAll('.bcurve path.bl').length") == 3
+    assert p.has(".tf .tf-svg") and p.has(".tf .tf-flame") and p.js(f"{EL}.shadowRoot.querySelectorAll('.tf .dwp-t').length") == 3
+    # Temperatur-Schilder an den Leitungen, Außentemperatur mit Soll, Warmwasser-Hahn
+    tf = p.js(f"{EL}.shadowRoot.querySelector('.tf .tf-svg').textContent")
+    assert "48,9°" in tf and "→ Soll 50 °C" in tf and p.has('.tf .tf-tap[data-pop="bstat:dhw"]') and p.has('.tf .tf-out[data-pop="bcurve"]')
+    # Leitungsfarbe nach Temperatur (Vorlauf 48,9 °C → rötlich-orange, nicht das feste Rot)
+    col = p.js(f"{EL}.shadowRoot.querySelector('.tf .tf-pipe').getAttribute('stroke')")
+    assert col.startswith("rgb(") and col != "rgb(239,68,68)" and p.has(".bcurve svg circle") and p.js(f"{EL}.shadowRoot.querySelectorAll('.bcurve path.bl').length") == 3
     p.js(f"() => {EL}._openPop('boiler')")
     p.wait()
     assert "Beispiel-Heizkurve" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
@@ -5256,3 +5262,16 @@ def test_therme_grenze_und_durchlauf(panel):
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert "Automatisch (Durchlauf)" in pop and "kein Speicher" in pop and "Überwachen" not in pop
     p.js(f"{EL}._closePop()")
+
+
+def test_therme_grafik_stoerung(panel):
+    """Störung: Anzeige rot mit Code (blinkt), Kachel „Störung“; niedriger Druck: Manometer blinkt orange."""
+    p = panel
+    p.view("boiler")
+    p.wait(400)
+    p.js(f"""() => {{ const b = {EL}._status.boiler.entities; const H = {EL}._hass.states;
+      b.trouble = b.trouble || 'binary_sensor.therme_stoerung'; H[b.trouble] = {{ state: 'on', attributes: {{ friendly_name: 'Störung', trouble_codes: ['F.28'] }} }};
+      if (b.pressure) H[b.pressure] = {{ ...H[b.pressure], state: '0.7' }}; {EL}._renderMain(); }}""")
+    p.wait(400)
+    tf = p.js(f"{EL}.shadowRoot.querySelector('.tf').textContent")
+    assert "F.28" in tf and "Störung" in tf and p.has(".tf .tf-disp.err") and p.has(".tf .tf-blink")

@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.189 – 28. Dezember 2026
+
+**Therme-Grafik: mehr Aussage**
+- **Leitungsfarbe nach Temperatur:** Vorlauf, Rücklauf, Fußbodenheizung und Warmwasser färben sich nach dem gemessenen Wert (kühl blau → warm orange → heiß rot), auch die Heizkörper.
+- **Temperaturen an den Leitungen:** kleine Schilder an Vorlauf, Rücklauf und an der Fußbodenheizung (Vorlauf → Rücklauf) – antippen öffnet den Verlauf. Links nur noch Therme, Druck und Vorlauf mit Spreizung.
+- **Draußen:** Außentemperatur mit dem Vorlauf-Soll, das die Therme daraus macht; antippen öffnet die Heizkurve.
+- **Warmwasser-Hahn** am Anschluss mit Ist/Soll; beim Zapfen tropft er.
+- **Störung:** Anzeige der Therme rot mit Störcode (blinkt), Gehäuse rot umrandet; bei zu wenig Druck blinkt das Manometer orange.
+
 ## 2026.12.188 – 28. Dezember 2026
 
 **Therme: Heizkörper und Fußbodenheizung in der Grafik**
