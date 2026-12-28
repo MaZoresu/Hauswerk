@@ -353,20 +353,32 @@ class Putzwerk:
         self.log.add("info", f"{self._name(g)} {what} – nicht von Putzwerk", src, module="putzwerk")
         self._event(f"Garage {what} – {src}")
 
+    def _open_learned(self) -> float | None:
+        """Gelernte Öffnungsdauer der Garage (Median der letzten Fahrten, an denen sie „offen“ gemeldet hat)."""
+        d = sorted(x for x in self._persist.get("garage_open_s") or [] if isinstance(x, (int, float)) and x > 0)
+        return d[len(d) // 2] if d else None
+
     async def _wait_open(self) -> None:
-        """Warten, bis die Garage offen meldet – höchstens pw_garage_wait Sekunden."""
+        """Warten, bis die Garage offen meldet – höchstens pw_garage_wait Sekunden. Meldet der Motor nur „öffnet“ und dann nichts
+        mehr (Funkmeldung verloren), reicht die gelernte Öffnungsdauer plus 3 Sekunden."""
         limit = float(self.settings.get("pw_garage_wait") or 25)
+        learned = self._open_learned()
         waited = 0.0
         moving = False
         while waited < limit:
             st = self._st(self.settings.get("pw_garage"))
-            if st is not None and st.state in ("open", "on"):
-                return
             pos = st.attributes.get("current_position") if st is not None else None
-            if isinstance(pos, (int, float)) and pos >= 90:
+            if st is not None and (st.state in ("open", "on") or (isinstance(pos, (int, float)) and pos >= 90)):
+                if waited >= 1:  # nur echte Fahrten lernen (nicht, wenn sie schon offen war)
+                    hist = (self._persist.get("garage_open_s") or [])[-4:] + [round(waited, 1)]
+                    self._persist["garage_open_s"] = hist
+                    self._save()
                 return
             if st is not None and st.state == "opening":
                 moving = True
+                if learned is not None and waited >= learned + 3:
+                    self._event(f"Garage meldet weiter „öffnet“ – nach {waited:.0f} s losgefahren (sonst {learned:.0f} s)")
+                    return
             elif moving and st is not None and st.state not in BAD:
                 # Motor ist stehen geblieben, meldet aber nicht „offen“ (Stellung falsch kalibriert) – trotzdem weiter
                 if not self._persist.get("garage_misreport"):

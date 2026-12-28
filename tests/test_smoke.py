@@ -3201,6 +3201,53 @@ def test_integration_name_im_ticket(hw):
     assert [t["title"] for t in items] == ["Integration gestört: myVaillant", "Integration gestört", "x@y"]
 
 
+def test_putzwerk_garage_bleibt_bei_oeffnet(hw):
+    """Garage meldet nur „öffnet“ und dann nichts mehr: nach der gelernten Öffnungsdauer + 3 s losfahren, nicht erst nach der Höchstzeit."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        hass.set("vacuum.s7", "docked", {"battery_level": 100}, "Robiboter")
+        hass.set("cover.saug_garage", "opening", {"current_position": 0}, "Saugroboter Garage")
+        log, haus, ctl = await _setup(hw, hass)
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 60}, by="Test")
+        mod = sys.modules[hw.Putzwerk.__module__]
+        slept = []
+
+        async def fake_sleep(sec):
+            slept.append(sec)
+
+        real = mod.asyncio
+        mod.asyncio = types.SimpleNamespace(sleep=fake_sleep, ensure_future=real.ensure_future, create_task=real.create_task)
+        try:
+            # ohne gelernte Dauer: bis zur Höchstzeit
+            await pw._wait_open()
+            assert sum(slept) == 60
+            # gelernt: 5, 6, 7 s → Median 6 → nach 9 s weiter
+            slept.clear()
+            pw._persist["garage_open_s"] = [5, 6, 7]
+            await pw._wait_open()
+            assert sum(slept) == 9
+            # meldet „offen“ nach 4 s → wird gelernt
+            slept.clear()
+            n = [0]
+
+            async def open_after(sec):
+                n[0] += 1
+                if n[0] == 4:
+                    hass.set("cover.saug_garage", "open", {"current_position": 100}, "Saugroboter Garage")
+
+            mod.asyncio = types.SimpleNamespace(sleep=open_after, ensure_future=real.ensure_future, create_task=real.create_task)
+            await pw._wait_open()
+            assert pw._persist["garage_open_s"][-1] == 4
+        finally:
+            mod.asyncio = real
+
+    asyncio.run(run())
+
+
 def test_therme_erkennen(hw):
     """Therme (myVaillant) und eigene Fühler werden erkannt; der Heizkreis-Fühler über das gemeinsame Gerät (Shelly)."""
     async def run():

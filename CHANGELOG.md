@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.186 – 28. Dezember 2026
+
+**Putzwerk: Rausfahren ohne Wartezeit, wenn die Garage hängen bleibt**
+- Meldet der Garagenmotor nur „öffnet“ und danach nichts mehr (Funkmeldung verloren), wartete Hauswerk bis zur Höchstzeit (z. B. 35 Sekunden), bevor der Roboter losfuhr. Jetzt lernt Hauswerk, wie lange die Garage zum Öffnen braucht (aus den Fahrten, bei denen sie „offen“ meldet), und fährt nach dieser Zeit plus 3 Sekunden los. Im Verlauf steht dann „Garage meldet weiter ‚öffnet‘“.
+
 ## 2026.12.185 – 28. Dezember 2026
 
 **Druckwerk: Drucker-Ansicht im Hauswerk-Stil**
