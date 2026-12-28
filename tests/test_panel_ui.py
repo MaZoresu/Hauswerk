@@ -1878,6 +1878,7 @@ def test_therme(panel):
     p.wait(300)
     assert "Raumsoll an der Therme auf 22,0 °C stellen" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
+    assert p.has(".tf .tf-svg .tf-rad.on") and p.has('.tf .tf-svg .bhit[data-pop="bstat:fbh_flow"]') and p.has(".tf .tf-svg .tf-dash")
     assert p.has(".tf .tf-svg") and p.has(".tf .tf-flame") and p.js(f"{EL}.shadowRoot.querySelectorAll('.tf .dwp-t').length") == 4 and p.has(".bcurve svg circle") and p.js(f"{EL}.shadowRoot.querySelectorAll('.bcurve path.bl').length") == 3
     p.js(f"() => {EL}._openPop('boiler')")
     p.wait()

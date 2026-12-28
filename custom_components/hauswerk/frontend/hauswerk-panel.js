@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.187";
+const VERSION = "2026.12.188";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -12944,52 +12944,72 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     const prCol = pr == null ? "#94a3b8" : pr < 1 || pr > 2.5 ? "#f59e0b" : "#22c55e";
     const prPct = pr == null ? 0 : Math.max(0, Math.min(1, pr / 3));
     const on = burning || dhwOn;
+    const fbhOn = fv != null || fr != null;
     const stateTxt = trouble ? "Störung" : burning ? "heizt" : dhwOn ? "Warmwasser" : "aus";
     const stateCol = trouble ? "var(--mc-err, #ef4444)" : burning ? hot : dhwOn ? "#0ea5e9" : "var(--muted)";
-    const disp = vl != null ? `${fmt(vl, 0)}°` : "–";
-    const flame = on ? `<g class="tf-flame"><path d="M150 176c-15-12-11-31 3-42-3 12 8 15 8 25 7-6 4-15 3-21 12 8 19 23 8 38z" fill="${dhwOn && !burning ? "#38bdf8" : "#f97316"}"/><path d="M154 176c-7-6-4-15 3-19 0 7 7 8 4 15 3-2 3-7 2-8 4 4 4 11-1 12z" fill="#fde047"/></g>`
-      : `<circle cx="152" cy="160" r="4" fill="#64748b"/>`;
+    const fl = burning ? "flow" : "";
+    // Leitung: durchgehend in ihrer Farbe; fließt Wasser, läuft darauf ein feiner heller Strich
+    const pipe = (d, col, flow, sm = false) => `<path d="${d}" stroke="${col}" class="tf-pipe ${sm ? "sm" : ""}"/>${flow ? `<path d="${d}" class="tf-dash"/>` : ""}`;
+    const flame = on ? `<g class="tf-flame"><path d="M120 176c-15-12-11-31 3-42-3 12 8 15 8 25 7-6 4-15 3-21 12 8 19 23 8 38z" fill="${dhwOn && !burning ? "#38bdf8" : "#f97316"}"/><path d="M124 176c-7-6-4-15 3-19 0 7 7 8 4 15 3-2 3-7 2-8 4 4 4 11-1 12z" fill="#fde047"/></g>`
+      : `<circle cx="122" cy="160" r="4" fill="#64748b"/>`;
     const arc = (cx, cy, r) => `M${cx - r * 0.87} ${cy + r * 0.5} A${r} ${r} 0 1 1 ${cx + r * 0.87} ${cy + r * 0.5}`;
-    const fig = `<svg class="dwp-svg tf-svg" viewBox="0 0 300 330" aria-hidden="true">
+    // Heizkörper (rechts oben) und Fußbodenheizung mit Mischer (rechts unten); ohne FBH steht der Heizkörper mittig
+    const rx = 330, ry = fbhOn ? 34 : 90;
+    const radWarm = burning && (vl ?? 0) >= 28;
+    const rad = `<g class="tf-rad ${radWarm ? "on" : ""}">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<rect x="${rx + i * 17}" y="${ry}" width="12" height="96" rx="6" fill="url(#tfRad)" opacity="${radWarm ? ".95" : ".55"}"/>`).join("")}
+      <rect x="${rx - 4}" y="${ry + 8}" width="${7 * 17 + 3}" height="5" rx="2.5" fill="${hot}" opacity=".55"/><rect x="${rx - 4}" y="${ry + 83}" width="${7 * 17 + 3}" height="5" rx="2.5" fill="${cold}" opacity=".55"/></g>
+      <text x="${rx + 58}" y="${ry + 116}" class="tf-t">Heizkörper</text><text x="${rx + 58}" y="${ry + 131}" class="tf-s">${radWarm ? "werden warm" : burning ? "Vorlauf gering" : "aus"}</text>
+      <rect class="bhit" x="${rx - 8}" y="${ry - 6}" width="136" height="142" rx="10" data-action="pop-open" data-pop="bstat:flow" role="button"><title>Verlauf anzeigen</title></rect>`;
+    const loop = fbhOn ? `<path d="M340 214 h190 v14 h-190 v14 h190 v14 h-190 v14 h190" fill="none" stroke="${warm}" stroke-width="5" stroke-linejoin="round" opacity="${burning ? ".85" : ".45"}" />${fl ? `<path d="M340 214 h190 v14 h-190 v14 h190 v14 h-190 v14 h190" class="tf-dash"/>` : ""}
+      ${pipe(`M300 206 V214 H340`, `${warm}`, !!fl, true)}${pipe(`M530 270 V292 H272`, `${cold}`, !!fl, true)}
+      <circle cx="300" cy="196" r="11" fill="var(--card)" stroke="var(--muted)" stroke-width="2"/><path d="M294 190 L306 202 M306 190 L294 202" stroke="var(--muted)" stroke-width="2"/>
+      <text x="435" y="200" class="tf-t">Fußbodenheizung</text>
+      <text x="435" y="312" class="tf-s">${fv != null ? `${fmt(fv, 1)} °C` : "–"} → ${fr != null ? `${fmt(fr, 1)} °C` : "–"}${fv != null && fr != null ? ` · Δ ${fmt(fv - fr, 1)} K` : ""}</text>
+      <rect class="bhit" x="330" y="186" width="210" height="134" rx="10" data-action="pop-open" data-pop="bstat:fbh_flow" role="button"><title>Verlauf anzeigen</title></rect>` : "";
+    const fig = `<svg class="tf-svg" viewBox="0 0 570 330" aria-hidden="true">
       <defs>
         <linearGradient id="tfCase" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#cbd5e1"/></linearGradient>
         <radialGradient id="tfWin" cx=".5" cy=".6" r=".6"><stop offset="0" stop-color="${on ? "#7c2d12" : "#1e293b"}"/><stop offset="1" stop-color="#0f172a"/></radialGradient>
+        <linearGradient id="tfRad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hot}"/><stop offset="1" stop-color="${cold}"/></linearGradient>
       </defs>
-      <rect x="84" y="22" width="136" height="196" rx="18" fill="#000" opacity=".18" transform="translate(4 6)"/>
-      <rect x="80" y="18" width="140" height="200" rx="18" fill="url(#tfCase)" stroke="rgba(15,23,42,.18)"/>
-      ${[0, 1, 2, 3, 4].map((i) => `<rect x="${112 + i * 16}" y="28" width="10" height="3" rx="1.5" fill="#94a3b8" opacity=".6"/>`).join("")}
-      <rect x="100" y="48" width="100" height="42" rx="8" fill="#0f172a"/>
-      <text x="118" y="76" class="tf-disp" fill="${on ? "#fbbf24" : "#64748b"}">${disp}</text>
-      <circle cx="186" cy="60" r="3.5" fill="${trouble ? "#ef4444" : on ? "#22c55e" : "#475569"}"/>
-      <rect x="178" y="70" width="14" height="10" rx="2" fill="none" stroke="#475569"/>
-      <circle cx="152" cy="150" r="32" fill="url(#tfWin)" stroke="rgba(15,23,42,.35)" stroke-width="3"/>
+      <!-- Leitungen: Vorlauf rechts hoch zum Heizkörper (und über den Mischer zur FBH), Rücklauf zurück -->
+      ${pipe(`M48 228 V262 H272 V${ry + 10} H${rx - 4}`, `${hot}`, !!fl)}
+      ${fbhOn ? `${pipe(`M272 196 H289`, `${hot}`, !!fl, true)}` : ""}
+      ${pipe(`M${rx - 4} ${ry + 85} H286 V280 H136 V228`, `${cold}`, !!fl)}
+      ${fbhOn ? `${pipe(`M272 292 V280`, `${cold}`, false, true)}` : ""}
+      ${pipe(`M70 228 V304`, dhw != null ? warm : "#94a3b8", dhwOn)}
+      <path d="M92 228 V304" stroke="#eab308" class="tf-pipe gas"/>
+      <path d="M114 228 V304" stroke="#7dd3fc" class="tf-pipe"/>
+      <!-- Therme -->
+      <rect x="24" y="22" width="136" height="196" rx="18" fill="#000" opacity=".18" transform="translate(4 6)"/>
+      <rect x="20" y="18" width="140" height="200" rx="18" fill="url(#tfCase)" stroke="rgba(15,23,42,.18)"/>
+      ${[0, 1, 2, 3, 4].map((i) => `<rect x="${52 + i * 16}" y="28" width="10" height="3" rx="1.5" fill="#94a3b8" opacity=".6"/>`).join("")}
+      <rect x="40" y="48" width="100" height="42" rx="8" fill="#0f172a"/>
+      <text x="58" y="76" class="tf-disp" fill="${on ? "#fbbf24" : "#64748b"}">${vl != null ? `${fmt(vl, 0)}°` : "–"}</text>
+      <circle cx="126" cy="60" r="3.5" fill="${trouble ? "#ef4444" : on ? "#22c55e" : "#475569"}"/>
+      <rect x="118" y="70" width="14" height="10" rx="2" fill="none" stroke="#475569"/>
+      <circle cx="122" cy="150" r="32" fill="url(#tfWin)" stroke="rgba(15,23,42,.35)" stroke-width="3"/>
       ${flame}
-      <path d="${arc(196, 196, 12)}" fill="none" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round"/>
-      <path d="${arc(196, 196, 12)}" fill="none" stroke="${prCol}" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.round(prPct * 100)} 100"/>
-      <rect x="96" y="218" width="108" height="10" rx="3" fill="#94a3b8"/>
-      <path d="M108 228 V300" stroke="${hot}" class="tf-pipe ${burning ? "flow" : ""}"/>
-      <path d="M130 228 V300" stroke="${dhw != null ? warm : "#94a3b8"}" class="tf-pipe ${dhwOn ? "flow" : ""}"/>
-      <path d="M152 228 V300" stroke="#eab308" class="tf-pipe gas"/>
-      <path d="M174 228 V300" stroke="#7dd3fc" class="tf-pipe"/>
-      <path d="M196 300 V228" stroke="${cold}" class="tf-pipe ${burning ? "flow" : ""}"/>
+      <path d="${arc(44, 196, 12)}" fill="none" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round"/>
+      <path d="${arc(44, 196, 12)}" fill="none" stroke="${prCol}" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.round(prPct * 100)} 100"/>
+      <rect x="36" y="218" width="108" height="10" rx="3" fill="#94a3b8"/>
+      <text x="70" y="318" class="tf-lb">WW</text><text x="92" y="318" class="tf-lb">Gas</text><text x="114" y="318" class="tf-lb">KW</text>
+      ${rad}${loop}
       <g class="dwp-ld" fill="none" stroke="rgba(148,163,184,.55)" stroke-width="1.2">
-        <polyline points="100,69 60,69 40,90 0,90"/><circle cx="100" cy="69" r="2.5" fill="#94a3b8"/>
-        <polyline points="108,262 60,262 40,210 0,210"/><circle cx="108" cy="262" r="2.5" fill="#94a3b8"/>
-        <polyline points="206,192 240,150 262,90 300,90"/><circle cx="206" cy="192" r="2.5" fill="#94a3b8"/>
-        <polyline points="196,262 240,262 262,210 300,210"/><circle cx="196" cy="262" r="2.5" fill="#94a3b8"/>
+        <polyline points="40,69 10,69 0,40"/><circle cx="40" cy="69" r="2.5" fill="#94a3b8"/>
+        <polyline points="34,196 10,196 0,132"/><circle cx="34" cy="196" r="2.5" fill="#94a3b8"/>
+        <polyline points="48,250 10,250 0,218"/><circle cx="48" cy="250" r="2.5" fill="#94a3b8"/>
+        <polyline points="136,268 136,300 10,300 0,297"/><circle cx="136" cy="268" r="2.5" fill="#94a3b8"/>
       </g>
-      <text x="108" y="318" class="tf-lb">VL</text><text x="130" y="318" class="tf-lb">WW</text><text x="152" y="318" class="tf-lb">Gas</text><text x="174" y="318" class="tf-lb">KW</text><text x="196" y="318" class="tf-lb">RL</text>
     </svg>`;
     const tile = (pos, key, icon, label, val, sub = "", col = "") => `<button class="dwp-t ${pos}" data-action="pop-open" data-pop="bstat:${key}" title="Verlauf anzeigen"><ha-icon icon="${icon}" ${col ? `style="color:${col}"` : ""}></ha-icon><span><small>${esc(label)}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ""}</span></button>`;
     const tv = (cur, tgt) => (cur == null ? "–" : `${fmt(cur, 1)} °C${tgt != null ? `<i> / ${fmt(tgt, 0)} °C</i>` : ""}`);
-    const tiles = tile("tl", "burner", trouble ? "mdi:alert-circle-outline" : "mdi:fire", "Therme", `<span style="color:${stateCol}">${stateTxt}</span>`, set != null ? `Vorlauf-Soll ${fmt(set, 0)} °C` : "", stateCol)
-      + tile("bl", "flow", "mdi:arrow-up-bold-circle-outline", "Vorlauf", tv(vl, set), "", hot)
-      + tile("tr", "pressure", "mdi:gauge", "Druck", pr != null ? `${fmt(pr, 1)} bar` : "–", pr != null ? (pr < 1 ? "zu niedrig" : pr > 2.5 ? "hoch" : "im Rahmen") : "", prCol)
-      + tile("br", "return", "mdi:arrow-down-bold-circle-outline", "Rücklauf", tv(rl, null), vl != null && rl != null ? `Spreizung ${fmt(vl - rl, 1)} K` : "", cold);
-    const mini = (key, icon, label, val, col) => `<button class="dwp-m" data-action="pop-open" data-pop="bstat:${key}"><ha-icon icon="${icon}" style="color:${col}"></ha-icon><span><small>${esc(label)}</small><b>${val}</b></span></button>`;
-    const minis = [dhw != null ? mini("dhw", "mdi:water-boiler", "Warmwasser", `${fmt(dhw, 0)} °C${dhwSet != null ? `<i class="muted"> / ${fmt(dhwSet, 0)} °C</i>` : ""}`, warm) : "",
-      fv != null ? mini("fbh_flow", "mdi:heating-coil", "Fußbodenheizung", `${fmt(fv, 1)} °C${fr != null ? `<i class="muted"> → ${fmt(fr, 1)} °C</i>` : ""}`, warm) : ""].filter(Boolean).join("");
-    return `<div class="tf"><div class="dwp-fig">${fig}${tiles}</div>${minis ? `<div class="dwp-ms">${minis}</div>` : ""}</div>`;
+    const tiles = tile("l1", "burner", trouble ? "mdi:alert-circle-outline" : "mdi:fire", "Therme", `<span style="color:${stateCol}">${stateTxt}</span>`, set != null ? `Vorlauf-Soll ${fmt(set, 0)} °C` : "", stateCol)
+      + tile("l2", "pressure", "mdi:gauge", "Druck", pr != null ? `${fmt(pr, 1)} bar` : "–", pr != null ? (pr < 1 ? "zu niedrig" : pr > 2.5 ? "hoch" : "im Rahmen") : "", prCol)
+      + tile("l3", "flow", "mdi:arrow-up-bold-circle-outline", "Vorlauf", tv(vl, set), "", hot)
+      + tile("l4", "return", "mdi:arrow-down-bold-circle-outline", "Rücklauf", tv(rl, null), vl != null && rl != null ? `Spreizung ${fmt(vl - rl, 1)} K` : "", cold);
+    const minis = dhw != null ? `<div class="dwp-ms"><button class="dwp-m" data-action="pop-open" data-pop="bstat:dhw"><ha-icon icon="mdi:water-boiler" style="color:${warm}"></ha-icon><span><small>Warmwasser</small><b>${fmt(dhw, 0)} °C${dhwSet != null ? `<i class="muted"> / ${fmt(dhwSet, 0)} °C</i>` : ""}</b></span></button></div>` : "";
+    return `<div class="tf"><div class="tf-fig">${tiles}${fig}</div>${minis}</div>`;
   }
 
   /** Welche Werte die Thermengrafik antippbar zeigt (Reihenfolge für ‹ ›). */
@@ -20783,7 +20803,7 @@ span.mc-chip { cursor:default; }
 .mc-boil-g { display:grid; grid-template-columns:minmax(0, 0.95fr) minmax(0, 0.9fr) minmax(0, 1.35fr); gap:12px; align-items:start; }
 .mc-boil-wall .bflow > p.muted.small { display:none; }
 .mc-bp { display:grid; gap:12px; align-items:start; animation:tflip .18s ease-out; } .mc-bp[hidden] { display:none; }
-.mc-bp1 { grid-template-columns:minmax(0, 1.1fr) minmax(0, 0.9fr); }
+.mc-bp1 { grid-template-columns:minmax(0, 1.55fr) minmax(0, 1fr); }
 .mc-boil-wall .mc-bp1 .bgraph svg { max-height:calc(100vh - 400px); min-height:180px; }
 :host([tablet]) .mc-boil-pages { -webkit-user-select:none; user-select:none; }
 .mc-bp2 { grid-template-columns:minmax(0, 1.15fr) minmax(0, 0.85fr); }
@@ -20855,13 +20875,27 @@ button.dwp-t { font:inherit; color:inherit; text-align:left; cursor:pointer; }
 .tf-svg .tf-disp { font:700 26px/1 system-ui, sans-serif; font-variant-numeric:tabular-nums; }
 .tf-svg .tf-lb { font:600 9px/1 system-ui, sans-serif; fill:var(--muted); text-anchor:middle; }
 .tf-svg .tf-pipe { stroke-width:7; stroke-linecap:round; fill:none; }
-.tf-svg .tf-pipe.flow { stroke-dasharray:10 6; animation:tfFlow 1.2s linear infinite; }
+
 .tf-svg .tf-pipe.gas { opacity:.6; }
 @keyframes tfFlow { to { stroke-dashoffset:-16; } }
 .tf-flame { transform-origin:152px 176px; animation:tfFlick 1.4s ease-in-out infinite alternate; }
 @keyframes tfFlick { from { transform:scale(1, 1); } to { transform:scale(.94, 1.08); } }
-@media (prefers-reduced-motion: reduce) { .tf-svg .tf-pipe.flow, .tf-flame { animation:none; } }
-:host([tablet]) .mc-bp1 .tf .dwp-fig { max-width:600px; }
+@media (prefers-reduced-motion: reduce) { .tf-svg .tf-dash, .tf-flame { animation:none; } }
+.tf-fig { position:relative; width:100%; max-width:860px; margin:0 auto; aspect-ratio:760 / 330; }
+.tf-fig > .tf-svg { position:absolute; left:25%; top:0; width:75%; height:100%; overflow:visible; }
+.tf-fig > .dwp-t { width:24%; left:0; } .tf-fig > .dwp-t.l1 { top:12%; } .tf-fig > .dwp-t.l2 { top:40%; } .tf-fig > .dwp-t.l3 { top:66%; } .tf-fig > .dwp-t.l4 { top:90%; }
+.tf-fig > .dwp-t { transform:translateY(-50%); }
+.tf-svg .tf-t { font:700 12px/1 system-ui, sans-serif; fill:var(--text); text-anchor:middle; }
+.tf-svg .tf-s { font:500 11px/1 system-ui, sans-serif; fill:var(--muted); text-anchor:middle; }
+.tf-svg .tf-pipe.sm { stroke-width:5; }
+.tf-svg .bhit { fill:transparent; cursor:pointer; } .tf-svg .bhit:hover { fill:color-mix(in srgb, var(--text) 5%, transparent); }
+.tf-svg .tf-dash { fill:none; stroke:#fff; stroke-width:1.6; stroke-linecap:round; stroke-dasharray:3 13; opacity:.75; animation:tfFlow 1.4s linear infinite; }
+@media (max-width: 640px) {
+  .tf-fig { aspect-ratio:auto; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .tf-fig > .tf-svg { position:static; width:100%; height:auto; grid-column:1 / -1; order:-1; }
+  .tf-fig .dwp-ld { display:none; }
+  .tf-fig > .dwp-t { position:static; width:auto; transform:none; }
+}
 .mc-bpg { display:flex; align-items:center; gap:6px; margin:0; }
 .tfoot { display:none; }
 :host([tablet]) .tfoot:not(:empty) { order:3; display:flex; align-items:center; justify-content:center; gap:12px; padding:6px 0 calc(8px + env(safe-area-inset-bottom)); flex:none; }

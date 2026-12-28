@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.188 – 28. Dezember 2026
+
+**Therme: Heizkörper und Fußbodenheizung in der Grafik**
+- Rechts neben der Therme: Heizkörper und Fußbodenheizung mit Mischer, verbunden über Vorlauf (rot) und Rücklauf (blau). Beim Heizen läuft ein feiner Strich durch die Leitungen; die Heizkörper färben sich, wenn sie warm werden. An der Fußbodenheizung stehen Vorlauf → Rücklauf und die Spreizung.
+- Heizkörper bzw. Fußbodenheizung antippen öffnet den Verlauf. Die Werte der Therme stehen links als Kacheln (Therme, Druck, Vorlauf, Rücklauf), Warmwasser darunter.
+- Tablet: „Anlage jetzt“ bekommt mehr Breite.
+
 ## 2026.12.187 – 28. Dezember 2026
 
 **Therme: Grafik im Hauswerk-Stil**
