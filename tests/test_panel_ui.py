@@ -5280,13 +5280,16 @@ def test_therme_grafik_stoerung(panel):
 def test_tablet_raster(tablet):
     """Tablet-Raster: Modulseiten füllen genau die Fläche (kein Scrollen, nichts über den Rand), gekürzte Karten haben „Mehr“."""
     p = tablet
-    for v in ("security", "maint", "print", "vacuum", "boiler", "garden", "network"):
+    for v in ("security", "maint", "print", "vacuum", "boiler", "garden", "network", "overview", "shutters", "lights", "vent", "kwdev", "printams"):
         p.view(v)
         p.wait(600)
         r = p.js(f"""(() => {{ const R = {EL}.shadowRoot; const box = R.querySelector('#main .tpages'); const bb = box.getBoundingClientRect();
           const out = [...R.querySelectorAll('#main .tg-item:not(.tg-off)')].filter((e) => e.getBoundingClientRect().bottom > bb.bottom + 2).length;
           return [box.classList.contains('tgrid'), box.scrollHeight - box.clientHeight, out]; }})()""")
         assert r[0] and r[1] <= 1 and r[2] == 0, (v, r)
+        # alle Modulseiten im Raster: je Spalte höchstens 12 Zeilen, nichts darüber hinaus
+        sp = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#main .tg-col12')].map((c) => [...c.children].filter((x) => x.style.gridRow && !x.classList.contains('tg-off')).reduce((a, x) => a + parseInt(x.style.gridRow.replace('span ', '')), 0) + (c.classList.contains('tg-hasmore') ? 1 : 0))")
+        assert sp and all(n <= 12 for n in sp), (v, sp)
     # Wachwerk: zu viele Karten → „Mehr“ bzw. „+N weitere“ öffnet die ganze Karte im Fenster
     p.view("security")
     p.wait(600)

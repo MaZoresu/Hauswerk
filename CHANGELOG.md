@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.192 – 28. Dezember 2026
+
+**Tablet: alle Modulseiten im Raster mit 12 Zeilen**
+- Nicht nur Wachwerk: Heizwerk (Räume, Lüften, Therme), Rollwerk, Lichtwerk, Kraftwerk, Beetwerk, Putzwerk, Druckwerk, Netzwerk und Wartung teilen die Fläche in 12 gleich hohe Zeilen je Spalte. Jede Karte belegt ganze Zeilen; die Kanten liegen über alle Spalten auf denselben Linien.
+- Ruhige Karten 1 Zeile, kleine Karten bleiben ganz, Listen werden gekürzt („Mehr“), hintere Karten bei Platzmangel hinter „+N weitere“.
+- Freie Zeilen gehen an Grafiken, Kamera, Karten und Listen. Karten ohne solchen Inhalt werden höchstens um 2 Zeilen gestreckt (keine leeren Riesenkarten); Kachel-Raster (Räume, Licht, Rollläden) werden nicht in die Länge gezogen.
+- Startseite, Einstellungen, Protokoll, Berichte und Kalender wie bisher.
+
 ## 2026.12.191 – 28. Dezember 2026
 
 **Tablet: Wachwerk im Raster 12 × 12**

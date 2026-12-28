@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.191";
+const VERSION = "2026.12.192";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2366,9 +2366,13 @@ class HauswerkPanel extends HTMLElement {
     const clean = (c) => { const cl = c.cloneNode(true); cl.querySelectorAll(".tg-more").forEach((b) => b.remove()); cl.classList.remove("tg-item", "tg-grow", "tg-cut", "tg-off"); cl.style.flex = ""; return cl.outerHTML; };
     // Raster 12 × 12 (z. B. Wachwerk): jede Spalte hat 12 gleich hohe Zeilen – Kanten über alle Spalten bündig,
     // ruhige Karten 1 Zeile, Auffälliges größer; der Rest geht an die Karte, die davon profitiert (Kamera, Karte, Liste)
-    if (page.classList.contains("tg12") && multi) {
+    // Raster 12 Zeilen (alle Modulseiten): jede Spalte hat 12 gleich hohe Zeilen – Kanten über alle Spalten bündig,
+    // ruhige Karten 1 Zeile, kleine Karten ganz, Listen gekürzt („Mehr“), der Rest geht an Grafik, Kamera, Karte oder Liste
+    {
       const ROWS = 12, GAP = 8;
-      cols.forEach((col) => {
+      const single = !multi;
+      if (single) page.classList.add("tg-one");
+      const fit12 = (col, colH) => {
         // natürliche Höhen messen: Spalte vorübergehend als einfache Liste (nicht als Raster)
         col.classList.remove("tg-col12", "tg-hasmore");
         col.classList.add("tg-col");
@@ -2377,43 +2381,44 @@ class HauswerkPanel extends HTMLElement {
         const items = [...col.children].filter((c) => !c.hidden && c.getBoundingClientRect().height > 0 && !c.matches(".tg-more"));
         items.forEach((c) => { c.classList.add("tg-item"); c.classList.remove("tg-grow", "tg-cut", "tg-off"); c.style.gridRow = ""; c.style.flex = "none"; });
         const nat = items.map((c) => c.getBoundingClientRect().height);
-        const colH = multi.clientHeight; // Höhe der Spalten = Höhe des Behälters (nicht die des Inhalts)
         const rowH = (colH - GAP * (ROWS - 1)) / ROWS;
+        const fixed = (c) => c.matches(".mc-hh, .brief, .mc-net-seg, .mc-sec, .mc-lw-sec");
         const calm = (c) => c.matches(".mc-calm");
-        let span = nat.map((h, k) => (calm(items[k]) ? 1 : Math.max(2, Math.min(ROWS, Math.ceil((h + GAP) / (rowH + GAP))))));
+        const need = (h) => Math.max(1, Math.min(ROWS, Math.ceil((h + GAP) / (rowH + GAP) - 0.04)));
+        const span = nat.map((h, k) => (calm(items[k]) ? 1 : need(h)));
+        const MINS = (k) => (calm(items[k]) || fixed(items[k]) ? span[k] : nat[k] <= 210 ? span[k] : Math.min(span[k], 3));
         const total = () => span.reduce((a, b) => a + b, 0);
-        let vis = items.map((_, k) => k);
-        // zu viel: große Karten kürzen (nie unter 3 Zeilen), dann hintere ausblenden
-        const MINS = (k) => (calm(items[k]) ? 1 : nat[k] <= 210 ? span[k] : Math.min(span[k], 3)); // kleine Karten bleiben ganz
         while (total() > ROWS) {
-          const big = vis.filter((k) => span[k] > MINS(k)).sort((a, b) => span[b] - span[a]);
+          const big = items.map((_, k) => k).filter((k) => span[k] > MINS(k)).sort((a, b) => span[b] - span[a]);
           if (!big.length) break;
           span[big[0]]--;
         }
+        const vis = items.map((_, k) => k);
         const off = [];
         const used = () => vis.reduce((a, k) => a + span[k], 0) + (off.length ? 1 : 0);
-        while (vis.length > 1 && used() > ROWS) off.unshift(vis.pop());
+        while (vis.length > 1 && used() > ROWS && !fixed(items[vis[vis.length - 1]])) off.unshift(vis.pop());
         off.forEach((k) => items[k].classList.add("tg-off"));
-        if (off.length) {
-          moreBtn(col, off.map((k) => clean(items[k])).join(""), off.length === 1 ? titleOf(items[off[0]]) : `${off.length} weitere Karten`, `+${off.length} ${off.length === 1 ? titleOf(items[off[0]]) : "weitere"}`);
-          col.classList.add("tg-hasmore");
-        }
-        // Platz übrig: an Kamera/Karte/Liste, sonst an die letzte große Karte
-        let free = ROWS - used();
+        if (off.length) moreBtn(col, off.map((k) => clean(items[k])).join(""), off.length === 1 ? titleOf(items[off[0]]) : `${off.length} weitere Karten`, `+${off.length} ${off.length === 1 ? titleOf(items[off[0]]) : "weitere"}`);
+        // Platz übrig: an Grafik, Kamera, Karte oder Liste – sonst an die letzte Karte (Kachel-Raster werden nicht gestreckt)
+        const free = ROWS - used();
         if (free > 0) {
-          const pref = vis.filter((k) => items[k].querySelector(".mc-ww-cam, img, .mc-ww-tl, .mc-ww-guard, .mc-ww-week, .mc-today, .tl") && !calm(items[k]));
-          const tgt = pref.length ? pref[pref.length - 1] : [...vis].reverse().find((k) => !calm(items[k]));
+          const ok = (k) => !calm(items[k]) && !fixed(items[k]) && !items[k].matches(".mc-grid");
+          const g = vis.filter((k) => ok(k) && items[k].querySelector(".tf-fig, .dwp-fig, .bcurve, .pw-map, .mc-pw-map, .vmap, .mc-dw-cam, .mc-ww-cam, img, .mc-ww-tl, .mc-today, .tl, .kwflow"));
+          // ohne Grafik/Liste: die letzte Karte nur um bis zu 2 Zeilen strecken – sonst entstünden leere Karten
+          const tgt = g.length ? g[g.length - 1] : single || free > 2 ? null : [...vis].reverse().find(ok);
           if (tgt != null) span[tgt] += free;
         }
         col.style.display = "";
-        col.style.height = "";
+        col.style.height = col === page ? `${colH}px` : "";
         col.classList.add("tg-col12");
         if (off.length) col.classList.add("tg-hasmore");
         vis.forEach((k) => { items[k].style.gridRow = `span ${span[k]}`; items[k].style.flex = ""; });
-      });
+      };
+      if (multi) cols.forEach((col) => fit12(col, multi.clientHeight));
+      else fit12(page, Math.floor(H / z) - 2);
       requestAnimationFrame(() => {
         tin.querySelectorAll(".tg-col12 > .tg-item:not(.tg-off)").forEach((c) => {
-          if (c.scrollHeight > c.clientHeight + 4 && c.matches(".card, section, article") && !c.matches(".mc-calm")) {
+          if (c.scrollHeight > c.clientHeight + 4 && c.matches(".card, section, article") && !c.matches(".mc-calm, .mc-hh")) {
             c.classList.add("tg-cut");
             moreBtn(c, clean(c), titleOf(c), "Mehr");
           }
@@ -23381,12 +23386,15 @@ em.nb { font-style:normal; }
 :host([tablet]) .mc-page.tg.tg-col { height:auto; }
 :host([tablet]) .tg-col > .tg-item { min-height:0; overflow:hidden; margin:0 !important; position:relative; }
 :host([tablet]) .tg-col > .tg-item.tg-off { display:none !important; }
-:host([tablet]) .tg12 .tg-cols { gap:8px !important; overflow:hidden; grid-template-rows:minmax(0, 1fr); }
-:host([tablet]) .tg12 .tg-cols > .tg-col12 { height:100%; }
+:host([tablet]) .mc-page.tg .tg-cols { gap:8px !important; overflow:hidden; grid-template-rows:minmax(0, 1fr); }
+:host([tablet]) .mc-page.tg .tg-cols > .tg-col12 { height:100%; }
+:host([tablet]) .mc-page.tg.tg-one.tg-col12 { display:grid !important; }
+:host([tablet]) .mc-page.tg.tg-one.tg-col12 > .tg-item { margin:0 !important; }
+:host([tablet]) .tg-col12 > .mc-grid, :host([tablet]) .tg-col12 > .mc-sec, :host([tablet]) .tg-col12 > .mc-lw-sec { align-self:start; overflow:visible; }
 :host([tablet]) .tg-col.tg-col12 { display:grid !important; grid-template-rows:repeat(12, minmax(0, 1fr)); gap:8px; }
 :host([tablet]) .tg-col.tg-col12.tg-hasmore { grid-template-rows:repeat(11, minmax(0, 1fr)) auto; padding-bottom:0; }
 :host([tablet]) .tg-col.tg-col12.tg-hasmore > .tg-more { position:static; transform:none; justify-self:center; align-self:center; }
-:host([tablet]) .tg12 .tg-col12 > .mc-calm { padding:6px 14px; min-height:0; display:flex; align-items:center; }
+:host([tablet]) .tg-col12 > .mc-calm { padding:6px 14px; min-height:0; display:flex; align-items:center; }
 :host([tablet]) .tg-col.tg-hasmore { position:relative; padding-bottom:44px; box-sizing:border-box; }
 :host([tablet]) .tg-col.tg-hasmore > .tg-more { left:50%; right:auto; transform:translateX(-50%); bottom:4px; }
 :host([tablet]) .tg-col > .tg-item.tg-grow { flex:1 1 auto; }
