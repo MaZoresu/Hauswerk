@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.198 – 29. Dezember 2026
+
+- Netzwerk: eigene Kopfkachel wie in Heizwerk – Geräte online, Internet, WLAN/LAN, Stand; Chips für „zu tun“, neue Geräte, NAS und Aktualisieren.
+- Kopfkacheln aller Module sind immer gleich groß, egal wie viel drinsteht (Computer und Handy 161 px, Tablet 76 px). Text bleibt einzeilig, Chips stehen in einer Reihe und lassen sich seitlich wischen; Rollwerk-Szenen stehen mit in dieser Reihe.
+- Tablet-Raster: Auf jeder Seite beginnt und endet das Raster an derselben Stelle – unter der Kopfkachel bis über der Fußzeile. Die Fußzeile ist immer da; die „Zu tun“-Zeile steht jetzt in der Fußzeile.
+- Tablet-Raster: Kachel-Seiten (Lichtwerk, Rollwerk, Heizwerk › Räume und Lüften) liegen jetzt im Raster: Überschrift 1 Zeile, jede Kachelreihe ganze Zeilen. Passt nicht alles, gibt es Seite 2 – Wischen oder ‹ › in der Fußzeile.
+- Tablet-Raster: Kacheln über den Spalten (z. B. Netzwerk) belegen ganze Rasterzeilen, die Spalten den Rest; „+N weitere“ belegt genau die letzte Zeile. „Raster anzeigen“ zeichnet eine Linienschar über die ganze Fläche.
+
 ## 2026.12.197 – 28. Dezember 2026
 
 - Tablet: Kachel-Seiten – Lichtwerk, Rollwerk, Heizwerk › Räume und Lüften – nutzen wieder ihr eigenes Kachel-Raster. Vorher wurden Kachelreihen (z. B. „Außen“ in Lichtwerk mit zwei Lichtern) fälschlich als Spalten ins 12-Zeilen-Raster gelegt, und die Kopfkarte zählte als Rasterzeile.

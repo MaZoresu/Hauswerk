@@ -5286,12 +5286,9 @@ def test_tablet_raster(tablet):
         r = p.js(f"""(() => {{ const R = {EL}.shadowRoot; const box = R.querySelector('#main .tpages'); const bb = box.getBoundingClientRect();
           const out = [...R.querySelectorAll('#main .tg-item:not(.tg-off)')].filter((e) => e.getBoundingClientRect().bottom > bb.bottom + 2).length;
           return [box.classList.contains('tgrid'), box.scrollHeight - box.clientHeight, out]; }})()""")
-        # Kachel-Seiten (Räume, Lüften, Rollläden, Licht) behalten ihr Kachel-Raster – Kopfkarte und Kachelreihen zählen nicht als Spalten
-        tile = v in ("overview", "shutters", "lights", "vent")
-        assert (not r[0] if tile else r[0]) and r[1] <= 1 and r[2] == 0, (v, r)
-        if tile:
-            assert not p.has("#main .tg-col12") and not p.has("#main .mc-hh.tg-item"), v
-            continue
+        assert r[0] and r[1] <= 1 and r[2] == 0, (v, r)
+        # Kopfkachel zählt nie zum Raster; Kachelreihen sind keine Spalten
+        assert not p.has("#main .mc-hh.tg-item") and not p.has("#main .mc-grid.tg-cols"), v
         # alle Modulseiten im Raster: je Spalte höchstens 12 Zeilen, nichts darüber hinaus
         sp = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#main .tg-col12')].map((c) => [...c.children].filter((x) => x.style.gridRow && !x.classList.contains('tg-off')).reduce((a, x) => a + parseInt(x.style.gridRow.replace('span ', '')), 0) + (c.classList.contains('tg-hasmore') ? 1 : 0))")
         assert sp and all(n <= 12 for n in sp), (v, sp)
@@ -5338,8 +5335,8 @@ def test_tablet_raster_anzeigen(tablet):
     p.js(f"{EL}._tabletSet('grid', '1')")
     p.view("start"); p.view("print")
     p.wait(600)
-    n = p.js(f"{EL}.shadowRoot.querySelectorAll('.tg-col12 > .tg-ov').length")
-    assert n >= 2, n
+    n = p.js(f"{EL}.shadowRoot.querySelectorAll('#main .tg-ov').length")
+    assert n == 1, n  # eine Linienschar über die ganze Rasterfläche
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.tg-ov')[0].children.length") == 12
     lab = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.tg-item[data-tgspan]')].map((e) => e.dataset.tgspan)")
     assert any("12 Zeilen" in x for x in lab), lab
@@ -5347,3 +5344,43 @@ def test_tablet_raster_anzeigen(tablet):
     p.view("start"); p.view("print")
     p.wait(600)
     assert not p.has(".tg-ov") and not p.has(".tg-item[data-tgspan]")
+
+
+def test_kopfkacheln_gleich_gross(panel):
+    """Netzwerk hat eine Kopfkachel; alle Kopfkacheln sind gleich hoch – egal wie viel drinsteht."""
+    p = panel
+    hs = {}
+    for v in ("overview", "shutters", "lights", "security", "maint", "print", "network", "vacuum"):
+        p.view(v)
+        p.wait(400)
+        hs[v] = p.js(f"Math.round({EL}.shadowRoot.querySelector('#main .mc-hh').getBoundingClientRect().height)")
+    assert len(set(hs.values())) == 1, hs
+    p.view("network")
+    p.wait(400)
+    t = p.js(f"{EL}.shadowRoot.querySelector('#main .mc-hh').innerText")
+    assert "online" in t and "Aktualisieren" in t, t
+
+
+
+def test_tablet_raster_gleiche_flaeche(tablet):
+    """Raster beginnt und endet auf jeder Seite an derselben Stelle; Kachel-Seiten blättern statt zu scrollen."""
+    p = tablet
+    p.js(f"{EL}._tabletSet('grid', '1')")
+    lage = {}
+    for v in ("lights", "overview", "shutters", "vent", "boiler", "security", "network", "maint", "print", "vacuum"):
+        p.view(v)
+        p.wait(700)
+        lage[v] = p.js(f"(() => {{ const b = {EL}.shadowRoot.querySelector('#main .tg-ov').getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; }})()")
+    assert len(set(map(tuple, lage.values()))) == 1, lage
+    # viele Lichter: zweite Seite, Knöpfe in der Fußzeile
+    p.view("lights")
+    p.wait(600)
+    p.js(f"""(() => {{ const R = {EL}.shadowRoot; const g = R.querySelector('#main .mc-grid'); const t = [...g.children];
+      for (let i = 0; i < 5; i++) t.forEach((x) => g.appendChild(x.cloneNode(true)));
+      const box = R.querySelector('#main .tpages'); {EL}._tGridFit(box, box.firstElementChild, 'lights'); }})()""")
+    assert p.js(f"{EL}._tPages") == 2
+    assert "1/2" in p.js(f"{EL}.shadowRoot.querySelector('#tfoot .tf-pg').innerText")
+    p.js(f"{EL}.shadowRoot.querySelectorAll('#tfoot .tf-pg button')[1].click()")
+    p.wait(300)
+    assert "2/2" in p.js(f"{EL}.shadowRoot.querySelector('#tfoot .tf-pg').innerText")
+    p.js(f"{EL}._tabletSet('grid', '0')")
