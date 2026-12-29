@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.199";
+const VERSION = "2026.12.200";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2321,6 +2321,32 @@ class HauswerkPanel extends HTMLElement {
    * Grafiken und die letzte Karte jeder Spalte wachsen, Listen werden gekürzt und bekommen „Mehr“ (öffnet die ganze Karte).
    * Ausnahmen mit Scrollen: Einstellungen, Protokoll, Berichte, Kalender.
    */
+  /** Raster neu einpassen, wenn Symbole/Bilder/Schrift nachladen (deren Größe ändert das Einpassen selbst nicht – keine Schleife). */
+  _tgWatch(tin) {
+    const refit = () => {
+      clearTimeout(this._tgRefitT);
+      this._tgRefitT = setTimeout(() => { if (this._tablet && tin.isConnected) this._tabletFit(); }, 180);
+    };
+    try {
+      this._tgRO?.disconnect();
+      if (typeof ResizeObserver === "function") {
+        const seen = new WeakMap();
+        this._tgRO = new ResizeObserver((es) => {
+          let ch = false;
+          es.forEach((e) => {
+            const h = Math.round(e.contentRect.height);
+            if (seen.has(e.target) && seen.get(e.target) !== h) ch = true;
+            seen.set(e.target, h);
+          });
+          if (ch) refit();
+        });
+        tin.querySelectorAll(".tg-item ha-icon, .tg-fix ha-icon").forEach((i) => this._tgRO.observe(i));
+      }
+      tin.querySelectorAll(".tg-item img, .tg-fix img").forEach((im) => { if (!im.complete) im.addEventListener("load", refit, { once: true }); });
+      if (!this._tgFonts && document.fonts?.ready) { this._tgFonts = true; document.fonts.ready.then(refit); }
+    } catch (_) { /* nur Komfort */ }
+  }
+
   _tGridFit(box, tin, tab) {
     const KEEP = /set$/.test(tab) || ["settings", "log", "report", "agenda", "day", "house", "netdev", "netsrv", "start", "lwrep", "kwrep"].includes(tab);
     const page = tin.querySelector(":scope > .mc-page");
@@ -2545,6 +2571,8 @@ class HauswerkPanel extends HTMLElement {
       ov.innerHTML = Array.from({ length: ROWS }, (_, i) => `<i><span>${i + 1}${i ? "" : ` · ${ROWS} Zeilen${pages > 1 ? ` · Seite ${cur + 1}/${pages}` : ""}`}</span></i>`).join("");
       page.appendChild(ov);
     }
+    // Nachladendes (Symbole, Bilder, Schrift) ändert Kartenhöhen erst nach dem Einpassen – dann einmal neu einpassen
+    this._tgWatch(tin);
     requestAnimationFrame(() => {
       tin.querySelectorAll(".tg-col12 > .tg-item:not(.tg-off):not(.tg-pghide)").forEach((c) => {
         if (c.scrollHeight > c.clientHeight + 4 && c.matches(".card, section, article") && !c.matches(".mc-calm, .mc-hh")) {
@@ -21251,6 +21279,8 @@ button.dwp-t { font:inherit; color:inherit; text-align:left; cursor:pointer; }
 :host([tablet]) .mc-page.tg.tg-tiles.tg-col12 { display:grid !important; grid-template-columns:minmax(0, 1fr); row-gap:8px; align-content:start; }
 :host([tablet]) .mc-page.tg.tg-tiles.tg-col12 > * { margin:0 !important; min-height:0; }
 :host([tablet]) .mc-page.tg.tg-tiles.tg-col12 > .mc-grid { align-content:start; }
+:host([tablet]) .tg-col12 > .mc-grid.tg-item { align-content:start; overflow:hidden; }
+:host([tablet]) .tg-col12 > .mc-grid.tg-item > .mc-tile { min-height:0; overflow:hidden; box-sizing:border-box; }
 :host([tablet]) .tfoot .heatnav { margin:0; flex:0 1 auto; min-width:0; }
 :host([tablet]) .tfoot .heatnav .hnav { padding:8px 16px; min-height:0; }
 .mc-bpg button { display:inline-flex; align-items:center; gap:6px; padding:7px 14px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--muted); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.200 – 29. Dezember 2026
+
+- Tablet-Raster: Lädt nach dem Einpassen noch etwas nach (Symbole, Bilder, Schrift) und Karten werden dadurch höher, passt das Raster automatisch neu ein. Vorher konnten z. B. die Kraftwerk-Kacheln „Heute“ zu hoch werden und aus dem Raster rutschen.
+- Tablet-Raster: Kachelreihen in Spalten werden nie höher als ihre Rasterzeilen.
+
 ## 2026.12.199 – 29. Dezember 2026
 
 - Kraftwerk (Tablet): Die Kopfkachel saß tiefer als auf den anderen Seiten (leerer Streifen darüber) und zählte als Rasterzeile – behoben. Das Raster beginnt jetzt auch hier direkt unter dem Kopf.

@@ -5406,3 +5406,15 @@ def test_tablet_raster_kraftwerk(tablet):
     assert r[0] == ref and r[1] < r[0][0], (r, ref)
     assert r[2] <= r[3], r  # Kachelreihen überdecken die nächste Karte nicht
     p.js(f"{EL}._tabletSet('grid', '0')")
+
+
+def test_tablet_raster_nachladen(tablet):
+    """Werden Karten nach dem Einpassen höher (Symbole/Schrift laden nach), passt das Raster neu ein."""
+    p = tablet
+    p.view("security")
+    p.wait(700)
+    n0 = p.js(f"(() => {{ const e = {EL}; window.__fits = 0; const o = e._tabletFit.bind(e); e._tabletFit = () => {{ window.__fits++; o(); }}; return e.shadowRoot.querySelectorAll('#main .tg-item ha-icon').length; }})()")
+    assert n0 > 0
+    p.js(f"{EL}.shadowRoot.querySelector('#main .tg-item ha-icon').style.cssText = 'display:block;height:40px'")
+    p.wait(700)
+    assert p.js("window.__fits") >= 1
