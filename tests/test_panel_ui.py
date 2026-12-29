@@ -5082,7 +5082,7 @@ def test_tablet_ansichten_abgestimmt(tablet):
     p.view("maint")
     p.wait(500)
     assert p.has(".mc-mt2.mc-mt3")
-    due = p.js(f"{EL}.shadowRoot.querySelectorAll('#mc-mt-due .mrow, #mc-mt-due .mc-mt-row, #mc-mt-due > :not(.mc-ch):not(.mc-mt-more)').length")
+    due = p.js(f"{EL}.shadowRoot.querySelectorAll('#mc-mt-due .mrow, #mc-mt-due .mc-mt-row, #mc-mt-due > :not(.mc-ch):not(.mc-mt-more):not(.tg-more)').length")
     if p.has("#mc-mt-due [data-action='mt-all']"):
         assert due <= 4
         p.click("#mc-mt-due [data-action='mt-all']")
