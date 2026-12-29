@@ -5436,3 +5436,19 @@ def test_tablet_raster_groesse_gross(tablet):
     finally:
         p.js("localStorage.removeItem('hauswerk.groesse')")
         p.js(f"{EL}._tabletSet('grid', '0')")
+
+
+def test_tablet_raster_stabil(tablet):
+    """Erneutes Einpassen (z. B. wenn 2 s später Symbole nachladen) verschiebt nichts – auch mit „+N weitere“ und Größe „Groß“."""
+    p = tablet
+    snap = f"""(() => [...{EL}.shadowRoot.querySelectorAll('#main .tg-item, #main .tg-fix')].map((e) => e.style.gridRow + ':' + Math.round(e.getBoundingClientRect().top) + '-' + Math.round(e.getBoundingClientRect().bottom)))()"""
+    for size in ("m", "l"):
+        p.js(f"localStorage.setItem('hauswerk.groesse', '{size}')")
+        for v in ("security", "garden", "network", "maint"):
+            p.view("start"); p.view(v)
+            p.wait(900)
+            a = p.js(snap)
+            p.js(f"{EL}._tabletFit()")
+            p.wait(300)
+            assert p.js(snap) == a, (size, v)
+    p.js("localStorage.removeItem('hauswerk.groesse')")
