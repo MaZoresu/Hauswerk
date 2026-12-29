@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.198";
+const VERSION = "2026.12.199";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2337,7 +2337,8 @@ class HauswerkPanel extends HTMLElement {
     page.classList.add("tg");
     page.style.height = `${Math.floor(H / z) - 2}px`;
     // Spalten-Behälter: erstes sichtbares Kind nach der Kopfkarte mit mehreren Spalten
-    const kids = [...page.children].filter((c) => !c.hidden && c.getBoundingClientRect().height > 0 && !c.matches(".mc-hh"));
+    const isHead = (c) => c.matches(".mc-hh") || (c.children.length === 1 && c.firstElementChild.matches(".mc-hh"));  // Kraftwerk: Kopf in #kw-brief
+    const kids = [...page.children].filter((c) => !c.hidden && c.getBoundingClientRect().height > 0 && !isHead(c));
     // nebeneinander liegende Spalten erkennen (Grid oder Flex): gleiche Oberkante, verschiedene linke Kante
     const sideBySide = (c) => {
       const ch = [...c.children].filter((x) => !x.hidden && x.getBoundingClientRect().height > 0);
@@ -2387,13 +2388,25 @@ class HauswerkPanel extends HTMLElement {
         const headH = heads.reduce((a, c) => a + c.getBoundingClientRect().height + GAP, 0);
         const fullH = colH;
         colH -= headH;
-        items.forEach((c) => { delete c.dataset.tgspan; c.classList.add("tg-item"); c.classList.remove("tg-grow", "tg-cut", "tg-off"); c.style.gridRow = ""; c.style.flex = "none"; });
+        items.forEach((c) => { delete c.dataset.tgspan; c.classList.add("tg-item"); c.classList.remove("tg-grow", "tg-cut", "tg-off"); c.style.gridRow = ""; c.style.flex = "none"; c.style.gridAutoRows = ""; });
         const nat = items.map((c) => c.getBoundingClientRect().height);
         const rowH = (colH - GAP * (ROWS - 1)) / ROWS;
-        const fixed = (c) => c.matches(".mc-hh, .brief, .mc-net-seg, .mc-sec, .mc-lw-sec");
+        // Kachelraster in einer Spalte (z. B. Kraftwerk „Heute“): jede Kachelreihe ganze Rasterzeilen, nicht gequetscht
+        const tileSpan = new Map();
+        items.forEach((c) => {
+          if (!c.matches(".mc-grid") || !c.querySelector(":scope > .mc-tile")) return;
+          const ts = [...c.children].filter((t) => !t.hidden && t.getBoundingClientRect().height > 0);
+          if (!ts.length) return;
+          const nc = Math.max(1, getComputedStyle(c).gridTemplateColumns.split(" ").filter(Boolean).length);
+          const r = Math.max(1, Math.ceil((Math.max(...ts.map((t) => t.getBoundingClientRect().height)) + GAP) / (rowH + GAP) - 0.04));
+          c.style.gridAutoRows = `${r * rowH + (r - 1) * GAP}px`;
+          c.style.rowGap = `${GAP}px`;
+          tileSpan.set(c, Math.min(ROWS, r * Math.ceil(ts.length / nc)));
+        });
+        const fixed = (c) => tileSpan.has(c) || c.matches(".mc-hh, .brief, .mc-net-seg, .mc-sec, .mc-lw-sec");
         const calm = (c) => c.matches(".mc-calm");
         const need = (h) => Math.max(1, Math.min(ROWS, Math.ceil((h + GAP) / (rowH + GAP) - 0.04)));
-        const span = nat.map((h, k) => (calm(items[k]) ? 1 : need(h)));
+        const span = nat.map((h, k) => (tileSpan.has(items[k]) ? tileSpan.get(items[k]) : calm(items[k]) ? 1 : need(h)));
         const MINS = (k) => (calm(items[k]) || fixed(items[k]) ? span[k] : nat[k] <= 210 ? span[k] : Math.min(span[k], 3));
         const total = () => span.reduce((a, b) => a + b, 0);
         while (total() > ROWS) {
@@ -2430,14 +2443,14 @@ class HauswerkPanel extends HTMLElement {
 
     const showGrid = this._tabletOpt("grid", "0") === "1";
     const Hp = Math.floor(H / z) - 2;
-    const head = page.querySelector(":scope > .mc-hh");
+    const head = [...page.children].find(isHead) || null;
     const R = Hp - HEAD - GAP;                              // Rasterfläche – überall gleich (Kopfkachel ist immer gleich hoch)
     const rowH = (R - GAP * (ROWS - 1)) / ROWS;
     const rowsPx = (n) => n * rowH + (n - 1) * GAP;
     const need = (h) => Math.max(1, Math.ceil((h + GAP) / (rowH + GAP) - 0.04));
     page.style.position = "relative";
     page.style.paddingTop = head ? "" : `${HEAD + GAP}px`;  // ohne Kopfkachel: Raster beginnt trotzdem an derselben Stelle
-    if (head) { head.style.marginBottom = "0"; head.style.marginTop = "0"; }
+    if (head) [head, head.querySelector(".mc-hh")].filter(Boolean).forEach((e) => { e.style.marginBottom = "0"; e.style.marginTop = "0"; });
     page.querySelectorAll(":scope .tg-ov").forEach((o) => o.remove());
     page.style.gridTemplateRows = "";
     page.classList.remove("tg-one", "tg-col12", "tg-tiles", "tg-hasmore");
@@ -21078,6 +21091,9 @@ span.mc-chip { cursor:default; }
 :host([mc][dark]) { --en-solar:#E9C46A; --en-home:#75BAF4; --en-grid:#B39DF5; --en-exp:#58D6B2; --en-batt:#E58BB4; }
 .mc-card { padding:14px 16px; } .mc-ch { display:flex; align-items:center; justify-content:space-between; font-size:13px; font-weight:600; color:var(--muted); margin-bottom:8px; }
 .mc-kw-flow .kwd { max-width:420px; margin:0 auto; display:block; } .mc-kw-wall .mc-kw-flow .kwd { max-width:340px; }
+/* Tablet-Raster: Energiefluss passt sich der Kartenhöhe an (statt oben/unten abgeschnitten) */
+:host([tablet]) .tg-item.mc-kw-flow { display:flex; flex-direction:column; }
+:host([tablet]) .tg-item.mc-kw-flow > .kwd { flex:1 1 0; min-height:0; height:auto; width:auto; max-width:100%; align-self:center; margin:2px auto 14px; }
 .mc-kk { min-height:0; justify-content:flex-start; gap:2px; }
 .mc-kic { width:30px; height:30px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--mc) 14%, transparent); color:var(--mc); --mdc-icon-size:18px; margin-bottom:6px; }
 .mc-kk .mc-v { font-size:22px; }

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.199 – 29. Dezember 2026
+
+- Kraftwerk (Tablet): Die Kopfkachel saß tiefer als auf den anderen Seiten (leerer Streifen darüber) und zählte als Rasterzeile – behoben. Das Raster beginnt jetzt auch hier direkt unter dem Kopf.
+- Kraftwerk (Tablet): Die Kacheln „Heute“ liegen in ganzen Rasterzeilen und werden nicht mehr von der Solar-Prognose überdeckt; der Energiefluss passt sich der Kartenhöhe an statt abgeschnitten zu werden.
+
 ## 2026.12.198 – 29. Dezember 2026
 
 - Netzwerk: eigene Kopfkachel wie in Heizwerk – Geräte online, Internet, WLAN/LAN, Stand; Chips für „zu tun“, neue Geräte, NAS und Aktualisieren.

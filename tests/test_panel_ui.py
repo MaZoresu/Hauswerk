@@ -5384,3 +5384,25 @@ def test_tablet_raster_gleiche_flaeche(tablet):
     p.wait(300)
     assert "2/2" in p.js(f"{EL}.shadowRoot.querySelector('#tfoot .tf-pg').innerText")
     p.js(f"{EL}._tabletSet('grid', '0')")
+
+
+def test_tablet_raster_kraftwerk(tablet):
+    """Kraftwerk: Kopf (in #kw-brief) sitzt oben wie überall, Raster an derselben Stelle, Kachelreihen „Heute“ nicht überlappend."""
+    p = tablet
+    p.js(f"""(() => {{ const e = {EL}; Object.assign(e._data.settings, {{ kw_solar: ['sensor.pv'], kw_grid: 'sensor.grid', kw_home: 'sensor.home' }});
+      for (const [k, v] of [['sensor.pv', '32'], ['sensor.grid', '401'], ['sensor.home', '433']]) e.hass.states[k] = {{ entity_id: k, state: v, attributes: {{ unit_of_measurement: 'W' }} }}; }})()""")
+    p.js(f"{EL}._tabletSet('grid', '1')")
+    p.view("security")
+    p.wait(600)
+    ref = p.js(f"(() => {{ const b = {EL}.shadowRoot.querySelector('#main .tg-ov').getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; }})()")
+    p.view("kwflow")
+    p.wait(800)
+    r = p.js(f"""(() => {{ const R = {EL}.shadowRoot; const o = R.querySelector('#main .tg-ov').getBoundingClientRect(); const h = R.querySelector('#main .mc-hh').getBoundingClientRect();
+      const sp = R.querySelector('#main .mc-kw2 .chart-empty'); if (sp) {{ const g = document.createElement('div'); g.className = 'mc-grid mc-kw-g';
+        g.innerHTML = Array.from({{ length: 6 }}, (_, i) => `<div class="mc-tile mc-kk"><b class="mc-v">${{i}} kWh</b><small>x</small></div>`).join(''); sp.replaceWith(g);
+        const box = R.querySelector('#main .tpages'); {EL}._tGridFit(box, box.firstElementChild, 'kwflow'); }}
+      const g = R.querySelector('#main .mc-kw-g').getBoundingClientRect(); const n = R.querySelector('#main .mc-kw-g').nextElementSibling.getBoundingClientRect();
+      return [[Math.round(o.top), Math.round(o.bottom)], Math.round(h.top), Math.round(g.bottom), Math.round(n.top)]; }})()""")
+    assert r[0] == ref and r[1] < r[0][0], (r, ref)
+    assert r[2] <= r[3], r  # Kachelreihen überdecken die nächste Karte nicht
+    p.js(f"{EL}._tabletSet('grid', '0')")
