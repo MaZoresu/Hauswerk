@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.201 – 29. Dezember 2026
+
+- Tablet-Raster mit Größe „Groß“ bzw. „Kompakt“ (Einstellungen › Darstellung): Karten lagen versetzt zum Raster und ragten unten hinaus (z. B. Kraftwerk). Ursache: die Größe wirkt als Zoom, und Messungen und Raster rechneten in verschiedenen Maßstäben. Jetzt wird alles im selben Maßstab gerechnet; das Raster beginnt direkt unter der (gemessenen) Kopfkachel.
+- Tablet-Raster: Jede Karte füllt genau ihre Rasterzeilen und wird nie höher; Kachelraster, die nicht ganz passen, zeigen ganze Kachelreihen und „Mehr“.
+
 ## 2026.12.200 – 29. Dezember 2026
 
 - Tablet-Raster: Lädt nach dem Einpassen noch etwas nach (Symbole, Bilder, Schrift) und Karten werden dadurch höher, passt das Raster automatisch neu ein. Vorher konnten z. B. die Kraftwerk-Kacheln „Heute“ zu hoch werden und aus dem Raster rutschen.

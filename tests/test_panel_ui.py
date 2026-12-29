@@ -5418,3 +5418,21 @@ def test_tablet_raster_nachladen(tablet):
     p.js(f"{EL}.shadowRoot.querySelector('#main .tg-item ha-icon').style.cssText = 'display:block;height:40px'")
     p.wait(700)
     assert p.js("window.__fits") >= 1
+
+
+def test_tablet_raster_groesse_gross(tablet):
+    """Größe „Groß“ (CSS-Zoom): Karten liegen trotzdem genau im Raster und ragen nicht über dessen Ende."""
+    p = tablet
+    p.js("localStorage.setItem('hauswerk.groesse', 'l')")
+    p.js(f"{EL}._tabletSet('grid', '1')")
+    try:
+        for v in ("security", "garden", "print", "network", "boiler", "maint"):
+            p.view("start"); p.view(v)
+            p.wait(700)
+            r = p.js(f"""(() => {{ const R = {EL}.shadowRoot; const o = R.querySelector('#main .tg-ov').getBoundingClientRect();
+              const its = [...R.querySelectorAll('#main .tg-item:not(.tg-off):not(.tg-pghide), #main .tg-fix')].filter((e) => !e.closest('.tg-item.mc-card, .tg-item.card') || e.matches('.card, .mc-card')).map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0);
+              return [Math.round(o.top), Math.round(o.bottom), Math.round(Math.min(...its.map((b) => b.top))), Math.round(Math.max(...its.map((b) => b.bottom)))]; }})()""")
+            assert abs(r[0] - r[2]) <= 2 and r[3] <= r[1] + 2, (v, r)
+    finally:
+        p.js("localStorage.removeItem('hauswerk.groesse')")
+        p.js(f"{EL}._tabletSet('grid', '0')")

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.200";
+const VERSION = "2026.12.201";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2362,12 +2362,15 @@ class HauswerkPanel extends HTMLElement {
     const z = parseFloat(tin.style.zoom) || 1;
     page.classList.add("tg");
     page.style.height = `${Math.floor(H / z) - 2}px`;
+    // Maßstab der Messungen: getBoundingClientRect liefert je nach Browser gezoomte Pixel (Größe „Kompakt/Groß“ = CSS-Zoom).
+    // Alles wird in ungezoomte Seiten-Pixel umgerechnet, sonst passen Höhen und Raster nicht zusammen.
+    const kz = (page.getBoundingClientRect().height / (Math.floor(H / z) - 2)) || 1;
     // Spalten-Behälter: erstes sichtbares Kind nach der Kopfkarte mit mehreren Spalten
     const isHead = (c) => c.matches(".mc-hh") || (c.children.length === 1 && c.firstElementChild.matches(".mc-hh"));  // Kraftwerk: Kopf in #kw-brief
-    const kids = [...page.children].filter((c) => !c.hidden && c.getBoundingClientRect().height > 0 && !isHead(c));
+    const kids = [...page.children].filter((c) => !c.hidden && c.getBoundingClientRect().height / kz > 0 && !isHead(c));
     // nebeneinander liegende Spalten erkennen (Grid oder Flex): gleiche Oberkante, verschiedene linke Kante
     const sideBySide = (c) => {
-      const ch = [...c.children].filter((x) => !x.hidden && x.getBoundingClientRect().height > 0);
+      const ch = [...c.children].filter((x) => !x.hidden && x.getBoundingClientRect().height / kz > 0);
       if (ch.length < 2 || !ch.every((x) => x.matches("div, section")) || ch.some((x) => x.matches(".mc-tile"))) return false;  // Kachelreihen sind keine Spalten
       const r = ch.map((x) => x.getBoundingClientRect());
       return r.every((q) => Math.abs(q.top - r[0].top) < 6) && new Set(r.map((q) => Math.round(q.left))).size === r.length;
@@ -2406,28 +2409,29 @@ class HauswerkPanel extends HTMLElement {
         col.style.display = "flex";
         col.style.height = "auto";
         col.style.gridTemplateRows = "";
-        const items = [...col.children].filter((c) => !c.hidden && c.getBoundingClientRect().height > 0 && !c.matches(".tg-more, .tg-ov"));
+        const items = [...col.children].filter((c) => !c.hidden && c.getBoundingClientRect().height / kz > 0 && !c.matches(".tg-more, .tg-ov"));
         // Kopfkarte und „Zu tun“-Zeile oben zählen nicht zum Raster: eigene Zeilen davor, die 12 Zeilen teilen sich den Rest
         const heads = [];
         while (items.length > 1 && items[0].matches(".mc-hh, .hstrip, .brief, .mc-net-seg")) heads.push(items.shift());
         heads.forEach((c) => { delete c.dataset.tgspan; c.classList.remove("tg-item", "tg-off", "tg-cut", "tg-grow"); c.style.gridRow = ""; c.style.flex = "none"; });
-        const headH = heads.reduce((a, c) => a + c.getBoundingClientRect().height + GAP, 0);
+        const headH = heads.reduce((a, c) => a + c.getBoundingClientRect().height / kz + GAP, 0);
         const fullH = colH;
         colH -= headH;
         items.forEach((c) => { delete c.dataset.tgspan; c.classList.add("tg-item"); c.classList.remove("tg-grow", "tg-cut", "tg-off"); c.style.gridRow = ""; c.style.flex = "none"; c.style.gridAutoRows = ""; });
-        const nat = items.map((c) => c.getBoundingClientRect().height);
+        const nat = items.map((c) => c.getBoundingClientRect().height / kz);
         const rowH = (colH - GAP * (ROWS - 1)) / ROWS;
         // Kachelraster in einer Spalte (z. B. Kraftwerk „Heute“): jede Kachelreihe ganze Rasterzeilen, nicht gequetscht
-        const tileSpan = new Map();
+        const tileSpan = new Map(), tileR = new Map();
         items.forEach((c) => {
           if (!c.matches(".mc-grid") || !c.querySelector(":scope > .mc-tile")) return;
-          const ts = [...c.children].filter((t) => !t.hidden && t.getBoundingClientRect().height > 0);
+          const ts = [...c.children].filter((t) => !t.hidden && t.getBoundingClientRect().height / kz > 0);
           if (!ts.length) return;
           const nc = Math.max(1, getComputedStyle(c).gridTemplateColumns.split(" ").filter(Boolean).length);
-          const r = Math.max(1, Math.ceil((Math.max(...ts.map((t) => t.getBoundingClientRect().height)) + GAP) / (rowH + GAP) - 0.04));
+          const r = Math.max(1, Math.ceil((Math.max(...ts.map((t) => t.getBoundingClientRect().height / kz)) + GAP) / (rowH + GAP) - 0.04));
           c.style.gridAutoRows = `${r * rowH + (r - 1) * GAP}px`;
           c.style.rowGap = `${GAP}px`;
           tileSpan.set(c, Math.min(ROWS, r * Math.ceil(ts.length / nc)));
+          tileR.set(c, r);
         });
         const fixed = (c) => tileSpan.has(c) || c.matches(".mc-hh, .brief, .mc-net-seg, .mc-sec, .mc-lw-sec");
         const calm = (c) => c.matches(".mc-calm");
@@ -2444,6 +2448,11 @@ class HauswerkPanel extends HTMLElement {
         const off = [];
         const used = () => vis.reduce((a, k) => a + span[k], 0) + (off.length ? 1 : 0);
         while (vis.length > 1 && used() > ROWS && !fixed(items[vis[vis.length - 1]])) off.unshift(vis.pop());
+        // immer noch zu viel (Kachelraster sind fest): ganze Kachelreihen weglassen – „Mehr“ zeigt alle
+        for (const k of [...vis].reverse()) {
+          const r = tileR.get(items[k]);
+          while (r && used() > ROWS && span[k] - r >= r) span[k] -= r;
+        }
         off.forEach((k) => items[k].classList.add("tg-off"));
         if (off.length) moreBtn(col, off.map((k) => clean(items[k])).join(""), off.length === 1 ? titleOf(items[off[0]]) : `${off.length} weitere Karten`, `+${off.length} ${off.length === 1 ? titleOf(items[off[0]]) : "weitere"}`);
         // Platz übrig: an Grafik, Kamera, Karte oder Liste – sonst an die letzte Karte (Kachel-Raster werden nicht gestreckt)
@@ -2470,13 +2479,15 @@ class HauswerkPanel extends HTMLElement {
     const showGrid = this._tabletOpt("grid", "0") === "1";
     const Hp = Math.floor(H / z) - 2;
     const head = [...page.children].find(isHead) || null;
-    const R = Hp - HEAD - GAP;                              // Rasterfläche – überall gleich (Kopfkachel ist immer gleich hoch)
+    // Rasterfläche: ab Unterkante der Kopfkachel (gemessen – auf dem Gerät kann sie durch Schriftgröße/Zoom höher sein als geplant)
+    if (head) [head, head.querySelector(".mc-hh")].filter(Boolean).forEach((e) => { e.style.marginBottom = "0"; e.style.marginTop = "0"; });
+    const top0 = (head ? head.getBoundingClientRect().height / kz : HEAD) + GAP;
+    const R = Hp - top0;
     const rowH = (R - GAP * (ROWS - 1)) / ROWS;
     const rowsPx = (n) => n * rowH + (n - 1) * GAP;
     const need = (h) => Math.max(1, Math.ceil((h + GAP) / (rowH + GAP) - 0.04));
     page.style.position = "relative";
     page.style.paddingTop = head ? "" : `${HEAD + GAP}px`;  // ohne Kopfkachel: Raster beginnt trotzdem an derselben Stelle
-    if (head) [head, head.querySelector(".mc-hh")].filter(Boolean).forEach((e) => { e.style.marginBottom = "0"; e.style.marginTop = "0"; });
     page.querySelectorAll(":scope .tg-ov").forEach((o) => o.remove());
     page.style.gridTemplateRows = "";
     page.classList.remove("tg-one", "tg-col12", "tg-tiles", "tg-hasmore");
@@ -2488,7 +2499,7 @@ class HauswerkPanel extends HTMLElement {
       fixedK.forEach((c) => {
         c.classList.add("tg-fix");
         c.style.height = "";
-        const s = Math.min(ROWS - 2, need(c.getBoundingClientRect().height));
+        const s = Math.min(ROWS - 2, need(c.getBoundingClientRect().height / kz));
         c.style.height = `${rowsPx(s)}px`;
         c.style.marginTop = `${GAP}px`;
         c.style.overflow = "hidden";
@@ -2515,15 +2526,15 @@ class HauswerkPanel extends HTMLElement {
       const units = [];
       items.forEach((c) => {
         if (tiles(c)) {
-          const ts = [...c.children].filter((t) => !t.hidden && t.getBoundingClientRect().height > 0);
+          const ts = [...c.children].filter((t) => !t.hidden && t.getBoundingClientRect().height / kz > 0);
           const nc = Math.max(1, getComputedStyle(c).gridTemplateColumns.split(" ").filter(Boolean).length);
-          const r = Math.min(ROWS, need(Math.max(...ts.map((t) => t.getBoundingClientRect().height))));
+          const r = Math.min(ROWS, need(Math.max(...ts.map((t) => t.getBoundingClientRect().height / kz))));
           c.style.gridAutoRows = `${rowsPx(r)}px`;
           c.style.rowGap = `${GAP}px`;
           for (let k = 0; k < ts.length; k += nc) units.push({ el: c, tiles: ts.slice(k, k + nc), span: r });
         } else {
-          const head2 = c.matches(".mc-sec, .mc-lw-sec, .shead, .lbl, h3, h4, .section-head") || c.getBoundingClientRect().height < rowH * 1.3;
-          units.push({ el: c, span: head2 ? 1 : Math.min(ROWS, need(c.getBoundingClientRect().height)), head: head2 });
+          const head2 = c.matches(".mc-sec, .mc-lw-sec, .shead, .lbl, h3, h4, .section-head") || c.getBoundingClientRect().height / kz < rowH * 1.3;
+          units.push({ el: c, span: head2 ? 1 : Math.min(ROWS, need(c.getBoundingClientRect().height / kz)), head: head2 });
         }
       });
       // auf Seiten verteilen: Überschrift bleibt bei ihrer ersten Kachelreihe
@@ -2567,7 +2578,7 @@ class HauswerkPanel extends HTMLElement {
       const ov = document.createElement("div");
       ov.className = "tg-ov";
       ov.setAttribute("aria-hidden", "true");
-      ov.style.cssText = `top:${HEAD + GAP}px;height:${R}px;bottom:auto;grid-template-rows:repeat(${ROWS}, ${rowH}px)`;
+      ov.style.cssText = `top:${top0}px;height:${R}px;bottom:auto;grid-template-rows:repeat(${ROWS}, ${rowH}px)`;
       ov.innerHTML = Array.from({ length: ROWS }, (_, i) => `<i><span>${i + 1}${i ? "" : ` · ${ROWS} Zeilen${pages > 1 ? ` · Seite ${cur + 1}/${pages}` : ""}`}</span></i>`).join("");
       page.appendChild(ov);
     }
@@ -2575,7 +2586,7 @@ class HauswerkPanel extends HTMLElement {
     this._tgWatch(tin);
     requestAnimationFrame(() => {
       tin.querySelectorAll(".tg-col12 > .tg-item:not(.tg-off):not(.tg-pghide)").forEach((c) => {
-        if (c.scrollHeight > c.clientHeight + 4 && c.matches(".card, section, article") && !c.matches(".mc-calm, .mc-hh")) {
+        if (c.scrollHeight > c.clientHeight + 4 && c.matches(".card, section, article, .mc-grid") && !c.matches(".mc-calm, .mc-hh")) {
           c.classList.add("tg-cut");
           moreBtn(c, clean(c), titleOf(c), "Mehr");
         }
@@ -21280,6 +21291,8 @@ button.dwp-t { font:inherit; color:inherit; text-align:left; cursor:pointer; }
 :host([tablet]) .mc-page.tg.tg-tiles.tg-col12 > * { margin:0 !important; min-height:0; }
 :host([tablet]) .mc-page.tg.tg-tiles.tg-col12 > .mc-grid { align-content:start; }
 :host([tablet]) .tg-col12 > .mc-grid.tg-item { align-content:start; overflow:hidden; }
+/* jede Karte füllt genau ihre Rasterzeilen – nie höher (sonst ragt sie in die nächste Zeile bzw. aus der Spalte) */
+:host([tablet]) .tg-col12 > .tg-item { align-self:stretch !important; height:auto !important; max-height:none; min-height:0 !important; overflow:hidden; }
 :host([tablet]) .tg-col12 > .mc-grid.tg-item > .mc-tile { min-height:0; overflow:hidden; box-sizing:border-box; }
 :host([tablet]) .tfoot .heatnav { margin:0; flex:0 1 auto; min-width:0; }
 :host([tablet]) .tfoot .heatnav .hnav { padding:8px 16px; min-height:0; }
