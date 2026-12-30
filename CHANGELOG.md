@@ -2,7 +2,7 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
-## 2026.12.209
+## 2026.12.209 – 30. Dezember 2026
 
 **Eine Liste für „Zu tun“ (Konzept Schritt 1+2)**
 - Modul-Symbol, Startseiten-Kachel, „Zu tun“-Leiste im Modul, Bildschirmschoner und Glocke lesen jetzt dieselbe Meldungsliste – die Zahlen stimmen überall überein.
