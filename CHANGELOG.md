@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.204 – 30. Dezember 2026
+
+- Therme (Tablet): Die Grafik nutzt jetzt die ganze Karte – Zeichnung über die volle Breite und Höhe, die drei Werte (Therme, Druck, Vorlauf) als Reihe darunter. Vorher blieb unter der Grafik viel Platz frei.
+- Therme: eigene Farbskala für die Fußbodenheizung – unter 35 °C blau (kalt), 35–45 °C orange (normal), ab 45 °C rot (sehr warm). Heizkörper und Vorlauf behalten ihre Skala.
+
 ## 2026.12.203 – 30. Dezember 2026
 
 - Tablet-Raster (Kraftwerk): Einige Sekunden nach dem Laden rutschten die Karten ein Stück nach unten aus dem Raster. Der Kraftwerk-Kopf wird live aktualisiert und bekam dabei seine Abstände zurück. Abstände der Raster-Seiten stehen jetzt fest im Stil, und ändert der Kopf seine Höhe, wird sofort neu eingepasst.

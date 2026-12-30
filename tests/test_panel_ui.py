@@ -5470,3 +5470,16 @@ def test_tablet_raster_kopf_live(tablet):
     p.wait(500)
     assert p.js(q) == a
     p.js(f"{EL}._tabletSet('grid', '0')")
+
+
+def test_therme_fbh_farben(panel):
+    """Fußbodenheizung: unter 35 °C blau, 35–45 °C orange, ab 45 °C rot."""
+    p = panel
+    p.view("boiler")
+    p.wait(500)
+    col = p.js(f"""(() => {{ const e = {EL}; const E = {{ fbh_flow: 'x.f', fbh_return: 'x.r' }}; e._bNum = (k) => ({{ 'x.f': 47, 'x.r': 38 }})[k] ?? null;
+      const svg = e._bFigure(E, {{ burning: true, dhwOn: false, trouble: false }}); return [...svg.matchAll(/stop-color="([^"]+)"/g)].map((m) => m[1]); }})()""")
+    assert "#ef4444" in col and "#f97316" in col, col
+    col = p.js(f"""(() => {{ const e = {EL}; e._bNum = (k) => ({{ 'x.f': 34, 'x.r': 29 }})[k] ?? null;
+      const svg = e._bFigure({{ fbh_flow: 'x.f', fbh_return: 'x.r' }}, {{ burning: true, dhwOn: false, trouble: false }}); return [...svg.matchAll(/stop-color="([^"]+)"/g)].map((m) => m[1]); }})()""")
+    assert col.count("#3b82f6") >= 2, col

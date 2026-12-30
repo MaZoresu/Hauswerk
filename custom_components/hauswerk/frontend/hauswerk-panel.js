@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.203";
+const VERSION = "2026.12.204";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -13102,7 +13102,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         ${dhw != null ? chip("mdi:water-boiler", `Warmwasser ${fmt(dhw, 0)}${dhwSet != null ? ` / ${fmt(dhwSet, 0)}` : ""} °C`, dhwOn ? "on" : "") : ""}
       </div></section>`;
     const biTxt = bi ? `<b>${esc(bi.name ? `Integration ${bi.title || bi.name} gestört` : "Therme nicht erreichbar")}</b> – ${esc(bi.problem)}. Die angezeigten Werte sind evtl. veraltet${bi.reauth ? " – unter Einstellungen › Geräte & Dienste neu anmelden" : ""}.` : "";
-    const g = `<section class="card mc-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${bi ? this._todo("warn", biTxt) : ""}${this._bFigure(E, { burning, dhwOn, trouble })}</section>`;
+    const g = `<section class="card mc-card mc-bfig-card"><div class="mc-ch"><span>Anlage jetzt</span></div>${bi ? this._todo("warn", biTxt) : ""}${this._bFigure(E, { burning, dhwOn, trouble })}</section>`;
     // Thermen-Wächter: was aus den Werten auffällt (Druck, Störung, Warmwasser, Fußbodenheizung, Takten, Gas, Heizkurve, Ventile)
     const al = this._status?.boiler_alerts || [];
     const watch = this._data.settings.boiler_watch !== false;
@@ -13270,7 +13270,9 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       const [a, ca] = st[k], [b, cb] = st[k + 1], f = (x - a) / (b - a);
       return `rgb(${ca.map((v, q) => Math.round(v + (cb[q] - v) * f)).join(",")})`;
     };
-    const cVl = tcol(vl ?? set, "#ef4444"), cRl = tcol(rl, "#3b82f6"), cFv = tcol(fv, "#f97316"), cFr = tcol(fr, "#3b82f6"), cWw = tcol(dhw, "#f97316");
+    // Fußbodenheizung eigene Skala: unter 35 °C kalt (blau), 35–45 °C normal (orange), ab 45 °C sehr warm (rot)
+    const fcol = (t, fb) => (t == null ? fb : t >= 45 ? "#ef4444" : t >= 35 ? "#f97316" : "#3b82f6");
+    const cVl = tcol(vl ?? set, "#ef4444"), cRl = tcol(rl, "#3b82f6"), cFv = fcol(fv, "#f97316"), cFr = fcol(fr, "#3b82f6"), cWw = tcol(dhw, "#f97316");
     const lowPr = pr != null && pr < 1;
     const prCol = pr == null ? "#94a3b8" : pr < 1 || pr > 2.5 ? "#f59e0b" : "#22c55e";
     const prPct = pr == null ? 0 : Math.max(0, Math.min(1, pr / 3));
@@ -21207,6 +21209,14 @@ span.mc-chip { cursor:default; }
 :host([tablet]) .tg-item.dwp > .dwp-ms { gap:6px; margin-top:0; }
 :host([tablet]) .tg-item.dwp > .dwp-ms > .dwp-m { padding:4px 12px; min-height:46px; }
 :host([tablet]) .tg-item.dwp .dwp-t { width:auto; max-width:30%; padding:6px 9px; }
+/* Tablet: Thermengrafik füllt ihre Karte – Zeichnung über die ganze Breite, die drei Werte als Reihe darunter */
+:host([tablet]) .tg-item.mc-bfig-card { display:flex; flex-direction:column; }
+:host([tablet]) .tg-item.mc-bfig-card > .tf { flex:1 1 0; min-height:0; display:flex; }
+:host([tablet]) .tg-item.mc-bfig-card .tf-fig { flex:1 1 auto; min-height:0; aspect-ratio:auto; max-width:none; width:100%; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); grid-template-rows:minmax(0, 1fr) auto; gap:8px; }
+:host([tablet]) .tg-item.mc-bfig-card .tf-fig > .tf-svg { position:static; grid-column:1 / -1; grid-row:1; width:100%; height:100%; left:auto; min-height:0; }
+:host([tablet]) .tg-item.mc-bfig-card .tf-fig > .dwp-t { position:static; grid-row:2; width:auto; top:auto; left:auto; transform:none; }
+:host([tablet]) .tg-item.mc-bfig-card .tf-fig > .dwp-t.l1 { grid-column:1; } :host([tablet]) .tg-item.mc-bfig-card .tf-fig > .dwp-t.l2 { grid-column:2; } :host([tablet]) .tg-item.mc-bfig-card .tf-fig > .dwp-t.l3 { grid-column:3; }
+:host([tablet]) .tg-item.mc-bfig-card .dwp-ld { display:none; }
 :host([tablet]) .dwp-job { gap:10px; padding:0 2px 8px; margin-bottom:4px; }
 :host([tablet]) .dwp-job > img, :host([tablet]) .dwp-job > ha-icon { width:40px !important; height:40px !important; --mdc-icon-size:24px; border-radius:10px; }
 :host([tablet]) .dwp-job b { font-size:20px; }
