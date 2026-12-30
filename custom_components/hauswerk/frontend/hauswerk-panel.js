@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.206";
+const VERSION = "2026.12.207";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -9872,7 +9872,7 @@ class HauswerkPanel extends HTMLElement {
     if (a.state === "running" && a.run) {
       const rest = a.run.eta ? a.run.eta - now : null;
       big = rest != null ? (rest > 60 ? `noch ${this._durTxt(rest)}` : "gleich fertig") : `seit ${this._durTxt(a.run.elapsed)}`;
-      sub = rest != null ? `${a.run.eta_src === "remain" ? `noch ${this._durTxt(Math.max(60, rest))} · fertig ${hm(Math.max(a.run.eta, now + 60))}` : `fertig ≈ ${hm(Math.max(a.run.eta, now + 60))}`} · läuft seit ${this._durTxt(now - a.run.start)}` : "Dauer wird noch gelernt";
+      sub = rest != null ? `${a.run.eta_src === "remain" ? `noch ${this._durTxt(Math.max(60, rest))} · fertig ${hm(Math.max(a.run.eta, now + 60))}` : `fertig ≈ ${hm(Math.max(a.run.eta, now + 60))}`} · läuft seit ${this._durTxt(now - a.run.start)}` : a.remain ? "Restdauer kommt vom Gerät" : "Dauer wird noch gelernt";
     } else if (a.state === "ending" && a.run) {
       big = "gleich fertig";
       sub = `Ende wird geprüft – ${this._durTxt(a.run.quiet)} von ${this._durTxt(a.run.wait)} Ruhe`;
@@ -9902,7 +9902,7 @@ class HauswerkPanel extends HTMLElement {
     const m = a.model || {};
     const avgW = m.kwh_med && m.dur_med ? (m.kwh_med * 1000) / (m.dur_med / 3600) : null;
     const h = hint && (hint.now ? (avgW == null || hint.w >= 0.5 * avgW) : true) ? hint : null;
-    const info = a.learning ? `Lernphase – ${a.n || 0} von 3 Durchläufen` : `bereit · meist ${this._durTxt(m.dur_med || m.dur_lo)}${m.kwh_med ? ` · ${fmt(m.kwh_med, 2)} kWh` : ""}`;
+    const info = a.learning ? `Lernphase – ${a.n || 0} von 3 Durchläufen` : a.remain && !(m.dur_med || m.dur_lo) ? "bereit · Restdauer kommt vom Gerät" : `bereit · meist ${this._durTxt(m.dur_med || m.dur_lo)}${m.kwh_med ? ` · ${fmt(m.kwh_med, 2)} kWh` : ""}`;
     return `<button class="ap-row" data-action="pop-open" data-pop="kwrun:${esc(c.id)}"><span class="ap-ric"><ha-icon icon="${APP_TYPES[c.type]?.icon || "mdi:power-plug-outline"}"></ha-icon></span>
       <span class="grow"><b>${esc(c.name)}${a.learning ? this._apDots(a) : ""}</b><small>${esc(info)}${a.gap ? " · Messwert fehlt" : ""}</small>
       ${h ? `<span class="ap-hint ${h.now ? "on" : ""}"><ha-icon icon="${h.now ? "mdi:solar-power-variant" : "mdi:clock-outline"}"></ha-icon>${esc(h.text)}</span>` : ""}</span>

@@ -8486,3 +8486,24 @@ def test_geraet_restdauer_entitaet(hw):
         assert app.status()["gs"]["run"].get("eta_src") != "remain"
 
     asyncio.run(run())
+
+
+def test_geraet_mit_restdauer_ohne_lernphase(hw):
+    """Gerät mit Restdauer-Entität: keine Lernphase (learning False), Kennzeichen remain im Status."""
+    async def run():
+        STORES.clear()
+        NOW[0] = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("sensor.gs_leistung", "0.5", {"unit_of_measurement": "W"}, "GS Leistung")
+        log, haus, ctl = await _setup(hw, hass)
+        kw = hw.Kraftwerk(hass, log, haus)
+        await kw.async_load()
+        await kw.async_save_settings({"kw_appliances": [
+            {"id": "gs", "name": "Geschirrspüler", "type": "geschirrspueler", "power": "sensor.gs_leistung", "remain": "sensor.gs_rest"},
+            {"id": "wm", "name": "Waschmaschine", "type": "waschmaschine", "power": "sensor.gs_leistung"}]})
+        await kw.async_start()
+        st = kw.appliances.status()
+        assert st["gs"]["learning"] is False and st["gs"]["remain"] is True
+        assert st["wm"]["learning"] is True and not st["wm"].get("remain")
+
+    asyncio.run(run())

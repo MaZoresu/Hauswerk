@@ -82,6 +82,7 @@ class Detector:
 
     def __init__(self, kind: str = "sonstiges", data: dict | None = None) -> None:
         self.kind = kind if kind in TYPES else "sonstiges"
+        self.no_learn = False   # Gerät meldet selbst seine Restdauer → keine Lernphase nötig
         data = data or {}
         self.runs: list[dict] = data.get("runs") or []          # abgeschlossene Durchläufe
         self.false: list[dict] = data.get("false") or []        # „Kein Durchlauf“
@@ -115,7 +116,7 @@ class Detector:
         d = TYPES[self.kind]
         runs = [r for r in self.runs if r.get("dur")][-15:]
         n = len(runs)
-        m: dict[str, Any] = {"n": n, "learning": n < LEARNED}
+        m: dict[str, Any] = {"n": n, "learning": n < LEARNED and not self.no_learn}
         # Ruhe-Leistung (Pausen, Anzeige, Standby): „aktiv“ liegt deutlich darüber
         quiet = _q(self.quiet_levels, 0.9) if self.quiet_levels else None
         active_w = float(d["active_w"])
@@ -135,7 +136,7 @@ class Detector:
                 ok = statistics.median(self.confirm)
                 if pause_max + 60 < ok < end_wait:
                     end_wait = max(ok, pause_max + 60)
-            if n < LEARNED:
+            if n < LEARNED and not self.no_learn:
                 end_wait = max(end_wait, float(d["end_wait"]) * (LEARNED - n) / LEARNED)  # vorsichtig, solange wenige
             m["end_wait"] = round(min(end_wait, 3 * 3600))
         else:

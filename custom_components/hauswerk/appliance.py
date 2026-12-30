@@ -68,6 +68,9 @@ class Appliances:
             det = old.get(dev_id)
             if det is None or det.kind != c.get("type"):
                 det = Detector(c.get("type") or "sonstiges", stored.get(dev_id) if det is None else det.dump())
+            det.no_learn = bool(c.get("remain"))  # Restdauer kommt vom Gerät – keine Lernphase
+            if hasattr(det, "_learn"):
+                det._learn()
             self.det[dev_id] = det
         watch = [e for c in cfg.values() for e in (c.get("power"), c.get("door"), c.get("status"), c.get("remain")) if e]
         if watch:
@@ -254,6 +257,9 @@ class Appliances:
         now = dt_util.utcnow().timestamp()
         out = {dev_id: det.status(now) for dev_id, det in self.det.items()}
         for dev_id, st in out.items():
+            if self.det[dev_id].no_learn:
+                st["remain"] = True
+                st["learning"] = False
             run = st.get("run")
             if run and st.get("state") == "running":
                 eta = self._remain_eta(self._cfg(dev_id), now)

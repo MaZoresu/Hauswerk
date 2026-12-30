@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.207 – 30. Dezember 2026
+
+- Kraftwerk › Geräte: Hat ein Gerät eine Restdauer-Entität, gibt es keine Lernphase mehr – kein „Lernphase 0 von 3“, keine Lern-Punkte, und die Fertigmeldung wartet nicht vorsichtig länger. Anzeige „Restdauer kommt vom Gerät“, solange das Gerät noch keine Zeit meldet.
+
 ## 2026.12.206 – 30. Dezember 2026
 
 - Putzwerk: „Rausfahren“ hält den Roboter jetzt nach einer festen Zeit ab dem Startbefehl an – Standard 11 Sekunden (Abdocken inklusive), einstellbar 3–60 Sek. unter Einstellungen › Putzwerk › Saugroboter. Vorher zählte die Zeit erst ab dem Abdocken plus 8 Sek. Puffer, dadurch hielt er je nach Abdocken unterschiedlich weit draußen.
