@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.213 – 30. Dezember 2026
+
+- Bildschirmschoner: nur noch Alarm – unter der Uhr und an den Modul-Logos, tags und nachts. „Zu tun“ und Hinweise stehen in den Modulen. Die Einstellung „Unter der Uhr“ hat dafür nur noch „Höchstens … Zeilen“.
+
 ## 2026.12.212 – 30. Dezember 2026
 
 - Übernimmt Wartung eine Meldung als Aufgabe („Heizkörper bleibt kalt“ → „Heizkörper entlüften“, „Kühlschrank braucht mehr Strom“ → „abtauen, Dichtung prüfen“, „Boden wurde nicht feuchter“ → „Bewässerung prüfen“), zählt sie nur noch bei Wartung. Im Modul steht der Verweis „Wartung fällig ›“. Alarme zählen weiter im Modul.

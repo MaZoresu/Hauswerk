@@ -3681,13 +3681,18 @@ def test_tablet_schoner_nur_fehler(tablet):
     p.js("localStorage.setItem('hauswerk.tablet.saver','1')")
     p.js(f"() => {{ {EL}._lastAct = Date.now() - 61000; {EL}._saverTick(); }}")
     p.wait(400)
-    errs = {k: v["n"] for k, v in p.js(f"{EL}._modBadges()").items() if v["n"]}
+    # am Schoner zählen nur Alarme
+    errs = {}
+    for m in p.js(f"{EL}._meldungen()"):
+        if m["stufe"] == "alarm" and not m.get("dot"):
+            k = "wartung" if m["mod"] == "hauswerk" else m["mod"]
+            errs[k] = errs.get(k, 0) + 1
     shown = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-err')].map((e) => e.getAttribute('title'))")
     assert len(shown) == len([k for k, v in errs.items() if v > 0]) and shown, (errs, shown)
     nums = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#saver .sv-err .sv-n')].map((e) => +e.textContent)")
     assert all(n > 0 for n in nums) and sum(nums) == sum(errs.values())
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('#saver .sv-i').length") == 0     # keine Zahlen wie „heizt 6“, „85 W“ mehr
-    p.js(f"() => {{ {EL}._modBadges = () => ({{}}); {EL}._saverRender(); }}")
+    p.js(f"() => {{ {EL}._meldungen = () => []; {EL}._saverRender(); }}")
     assert "Alles in Ordnung" in p.js(f"{EL}.shadowRoot.getElementById('saver').innerText")
 
 
@@ -4064,7 +4069,7 @@ def test_unter_der_uhr_und_quittieren_fuer_alle(panel):
     assert not p.has('#pop [data-action="tc-set"][data-k="info"]')
     items = p.js(f"{EL}._clockItems().map((h) => h.text)")
     assert "Raumklima" not in items, items
-    assert sorted(items) == sorted(p.js(f"{EL}._mList().map((h) => h.text)")), items
+    assert sorted(items) == sorted(p.js(f"{EL}._mList().filter((h) => h.stufe === 'alarm').map((h) => h.text)")), items  # nur Alarm
     p.click('#pop [data-action="tc-set"][data-k="max"][data-v="1"]')
     p.wait(300)
     assert [m for m in p.sent() if m.get("type") == "hauswerk/heizen/settings/save"][-1]["settings"]["tab_clock"]["max"] == 1
@@ -5520,7 +5525,7 @@ def test_eine_meldungsliste_ueberall_gleich(panel):
         assert p.js(f"{EL}._mList('{m}').length") == B.get(m, 0), m
     texts = p.js(f"{EL}._mList().map((h) => h.text).join('|')")
     assert "Raumklima" not in texts and "Vorschlag" not in texts and not any(t.endswith(" fertig") for t in texts.split("|")), texts
-    assert sum(B.values()) == len(p.js(f"{EL}._clockItems()"))
+    assert len(p.js(f"{EL}._clockItems()")) == len(p.js(f"{EL}._mList().filter((h) => h.stufe === 'alarm')"))  # Schoner: nur Alarm
     p.js(f"() => {{ {EL}._saverNight = () => true; {EL}._tabletSet && {EL}._tabletSet('night', 'dim'); }}")
     items = p.js(f"{EL}._clockItems().filter((h) => h.stufe === 'alarm').length")
     p.js(f"() => {{ {EL}._lastAct = 0; {EL}._saverShow(); }}")

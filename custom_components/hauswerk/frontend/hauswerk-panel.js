@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.212";
+const VERSION = "2026.12.213";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2240,14 +2240,10 @@ class HauswerkPanel extends HTMLElement {
     const tc = this._tabClock();
     const ed = this._admin;
     const dis = ed ? "" : "disabled";
-    const mods = MODULES.filter((m) => m.id !== "hauswerk" || true);
-    const modOn = (id) => !Array.isArray(tc.mods) || tc.mods.includes(id);
-    const chip = (k, v, l, on) => `<button class="pchip ${on ? "on" : ""}" data-action="tc-set" data-k="${k}" data-v="${esc(v)}" ${dis}>${esc(l)}</button>`;
     const seg = (k, v, l) => `<button class="seg ${String(tc[k]) === String(v) ? "on" : ""}" data-action="tc-set" data-k="${k}" data-v="${v}" ${dis}>${l}</button>`;
     const prev = this._clockItems().filter((h) => !this._acked(h)).slice(0, tc.max);
     return `<div class="lbl" style="margin-top:16px"><ha-icon icon="mdi:clock-outline"></ha-icon> Unter der Uhr · alle Tablets</div>
-      <p class="muted small">Unter der Uhr stehen dieselben Punkte wie am Modul-Symbol: Alarm immer, „Zu tun“ aus den gewählten Bereichen. Nachts nur Alarm. Hinweise (Vorschläge, Raumklima) stehen nur in ihren Modulen. Quittieren (lange drücken) gilt für alle.</p>
-      <div class="field"><span>„Zu tun“ aus</span><div class="pchips">${mods.map((m) => chip("mods", m.id, m.name, modOn(m.id))).join("")}</div></div>
+      <p class="muted small">Unter der Uhr stehen nur Alarme (Rauch, Wasser, Sturm, Störungen …) – tags und nachts. „Zu tun“ und Hinweise stehen in den Modulen. Quittieren (lange drücken) gilt für alle.</p>
       <div class="field"><span>Höchstens</span><div class="segs small">${[1, 2, 3, 4].map((n) => seg("max", n, `${n} Zeile${n > 1 ? "n" : ""}`)).join("")}</div></div>
       <div class="tc-prev"><small class="muted">Jetzt unter der Uhr:</small>${prev.length ? prev.map((h) => `<div class="tc-pr"><ha-icon icon="${h.icon || "mdi:alert-circle-outline"}"></ha-icon><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</div>`).join("") : `<div class="tc-pr"><small class="muted">nichts – alles in Ordnung</small></div>`}</div>`;
   }
@@ -3149,12 +3145,8 @@ class HauswerkPanel extends HTMLElement {
 
   /** Unter der Uhr: Akutes immer, dann Warnungen der gewählten Bereiche, auf Wunsch „Zu tun“ und Infos für heute. */
   _clockItems() {
-    const tc = this._tabClock();
-    const area = (m) => (m === "hauswerk" ? "wartung" : m);
-    const okMod = (h) => !Array.isArray(tc.mods) || tc.mods.includes(h.mod) || tc.mods.includes(area(h.mod));
-    // dieselbe Meldungsliste wie Symbol, Leiste und Startseite: Alarm immer, Zu tun aus den gewählten Bereichen
-    const out = this._mList().filter((h) => h.stufe === "alarm" || okMod(h));
-    return out.sort((a, b) => (a.stufe === "alarm" ? 0 : 1) - (b.stufe === "alarm" ? 0 : 1));
+    // Bildschirmschoner: nur Alarm (aus derselben Meldungsliste wie Symbol, Leiste und Startseite) – „Zu tun“ steht in den Modulen
+    return this._mList().filter((h) => h.stufe === "alarm");
   }
 
   /** Alle Termin-Kalender aus Hauswerk › Kalender: Standard-Kalender zuerst, dann weitere, dann Müllabholung. */
@@ -3950,7 +3942,7 @@ class HauswerkPanel extends HTMLElement {
     el.classList.toggle("alert", alert);
     const dark = night && mode !== "dim";
     // nachts nur Akutes (Sturm, Regen bei offenem Fenster) und Neues
-    const shownUrgent = night ? urgent.filter((h) => h.stufe === "alarm") : urgent;  // nachts nur Alarm
+    const shownUrgent = urgent;  // nur Alarm – tags und nachts
     const maxN = this._tabClock().max;
     const more = (n, one, many) => `<button class="sv-more" data-sv="hints">und ${n} ${n === 1 ? one : many} <ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
     const urgentHtml = shownUrgent.length ? `<div class="sv-urgent">${shownUrgent.slice(0, maxN).map((h) => `<div class="sv-u ${fresh(h) ? "new" : ""} ${h.lvl === "info" ? "info" : ""}" data-ack="${esc(this._ackKey(h))}" data-ackt="${esc(h.text)}" ${h.crit ? 'data-crit="1"' : ""}><ha-icon icon="${h.icon}"></ha-icon><span><b>${esc(h.text)}</b>${h.sub && h.sub.length <= 80 ? `<small>${esc(h.sub)}</small>` : ""}</span></div>`).join("")}${shownUrgent.length > maxN ? more(shownUrgent.length - maxN, "weiterer Hinweis", "weitere Hinweise") : ""}</div>` : "";
@@ -3961,8 +3953,9 @@ class HauswerkPanel extends HTMLElement {
     }
     // Module nur bei Fehlern: Logo mit Anzahl; ohne Fehler ein ruhiges „Alles in Ordnung“
     const set = this._data.settings || {};
-    const SB = this._modBadges();
-    const errs = Object.fromEntries(Object.entries(SB).filter(([, b]) => b.n).map(([m, b]) => [m, b.n]));
+    // Module am Schoner: nur Alarme zählen
+    const errs = {};
+    for (const m of this._meldungen()) if (m.stufe === "alarm" && !m.dot) { const k = m.mod === "hauswerk" ? "wartung" : m.mod; errs[k] = (errs[k] || 0) + 1; }
     const mods = Object.entries(errs).filter(([, n]) => n > 0).sort((a, b) => (MODULES.findIndex((m) => m.id === a[0]) + 1 || 99) - (MODULES.findIndex((m) => m.id === b[0]) + 1 || 99));
     // Vorhersage der nächsten Stunden
     let fcHtml = "";
@@ -3989,7 +3982,7 @@ class HauswerkPanel extends HTMLElement {
         <div class="sv-date">${esc(date)}</div>
         ${w ? `<div class="sv-wx"><ha-icon icon="${w.icon}"></ha-icon><b>${fmt(w.temp)}°</b></div>` : ""}
         ${fcHtml}
-        <div class="sv-mods">${mods.length ? mods.map(([m, n]) => `<div class="sv-mod sv-err ${SB[m]?.lvl === "alarm" ? "alarm" : "todo"}" title="${esc(MODULES.find((x) => x.id === m)?.name || "Hauswerk")}: ${n} ${SB[m]?.lvl === "alarm" ? "Alarm" : "zu tun"}"><span class="sv-logo">${MODULE_LOGOS[MODULES.find((x) => x.id === m)?.logo || m] || MODULE_LOGOS.wartung || ""}</span><b class="sv-n">${n}</b></div>`).join("")
+        <div class="sv-mods">${mods.length ? mods.map(([m, n]) => `<div class="sv-mod sv-err alarm" title="${esc(MODULES.find((x) => x.id === m)?.name || "Hauswerk")}: ${n} Alarm"><span class="sv-logo">${MODULE_LOGOS[MODULES.find((x) => x.id === m)?.logo || m] || MODULE_LOGOS.wartung || ""}</span><b class="sv-n">${n}</b></div>`).join("")
           : `<div class="sv-mod sv-okk"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span class="sv-t">Alles in Ordnung</span></div>`}</div>
         ${urgentHtml}
         ${side.length ? `<div class="sv-side">${side.join("")}</div>` : ""}
