@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.205 – 30. Dezember 2026
+
+- Wartung: Die Wartung des 3D-Druckers aus Druckwerk (Druckplatte reinigen, Führungsstangen ölen, Düse prüfen, Lüfter reinigen, Riemen prüfen) steht jetzt auch unter Wartung – fällig nach Druckstunden, „bald“ mit geschätztem Termin aus den Druckstunden der letzten 30 Tage. „Erledigt“ unter Wartung setzt den Zähler in Druckwerk zurück. Keine doppelte Nachricht: gemeldet wird weiter von Druckwerk.
+- Druckwerk (Tablet): Kamera und „Letzter Druck“ teilen sich eine Karte – beim Drucken die Kamera, sonst der letzte Druck; oben umschaltbar.
+- Druckwerk (Tablet): Die Steckdose steht als Kachel bei Geschwindigkeit, Luftkanal und Druckraumlicht (An · Watt, antippen schaltet – nicht während eines Drucks) statt als eigene Karte hinter „+1 Steckdose“.
+
 ## 2026.12.204 – 30. Dezember 2026
 
 - Therme (Tablet): Die Grafik nutzt jetzt die ganze Karte – Zeichnung über die volle Breite und Höhe, die drei Werte (Therme, Druck, Vorlauf) als Reihe darunter. Vorher blieb unter der Grafik viel Platz frei.

@@ -5483,3 +5483,17 @@ def test_therme_fbh_farben(panel):
     col = p.js(f"""(() => {{ const e = {EL}; e._bNum = (k) => ({{ 'x.f': 34, 'x.r': 29 }})[k] ?? null;
       const svg = e._bFigure({{ fbh_flow: 'x.f', fbh_return: 'x.r' }}, {{ burning: true, dhwOn: false, trouble: false }}); return [...svg.matchAll(/stop-color="([^"]+)"/g)].map((m) => m[1]); }})()""")
     assert col.count("#3b82f6") >= 2, col
+
+
+def test_tablet_druckwerk_kamera_und_steckdose(tablet):
+    """Tablet Druckwerk: Steckdose als Kachel bei Geschwindigkeit/Luftkanal; Kamera und letzter Druck teilen sich eine Karte."""
+    p = tablet
+    p.view("print")
+    p.wait(700)
+    t = p.js(f"{EL}.shadowRoot.querySelector('#main .dwp-ms').innerText")
+    if p.js(f"!!{EL}._status?.druckwerk?.plug || !!({EL}._dwStatus?.() || {{}}).plug"):
+        assert "Steckdose" in t, t
+    n = p.js(f"{EL}.shadowRoot.querySelectorAll('#main .mc-dw-cam, #main .mc-dw-job').length")
+    assert n <= 1, n
+    heads = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#main .mc-ch > span')].map((e) => e.innerText)")
+    assert "Steckdose" not in heads, heads

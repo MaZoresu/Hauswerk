@@ -6114,6 +6114,19 @@ def test_druckwerk_druck_strom_steckdose_und_meldungen(hw):
         await dw.async_evaluate()
         await asyncio.sleep(0)
         assert any("Druckplatte reinigen" in t for t in hass.sent())
+        # auch unter Wartung (Hauswerk): fällig, „Erledigt“ setzt den Zähler in Druckwerk zurück
+        hass.data.setdefault("hauswerk", {})["druckwerk"] = dw
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        pt = next(t for t in hd.tasks() if t["id"] == "auto:dw:plate")
+        assert pt["left"] == 0 and "Druckplatte reinigen" in pt["name"], pt
+        await hd.async_task_done("auto:dw:plate", by="Test")
+        assert not next(m for m in dw.status()["maint"] if m["id"] == "plate")["due"]
+        assert not any(t["id"] == "auto:dw:plate" and t["left"] == 0 for t in hd.tasks())
+        hass.set(P + "gesamtnutzung", "202", {}, "Nutzung")
+        await dw.async_evaluate()
+        hd._tasks_memo = None
+        assert next(t for t in hd.tasks() if t["id"] == "auto:dw:plate")["left"] == 0
         await dw.async_maint_done("plate", by="Test")
         assert not next(m for m in dw.status()["maint"] if m["id"] == "plate")["due"]
         # Neustart: Druckbuch und Wartung bleiben

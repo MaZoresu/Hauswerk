@@ -756,6 +756,8 @@ class Dienste:
                                     "icon": icons.get(k, "mdi:robot-mower-outline"), "auto": True, "left": 0, "room": "Garten"})
             except Exception:  # noqa: BLE001 - Beetwerk ohne Mäher
                 pass
+        # 3D-Drucker (Druckwerk): Wartung nach Druckstunden – fällig bzw. bald (Tage aus den Druckstunden der letzten 30 Tage geschätzt)
+        out += self._print_items()
         # Batterien unter der Grenze (Heizwerk: Thermostate, Fensterkontakte, Raumsensoren) – mit Raum
         ctl = self._mod(MODULE_HEATING)
         if ctl is not None:
@@ -1114,6 +1116,34 @@ class Dienste:
                 out.append({"id": f"auto:act:{a['action']}", "name": f"Aktion fehlt: {a['action']}", "ent_name": a["action"], "icon": "mdi:play-circle-outline",
                             "auto": True, "dev": True, "left": 0, "group": "act",
                             "note": f"gibt es nicht (mehr) {since_txt(a['since'])} · genutzt in {where_txt(a['where'])}"})
+        return out
+
+    def _print_items(self) -> list[dict[str, Any]]:
+        """Wartung des 3D-Druckers aus Druckwerk (nach Druckstunden) als Aufgaben unter Wartung – „Erledigt“ setzt den Zähler in Druckwerk zurück."""
+        dw = self._mod(MODULE_PRINT)
+        if dw is None or not getattr(dw, "settings", {}).get("dw_printer"):
+            return []
+        try:
+            items = dw._maint()
+            name = dw._name()
+            h30 = (dw.stats().get("d30") or {}).get("min", 0) / 60
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Wartung: Druckwerk", exc_info=True)
+            return []
+        per_day = h30 / 30 if h30 else 0
+        out = []
+        for m in items:
+            hrs = float(m["left"])
+            if hrs <= 0:
+                left = 0
+            elif per_day > 0:
+                left = max(1, round(hrs / per_day))
+            else:
+                continue  # ohne Druck in letzter Zeit kein sinnvoller Termin – erst wenn fällig
+            out.append({"id": f"auto:dw:{m['id']}", "name": f"{name}: {m['label']}", "icon": "mdi:printer-3d-nozzle-outline", "auto": True,
+                        "left": left, "room": None, "group": "print", "every_h": m["every"],
+                        "note": (f"fällig seit {abs(hrs):.0f} Druckstunden" if hrs < 0 else "fällig") if hrs <= 0
+                        else f"noch {hrs:.0f} Druckstunden (alle {m['every']} Std.)"})
         return out
 
     def _unpowered(self) -> tuple[set[str], set[str]]:
@@ -1494,6 +1524,20 @@ class Dienste:
                        room=(item or {}).get("room"))
             self.log.add("settings", f"Wartung erledigt: {name}", (by or "") + (f" · {pressed} gedrückt" if pressed else ""), module="haus")
             self.haus.clear(f"maint:{task_id}")
+            self._save()
+            self._changed()
+            return
+        if task_id.startswith("auto:dw:"):
+            item = next((t for t in self.tasks() if t["id"] == task_id), None)
+            dw = self._mod(MODULE_PRINT)
+            if dw is not None:
+                await dw.async_maint_done(task_id[8:], by=by)
+            if item:
+                self._hist(item["name"], item.get("icon"), by, "erledigt – Zähler in Druckwerk zurückgesetzt" + (f" – {note}" if note else ""),
+                           task=task_id, cost=cost, photo=pid, room=item.get("room"))
+                self.log.add("settings", f"Wartung erledigt: {item['name']}", by or "", module="haus")
+            self.haus.clear(f"maint:{task_id}")
+            self._tasks_memo = None
             self._save()
             self._changed()
             return

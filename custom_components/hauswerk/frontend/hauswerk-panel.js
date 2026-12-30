@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.204";
+const VERSION = "2026.12.205";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -11138,7 +11138,17 @@ class HauswerkPanel extends HTMLElement {
     const prn = this._dwPrinter(ds, v, C, eta, restTxt);
     const job2 = v.active ? "" : job; // läuft ein Druck, steht der Auftrag oben in der Drucker-Ansicht
     // Tablet: Gerätedaten (Druckstunden, Düse) unter Verlauf, damit die Drucker-Seite ohne Scrollen passt
-    const parts = { live: [[prn.card], T ? [prn.minis, cam, job2, plug] : [prn.minis, cam, job2, plug, info]], ams: [[ams], [amsR]], hist: [[hist], T ? [maint, info, evC] : [maint, evC]] }[part] || [[prn.card], [temps]];
+    // Tablet: Kamera und „Letzter Druck“ teilen sich eine Karte – beim Drucken die Kamera, sonst der letzte Druck (umschaltbar)
+    let camJob = "";
+    if (T) {
+      const has = { cam: !!cam, job: !!job2 };
+      const want = this._dwShow && has[this._dwShow] ? this._dwShow : v.active ? "cam" : "job";
+      const show = has[want] ? want : has.cam ? "cam" : has.job ? "job" : "";
+      const sw = has.cam && has.job ? `<span class="mc-dw-sw">${[["cam", "Kamera"], ["job", "Letzter Druck"]].map(([k, t]) => `<button class="${show === k ? "on" : ""}" data-action="dw-show" data-v="${k}">${t}</button>`).join("")}</span>` : "";
+      camJob = show === "cam" ? cam.replace('<div class="mc-ch"><span>Kamera</span></div>', `<div class="mc-ch"><span>Kamera</span>${sw}</div>`)
+        : show === "job" ? job2.replace(/(<div class="mc-ch"><span>[^<]*<\/span>)/, `$1${sw}`) : "";
+    }
+    const parts = { live: [[prn.card], T ? [prn.minis, camJob] : [prn.minis, cam, job2, plug, info]], ams: [[ams], [amsR]], hist: [[hist], T ? [maint, info, evC] : [maint, evC]] }[part] || [[prn.card], [temps]];
     if (wide) return `<div class="mc-page">${head}<div class="mc-ww3 mc-cols mc-pw2">${parts.filter((c) => c.some(Boolean)).map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
     return `<div class="mc-page">${head}${parts.flat().filter(Boolean).join("")}</div>`;
   }
@@ -11211,9 +11221,10 @@ class HauswerkPanel extends HTMLElement {
     const SPEED = { silent: "Leise", standard: "Standard", sport: "Sport", ludicrous: "Turbo" }, DUCT = { cooling: "Kühlen", heating: "Heizen" };
     const sp = st("speed"), du = st("airduct"), pl = st("plate");
     const mini = (icon, label, val, act2 = "") => `<div class="dwp-m" ${act2}><ha-icon icon="${icon}"></ha-icon><span><small>${esc(label)}</small><b>${val}</b></span></div>`;
+    const plugMini = this._tablet && ds.plug ? `<button class="dwp-m ${v.plugOn ? "on" : ""}" ${!v.active ? `data-action="dw-cmd" data-v="${v.plugOn ? "plug_off" : "plug_on"}"` : "disabled"} title="${v.active ? "Während des Drucks nicht schaltbar" : v.plugOn ? "Ausschalten" : "Einschalten"}"><ha-icon icon="${v.plugOn ? "mdi:power-plug" : "mdi:power-plug-off-outline"}"></ha-icon><span><small>Steckdose</small><b>${v.plugOn ? `An${ds.power != null ? ` · ${fmt(ds.power, 0)} W` : ""}` : "Aus"}</b></span></button>` : "";
     const minis = [sp ? mini("mdi:speedometer", "Geschwindigkeit", esc(SPEED[sp] || sp)) : "", du ? mini("mdi:fan", "Luftkanal", esc(DUCT[du] || du)) : "",
       pl ? mini("mdi:layers-outline", "Druckplatte", esc(pl.replace(/ Plate$/, "").replace("Textured PEI", "PEI strukturiert").replace("Smooth PEI", "PEI glatt"))) : "",
-      v.light != null ? `<button class="dwp-m ${lightOn ? "on" : ""}" data-action="dw-cmd" data-v="light"><ha-icon icon="${lightOn ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-outline"}"></ha-icon><span><small>Druckraumlicht</small><b>${lightOn ? "An" : "Aus"}</b></span><i class="dwp-sw ${lightOn ? "on" : ""}"></i></button>` : ""].filter(Boolean).join("");
+      v.light != null ? `<button class="dwp-m ${lightOn ? "on" : ""}" data-action="dw-cmd" data-v="light"><ha-icon icon="${lightOn ? "mdi:lightbulb-on-outline" : "mdi:lightbulb-outline"}"></ha-icon><span><small>Druckraumlicht</small><b>${lightOn ? "An" : "Aus"}</b></span><i class="dwp-sw ${lightOn ? "on" : ""}"></i></button>` : "", plugMini].filter(Boolean).join("");
     return { card: `<section class="card mc-card dwp" style="--c:${C}">${job}<div class="dwp-fig">${fig}${tiles}</div>${ams}</section>`,
       minis: minis ? `<section class="card mc-card dwp" style="--c:${C}"><div class="dwp-ms">${minis}</div></section>` : "" };
   }
@@ -18653,6 +18664,11 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         this._renderMain();
         break;
       }
+      case "dw-show": {
+        this._dwShow = el.dataset.v;
+        this._renderMain();
+        break;
+      }
       case "dw-cmd": {
         const v = el.dataset.v;
         if (el.dataset.confirm && !confirm(el.dataset.confirm)) break;
@@ -21208,6 +21224,10 @@ span.mc-chip { cursor:default; }
 :host([tablet]) .tg-item.dwp:has(> .dwp-ms) { padding:10px 12px; }
 :host([tablet]) .tg-item.dwp > .dwp-ms { gap:6px; margin-top:0; }
 :host([tablet]) .tg-item.dwp > .dwp-ms > .dwp-m { padding:4px 12px; min-height:46px; }
+.mc-dw-sw { display:inline-flex; gap:2px; padding:2px; border-radius:999px; background:var(--line); margin-left:auto; }
+.mc-dw-sw > button { border:0; background:transparent; color:var(--muted); font:600 12px/1 system-ui, sans-serif; padding:6px 10px; border-radius:999px; cursor:pointer; }
+.mc-dw-sw > button.on { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.2); }
+.dwp-m[disabled] { opacity:.7; cursor:default; }
 :host([tablet]) .tg-item.dwp .dwp-t { width:auto; max-width:30%; padding:6px 9px; }
 /* Tablet: Thermengrafik füllt ihre Karte – Zeichnung über die ganze Breite, die drei Werte als Reihe darunter */
 :host([tablet]) .tg-item.mc-bfig-card { display:flex; flex-direction:column; }
