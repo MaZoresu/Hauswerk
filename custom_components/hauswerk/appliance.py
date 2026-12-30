@@ -34,6 +34,7 @@ class Appliances:
         self._self_frac = self_frac or (lambda: None)
         self._store: Store = Store(hass, 1, STORAGE_KEY)
         self.det: dict[str, Detector] = {}
+        self._remain_seen: dict[str, bool] = {}  # Gerät hat in diesem Lauf schon ein Programmende gemeldet
         self.sent: dict[str, list[str]] = {}       # Durchlauf-ID → Kanäle, an die schon gemeldet wurde
         self._stored: dict = {}
         self._unsubs: list[Callable] = []
@@ -118,6 +119,17 @@ class Appliances:
             elif entity_id == c.get("door") and new is not None and new.state == "on":
                 self.det[dev_id].door_open(now)
                 self._events(dev_id, c)
+            elif entity_id == c.get("remain"):
+                # Siemens/Home Connect & Co.: Programmende gibt es nur, solange das Programm läuft – verschwindet es, ist er fertig
+                det = self.det[dev_id]
+                eta = self._remain_eta(c, now)
+                if eta and eta > now:
+                    det.hold_until = eta
+                    self._remain_seen[dev_id] = True
+                elif self._remain_seen.pop(dev_id, False):
+                    det.hold_until = None
+                    det.status_done(now)
+                    self._events(dev_id, c)
             elif entity_id == c.get("status") and new is not None:
                 done_vals = [v.strip().lower() for v in (c.get("status_done") or []) if v.strip()]
                 if new.state.lower() in done_vals:
@@ -132,6 +144,15 @@ class Appliances:
             if det is not None:
                 det.self_frac = self._frac()
                 before = det.state
+                if c.get("remain"):
+                    eta = self._remain_eta(c, now)
+                    if eta and eta > now:
+                        det.hold_until = eta
+                        self._remain_seen[c["id"]] = True
+                    else:
+                        det.hold_until = None
+                        if self._remain_seen.pop(c["id"], False):
+                            det.status_done(now)  # Endzeit verschwunden → Programm fertig
                 det.tick(now)
                 self._events(c["id"], c, changed=before != det.state)
 

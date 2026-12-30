@@ -83,6 +83,7 @@ class Detector:
     def __init__(self, kind: str = "sonstiges", data: dict | None = None) -> None:
         self.kind = kind if kind in TYPES else "sonstiges"
         self.no_learn = False   # Gerät meldet selbst seine Restdauer → keine Lernphase nötig
+        self.hold_until: float | None = None  # Gerät meldet noch ein Programmende in der Zukunft → nicht „fertig“ melden
         data = data or {}
         self.runs: list[dict] = data.get("runs") or []          # abgeschlossene Durchläufe
         self.false: list[dict] = data.get("false") or []        # „Kein Durchlauf“
@@ -295,6 +296,8 @@ class Detector:
             if m.get("dur_lo") and elapsed < 0.6 * m["dur_lo"]:
                 wait *= 1.5  # deutlich vor der üblichen Dauer: länger prüfen
             run["wait"] = round(wait)
+            if self.hold_until and self.hold_until > t + 60:
+                return  # Gerät meldet selbst noch Restzeit (z. B. Trocknen ohne Strom) – weiter „läuft“
             if quiet >= wait:
                 self._finish(t, "Ruhe")
 

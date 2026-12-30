@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.207";
+const VERSION = "2026.12.208";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -10036,7 +10036,7 @@ class HauswerkPanel extends HTMLElement {
               && (S[e].attributes?.device_class === "timestamp" || ["min", "h", "s"].includes(S[e].attributes?.unit_of_measurement))).slice(0, 4);
             return rs.length ? `<div class="pchips">${rs.map((e) => `<button class="pchip" data-action="kwapp-rpick" data-id="${esc(e)}"><i></i>${esc(this._entityName(e))}</button>`).join("")}</div>` : ""; })()}
           <div class="field"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Restdauer bzw. Programmende</span>${this._picker("kwa_remain", d.kwa_remain ? [d.kwa_remain] : [])}</div>
-          <p class="muted small">Meldet das Gerät selbst, wie lange es noch läuft (z. B. „Restzeit“ in Minuten oder „Programmende“ als Uhrzeit), zeigt Kraftwerk diese Zeit – statt der gelernten Dauer.</p>
+          <p class="muted small">Meldet das Gerät selbst, wie lange es noch läuft (z. B. „Restzeit“ in Minuten oder „Programmende“ als Uhrzeit), zeigt Kraftwerk diese Zeit – statt der gelernten Dauer. Viele Geräte (z. B. Siemens/Home Connect) melden die Zeit nur, solange das Programm läuft – „nicht verfügbar“ in Ruhe ist normal. Solange eine Endzeit gemeldet wird, gilt das Gerät als laufend (auch in stromlosen Pausen wie Trocknen); verschwindet sie, ist es fertig.</p>
           <div class="field"><span><ha-icon icon="mdi:door-open"></ha-icon> Türkontakt</span>${this._picker("kwa_door", d.kwa_door ? [d.kwa_door] : [])}</div>
           <p class="muted small">Wird die Tür geöffnet, während das Ende geprüft wird, gilt das Gerät sofort als fertig – und Kraftwerk lernt, wie viel Ruhe wirklich reichte. Ist es fertig, gilt das Öffnen als „Gesehen“.</p>
           <div class="field"><span><ha-icon icon="mdi:list-status"></ha-icon> Status des Geräts</span>${this._picker("kwa_status", d.kwa_status ? [d.kwa_status] : [])}</div>

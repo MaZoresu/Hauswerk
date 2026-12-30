@@ -8507,3 +8507,41 @@ def test_geraet_mit_restdauer_ohne_lernphase(hw):
         assert st["wm"]["learning"] is True and not st["wm"].get("remain")
 
     asyncio.run(run())
+
+
+def test_geraet_restdauer_haelt_und_beendet(hw):
+    """Restdauer-Entität: solange das Gerät ein Programmende in der Zukunft meldet, bleibt es „läuft“ (auch ohne Strom, z. B. Trocknen);
+    verschwindet die Endzeit (Siemens: nur während des Programms verfügbar), ist es sofort fertig."""
+    async def run():
+        STORES.clear()
+        NOW[0] = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("sensor.gs_leistung", "0.5", {"unit_of_measurement": "W"}, "GS Leistung")
+        hass.set("sensor.gs_rest", "unavailable", {"device_class": "timestamp"}, "Programmende")
+        log, haus, ctl = await _setup(hw, hass)
+        kw = hw.Kraftwerk(hass, log, haus)
+        await kw.async_load()
+        await kw.async_save_settings({"kw_appliances": [{"id": "gs", "name": "Geschirrspüler", "type": "geschirrspueler",
+                                                         "power": "sensor.gs_leistung", "remain": "sensor.gs_rest"}]})
+        await kw.async_start()
+        app = kw.appliances
+        assert app.status()["gs"]["state"] != "running"  # Endzeit „nicht verfügbar“ im Ruhezustand stört nicht
+
+        def power(w, minutes):
+            for _ in range(int(minutes * 2)):
+                NOW[0] += timedelta(seconds=30)
+                hass.set("sensor.gs_leistung", str(w), {"unit_of_measurement": "W"}, "GS Leistung")
+                app._feed("gs", app._cfg("gs"), hass.states.get("sensor.gs_leistung"), NOW[0].timestamp())
+                app._on_tick(NOW[0])
+
+        power(2000, 5)
+        hass.set("sensor.gs_rest", (NOW[0] + timedelta(hours=3)).isoformat(), {"device_class": "timestamp"}, "Programmende")
+        power(2000, 30)
+        power(1, 90)  # lange Pause ohne Strom (Trocknen) – Gerät meldet weiter Restzeit
+        assert app.status()["gs"]["state"] in ("running", "ending"), app.status()["gs"]["state"]
+        hass.set("sensor.gs_rest", "unavailable", {"device_class": "timestamp"}, "Programmende")
+        app._on_tick(NOW[0])
+        await asyncio.sleep(0)
+        assert app.status()["gs"]["state"] == "done"
+
+    asyncio.run(run())
