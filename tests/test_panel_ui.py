@@ -5452,3 +5452,21 @@ def test_tablet_raster_stabil(tablet):
             p.wait(300)
             assert p.js(snap) == a, (size, v)
     p.js("localStorage.removeItem('hauswerk.groesse')")
+
+
+def test_tablet_raster_kopf_live(tablet):
+    """Kraftwerk: Live-Aktualisierung des Kopfes (#kw-brief) verschiebt die Karten nicht aus dem Raster."""
+    p = tablet
+    p.js(f"""(() => {{ const e = {EL}; Object.assign(e._data.settings, {{ kw_solar: ['sensor.pv'], kw_grid: 'sensor.grid', kw_home: 'sensor.home' }});
+      for (const [k, v] of [['sensor.pv', '32'], ['sensor.grid', '401'], ['sensor.home', '433']]) e.hass.states[k] = {{ entity_id: k, state: v, attributes: {{ unit_of_measurement: 'W' }} }}; }})()""")
+    p.js(f"{EL}._tabletSet('grid', '1')")
+    p.view("kwflow")
+    p.wait(800)
+    q = f"(() => {{ const R = {EL}.shadowRoot; return [R.querySelector('#main .tg-ov').getBoundingClientRect().top, R.querySelector('#main .mc-kw-flow').getBoundingClientRect().top].map(Math.round); }})()"
+    a = p.js(q)
+    assert a[0] == a[1], a
+    p.js(f"""(() => {{ const R = {EL}.shadowRoot; const b = R.querySelector('#kw-brief'); b.innerHTML = b.innerHTML;
+      R.querySelector('#main .mc-page').style.gap = ''; R.querySelector('#main .mc-kw2').style.marginTop = ''; }})()""")
+    p.wait(500)
+    assert p.js(q) == a
+    p.js(f"{EL}._tabletSet('grid', '0')")

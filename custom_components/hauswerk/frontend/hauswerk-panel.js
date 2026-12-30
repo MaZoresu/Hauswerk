@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.202";
+const VERSION = "2026.12.203";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2485,7 +2485,7 @@ class HauswerkPanel extends HTMLElement {
     const head = [...page.children].find(isHead) || null;
     // Rasterfläche: ab Unterkante der Kopfkachel (gemessen – auf dem Gerät kann sie durch Schriftgröße/Zoom höher sein als geplant)
     if (head) [head, head.querySelector(".mc-hh")].filter(Boolean).forEach((e) => { e.style.marginBottom = "0"; e.style.marginTop = "0"; });
-    const top0 = (head ? hOf(head) : HEAD) + GAP;
+    let top0 = (head ? hOf(head) : HEAD) + GAP;
     const R = Hp - top0;
     const rowH = (R - GAP * (ROWS - 1)) / ROWS;
     const rowsPx = (n) => n * rowH + (n - 1) * GAP;
@@ -2578,6 +2578,17 @@ class HauswerkPanel extends HTMLElement {
     const pgEl = this.shadowRoot.querySelector("#tfoot .tf-pg");
     if (pgEl) pgEl.innerHTML = pages > 1 ? `<button class="hnav" data-action="tpage" data-i="${cur - 1}" ${cur ? "" : "disabled"} aria-label="Vorige Seite"><ha-icon icon="mdi:chevron-left"></ha-icon></button><span class="tf-pgl">${cur + 1}/${pages}</span><button class="hnav" data-action="tpage" data-i="${cur + 1}" ${cur < pages - 1 ? "" : "disabled"} aria-label="Nächste Seite"><ha-icon icon="mdi:chevron-right"></ha-icon></button>` : "";
     // „Raster anzeigen“: eine Linienschar über die ganze Rasterfläche – auf jeder Seite an derselben Stelle
+    // Kopfkachel beobachten: ändert sie ihre Höhe (Live-Aktualisierung), wird neu eingepasst
+    try {
+      this._tgHeadRO?.disconnect();
+      if (head && typeof ResizeObserver === "function") {
+        let h0 = head.offsetHeight;
+        this._tgHeadRO = new ResizeObserver(() => {
+          if (head.isConnected && head.offsetHeight !== h0) { h0 = head.offsetHeight; clearTimeout(this._tgRefitT); this._tgRefitT = setTimeout(() => this._tabletFit(), 120); }
+        });
+        this._tgHeadRO.observe(head);
+      }
+    } catch (_) { /* nur Komfort */ }
     if (showGrid) {
       const ov = document.createElement("div");
       ov.className = "tg-ov";
@@ -23568,6 +23579,11 @@ em.nb { font-style:normal; }
 :host([tablet]) .mc-page.tg > * { flex:none; margin-bottom:0; }
 :host([tablet]) .mc-page.tg > .tg-cols { flex:1 1 0; min-height:0; align-items:stretch !important; margin-top:12px; }
 :host([tablet]) .mc-page.tg > .tg-fix + .tg-fix { margin-top:12px; }
+/* Raster-Seiten: Abstände fest in CSS (nicht nur per Einpassen) – Live-Aktualisierungen (z. B. Kraftwerk-Kopf) verschieben so nichts */
+:host([tablet]) .mc-page.tg:not(.tg-tiles) { gap:0 !important; }
+:host([tablet]) .mc-page.tg > .tg-cols, :host([tablet]) .mc-page.tg > .tg-fix { margin-top:8px !important; }
+:host([tablet]) .mc-page.tg > .mc-hh, :host([tablet]) .mc-page.tg > #kw-brief, :host([tablet]) .mc-page.tg > #kw-brief > .mc-hh { margin:0 !important; }
+:host([tablet]) .mc-page.tg > #kw-brief { display:flow-root; }
 :host([tablet]) .mc-page.tg .tg-cols > *:not([hidden]) { min-height:0; }
 :host([tablet]) .tg-col { display:flex !important; flex-direction:column; gap:12px; min-height:0; height:100%; overflow:hidden; }
 :host([tablet]) .mc-page.tg.tg-col { height:auto; }

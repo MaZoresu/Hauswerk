@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.203 – 30. Dezember 2026
+
+- Tablet-Raster (Kraftwerk): Einige Sekunden nach dem Laden rutschten die Karten ein Stück nach unten aus dem Raster. Der Kraftwerk-Kopf wird live aktualisiert und bekam dabei seine Abstände zurück. Abstände der Raster-Seiten stehen jetzt fest im Stil, und ändert der Kopf seine Höhe, wird sofort neu eingepasst.
+
 ## 2026.12.202 – 29. Dezember 2026
 
 - Tablet-Raster: Karten rutschten etwa 2 Sekunden nach dem Laden nach unten aus dem Raster. Ursache: Beim erneuten Einpassen (z. B. wenn Symbole nachladen) fehlten die hinter „+N weitere“ ausgeblendeten Karten in der Messung, und die Einblend-Animation verfälschte Höhen. Jetzt ergibt jedes erneute Einpassen exakt dasselbe Raster.
