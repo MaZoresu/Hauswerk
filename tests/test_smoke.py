@@ -8621,5 +8621,9 @@ def test_wartung_aus_den_modulen(hw):
         haus.notify("dw_ams:1", "print", "AMS 1 zu feucht", "40 %")
         m = {x["key"]: x for x in haus.status()["meldungen"]}
         assert "bw_blades" not in m and m["dw_ams:1"]["mod"] == "hauswerk"
+        # aus einer älteren Version noch in der Liste (alter Druckername): verschwindet beim nächsten Mal
+        haus._mel["dw_mt:rods"] = {"mod": "druckwerk", "stufe": "todo", "title": "P2S_22E8: Führungsstangen", "message": "", "at": 1, "seen": 1e12}
+        haus.notify("dw_mt:rods", "print", "Bambu Lab P2S: Führungsstangen", "fällig")
+        assert "dw_mt:rods" not in {x["key"] for x in haus.status()["meldungen"]}
 
     asyncio.run(run())

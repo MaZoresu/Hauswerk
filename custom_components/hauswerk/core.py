@@ -225,7 +225,8 @@ class Haus:
         self._actions = {k: v for k, v in (stored.get("notify_actions") or {}).items() if v.get("exp", 0) > now}
         self._acked = dict(stored.get("notify_acked") or {})
         self._bell = {k: v for k, v in (stored.get("bell") or {}).items() if isinstance(v, dict)}
-        self._mel = {k: v for k, v in (stored.get("meldungen") or {}).items() if isinstance(v, dict) and now - v.get("seen", 0) < MELDUNG_TTL}
+        self._mel = {k: v for k, v in (stored.get("meldungen") or {}).items() if isinstance(v, dict) and now - v.get("seen", 0) < MELDUNG_TTL
+                     and not k.startswith(MAINT_TASK_KEYS)}  # Wartung (Messer, Druckstunden) steht als Aufgabe unter Wartung
         # Hauswerk-Glocke als Kanal: einmalig zu den Standard-Kanälen und allen eigenen Auswahlen je Anlass
         if not self.settings.get("notify_bell_init"):
             self.settings["notify_bell_init"] = True
@@ -1098,6 +1099,8 @@ class Haus:
         if open is not False and (open or kind not in MELDUNG_NOTE_KINDS) and not key.startswith(MAINT_TASK_KEYS):
             mod = "hauswerk" if key.startswith(MAINT_MOD_KEYS) else KIND_MODULE.get(kind, "hauswerk")
             self.melde(key, mod, meldung_stufe(kind, mode == "important"), title, message, kind=kind)
+        elif key.startswith(MAINT_TASK_KEYS):
+            self.melde_weg(key)  # aus älteren Versionen noch in der Liste – die Aufgabe steht unter Wartung
         if mode == "off":
             return
         if quiet_why:
