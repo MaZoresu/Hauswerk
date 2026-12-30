@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.212 – 30. Dezember 2026
+
+- Übernimmt Wartung eine Meldung als Aufgabe („Heizkörper bleibt kalt“ → „Heizkörper entlüften“, „Kühlschrank braucht mehr Strom“ → „abtauen, Dichtung prüfen“, „Boden wurde nicht feuchter“ → „Bewässerung prüfen“), zählt sie nur noch bei Wartung. Im Modul steht der Verweis „Wartung fällig ›“. Alarme zählen weiter im Modul.
+- „Bewässerung winterfest machen“ entfällt, wenn Beetwerk schon „Gartenleitung entleeren“ führt – keine doppelte Winter-Aufgabe.
+
 ## 2026.12.211 – 30. Dezember 2026
 
 **Wartung als Sammelstelle (Konzept Schritt 5)**

@@ -799,7 +799,7 @@ class Dienste:
         # aus Meldungen abgeleitet (z. B. Heizkörper blieb kalt → entlüften) – bis quittiert
         for key, d in (self._persist.get("derived") or {}).items():
             out.append({"id": f"auto:{key}", "name": d["name"], "icon": d.get("icon") or "mdi:wrench-outline", "auto": True, "left": 0,
-                        "room": d.get("room"), "note": d.get("note"), "derived": True})
+                        "room": d.get("room"), "note": d.get("note"), "derived": True, "mod": d.get("mod"), "from": d.get("from") or []})
         # Garantie endet bald
         for t in self.settings.get("hd_tasks") or []:
             w = t.get("warranty")
@@ -1164,7 +1164,9 @@ class Dienste:
             have["restore"] = bool(cache and cache[1] and cache[1].get("known"))
         except Exception:  # noqa: BLE001
             pass
-        have["irrig"] = bool(bw is not None and (getattr(bw, "settings", {}) or {}).get("bw_zones"))
+        # „Gartenleitung entleeren“ (Beetwerk-Winterpause) deckt das schon ab → keine zweite Winter-Aufgabe
+        drain = bool(bw is not None and getattr(bw, "_persist", {}).get("water_drain"))
+        have["irrig"] = bool(bw is not None and (getattr(bw, "settings", {}) or {}).get("bw_zones")) and not drain
         try:
             have["ams"] = bool(dw is not None and (getattr(dw, "settings", {}) or {}).get("dw_printer") and (dw.parts().get("ams") or {}))
         except Exception:  # noqa: BLE001
@@ -1467,7 +1469,8 @@ class Dienste:
                 rid = key[5:]
                 room = (getattr(ctl, "rooms", None) or {}).get(rid) or {}
                 active[f"bleed:{rid}"] = {"name": f"Heizkörper entlüften: {room.get('name') or rid}", "icon": "mdi:radiator",
-                                          "room": room.get("name"), "note": "Heizkörper blieb trotz offenem Ventil kalt – erst entlüften, dann Ventilstift prüfen"}
+                                          "room": room.get("name"), "note": "Heizkörper blieb trotz offenem Ventil kalt – erst entlüften, dann Ventilstift prüfen",
+                                          "mod": "heizwerk", "from": [{"key": key, "text": "Heizkörper bleibt kalt", "room": room.get("name") or rid}]}
         kw = self._mod(MODULE_POWER)
         try:
             findings = (kw.watch.status() or {}).get("findings") or [] if kw is not None else []
@@ -1479,7 +1482,7 @@ class Dienste:
             if key.startswith("kw_dev:") and any(w in title.lower() for w in ("kühl", "gefrier", "kuehl", "frost")):
                 name = title.replace(" braucht mehr Strom", "")
                 active[f"fridge:{key[7:]}"] = {"name": f"{name}: abtauen, Dichtung und Lüftungsgitter prüfen", "icon": "mdi:fridge-alert-outline",
-                                               "note": f.get("text")}
+                                               "note": f.get("text"), "mod": "kraftwerk", "from": [{"key": key, "text": title}]}
         bw = self._mod(MODULE_GARDEN)
         try:
             wf = (bw.water_stats() or {}).get("findings") or [] if bw is not None and hasattr(bw, "water_stats") else []
@@ -1487,10 +1490,10 @@ class Dienste:
             wf = []
         if bw is not None and getattr(bw, "_persist", {}).get("water_drain") and bw.winter():
             active["water_drain"] = {"name": "Gartenleitung entleeren, Außenhahn abstellen", "icon": "mdi:pipe-valve", "room": "Garten",
-                                     "note": "Bewässerung in Winterpause – vor dem ersten Frost Wasser ablassen, damit nichts aufplatzt"}
+                                     "note": "Bewässerung in Winterpause – vor dem ersten Frost Wasser ablassen, damit nichts aufplatzt", "mod": "beetwerk"}
         for f in wf:
             active[f"water:{f['zone']}"] = {"name": f"Bewässerung prüfen: {f['name']}", "icon": "mdi:sprinkler-variant", "room": "Garten",
-                                            "note": f.get("text")}
+                                            "note": f.get("text"), "mod": "beetwerk", "from": [{"text": f"{f['name']}: Boden wurde nicht feuchter"}]}
         derived = self._persist.setdefault("derived", {})
         prev = self._derived_prev
         quiet = self._persist.setdefault("derived_quiet", {})
@@ -1499,6 +1502,9 @@ class Dienste:
             quiet.pop(k)
         changed = False
         for k, d in active.items():
+            if k in derived and (derived[k].get("mod") != d.get("mod") or derived[k].get("from") != d.get("from")):
+                derived[k].update({"mod": d.get("mod"), "from": d.get("from")})  # Quelle nachtragen (ältere Einträge)
+                changed = True
             if k in quiet:
                 continue  # gerade quittiert (z. B. entlüftet) – nicht gleich wieder anlegen
             if k not in prev and k not in derived:

@@ -3706,7 +3706,8 @@ def test_layout_zu_tun_einheitlich(panel):
     p.view("kwflow")
     p.wait(400)
     strip = p.js(f"{EL}.shadowRoot.querySelector('#chips .mc-todo-strip').innerText")
-    assert "Zu tun" in strip and "Kühlschrank" in strip, strip
+    # Kühlschrank hat Wartung übernommen (Aufgabe „abtauen“) → im Modul nur der Verweis
+    assert "Wartung fällig" in strip and "Kühlschrank" in strip, strip
     p.js(f"{EL}._openPop('modinfo:kraftwerk')")
     p.wait(300)
     assert "Energiefluss" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
@@ -5579,8 +5580,11 @@ def test_wartung_aus_den_modulen_verweis_und_intervall(panel):
     p.js("localStorage.setItem('hauswerk.mc','1')")
     p.view("kwflow")
     p.wait(500)
-    assert "1 Wartung fällig" in p.js(f"{EL}.shadowRoot.querySelector('.mc-mt-link')?.innerText || ''")
+    assert "2 Wartung fällig" in p.js(f"{EL}.shadowRoot.querySelector('.mc-mt-link')?.innerText || ''")
     n_kw = p.js(f"{EL}._modBadges().kraftwerk?.n || 0")
+    # von Wartung übernommen: „Kühlschrank braucht mehr Strom“ zählt nicht mehr bei Kraftwerk, nur die Aufgabe bei Wartung
+    assert not any("braucht mehr Strom" in h["text"] for h in p.js(f"{EL}._mList('kraftwerk')"))
+    assert any(h["text"].startswith("Kühlschrank: abtauen") for h in p.js(f"{EL}._mList('wartung')"))
     assert n_kw == p.js(f"{EL}._mList('kraftwerk').length")  # Wartung zählt nicht am Modul
     assert any(m["text"].startswith("Waschmaschine: Trommel") for m in p.js(f"{EL}._mList('wartung')"))
     p.click(".mc-mt-link")

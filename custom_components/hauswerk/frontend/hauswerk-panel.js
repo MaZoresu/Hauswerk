@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.211";
+const VERSION = "2026.12.212";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3762,9 +3762,14 @@ class HauswerkPanel extends HTMLElement {
       const INFO = /^Raumklima|Vorschlag|machen, was Hauswerk schon tut|Updates? warte|Update verfügbar/i;
       const badge = this._data?.settings?.notify_badge || {};
       const out = [], seen = new Set();
+      // Von Wartung übernommen (Aufgabe aus einer Meldung, z. B. „Heizkörper bleibt kalt“ → „entlüften“): zählt nur noch dort
+      const from = (this._status?.dienste?.tasks || []).filter((t) => t.derived && t.left != null && t.left <= 0).flatMap((t) => t.from || []);
+      const fromKeys = new Set(from.map((f) => f.key).filter(Boolean));
+      const covered = (x) => x.stufe !== "alarm" && (fromKeys.has(x.key) || from.some((f) => f.text && String(x.text).toLowerCase() === f.text.toLowerCase()
+        && (!f.room || `${x.text} ${x.sub || ""}`.toLowerCase().includes(String(f.room).toLowerCase()))));
       const add = (x) => {
         const k = `${x.mod}|${String(x.text).toLowerCase()}`;
-        if (seen.has(k)) return;
+        if (seen.has(k) || (x.src !== "maint" && covered(x))) return;
         seen.add(k);
         out.push(x);
       };
