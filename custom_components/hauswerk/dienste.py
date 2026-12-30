@@ -111,6 +111,7 @@ HD_DEFAULTS: dict[str, Any] = {
     "hd_dev_pct": 10,             # fällig ab so viel % Rest
     "hd_dev_hours": 10,           # fällig ab so vielen Stunden Rest
     "hd_dev_ignore": [],          # ausgeblendete Funde (auto:dev:…, auto:bat:…)
+    "hd_mi_every": {},            # Wartung aus den Modulen: eigenes Intervall je Aufgabe {auto:mi:<id>: Tage}
     "hd_weekly": True,
     "hd_weekly_day": 6,           # 0 = Montag … 6 = Sonntag
     "hd_weekly_time": "18:00",
@@ -134,6 +135,23 @@ HD_DEFAULTS: dict[str, Any] = {
 }
 HD_KEYS = set(HD_DEFAULTS)
 
+
+
+# Wartung aus den Modulen mit festem Intervall (Tage; im Panel je Aufgabe änderbar). „on“ = fester Tag im Jahr (MM-TT).
+MOD_INTERVALS: tuple[dict[str, Any], ...] = (
+    {"id": "boiler", "mod": "heizwerk", "name": "Therme: Jahreswartung", "icon": "mdi:water-boiler", "days": 365, "note": "Fachbetrieb – Brenner, Abgas, Ausdehnungsgefäß"},
+    {"id": "smoke", "mod": "wachwerk", "name": "Rauchmelder prüfen", "icon": "mdi:smoke-detector-variant", "days": 365, "note": "Prüftaste, Raucheintritt frei, Batterie (DIN 14676)"},
+    {"id": "restore", "mod": "netzwerk", "name": "Backup zurückspielen testen", "icon": "mdi:backup-restore", "days": 365, "note": "eine Datei aus dem Backup holen – geht es wirklich?"},
+    {"id": "irrig", "mod": "beetwerk", "name": "Bewässerung winterfest machen", "icon": "mdi:snowflake-alert", "days": 365, "on": "10-15", "note": "Leitungen entleeren, Ventile frostfrei"},
+    {"id": "ams", "mod": "druckwerk", "name": "AMS: Trockenmittel wechseln", "icon": "mdi:water-percent", "days": 90, "note": "bzw. trocknen"},
+)
+# Haushaltsgeräte aus Kraftwerk › Geräte – am Namen erkannt
+APPLIANCE_CARE: tuple[tuple[str, str, str, int], ...] = (
+    (r"wasch", "Trommelreinigung (Hygienewäsche, 60–90 °C)", "mdi:washing-machine", 30),
+    (r"geschirr|spül", "Filter reinigen", "mdi:dishwasher", 30),
+    (r"trockner", "Flusensieb und Kondensator reinigen", "mdi:tumble-dryer", 30),
+)
+MI_FIRST_DAYS = 30  # neu erkannte Aufgabe ohne Datum: zuerst nach 30 Tagen fällig (oder gleich „Erledigt“ antippen)
 
 class Dienste:
     """Wartung, Wochenbericht und Jahresrückblick."""
@@ -758,6 +776,11 @@ class Dienste:
                 pass
         # 3D-Drucker (Druckwerk): Wartung nach Druckstunden – fällig bzw. bald (Tage aus den Druckstunden der letzten 30 Tage geschätzt)
         out += self._print_items()
+        # Wartung aus den Modulen mit festem Intervall (Therme, Rauchmelder, Backup-Test, Bewässerung, AMS, Haushaltsgeräte)
+        try:
+            out += self._mi_items(today)
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Wartung: Module", exc_info=True)
         # Batterien unter der Grenze (Heizwerk: Thermostate, Fensterkontakte, Raumsensoren) – mit Raum
         ctl = self._mod(MODULE_HEATING)
         if ctl is not None:
@@ -794,6 +817,12 @@ class Dienste:
         acks = self._persist.get("acks") or {}
         out = [t for t in out if not (t.get("auto") and acks.get(t["id"])
                                       and (t["id"].startswith("auto:warranty:") or acks[t["id"]] > (today - timedelta(days=3)).isoformat()))]
+        # Quelle (Modul) je Aufgabe – im Modul steht ein Verweis „Wartung fällig ›“, gezählt wird nur unter Wartung
+        for t in out:
+            if not t.get("mod"):
+                tid = str(t.get("id") or "")
+                t["mod"] = ("druckwerk" if tid.startswith("auto:dw:") else "beetwerk" if tid.startswith(("auto:blades", "auto:bw_"))
+                            else "rollwerk" if tid.startswith("auto:rw:") else "heizwerk" if tid.startswith("auto:bleed:") else None)
         # „Später“ bei automatischen Aufgaben: bis dahin unter „Demnächst“ statt fällig
         snoozes = self._persist.get("snooze") or {}
         for t in out:
@@ -1049,7 +1078,7 @@ class Dienste:
             name = f"{c['device']}: {c['label']}" if c["device"] else c["label"]
             out.append({"id": c["id"], "name": name, "icon": c["icon"], "auto": True, "dev": True, "left": left, "room": c.get("area"),
                         "note": " · ".join([ev["text"], *extra]), "frac": frac, "reset": bool(btn), "info": bool(ev.get("info")) and not ev["due"],
-                        "group": c["group"]})
+                        "group": c["group"], "mod": c.get("mod")})
         # Rollwerk: Rollläden, die deutlich langsamer fahren als anfangs (Gurt, Lager, Behang)
         rw = self._mod(MODULE_SHUTTER)
         if rw is not None and hasattr(rw, "slow_covers"):
@@ -1117,6 +1146,88 @@ class Dienste:
                             "auto": True, "dev": True, "left": 0, "group": "act",
                             "note": f"gibt es nicht (mehr) {since_txt(a['since'])} · genutzt in {where_txt(a['where'])}"})
         return out
+
+    def _mi_defs(self) -> list[dict[str, Any]]:
+        """Welche Wartung aus den Modulen hier gilt – nur für eingerichtete Teile."""
+        import re  # noqa: PLC0415
+        out = []
+        ctl, ww, bw, dw, nw, kw = (self._mod(k) for k in (MODULE_HEATING, MODULE_SECURITY, MODULE_GARDEN, MODULE_PRINT, MODULE_NETWORK, MODULE_POWER))
+        have = {"boiler": False, "smoke": False, "restore": False, "irrig": False, "ams": False}
+        try:
+            b = ctl.boiler() if ctl is not None and hasattr(ctl, "boiler") else {}
+            have["boiler"] = bool(b.get("flow_set") or b.get("curve") or b.get("climate"))
+        except Exception:  # noqa: BLE001
+            pass
+        have["smoke"] = bool(ww is not None and (getattr(ww, "settings", {}) or {}).get("ww_smoke"))
+        try:
+            cache = nw.nas_cache() if nw is not None and hasattr(nw, "nas_cache") else None
+            have["restore"] = bool(cache and cache[1] and cache[1].get("known"))
+        except Exception:  # noqa: BLE001
+            pass
+        have["irrig"] = bool(bw is not None and (getattr(bw, "settings", {}) or {}).get("bw_zones"))
+        try:
+            have["ams"] = bool(dw is not None and (getattr(dw, "settings", {}) or {}).get("dw_printer") and (dw.parts().get("ams") or {}))
+        except Exception:  # noqa: BLE001
+            pass
+        # eine eigene Aufgabe für dasselbe gibt es schon (z. B. „Heizungswartung (Therme)“) → nicht doppelt
+        own = " | ".join(str(t.get("name") or "").lower() for t in self.settings.get("hd_tasks") or [])
+        same = {"boiler": r"therme|heizungswartung|brenner", "smoke": r"rauchmelder", "restore": r"backup|rücksicher|ruecksicher",
+                "irrig": r"winterfest|bewässerung.*(winter|entleer)|gartenwasser.*(ab|aus)", "ams": r"trockenmittel"}
+        out += [d for d in MOD_INTERVALS if have.get(d["id"]) and not re.search(same[d["id"]], own)]
+        for a in (getattr(kw, "settings", {}) or {}).get("kw_appliances") or [] if kw is not None else []:
+            name = str(a.get("name") or "")
+            for rx, what, icon, days in APPLIANCE_CARE:
+                if re.search(rx, name.lower()) and not re.search(rf"({rx}).*(reinig|filter|flusen)", own):
+                    out.append({"id": f"app_{a.get('id')}", "mod": "kraftwerk", "name": f"{name}: {what}", "icon": icon, "days": days})
+                    break
+        return out
+
+    def _mi_items(self, today: date) -> list[dict[str, Any]]:
+        """Wartung aus den Modulen als Aufgaben: fällig nach Intervall seit „Erledigt“ (bzw. am festen Tag im Jahr)."""
+        last = self._persist.setdefault("mi_last", {})
+        every = self.settings.get("hd_mi_every") or {}
+        out, new = [], False
+        ign = set(self.settings.get("hd_dev_ignore") or [])
+        for d in self._mi_defs():
+            tid = f"auto:mi:{d['id']}"
+            if tid in ign:
+                continue  # „Nicht mehr anzeigen“
+            days = int(every.get(tid) or d["days"])
+            rec = last.get(d["id"])
+            if rec is None:
+                # neu: Startdatum merken – zuerst nach 30 Tagen fällig, nicht gleich alles auf einmal
+                rec = last[d["id"]] = {"seen": today.isoformat()}
+                new = True
+            if rec.get("done"):
+                base = date.fromisoformat(rec["done"])
+                due = base + timedelta(days=days)
+            else:
+                due = date.fromisoformat(rec["seen"]) + timedelta(days=min(days, MI_FIRST_DAYS))
+            if d.get("on"):
+                m, dd = (int(x) for x in d["on"].split("-"))
+                cand = date(today.year, m, dd)
+                done = date.fromisoformat(rec["done"]) if rec.get("done") else None
+                # einmal im Jahr am festen Tag – erledigt im letzten halben Jahr davor zählt für dieses Jahr
+                if (done and done >= cand - timedelta(days=180)) or (not done and cand < date.fromisoformat(rec["seen"])):
+                    cand = date(today.year + 1, m, dd)  # schon erledigt bzw. erst nach dem Tag eingerichtet → nächstes Jahr
+                due = cand
+            left = (due - today).days
+            out.append({"id": tid, "name": d["name"], "icon": d["icon"], "auto": True, "mi": True, "mod": d["mod"], "left": left,
+                        "due": due.isoformat(), "every_d": days, "every_def": d["days"], "on": d.get("on"),
+                        "last_done": rec.get("done"), "note": d.get("note") or ""})
+        if new:
+            self._save()
+        return out
+
+    def mi_every(self, task_id: str, days: int | None) -> None:
+        """Intervall einer Modul-Wartung ändern (None = Standard)."""
+        ev = dict(self.settings.get("hd_mi_every") or {})
+        if days:
+            ev[task_id] = int(days)
+        else:
+            ev.pop(task_id, None)
+        self.settings["hd_mi_every"] = ev
+        self._tasks_memo = None
 
     def _print_items(self) -> list[dict[str, Any]]:
         """Wartung des 3D-Druckers aus Druckwerk (nach Druckstunden) als Aufgaben unter Wartung – „Erledigt“ setzt den Zähler in Druckwerk zurück."""
@@ -1535,6 +1646,18 @@ class Dienste:
             if item:
                 self._hist(item["name"], item.get("icon"), by, "erledigt – Zähler in Druckwerk zurückgesetzt" + (f" – {note}" if note else ""),
                            task=task_id, cost=cost, photo=pid, room=item.get("room"))
+                self.log.add("settings", f"Wartung erledigt: {item['name']}", by or "", module="haus")
+            self.haus.clear(f"maint:{task_id}")
+            self._tasks_memo = None
+            self._save()
+            self._changed()
+            return
+        if task_id.startswith("auto:mi:"):
+            item = next((t for t in self.tasks() if t["id"] == task_id), None)
+            self._persist.setdefault("mi_last", {}).setdefault(task_id[8:], {})["done"] = dt_util.now().date().isoformat()
+            (self._persist.get("snooze") or {}).pop(task_id, None)
+            if item:
+                self._hist(item["name"], item.get("icon"), by, "erledigt" + (f" – {note}" if note else ""), task=task_id, cost=cost, photo=pid)
                 self.log.add("settings", f"Wartung erledigt: {item['name']}", by or "", module="haus")
             self.haus.clear(f"maint:{task_id}")
             self._tasks_memo = None

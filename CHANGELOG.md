@@ -2,6 +2,15 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.211 – 30. Dezember 2026
+
+**Wartung als Sammelstelle (Konzept Schritt 5)**
+- Alles Planbare aus den Modulen steht als Aufgabe unter Wartung und zählt nur dort. Im Modul steht ein Verweis „1 Wartung fällig ›“ in der „Zu tun“-Leiste – ohne eigene Zahl am Modul-Symbol.
+- Neu aus den Modulen, mit festem Intervall: Therme Jahreswartung, Rauchmelder prüfen (DIN 14676), Backup zurückspielen testen, Bewässerung winterfest machen (15. Oktober), AMS-Trockenmittel wechseln, und für Haushaltsgeräte aus Kraftwerk › Geräte: Trommelreinigung der Waschmaschine, Filter des Geschirrspülers, Flusensieb des Trockners. Nur für eingerichtete Teile – und nicht, wenn es dafür schon eine eigene Aufgabe gibt.
+- Neue Aufgaben sind zuerst nach 30 Tagen fällig; „Erledigt“ startet das Intervall. „Wie oft?“ ändert das Intervall je Aufgabe, „Nicht mehr anzeigen“ blendet sie aus.
+- Jede Aufgabe unter Wartung zeigt das Logo des Moduls, aus dem sie kommt (Saugroboter-Bürsten, Mähermesser, Druckwerk, Rollläden, Entlüften …).
+- Nachrichten zu Mähermessern, Verschleiß und Drucker-Wartung zählen nicht mehr zusätzlich im Modul; „AMS zu feucht“ zählt bei Wartung.
+
 ## 2026.12.210 – 30. Dezember 2026
 
 **Module melden selbst (Konzept Schritt 3)**

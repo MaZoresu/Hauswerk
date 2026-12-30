@@ -5318,8 +5318,9 @@ def test_startseite_wartung_nur_zu_tun(panel):
     p = panel
     p.js(f"""(() => {{ const d = {EL}._status.dienste;
       d.tasks = [{{id:'a', name:'Heizkörper entlüften: Büro', left:5}}, {{id:'b', name:'Rauchmelder testen', left:-2}}];
-      d.tickets = [{{id:'t1', title:'Integration gestört: QNAP', status:'open'}}, {{id:'t2', title:'Alt', status:'done'}}]; }})()""")
+      d.tickets = [{{id:'t1', title:'Integration gestört: QNAP', status:'open'}}, {{id:'t2', title:'Alt', status:'done'}}]; {EL}._memoGen++; }})()""")
     p.view("start")
+    p.js(f"() => {{ {EL}._memoGen++; {EL}._lastMain = null; {EL}._renderMain(); }}")
     p.wait()
     t = p.js(f"{EL}.shadowRoot.querySelector('.mc-mod[data-tab=\"maint\"]').innerText")
     assert "2 zu tun" in t and "QNAP" in t and "Rauchmelder" in t and "bald" not in t and "Büro" not in t, t
@@ -5569,3 +5570,27 @@ def test_wer_erfaehrt_was_je_empfaenger(panel):
     p.click(f'#pop [data-action="nk-rule"][data-ch="{ch}"][data-k="min"][data-v="all"]')
     assert ch not in (p.js(f"{EL}._settings.notify_rules") or {})
     p.js(f"{EL}._closePop()")
+
+
+def test_wartung_aus_den_modulen_verweis_und_intervall(panel):
+    """Schritt 5: Wartung aus einem Modul zählt nur unter Wartung; im Modul steht ein Verweis „1 Wartung fällig ›“.
+    Unter Wartung zeigt die Zeile das Logo des Moduls, „Wie oft?“ ändert das Intervall (hd_mi_every)."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("kwflow")
+    p.wait(500)
+    assert "1 Wartung fällig" in p.js(f"{EL}.shadowRoot.querySelector('.mc-mt-link')?.innerText || ''")
+    n_kw = p.js(f"{EL}._modBadges().kraftwerk?.n || 0")
+    assert n_kw == p.js(f"{EL}._mList('kraftwerk').length")  # Wartung zählt nicht am Modul
+    assert any(m["text"].startswith("Waschmaschine: Trommel") for m in p.js(f"{EL}._mList('wartung')"))
+    p.click(".mc-mt-link")
+    p.wait(500)
+    assert p.js(f"{EL}._tab") == "maint"
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-mt-src').length") >= 3
+    p.js(f"{EL}._openPop('mievery:auto:mi:ams')")
+    p.wait(300)
+    assert "Wie oft?" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop [data-action="mi-every"][data-days="180"]')
+    p.wait(300)
+    saved = [m for m in p.sent() if m.get("type") == "hauswerk/heizen/settings/save" and "hd_mi_every" in (m.get("settings") or {})]
+    assert saved and saved[-1]["settings"]["hd_mi_every"] == {"auto:mi:ams": 180}, saved

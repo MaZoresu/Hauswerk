@@ -8588,3 +8588,38 @@ def test_meldungsliste_und_wer_erfaehrt_was(hw):
         assert set(haus.send(["svc:mobile_app_pixel", "svc:mobile_app_ipad"], "Rauch!", "Flur", kind="smoke")) == {"svc:mobile_app_pixel", "svc:mobile_app_ipad"}, "Alarm kommt immer"
 
     asyncio.run(run())
+
+
+def test_wartung_aus_den_modulen(hw):
+    """Schritt 5: Module liefern ihre Wartung an Wartung – mit Quelle (Modul), festem Intervall (änderbar) und „Erledigt“."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        log, haus, ctl = await _setup(hw, hass)
+        hd = hw.Dienste(hass, log, haus)
+        await hd.async_load()
+        ww = types.SimpleNamespace(settings={"ww_smoke": ["binary_sensor.rauch_flur"]})
+        kw = types.SimpleNamespace(settings={"kw_appliances": [{"id": "a1", "name": "Waschmaschine"}, {"id": "a2", "name": "Fernseher"}]})
+        bw = types.SimpleNamespace(settings={"bw_zones": [{"id": "z1"}]}, entities=lambda: {}, wear=lambda e: {})
+        hass.data.setdefault("hauswerk", {}).update({"dienste": hd, "heizen": ctl, "wachwerk": ww, "kraftwerk": kw, "beetwerk": bw})
+        by = {t["id"]: t for t in hd.tasks() if t["id"].startswith("auto:mi:")}
+        assert set(by) == {"auto:mi:smoke", "auto:mi:app_a1", "auto:mi:irrig"}, list(by)
+        s = by["auto:mi:smoke"]
+        assert s["mod"] == "wachwerk" and s["left"] == 30 and s["every_d"] == 365  # neu: zuerst nach 30 Tagen
+        assert by["auto:mi:app_a1"]["mod"] == "kraftwerk" and "Trommelreinigung" in by["auto:mi:app_a1"]["name"]
+        assert by["auto:mi:irrig"]["due"] == "2027-10-15"
+        await hd.async_task_done("auto:mi:smoke", by="Test")
+        s = next(t for t in hd.tasks() if t["id"] == "auto:mi:smoke")
+        assert s["left"] == 365 and s["last_done"] == "2026-12-30"
+        await hd.async_save_settings({"hd_mi_every": {"auto:mi:smoke": 180}})
+        s = next(t for t in hd.tasks() if t["id"] == "auto:mi:smoke")
+        assert s["left"] == 180 and s["every_def"] == 365
+        # Mähermesser-Nachricht: steht als Aufgabe unter Wartung, nicht noch einmal als Meldung bei Beetwerk
+        haus.notify("bw_blades", "mower_care", "Mähroboter: Messer wechseln", "seit 70 Tagen")
+        haus.notify("dw_ams:1", "print", "AMS 1 zu feucht", "40 %")
+        m = {x["key"]: x for x in haus.status()["meldungen"]}
+        assert "bw_blades" not in m and m["dw_ams:1"]["mod"] == "hauswerk"
+
+    asyncio.run(run())

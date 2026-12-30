@@ -535,6 +535,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("hd_off_hours"): vol.All(vol.Coerce(float), vol.Range(min=1, max=72)),
         vol.Optional("hd_host"): bool,
         vol.Optional("hd_dev_ignore"): vol.All([vol.All(str, vol.Length(max=120), vol.Match(r"^auto:[a-z]+:"))], vol.Length(max=300)),
+        vol.Optional("hd_mi_every"): vol.All(dict, vol.Length(max=60), {vol.All(str, vol.Match(r"^auto:mi:[a-z0-9_]+$")): vol.All(vol.Coerce(int), vol.Range(min=7, max=3650))}),
         vol.Optional("hd_weekly"): bool,
         vol.Optional("hd_weekly_day"): vol.All(vol.Coerce(int), vol.Range(min=0, max=6)),
         vol.Optional("hd_weekly_time"): _hm,

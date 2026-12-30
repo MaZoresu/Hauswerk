@@ -87,6 +87,8 @@ def scan(hass, ignore: set[str] | None = None) -> list[dict[str, Any]]:
             area = getattr(a, "name", None)
         ids = [e.entity_id for e in lst]
         platforms = {getattr(e, "platform", "") for e in lst}
+        doms = {eid.split(".", 1)[0] for eid in ids}
+        dmod = "putzwerk" if "vacuum" in doms else "beetwerk" if "lawn_mower" in doms else None  # Wartung: Quelle (Modul)
         st = {eid: hass.states.get(eid) for eid in ids}
 
         def text(eid: str) -> str:
@@ -131,7 +133,7 @@ def scan(hass, ignore: set[str] | None = None) -> list[dict[str, Any]]:
                 if btn is None and len([x for x in resets if not re.search(r"replaced|ersetzt", x)]) == 1 and g[0] in ("filter", "maint"):
                     btn = next(x for x in resets if not re.search(r"replaced|ersetzt", x))
                 out.append({"id": f"auto:dev:{eid}", "type": "dev", "eid": eid, "group": g[0], "label": g[1], "icon": g[2], "kind": kind,
-                            "mode": mode, "button": btn, "device": dname or model, "area": area})
+                            "mode": mode, "button": btn, "device": dname or model, "area": area, "mod": dmod})
         # ---- Batterie (Battery Notes: „Batterie fast leer“, „Batterie ersetzt“, Batterie-Typ; sonst Ladestand)
         btype_eid = next((eid for eid in ids if eid.endswith("_battery_type")), None)
         btype = getattr(st.get(btype_eid), "state", None) if btype_eid else None

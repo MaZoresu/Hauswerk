@@ -89,6 +89,8 @@ async def async_calendar_events(hass: HomeAssistant, entity_id: str, start, end)
 
 
 
+MAINT_TASK_KEYS = ("bw_blades", "bw_wear_", "dw_mt:")  # Nachrichten, deren Aufgabe Wartung schon führt
+MAINT_MOD_KEYS = ("dw_ams:", "maint:")                  # Wartungs-Meldungen: zählen bei Wartung, nicht im Modul
 MELDUNG_TTL = 72 * 3600  # Sekunden: Meldung, die ihr Modul so lange nicht mehr bestätigt hat, gilt als erledigt
 EXTRA_TTL = 30.0  # Sekunden: so lange gilt der Status eines Moduls, wenn es sich nicht selbst gemeldet hat
 
@@ -1092,8 +1094,10 @@ class Haus:
         """
         mode = self.notify_mode(kind)
         # Meldungsliste: offenes Problem (nicht bei reinen Mitteilungen bzw. Ereignissen) – unabhängig davon, wer es aufs Handy bekommt
-        if open is not False and (open or kind not in MELDUNG_NOTE_KINDS):
-            self.melde(key, KIND_MODULE.get(kind, "hauswerk"), meldung_stufe(kind, mode == "important"), title, message, kind=kind)
+        # Wartung aus den Modulen (Messer, Verschleiß, Druckstunden) steht als Aufgabe unter Wartung – keine zweite Meldung im Modul
+        if open is not False and (open or kind not in MELDUNG_NOTE_KINDS) and not key.startswith(MAINT_TASK_KEYS):
+            mod = "hauswerk" if key.startswith(MAINT_MOD_KEYS) else KIND_MODULE.get(kind, "hauswerk")
+            self.melde(key, mod, meldung_stufe(kind, mode == "important"), title, message, kind=kind)
         if mode == "off":
             return
         if quiet_why:
