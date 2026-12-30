@@ -3357,13 +3357,13 @@ def test_schoner_warnung_nur_ueberschrift(tablet):
     """Bildschirmschoner: lange Warnungstexte nur als Überschrift, kurze Zusätze (z. B. „1:31 Std. · 0,70 kWh“) bleiben."""
     p = tablet
     p.js(f"() => {{ {EL}._saverNight = () => false; }}")  # unabhängig von der Uhrzeit des Testlaufs
-    p.js(f"""() => {{ {EL}._urgent = () => [
-        {{ icon: "mdi:alert-outline", text: "Amtliche WARNUNG vor MARKANTER GLÄTTE", sub: "Es besteht erhöhte Glättegefahr durch gefrierenden Regen. Empfehlung: nicht notwendige Fahrten vermeiden." }},
-        {{ icon: "mdi:tumble-dryer", text: "Trockner fertig", sub: "1:31 Std. · 0,70 kWh – ausräumen" }}]; {EL}._saverShow(); }}""")
+    p.js(f"""() => {{ {EL}._clockItems = () => [
+        {{ icon: "mdi:alert-outline", text: "Amtliche WARNUNG vor MARKANTER GLÄTTE", sub: "Es besteht erhöhte Glättegefahr durch gefrierenden Regen. Empfehlung: nicht notwendige Fahrten vermeiden.", stufe: "alarm" }},
+        {{ icon: "mdi:tumble-dryer", text: "Trockner offen", sub: "1:31 Std. · 0,70 kWh – ausräumen", stufe: "todo" }}]; {EL}._saverShow(); }}""")
     p.wait(300)
     t = p.js(f"{EL}.shadowRoot.querySelector('.sv-urgent').innerText")
     assert "MARKANTER GLÄTTE" in t and "gefrierenden Regen" not in t and "0,70 kWh" in t, t
-    p.js(f"() => {{ delete {EL}._urgent; {EL}._saverHide && {EL}._saverHide(); }}")
+    p.js(f"() => {{ delete {EL}._clockItems; {EL}._saverHide && {EL}._saverHide(); }}")
 
 
 def test_druckwerk_seiten_und_einstellungen(panel):
@@ -3707,9 +3707,11 @@ def test_layout_zu_tun_einheitlich(panel):
     p.wait(300)
     assert "Energiefluss" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     p.js(f"{EL}._closePop()")
-    # Fehlerzahl im Schoner = Störungen aus derselben Quelle
+    # Eine Meldungsliste: Zahl im Schoner = Zahl an den Symbolen = Zeilen in „Zu tun“
     errs = p.js(f"{EL}._modErrors()")
-    assert sum(errs.values()) == p.js(f"{EL}._todoAll(false).length")
+    assert sum(errs.values()) == p.js(f"{EL}._mList().length")
+    for m, n in errs.items():
+        assert p.js(f"{EL}._mList('{m}').length") == n, m
     # Namen ohne Seriennummer
     p.js(f"() => {{ const h = {EL}._hass; h.states['binary_sensor.p2s_x_druckfehler'] = {{ entity_id: 'binary_sensor.p2s_x_druckfehler', state: 'on', attributes: {{ friendly_name: 'P2S_22E8BJ661300375 Druckfehler' }} }};"
          f" h.entities = h.entities || {{}}; h.devices = h.devices || {{}}; h.entities['binary_sensor.p2s_x_druckfehler'] = {{ device_id: 'dp' }}; h.devices.dp = {{ manufacturer: 'Bambu Lab', model: 'P2S', name: 'P2S_22E8BJ661300375' }}; }}")
@@ -3783,7 +3785,7 @@ def test_zuletzt_gebuendelt_fortschritt_leer_darstellung(panel):
     bar = p.js(f"{EL}.shadowRoot.querySelector('.mc-mod .mc-prog')?.getAttribute('aria-valuenow')")
     assert bar is not None and 0 < int(bar) <= 100, bar
     # leer: freundliche Karte statt leerem Kasten
-    p.js(f"() => {{ {EL}._todoAll = () => []; {EL}._lastMain = null; {EL}._renderMain(); }}")
+    p.js(f"() => {{ {EL}._mList = () => []; {EL}._lastMain = null; {EL}._renderMain(); }}")
     p.wait(200)
     assert "Nichts zu tun" in p.js(f"{EL}.shadowRoot.querySelector('.ok-card').innerText")
     # Darstellung: keine Akzentfarbe, kein Hintergrund mehr
@@ -4053,13 +4055,11 @@ def test_unter_der_uhr_und_quittieren_fuer_alle(panel):
         p.wait(200)
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
     assert "Unter der Uhr · alle Tablets" in pop and "Jetzt unter der Uhr" in pop, pop
-    p.click('#pop [data-action="tc-set"][data-k="info"][data-v="raumklima"]')
-    p.wait(300)
-    saved = [m for m in p.sent() if m.get("type") == "hauswerk/heizen/settings/save" and "tab_clock" in (m.get("settings") or {})]
-    assert saved and saved[-1]["settings"]["tab_clock"]["info"] == ["raumklima"], saved
-    p.js(f"() => {{ {EL}._data.settings.tab_clock = saved_tc; }}".replace("saved_tc", "{ mods: null, todo: false, info: ['raumklima'], max: 4, night: 'same' }"))
+    # Unter der Uhr = dieselbe Meldungsliste wie die Symbole; Hinweise (Raumklima) stehen dort nicht mehr
+    assert not p.has('#pop [data-action="tc-set"][data-k="info"]')
     items = p.js(f"{EL}._clockItems().map((h) => h.text)")
-    assert "Raumklima" in items, items
+    assert "Raumklima" not in items, items
+    assert sorted(items) == sorted(p.js(f"{EL}._mList().map((h) => h.text)")), items
     p.click('#pop [data-action="tc-set"][data-k="max"][data-v="1"]')
     p.wait(300)
     assert [m for m in p.sent() if m.get("type") == "hauswerk/heizen/settings/save"][-1]["settings"]["tab_clock"]["max"] == 1
@@ -4792,7 +4792,7 @@ def test_startseite_belohnung_streifen(panel):
     assert p.has(".now-r.mstripe")
     assert "--ms" in p.js(f"{EL}.shadowRoot.querySelector('.now-r.mstripe').getAttribute('style')")
     # alle bis auf einen quittieren, dann den letzten per Klick
-    p.js(f"() => {{ const e = {EL}; const open = e._todoAll().filter((h) => !e._acked(h)); for (const h of open.slice(1)) e._ack(e._ackKey(h), h.text); e._memoGen++; e._renderMain(); }}")
+    p.js(f"() => {{ const e = {EL}; const open = e._mList(); for (const h of open.slice(1)) e._ack(e._ackKey(h), h.text); e._memoGen++; e._renderMain(); }}")
     p.wait(200)
     p.click('.now-box [data-action="now-ack"]')
     assert p.has(".now-r.ack-out")
@@ -5497,3 +5497,28 @@ def test_tablet_druckwerk_kamera_und_steckdose(tablet):
     assert n <= 1, n
     heads = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#main .mc-ch > span')].map((e) => e.innerText)")
     assert "Steckdose" not in heads, heads
+
+
+def test_eine_meldungsliste_ueberall_gleich(panel):
+    """Konzept Schritt 1+2: Symbol, Startseiten-Kachel, „Zu tun“-Leiste und Bildschirmschoner zählen dieselbe Liste;
+    Hinweise (Vorschläge, Raumklima) und „Gerät fertig“ zählen nicht; nachts nur Alarm."""
+    p = panel
+    p.view("start")
+    p.wait(600)
+    B = p.js(f"Object.fromEntries(Object.entries({EL}._modBadges()).map(([m, b]) => [m, b.n]))")
+    tiles = p.js(f"Object.fromEntries([...{EL}.shadowRoot.querySelectorAll('.mc-mod')].map((t) => [t.dataset.tab, Number(t.querySelector('.mc-tbadge')?.innerText || 0)]))")
+    view = {"heizen": "overview", "wachwerk": "security", "lichtwerk": "lights", "netzwerk": "network", "wartung": "maint"}
+    for m, tab in view.items():
+        if tab in tiles:
+            assert tiles[tab] == B.get(m, 0), (m, tiles[tab], B.get(m))
+        assert p.js(f"{EL}._mList('{m}').length") == B.get(m, 0), m
+    texts = p.js(f"{EL}._mList().map((h) => h.text).join('|')")
+    assert "Raumklima" not in texts and "Vorschlag" not in texts and not any(t.endswith(" fertig") for t in texts.split("|")), texts
+    assert sum(B.values()) == len(p.js(f"{EL}._clockItems()"))
+    p.js(f"() => {{ {EL}._saverNight = () => true; {EL}._tabletSet && {EL}._tabletSet('night', 'dim'); }}")
+    items = p.js(f"{EL}._clockItems().filter((h) => h.stufe === 'alarm').length")
+    p.js(f"() => {{ {EL}._lastAct = 0; {EL}._saverShow(); }}")
+    p.wait(300)
+    shown = p.js(f"{EL}.shadowRoot.querySelectorAll('#saver .sv-u').length")
+    assert shown <= max(items, 0) and shown == min(items, p.js(f"{EL}._tabClock().max")), (shown, items)
+    p.js(f"() => {{ delete {EL}._saverNight; {EL}._saverHide && {EL}._saverHide(); }}")

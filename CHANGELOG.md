@@ -2,6 +2,17 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.209
+
+**Eine Liste für „Zu tun“ (Konzept Schritt 1+2)**
+- Modul-Symbol, Startseiten-Kachel, „Zu tun“-Leiste im Modul, Bildschirmschoner und Glocke lesen jetzt dieselbe Meldungsliste – die Zahlen stimmen überall überein.
+- Stufen: Alarm (rote Zahl), Zu tun (orange Zahl), Läuft (blauer Punkt). Hinweise wie Vorschläge oder Raumklima stehen nur noch auf der Modulseite.
+- „Gerät fertig“ ist nur noch eine Benachrichtigung, keine offene Meldung.
+- Offene Wartungs-Tickets zählen als „Zu tun“ bei Wartung.
+- Quittieren gilt für alle im Haus (mit Name).
+- Bildschirmschoner: nachts nur Alarm. Einstellung „Unter der Uhr“ vereinfacht (Bereiche und Höchstzahl).
+- Startseiten-Kacheln zeigen die Zahl wie das Modul-Symbol.
+
 ## 2026.12.208 – 30. Dezember 2026
 
 - Kraftwerk › Geräte: Die Restdauer-Entität bestimmt jetzt auch Laufen und Ende. Solange das Gerät ein Programmende in der Zukunft meldet, gilt es als laufend – auch in stromlosen Pausen (z. B. Trocknen beim Geschirrspüler). Verschwindet die Endzeit (Siemens/Home Connect meldet sie nur während des Programms), ist das Gerät sofort fertig und meldet sich. „Nicht verfügbar“ in Ruhe ist normal und stört nicht.

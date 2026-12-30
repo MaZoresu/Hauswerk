@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.208";
+const VERSION = "2026.12.209";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2243,11 +2243,9 @@ class HauswerkPanel extends HTMLElement {
     const seg = (k, v, l) => `<button class="seg ${String(tc[k]) === String(v) ? "on" : ""}" data-action="tc-set" data-k="${k}" data-v="${v}" ${dis}>${l}</button>`;
     const prev = this._clockItems().filter((h) => !this._acked(h)).slice(0, tc.max);
     return `<div class="lbl" style="margin-top:16px"><ha-icon icon="mdi:clock-outline"></ha-icon> Unter der Uhr · alle Tablets</div>
-      <p class="muted small">Akutes (Sturm, Regen bei offenem Fenster, Rauch, Wasser, Alarm) steht immer da. Quittieren (lange drücken) gilt auf allen Tablets und Handys bis Mitternacht; Akutes nur 15 Min.</p>
-      <div class="field"><span>Warnungen aus</span><div class="pchips">${mods.map((m) => chip("mods", m.id, m.name, modOn(m.id))).join("")}</div></div>
-      <div class="field"><span>Außerdem</span><div class="pchips">${chip("todo", "1", "Zu tun (Fehler, Wartung)", tc.todo)}${chip("info", "raumklima", "Raumklima", (tc.info || []).includes("raumklima"))}${chip("info", "screen", "Bildschirmzeit", (tc.info || []).includes("screen"))}${chip("info", "hints", "Weitere Hinweise", (tc.info || []).includes("hints"))}</div></div>
+      <p class="muted small">Unter der Uhr stehen dieselben Punkte wie am Modul-Symbol: Alarm immer, „Zu tun“ aus den gewählten Bereichen. Nachts nur Alarm. Hinweise (Vorschläge, Raumklima) stehen nur in ihren Modulen. Quittieren (lange drücken) gilt für alle.</p>
+      <div class="field"><span>„Zu tun“ aus</span><div class="pchips">${mods.map((m) => chip("mods", m.id, m.name, modOn(m.id))).join("")}</div></div>
       <div class="field"><span>Höchstens</span><div class="segs small">${[1, 2, 3, 4].map((n) => seg("max", n, `${n} Zeile${n > 1 ? "n" : ""}`)).join("")}</div></div>
-      <div class="field"><span>Nachts</span><div class="segs small">${seg("night", "urgent", "Akutes und Neues")}${seg("night", "same", "wie tagsüber")}${seg("night", "none", "nur Akutes")}</div></div>
       <div class="tc-prev"><small class="muted">Jetzt unter der Uhr:</small>${prev.length ? prev.map((h) => `<div class="tc-pr"><ha-icon icon="${h.icon || "mdi:alert-circle-outline"}"></ha-icon><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</div>`).join("") : `<div class="tc-pr"><small class="muted">nichts – alles in Ordnung</small></div>`}</div>`;
   }
 
@@ -3004,7 +3002,7 @@ class HauswerkPanel extends HTMLElement {
     if (this._tab !== "start" && !(this._tab === "plans" && this._plan?.dirty)) this._setView("start");
     this._tPage.start = 0;
     this._touched = false;
-    this._saverSeen = new Set([...this._hints(), ...this._urgent()].map((h) => `${h.text}|${h.sub}`));
+    this._saverSeen = new Set([...this._hints(), ...this._urgent(), ...this._mList()].map((h) => `${h.text}|${h.sub}`));
     this._saverNew = {};
     this._saverAlert = false;
     el.hidden = false;
@@ -3149,18 +3147,11 @@ class HauswerkPanel extends HTMLElement {
   /** Unter der Uhr: Akutes immer, dann Warnungen der gewählten Bereiche, auf Wunsch „Zu tun“ und Infos für heute. */
   _clockItems() {
     const tc = this._tabClock();
-    const seen = new Set();
-    const out = [];
-    const push = (h) => { const k = this._ackKey(h); if (seen.has(k)) return; seen.add(k); out.push(h); };
-    const okMod = (h) => !Array.isArray(tc.mods) || tc.mods.includes(h.mod || this._hintMod(h));
-    for (const h of this._urgent()) if (h.crit || h.live || okMod(h)) push(h);
-    if (tc.todo) for (const h of this._todoAll(false)) if (okMod(h)) push(h);
-    const info = tc.info || [];
-    if (info.includes("raumklima") && this._status?.klima?.summary) push({ lvl: "info", icon: "mdi:home-thermometer-outline", text: "Raumklima", sub: this._status.klima.summary, key: "info:klima" });
-    if (info.includes("screen")) for (const r of this._netData?.screen || this._status?.wachwerk?.more?.net?.screen || []) if (r.enabled && r.blocked)
-      push({ lvl: "info", icon: "mdi:timer-lock-outline", text: `Bildschirmzeit ${r.name}`, sub: `Internet gesperrt${r.next ? ` bis ${new Date(r.next * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : ""}`, key: `info:screen:${r.id}` });
-    if (info.includes("hints")) for (const h of this._hints()) if (h.lvl === "info" && okMod({ ...h, mod: this._hintMod(h) })) push(h);
-    return out;
+    const area = (m) => (m === "hauswerk" ? "wartung" : m);
+    const okMod = (h) => !Array.isArray(tc.mods) || tc.mods.includes(h.mod) || tc.mods.includes(area(h.mod));
+    // dieselbe Meldungsliste wie Symbol, Leiste und Startseite: Alarm immer, Zu tun aus den gewählten Bereichen
+    const out = this._mList().filter((h) => h.stufe === "alarm" || okMod(h));
+    return out.sort((a, b) => (a.stufe === "alarm" ? 0 : 1) - (b.stufe === "alarm" ? 0 : 1));
   }
 
   /** Alle Termin-Kalender aus Hauswerk › Kalender: Standard-Kalender zuerst, dann weitere, dann Müllabholung. */
@@ -3612,7 +3603,7 @@ class HauswerkPanel extends HTMLElement {
       if (a.state === "running" && a.run?.eta) parts.push(`${c.name} fertig um ${new Date(a.run.eta * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`);
       else if (a.state === "done") parts.push(`${c.name} fertig`);
     }
-    const todo = this._todoAll(false).length;
+    const todo = this._mList().length;
     if (todo) parts.push(`${todo} ${todo === 1 ? "Sache" : "Sachen"} zu tun`);
     return `${hi}${name ? `, ${name}` : ""}${parts.length ? ` – ${parts.slice(0, 4).join(", ")}.` : "."}`;
   }
@@ -3774,36 +3765,63 @@ class HauswerkPanel extends HTMLElement {
         seen.add(k);
         out.push(x);
       };
-      // Nachrichten (Glocke): gleiche Art wie auf dem Handy
+      // Nachrichten (Glocke): gleiche Art wie auf dem Handy – reine Mitteilungen („fertig“, Tipps, Berichte) sind keine offenen Meldungen
+      const NOTE = new Set(["vacuum", "print", "curve", "vent", "uv", "pollen", "brief", "weekly", "mower_guard", "irrigation", "bell", "updates", "waste", "frostout"]);
       const kinds = Object.fromEntries(NK_KINDS.map((k) => [k.k, k]));
+      // Akutes, das nicht als Hinweis kommt: Sturm, Regen bei offenem Fenster
+      for (const u of this._urgent().filter((h) => h.live)) {
+        if (this._acked(u)) continue;
+        add({ src: "live", key: this._ackKey(u), mod: /Sturm/.test(u.text) ? "rollwerk" : "heizen", text: u.text, sub: u.sub, icon: u.icon, stufe: "alarm", hint: u });
+      }
       const batDue = new Set((this._status?.dienste?.tasks || []).filter((t) => String(t.id).startsWith("auto:bat:") && t.left != null && t.left <= 0).map((t) => t.id.slice(9)));
       for (const b of this._status?.bell || []) {
         const mode = badge[b.kind] || "num";
-        if (mode === "off") continue;
+        if (mode === "off" || NOTE.has(b.kind) || this._acked(b.key)) continue;
         if (b.kind === "battery" && batDue.has(String(b.key).replace(/^battery:/, ""))) continue;  // steht schon als „Batterie wechseln“ in der Wartung
         const mod = ["battery", "maint"].includes(b.kind) ? "wartung" : { Heizwerk: "heizen", Rollwerk: "rollwerk", Kraftwerk: "kraftwerk", Lichtwerk: "lichtwerk", Beetwerk: "beetwerk", Wachwerk: "wachwerk",
           Putzwerk: "putzwerk", Druckwerk: "druckwerk", Netzwerk: "netzwerk", Wartung: "wartung" }[kinds[b.kind]?.g] || "hauswerk";
-        add({ src: "bell", key: b.key, mod, kind: b.kind, text: b.title, sub: b.message, stufe: b.important || ALARM.test(b.title) ? "alarm" : "todo", dot: mode === "dot" });
+        add({ src: "bell", key: b.key, mod, kind: b.kind, text: b.title, sub: b.message, icon: kinds[b.kind]?.icon, stufe: b.important || ALARM.test(b.title) ? "alarm" : "todo", dot: mode === "dot" });
       }
       // Zu tun (Hinweise, Störungen) – quittierte nicht
       for (const h of this._todoAll(true)) {
-        if (this._acked(h) || INFO.test(h.text)) continue;
+        if (this._acked(h) || h.lvl === "info" || INFO.test(h.text)) continue;  // Hinweise nur auf der Modulseite
+        if (h.data?.app && /fertig/i.test(h.text)) continue;  // „Gerät fertig“ ist nur eine Nachricht, keine offene Meldung
         const mod = h.data?.tab === "maint" || /^Wartung fällig|^Batterie wechseln/i.test(h.text) ? "wartung" : h.mod || "hauswerk";
         add({ src: "hint", key: this._ackKey(h), mod, text: h.text, sub: h.sub, stufe: ALARM.test(h.text) ? "alarm" : "todo", hint: h });
       }
       // Heizwerk: offene Fenster und Notbetrieb je Raum (falls nicht schon als Hinweis da)
       const rs = this._status?.rooms || {};
       for (const r of this._rooms()) {
-        if (rs[r.id]?.emergency) add({ src: "room", key: `emerg:${r.id}`, mod: "heizen", text: `Notbetrieb ${r.name}`, sub: this._emergText(rs[r.id].emergency), stufe: "alarm" });
-        if (rs[r.id]?.windows_open) add({ src: "room", key: `win:${r.id}`, mod: "heizen", text: `Fenster offen ${r.name}`, sub: "", stufe: "todo" });
+        if (rs[r.id]?.emergency && !this._acked(`emerg:${r.id}`)) add({ src: "room", key: `emerg:${r.id}`, mod: "heizen", text: `Notbetrieb ${r.name}`, sub: this._emergText(rs[r.id].emergency), icon: "mdi:thermometer-alert", stufe: "alarm" });
+        if (rs[r.id]?.windows_open && !this._acked(`win:${r.id}`)) add({ src: "room", key: `win:${r.id}`, mod: "heizen", text: `Fenster offen ${r.name}`, sub: "", icon: "mdi:window-open-variant", stufe: "todo" });
       }
       // Wartung: fällige Aufgaben
       const txt = out.map((x) => String(x.text).toLowerCase());
       for (const t of (this._status?.dienste?.tasks || []).filter((t) => t.left != null && t.left <= 0)) {
         if (txt.some((x) => x.includes(String(t.name).toLowerCase()))) continue;  // schon als Hinweis da
-        add({ src: "maint", key: `mt:${t.id}`, mod: "wartung", text: t.name, sub: t.note || "", stufe: "todo" });
+        if (this._acked(`mt:${t.id}`)) continue;
+        add({ src: "maint", key: `mt:${t.id}`, mod: "wartung", text: t.name, sub: t.note || "", icon: t.icon || "mdi:wrench-clock", stufe: "todo" });
+      }
+      // Wartung: offene Tickets (offen bzw. in Arbeit)
+      for (const t of (this._status?.dienste?.tickets || []).filter((t) => t.status === "open" || t.status === "work")) {
+        if (this._acked(`tk:${t.id}`) || out.some((x) => String(x.text).toLowerCase() === String(t.title).toLowerCase())) continue;
+        add({ src: "maint", key: `tk:${t.id}`, mod: "wartung", text: t.title, sub: t.status === "work" ? "in Arbeit" : "Ticket offen", icon: "mdi:ticket-outline", stufe: "todo" });
       }
       return out;
+    });
+  }
+
+  /** Meldungen als Zeilen für alle Listen (Zu tun, Leiste, Fenster, Bildschirmschoner) – mod: nur dieses Modul (Wartung = Hauswerk + Wartung). */
+  _mList(mod = null) {
+    const area = (m) => (m.mod === "hauswerk" ? "wartung" : m.mod);
+    const want = mod === "hauswerk" ? "wartung" : mod;
+    return this._meldungen().filter((m) => !want || area(m) === want).map((m) => {
+      const lvl = m.stufe === "alarm" ? "err" : "warn";
+      if (m.hint) return { ...m.hint, mod: m.mod, lvl: m.hint.lvl === "err" ? "err" : lvl, stufe: m.stufe, crit: m.stufe === "alarm" || m.hint.crit };
+      const go = m.src === "bell" ? { action: "pop-open", data: { pop: "hints" } }
+        : m.src === "maint" ? { action: "tab", data: { tab: "maint" } }
+        : m.src === "room" ? { action: "tab", data: { tab: "overview" } } : { action: "tab", data: { tab: MODULES.find((x) => x.id === m.mod)?.views?.[0] || "start" } };
+      return { key: m.key, mod: m.mod, text: m.text, sub: m.sub, icon: m.icon || "mdi:alert-circle-outline", lvl, stufe: m.stufe, crit: m.stufe === "alarm", ...go };
     });
   }
 
@@ -3851,14 +3869,12 @@ class HauswerkPanel extends HTMLElement {
 
   /** Fehler je Modul (für den Bildschirmschoner). */
   _modErrors() {
-    const out = {};
-    for (const h of this._todoAll(false)) out[h.mod] = (out[h.mod] || 0) + 1;
-    return out;
+    return Object.fromEntries(Object.entries(this._modBadges()).filter(([, b]) => b.n).map(([m, b]) => [m, b.n]));
   }
 
   /** Einheitlicher Platz unter den Modul-Reitern: eine Zeile „Zu tun“ des Moduls, antippen zeigt alle. */
   _modTodoStrip(mod) {
-    const list = this._todoAll().filter((h) => h.mod === mod && !this._acked(h));
+    const list = this._mList(mod);
     if (!list.length) return "";
     const h = list[0];
     const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
@@ -3902,8 +3918,7 @@ class HauswerkPanel extends HTMLElement {
     el.classList.toggle("alert", alert);
     const dark = night && mode !== "dim";
     // nachts nur Akutes (Sturm, Regen bei offenem Fenster) und Neues
-    const tcN = this._tabClock().night;
-    const shownUrgent = night && tcN !== "same" ? urgent.filter((h) => h.crit || (tcN === "urgent" && (h.live || fresh(h)))) : urgent;
+    const shownUrgent = night ? urgent.filter((h) => h.stufe === "alarm") : urgent;  // nachts nur Alarm
     const maxN = this._tabClock().max;
     const more = (n, one, many) => `<button class="sv-more" data-sv="hints">und ${n} ${n === 1 ? one : many} <ha-icon icon="mdi:chevron-right"></ha-icon></button>`;
     const urgentHtml = shownUrgent.length ? `<div class="sv-urgent">${shownUrgent.slice(0, maxN).map((h) => `<div class="sv-u ${fresh(h) ? "new" : ""} ${h.lvl === "info" ? "info" : ""}" data-ack="${esc(this._ackKey(h))}" data-ackt="${esc(h.text)}" ${h.crit ? 'data-crit="1"' : ""}><ha-icon icon="${h.icon}"></ha-icon><span><b>${esc(h.text)}</b>${h.sub && h.sub.length <= 80 ? `<small>${esc(h.sub)}</small>` : ""}</span></div>`).join("")}${shownUrgent.length > maxN ? more(shownUrgent.length - maxN, "weiterer Hinweis", "weitere Hinweise") : ""}</div>` : "";
@@ -4238,11 +4253,11 @@ class HauswerkPanel extends HTMLElement {
     const mt = this._status?.dienste?.tasks;
     if (mt) {
       // Startseite: nur, was jetzt zu tun ist – fällige Aufgaben und offene Tickets; „bald“ steht nur unter Wartung
-      const due = mt.filter((t) => !t.ticket && t.left != null && t.left <= 0);
-      const tks = (this._status?.dienste?.tickets || []).filter((t) => t.status === "open" || t.status === "work");
-      const n = due.length + tks.length;
-      const names = [...tks.map((t) => t.title), ...due.map((t) => t.name)];
-      const late = due.some((t) => t.left < -14);
+      // dieselbe Meldungsliste wie Symbol, Leiste und Bildschirmschoner
+      const wl = this._mList("wartung");
+      const n = wl.length;
+      const names = wl.map((h) => h.text);
+      const late = wl.some((h) => h.stufe === "alarm") || mt.some((t) => !t.ticket && t.left != null && t.left < -14);
       mods.push({ tab: "maint", logo: "wartung", c: late ? "var(--mc-err)" : n ? "var(--mc-warn)" : "var(--mc-on)", name: "Wartung",
         val: n ? `${n} zu tun` : "erledigt", sub: n ? names.slice(0, 2).join(", ") : mt.length || tks.length ? "nichts zu tun" : "noch keine Aufgaben", on: n > 0 });
     }
@@ -4294,8 +4309,18 @@ class HauswerkPanel extends HTMLElement {
         m.prog = [pc, `${apRun.c.name}: ${pc} %, fertig gegen ${new Date(apRun.a.run.eta * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}`, "var(--en-home, var(--mc-power))"];
       }
     }
+    // Zahl und Farbe je Kachel aus derselben Meldungsliste wie die Modul-Symbole
+    const SBm = this._modBadges();
+    for (const m of mods) {
+      const id = m.tab === "maint" ? "wartung" : MODULES.find((x) => x.views.includes(m.tab))?.id;
+      const b = id && SBm[id];
+      if (!b || !b.n) continue;
+      m.badge = this._badgeHtml({ ...b, run: false });
+      if (b.lvl === "alarm") m.c = "var(--mc-err)";
+      else if (!/mc-err/.test(m.c)) m.c = "var(--mc-warn)";
+    }
     const modHtml = mods.map((m) => `<button class="mc-tile mc-mod ${m.on ? "on" : ""} ${m.cls || ""}" style="--mc:${m.c}" ${m.pop ? `data-action="pop-open" data-pop="${m.pop}"` : `data-action="tab" data-tab="${m.tab}"`} title="${m.name}" aria-label="${m.name}">
-      ${m.anim || ""}${m.logo ? `<span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span>` : `<span class="mc-corner badge" aria-hidden="true"><ha-icon icon="${m.icon}"></ha-icon></span>`}<b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small>${m.spark ? this._spark(m.spark[0], m.spark[1]) : ""}${m.prog ? `<span class="mc-prog" role="progressbar" aria-valuenow="${m.prog[0]}" aria-label="${esc(m.prog[1])}" title="${esc(m.prog[1])}" style="--p:${m.prog[0]}%${m.prog[2] ? `;--pc:${m.prog[2]}` : ""}"><i></i></span>` : ""}</button>`).join("");
+      ${m.badge ? `<span class="mc-tbadge">${m.badge}</span>` : ""}${m.anim || ""}${m.logo ? `<span class="mc-corner logo" aria-hidden="true">${MODULE_LOGOS[m.logo] || ""}</span>` : `<span class="mc-corner badge" aria-hidden="true"><ha-icon icon="${m.icon}"></ha-icon></span>`}<b class="mc-v">${esc(m.val)}</b><small>${esc([m.sub, m.extra].filter(Boolean).join(" · "))}${m.extraHtml ? `${m.sub ? " · " : ""}${m.extraHtml}` : ""}</small>${m.spark ? this._spark(m.spark[0], m.spark[1]) : ""}${m.prog ? `<span class="mc-prog" role="progressbar" aria-valuenow="${m.prog[0]}" aria-label="${esc(m.prog[1])}" title="${esc(m.prog[1])}" style="--p:${m.prog[0]}%${m.prog[2] ? `;--pc:${m.prog[2]}` : ""}"><i></i></span>` : ""}</button>`).join("");
     // Räume, nach Stockwerk gruppiert
     const rooms = this._mcRooms();
     const loose = this._mcRooms(true).filter((x) => !x.name);
@@ -4325,7 +4350,7 @@ class HauswerkPanel extends HTMLElement {
     const roomHtml = floors.map((fl) => `${floors.length > 1 ? `<div class="mc-sub">${FL[fl] ?? `Ebene ${fl}`}</div>` : ""}<div class="mc-grid">${rooms.filter((x) => x.fl.floor === fl).map(roomTile).join("")}</div>`).join("");
     const nLoose = loose.reduce((n, x) => n + x.lights.length + x.covers.length, 0);
     const vacC = this._vacCard();
-    const main = `${vacC}${this._setupCard()}${this._suggestCard()}${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
+    const main = `${vacC}${this._setupCard()}${this._suggestCard()}${this._nowBox(this._mList(), true, { mods: true }) || this._okCard()}${this._mcWeather()}<div class="mc-sec">Bereiche</div><div class="mc-grid">${modHtml}</div>
       ${rooms.length ? `<div class="mc-sec">Räume</div>${roomHtml}` : ""}
       ${nLoose ? `<p class="mc-note"><ha-icon icon="mdi:information-outline"></ha-icon>${nLoose} ${nLoose === 1 ? "Gerät hat" : "Geräte haben"} keinen Bereich in Home Assistant und ${nLoose === 1 ? "fehlt" : "fehlen"} bei den Räumen.</p>` : ""}`;
     if (this._tablet) {
@@ -4334,7 +4359,7 @@ class HauswerkPanel extends HTMLElement {
         <p class="mc-greet tab">${esc(this._greeting(wws))}</p>
         ${vacC}
         ${this._mcWeather()}
-        ${this._nowBox(this._todoAll(), true, { mods: true }) || this._okCard()}`;
+        ${this._nowBox(this._mList(), true, { mods: true }) || this._okCard()}`;
       return `<div class="mc-start mc-wall"><aside class="mc-side">${side}</aside><div class="mc-main">${this._setupCard()}${this._suggestCard()}<div class="mc-grid">${modHtml}</div></div></div>`;
     }
     return `<div class="mc-start"><aside class="mc-side">${head}</aside><div class="mc-main">${main}</div></div>`;
@@ -15431,7 +15456,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
     }
     if (id === "todo-all") {
-      const list = this._todoAll();
+      const list = this._mList();
       return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Zu tun", sub: `${list.length} ${list.length === 1 ? "Punkt" : "Punkte"} aus allen Modulen`,
         body: this._nowBox(list, true, { all: true, mods: true }) || this._okCard(true),
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
@@ -15439,7 +15464,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     if (id.startsWith("todo:")) {
       const mod = id.slice(5);
       const m = MODULES.find((x) => x.id === mod);
-      const list = this._todoAll().filter((h) => h.mod === mod);
+      const list = this._mList(mod);
       return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: `Zu tun · ${m?.name || "Hauswerk"}`, sub: `${list.length} ${list.length === 1 ? "Punkt" : "Punkte"}`,
         body: this._nowBox(list, true, { title: "", all: true }) || this._okCard(true),
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
@@ -16216,7 +16241,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         };
 
       case "nowlist": {
-        const w = this._hints().filter((h) => h.lvl === "warn");
+        const w = this._mList();
         return { icon: "mdi:alert-circle-outline", c: "#f59e0b", title: "Zu tun", body: this._nowBox(w, true, { title: "" }) || `<div class="wok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Nichts zu tun.</div>`,
           foot: `<button class="secondary" data-action="pop-close">Schließen</button>` };
       }
@@ -18276,7 +18301,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       }
       case "now-ack": {
         // Belohnung: Haken und Wisch-Animation, war es der letzte Punkt: „Alles erledigt“ mit Konfetti
-        const lastOne = this._todoAll().filter((h) => !this._acked(h)).length === 1;
+        const lastOne = this._mList().length === 1;
         const rowEl = el.closest(".now-r");
         const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
         this._ack(el.dataset.key, el.dataset.t || "");
@@ -21235,6 +21260,9 @@ span.mc-chip { cursor:default; }
 :host([tablet]) .tg-item.dwp:has(> .dwp-ms) { padding:10px 12px; }
 :host([tablet]) .tg-item.dwp > .dwp-ms { gap:6px; margin-top:0; }
 :host([tablet]) .tg-item.dwp > .dwp-ms > .dwp-m { padding:4px 12px; min-height:46px; }
+.mc-tbadge { position:absolute; left:10px; top:10px; z-index:2; pointer-events:none; }
+.mc-tbadge > .nb { position:static; display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 6px; border-radius:10px; font:700 12px/1 system-ui, sans-serif; box-sizing:border-box; }
+.mc-tbadge > .nb.alarm { background:var(--mc-err, #ef4444); color:#fff; } .mc-tbadge > .nb.todo { background:#f59e0b; color:#1f1300; }
 .mc-dw-sw { display:inline-flex; gap:2px; padding:2px; border-radius:999px; background:var(--line); margin-left:auto; }
 .mc-dw-sw > button { border:0; background:transparent; color:var(--muted); font:600 12px/1 system-ui, sans-serif; padding:6px 10px; border-radius:999px; cursor:pointer; }
 .mc-dw-sw > button.on { background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.2); }
