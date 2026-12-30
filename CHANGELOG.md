@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.206 – 30. Dezember 2026
+
+- Putzwerk: „Rausfahren“ hält den Roboter jetzt nach einer festen Zeit ab dem Startbefehl an – Standard 11 Sekunden (Abdocken inklusive), einstellbar 3–60 Sek. unter Einstellungen › Putzwerk › Saugroboter. Vorher zählte die Zeit erst ab dem Abdocken plus 8 Sek. Puffer, dadurch hielt er je nach Abdocken unterschiedlich weit draußen.
+- Kraftwerk › Geräte: neue optionale **Restdauer-Entität** je Gerät (unter „Weitere Sensoren“) – Restzeit in Minuten/Stunden/Sekunden, „H:MM“ oder Programmende als Zeitstempel (z. B. Home Connect „Remaining program time“). Läuft das Gerät, zeigt Kraftwerk „noch … · fertig …“ vom Gerät statt der gelernten Dauer, auch in Live-Kachel und Startseite. Passende Sensoren werden zum Antippen vorgeschlagen.
+
 ## 2026.12.205 – 30. Dezember 2026
 
 - Wartung: Die Wartung des 3D-Druckers aus Druckwerk (Druckplatte reinigen, Führungsstangen ölen, Düse prüfen, Lüfter reinigen, Riemen prüfen) steht jetzt auch unter Wartung – fällig nach Druckstunden, „bald“ mit geschätztem Termin aus den Druckstunden der letzten 30 Tage. „Erledigt“ unter Wartung setzt den Zähler in Druckwerk zurück. Keine doppelte Nachricht: gemeldet wird weiter von Druckwerk.

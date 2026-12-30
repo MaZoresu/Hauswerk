@@ -5,6 +5,7 @@ Die Erkennung und das Lernen selbst stehen in appliance_logic.py (ohne Home Assi
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import Callable
 
@@ -68,7 +69,7 @@ class Appliances:
             if det is None or det.kind != c.get("type"):
                 det = Detector(c.get("type") or "sonstiges", stored.get(dev_id) if det is None else det.dump())
             self.det[dev_id] = det
-        watch = [e for c in cfg.values() for e in (c.get("power"), c.get("door"), c.get("status")) if e]
+        watch = [e for c in cfg.values() for e in (c.get("power"), c.get("door"), c.get("status"), c.get("remain")) if e]
         if watch:
             self._unsubs.append(async_track_state_change_event(self.hass, watch, self._on_state))
         self._unsubs.append(async_track_time_interval(self.hass, self._on_tick, timedelta(seconds=30)))
@@ -174,7 +175,7 @@ class Appliances:
         now = dt_util.utcnow().timestamp()
         st = det.status(now)
         run = st.get("run") or {}
-        eta = run.get("eta")
+        eta = self._remain_eta(self._cfg(dev_id), now) or run.get("eta")
         dur = (st.get("model") or {}).get("dur_med")
         icon = (TYPES.get(det.kind) or {}).get("icon") or "mdi:power-plug"
         if det.state == "ending":
@@ -221,10 +222,45 @@ class Appliances:
             out.append("ha")
         return out
 
+    def _remain_eta(self, c: dict | None, now: float) -> float | None:
+        """Ende aus der Restdauer-Entität des Geräts (z. B. Geschirrspüler „Restzeit“ oder „Programmende“): Zeitstempel/Datum →
+        dieser Zeitpunkt; Zahl mit Einheit (s, min, h) bzw. „H:MM(:SS)“ → jetzt + Restdauer. Sonst None (dann gilt das Gelernte)."""
+        eid = (c or {}).get("remain")
+        st = self.hass.states.get(eid) if eid else None
+        if st is None or st.state in ("unknown", "unavailable", "", "none", "None"):
+            return None
+        v = str(st.state).strip()
+        attrs = st.attributes or {}
+        if attrs.get("device_class") == "timestamp" or eid.startswith("input_datetime.") or ("T" in v and "-" in v):
+            t = dt_util.parse_datetime(v)
+            if t is None and eid.startswith("input_datetime."):
+                ts = attrs.get("timestamp")
+                return float(ts) if ts else None
+            return t.timestamp() if t else None
+        m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", v)
+        if m:
+            sec = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3] or 0)
+        else:
+            try:
+                x = float(v.replace(",", "."))
+            except ValueError:
+                return None
+            unit = str(attrs.get("unit_of_measurement") or "min").lower()
+            sec = x * (3600 if unit in ("h", "std", "hours") else 1 if unit in ("s", "sek", "seconds") else 86400 if unit in ("d", "days") else 60)
+        return now + sec if sec >= 0 else None
+
     # ------------------------------------------------------------ Panel
     def status(self) -> dict:
         now = dt_util.utcnow().timestamp()
-        return {dev_id: det.status(now) for dev_id, det in self.det.items()}
+        out = {dev_id: det.status(now) for dev_id, det in self.det.items()}
+        for dev_id, st in out.items():
+            run = st.get("run")
+            if run and st.get("state") == "running":
+                eta = self._remain_eta(self._cfg(dev_id), now)
+                if eta and eta > now:
+                    run["eta"] = eta
+                    run["eta_src"] = "remain"
+        return out
 
     async def async_action(self, dev_id: str, action: str, by: str | None = None) -> dict:
         det = self.det.get(dev_id)

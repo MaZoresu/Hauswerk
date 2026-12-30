@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.205";
+const VERSION = "2026.12.206";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -300,6 +300,7 @@ const PICKERS = {
   kwa_power: { scope: "pop", multi: false, domains: ["sensor"], deviceClass: "power" },
   kwa_door: { scope: "pop", multi: false, domains: ["binary_sensor"] },
   kwa_status: { scope: "pop", multi: false, domains: ["sensor", "binary_sensor", "select", "input_select"] },
+  kwa_remain: { scope: "pop", multi: false, domains: ["sensor", "input_datetime", "input_number", "number"] },
   persons: { scope: "settings", multi: true, domains: ["person", "device_tracker"] },
   presence_sensor: { scope: "room", multi: false, domains: ["binary_sensor"] },
   fireplace_entity: { scope: "room", multi: false, domains: ["binary_sensor", "switch", "input_boolean", "sensor"] },
@@ -7356,7 +7357,7 @@ class HauswerkPanel extends HTMLElement {
       return { icon: "mdi:robot-vacuum", c: "#0891b2", title: "Saugroboter", sub: "Putzwerk",
         body: `${one("pw_vacuum", "mdi:robot-vacuum", "Saugroboter", off("pw_vacuum"))}
           ${p.pw_vacuum ? `<label class="field"><span>Bezeichnung</span><input type="text" data-pw-name="${esc(p.pw_vacuum)}" value="${esc((p.pw_names || {})[p.pw_vacuum] || "")}" placeholder="${esc(this._entityName(p.pw_vacuum))}" maxlength="60"></label>` : ""}
-          ${p.pw_vacuum ? `<label class="field narrow"><span><ha-icon icon="mdi:water-outline"></ha-icon> „Rausfahren“: so lange aus der Station fahren</span>${minutes("pw_out_s", 6, 2, 30, 1, "s")}</label>
+          ${p.pw_vacuum ? `<label class="field narrow"><span><ha-icon icon="mdi:water-outline"></ha-icon> „Rausfahren“: anhalten nach (ab Start)</span>${minutes("pw_out_total_s", 11, 3, 60, 1, "s")}</label>
           <p class="muted small">„Rausfahren“ öffnet die Garage, lässt den Roboter ein Stück herausfahren und hält ihn an – Wischpad nass machen, dann Reinigung starten oder Räume wählen.</p>` : ""}
           <p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>Akku, Status, Fehler, Wisch-Einstellungen und Verbrauchsmaterial kommen von den Sensoren am Gerät des Roboters (z. B. Roborock-Integration).</p>` };
     }
@@ -9871,7 +9872,7 @@ class HauswerkPanel extends HTMLElement {
     if (a.state === "running" && a.run) {
       const rest = a.run.eta ? a.run.eta - now : null;
       big = rest != null ? (rest > 60 ? `noch ${this._durTxt(rest)}` : "gleich fertig") : `seit ${this._durTxt(a.run.elapsed)}`;
-      sub = rest != null ? `fertig ≈ ${hm(Math.max(a.run.eta, now + 60))} · läuft seit ${this._durTxt(now - a.run.start)}` : "Dauer wird noch gelernt";
+      sub = rest != null ? `${a.run.eta_src === "remain" ? `noch ${this._durTxt(Math.max(60, rest))} · fertig ${hm(Math.max(a.run.eta, now + 60))}` : `fertig ≈ ${hm(Math.max(a.run.eta, now + 60))}`} · läuft seit ${this._durTxt(now - a.run.start)}` : "Dauer wird noch gelernt";
     } else if (a.state === "ending" && a.run) {
       big = "gleich fertig";
       sub = `Ende wird geprüft – ${this._durTxt(a.run.quiet)} von ${this._durTxt(a.run.wait)} Ruhe`;
@@ -10006,9 +10007,9 @@ class HauswerkPanel extends HTMLElement {
     const S = this._hass.states;
     if (!d.init) {
       const c = list.find((x) => x.id === id);
-      Object.assign(d, c ? { id: c.id, name: c.name, type: c.type, kwa_power: c.power, kwa_door: c.door || null, kwa_status: c.status || null,
+      Object.assign(d, c ? { id: c.id, name: c.name, type: c.type, kwa_power: c.power, kwa_door: c.door || null, kwa_status: c.status || null, kwa_remain: c.remain || null,
         status_done: (c.status_done || []).join(", "), notify: [...(c.notify || []).map((x) => (x.includes(":") || x === "ha" ? x : `svc:${x}`)), ...(c.notify_ha && !(c.notify || []).includes("ha") ? ["ha"] : [])], important: !!c.important }
-        : { id: null, name: "", type: "waschmaschine", kwa_power: null, kwa_door: null, kwa_status: null, status_done: "", notify: [...(this._data.settings.notify_channels || [])], important: false });
+        : { id: null, name: "", type: "waschmaschine", kwa_power: null, kwa_door: null, kwa_status: null, kwa_remain: null, status_done: "", notify: [...(this._data.settings.notify_channels || [])], important: false });
       d.init = true;
     }
     // Leistungssensor vorschlagen: passend zum Typ, mit W/kW
@@ -10029,7 +10030,13 @@ class HauswerkPanel extends HTMLElement {
         ${sugg.length && !d.kwa_power ? `<div class="pchips">${sugg.map((e) => `<button class="pchip" data-action="kwapp-pick" data-id="${esc(e)}"><i></i>${esc(this._entityName(e))} · ${esc(S[e].state)} ${esc(S[e].attributes.unit_of_measurement)}</button>`).join("")}</div>` : ""}
         <div class="field">${this._picker("kwa_power", d.kwa_power ? [d.kwa_power] : [])}</div>
         ${ps ? `<p class="muted small"><ha-icon icon="mdi:flash-outline"></ha-icon>jetzt ${esc(ps.state)} ${esc(unit || "")}${!["W", "kW", "mW"].includes(unit) ? ` – <b>Einheit „${esc(unit || "keine")}“ ist keine Leistung</b>, bitte einen Sensor in W oder kW wählen` : ""}${["unavailable", "unknown"].includes(ps.state) ? " – gerade nicht erreichbar; fehlende Werte zählen nie als Ende" : ""}. Viele Mess-Steckdosen melden nur bei Änderung – das ist in Ordnung.</p>` : ""}
-        <details class="role-help" ${d.kwa_door || d.kwa_status ? "open" : ""}><summary>Weitere Sensoren (optional)</summary>
+        <details class="role-help" ${d.kwa_door || d.kwa_status || d.kwa_remain ? "open" : ""}><summary>Weitere Sensoren (optional)</summary>
+          ${(() => { if (d.kwa_remain) return "";
+            const rs = Object.keys(S).filter((e) => e.startsWith("sensor.") && /remaining|restzeit|rest_?dauer|programmende|program_?end|finish|fertig_um/.test(e)
+              && (S[e].attributes?.device_class === "timestamp" || ["min", "h", "s"].includes(S[e].attributes?.unit_of_measurement))).slice(0, 4);
+            return rs.length ? `<div class="pchips">${rs.map((e) => `<button class="pchip" data-action="kwapp-rpick" data-id="${esc(e)}"><i></i>${esc(this._entityName(e))}</button>`).join("")}</div>` : ""; })()}
+          <div class="field"><span><ha-icon icon="mdi:timer-sand"></ha-icon> Restdauer bzw. Programmende</span>${this._picker("kwa_remain", d.kwa_remain ? [d.kwa_remain] : [])}</div>
+          <p class="muted small">Meldet das Gerät selbst, wie lange es noch läuft (z. B. „Restzeit“ in Minuten oder „Programmende“ als Uhrzeit), zeigt Kraftwerk diese Zeit – statt der gelernten Dauer.</p>
           <div class="field"><span><ha-icon icon="mdi:door-open"></ha-icon> Türkontakt</span>${this._picker("kwa_door", d.kwa_door ? [d.kwa_door] : [])}</div>
           <p class="muted small">Wird die Tür geöffnet, während das Ende geprüft wird, gilt das Gerät sofort als fertig – und Kraftwerk lernt, wie viel Ruhe wirklich reichte. Ist es fertig, gilt das Öffnen als „Gesehen“.</p>
           <div class="field"><span><ha-icon icon="mdi:list-status"></ha-icon> Status des Geräts</span>${this._picker("kwa_status", d.kwa_status ? [d.kwa_status] : [])}</div>
@@ -10166,7 +10173,7 @@ class HauswerkPanel extends HTMLElement {
     const slug = (x) => String(x).toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 30) || "geraet";
     let id = d.id;
     if (!id) { id = slug(d.name); while (list.some((x) => x.id === id)) id += "_2"; }
-    const item = { id, name: String(d.name).trim(), type: d.type, power: d.kwa_power, door: d.kwa_door || null, status: d.kwa_status || null,
+    const item = { id, name: String(d.name).trim(), type: d.type, power: d.kwa_power, door: d.kwa_door || null, status: d.kwa_status || null, remain: d.kwa_remain || null,
       status_done: String(d.status_done || "").split(",").map((x) => x.trim()).filter(Boolean), notify: d.notify || [], notify_ha: false, important: !!d.important };
     const next = del ? list.filter((x) => x.id !== id) : list.some((x) => x.id === id) ? list.map((x) => (x.id === id ? item : x)) : [...list, item];
     try {
@@ -17518,7 +17525,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       this._renderPop();
       return;
     }
-    if (["kwa_power", "kwa_door", "kwa_status"].includes(field)) {
+    if (["kwa_power", "kwa_door", "kwa_status", "kwa_remain"].includes(field)) {
       if (field === "kwa_power" && values[0] && !String(this._pop.draft.name || "").trim()) this._pop.draft.name = APP_TYPES[this._pop.draft.type]?.label || "";
       this._renderPop();
       return;
@@ -20458,6 +20465,10 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         break;
       case "kwapp-type":
         this._pop.draft.type = el.dataset.v;
+        this._renderPop();
+        break;
+      case "kwapp-rpick":
+        this._pop.draft.kwa_remain = el.dataset.id;
         this._renderPop();
         break;
       case "kwapp-pick":

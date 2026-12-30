@@ -311,7 +311,8 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("pw_auto_away_min"): vol.All(vol.Coerce(int), vol.Range(min=0, max=240)),
         vol.Optional("pw_auto_home_stop"): bool,
         vol.Optional("pw_auto_vacation"): bool,
-        vol.Optional("pw_out_s"): vol.All(vol.Coerce(int), vol.Range(min=2, max=30)),
+        vol.Optional("pw_out_total_s"): vol.All(vol.Coerce(int), vol.Range(min=3, max=60)),
+        vol.Optional("pw_out_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=60)),  # alt (bis 2026.12.205), wird ignoriert
         vol.Optional("pw_names"): vol.All({vol.Match(r"^[a-z_]+\.[a-z0-9_]+$"): vol.All(str, vol.Length(max=60))}),
         vol.Optional("pw_days"): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=30)),
         vol.Optional("pw_rooms"): vol.All({vol.All(str, vol.Length(max=80)): {
@@ -624,6 +625,7 @@ SETTINGS_SCHEMA = vol.Schema(
             vol.Optional("door"): _opt(vol.All(str, vol.Match(r"^binary_sensor\.[a-z0-9_]+$"))),
             vol.Optional("status"): _opt(vol.All(str, vol.Match(r"^[a-z_]+\.[a-z0-9_]+$"))),
             vol.Optional("status_done"): vol.All([vol.All(str, vol.Length(max=40))], vol.Length(max=10)),
+            vol.Optional("remain"): _opt(vol.All(str, vol.Match(r"^(sensor|input_datetime|input_number|number)\.[a-z0-9_]+$"))),
             vol.Optional("notify"): CHANNELS,
             vol.Optional("notify_ha"): bool,
             vol.Optional("important"): bool,

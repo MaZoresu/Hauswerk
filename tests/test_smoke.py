@@ -5226,7 +5226,7 @@ def test_putzwerk_rausfahren_wischpad(hw):
         log, haus, ctl = await _setup(hw, hass)
         pw = hw.Putzwerk(hass, log, haus)
         await pw.async_load()
-        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 0, "pw_out_s": 2}, by="Test")
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 0, "pw_out_total_s": 3}, by="Test")
         sys.modules[hw.Putzwerk.__module__].OUT_UNDOCK_S = 0
         sys.modules[hw.Putzwerk.__module__].OUT_PAUSE_CHECK_S = 0.5
         task = asyncio.ensure_future(pw.async_cmd("out", "Test"))
@@ -5278,7 +5278,7 @@ def test_putzwerk_garage_meldet_falsch_zu(hw):
         log, haus, ctl = await _setup(hw, hass)
         pw = hw.Putzwerk(hass, log, haus)
         await pw.async_load()
-        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 60, "pw_out_s": 2}, by="Test")
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_garage": "cover.saug_garage", "pw_garage_wait": 60, "pw_out_total_s": 3}, by="Test")
         sys.modules[hw.Putzwerk.__module__].OUT_UNDOCK_S = 0
         sys.modules[hw.Putzwerk.__module__].OUT_PAUSE_CHECK_S = 0.5
         task = asyncio.ensure_future(pw.async_cmd("out", "Test"))
@@ -8450,3 +8450,39 @@ def test_vaillant_faustregel_min_vorlauf(hw):
     f = {"bad": {"sure": True, "kind": "heizkoerper", "gap": 4.0, "ds": 0.15, "n": 8, "days": 3, "points": cold}}
     r = L.curve_from_flow(f, 1.4, {"bad": "Bad"})
     assert r["action"] == "up" and r["to"] > 1.4 and "min_flow" not in r
+
+
+def test_geraet_restdauer_entitaet(hw):
+    """Kraftwerk-Gerät mit Restdauer-Entität (z. B. Geschirrspüler „Restzeit“ bzw. Home Connect „Programmende“ als Zeitstempel):
+    Ende kommt vom Gerät statt aus der gelernten Dauer – Minuten, „H:MM“ und Zeitstempel."""
+    async def run():
+        STORES.clear()
+        NOW[0] = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("sensor.gs_leistung", "0.5", {"unit_of_measurement": "W"}, "GS Leistung")
+        hass.set("sensor.gs_rest", "unavailable", {"device_class": "timestamp"}, "Programmende")
+        log, haus, ctl = await _setup(hw, hass)
+        kw = hw.Kraftwerk(hass, log, haus)
+        await kw.async_load()
+        await kw.async_save_settings({"kw_appliances": [{"id": "gs", "name": "Geschirrspüler", "type": "geschirrspueler",
+                                                         "power": "sensor.gs_leistung", "remain": "sensor.gs_rest"}]})
+        await kw.async_start()
+        app = kw.appliances
+        for _ in range(10):
+            NOW[0] += timedelta(seconds=30)
+            hass.set("sensor.gs_leistung", "2000", {"unit_of_measurement": "W"}, "GS Leistung")
+            app._feed("gs", app._cfg("gs"), hass.states.get("sensor.gs_leistung"), NOW[0].timestamp())
+        assert app.status()["gs"]["state"] == "running"
+        now = NOW[0].timestamp()
+        end = NOW[0] + timedelta(minutes=95)
+        hass.set("sensor.gs_rest", end.isoformat(), {"device_class": "timestamp"}, "Programmende")
+        r = app.status()["gs"]["run"]
+        assert r["eta_src"] == "remain" and abs(r["eta"] - end.timestamp()) < 2, r
+        hass.set("sensor.gs_rest", "42", {"unit_of_measurement": "min"}, "Restzeit")
+        assert abs(app.status()["gs"]["run"]["eta"] - (now + 42 * 60)) < 2
+        hass.set("sensor.gs_rest", "1:05", {}, "Restzeit")
+        assert abs(app.status()["gs"]["run"]["eta"] - (now + 65 * 60)) < 2
+        hass.set("sensor.gs_rest", "unknown", {}, "Restzeit")
+        assert app.status()["gs"]["run"].get("eta_src") != "remain"
+
+    asyncio.run(run())

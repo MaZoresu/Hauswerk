@@ -51,7 +51,7 @@ PW_DEFAULTS: dict[str, Any] = {
     "pw_auto_away_min": 15,     # so lange muss das Haus leer sein
     "pw_auto_home_stop": True,  # kommt jemand heim: zurück in die Station (nur bei Automatik-Fahrten)
     "pw_auto_vacation": False,  # auch im Urlaub
-    "pw_out_s": 6,              # „Rausfahren“: so viele Sekunden fährt er aus der Station, dann hält er an (Wischpad nass machen)
+    "pw_out_total_s": 11,       # „Rausfahren“: so viele Sekunden nach dem Startbefehl hält er an (Wischpad nass machen) – inkl. Abdocken
     "pw_names": {},             # eigene Bezeichnungen
     "pw_days": 3,               # Ziel: jeden Raum alle … Tage
     "pw_rooms": {},             # je Raum ("EG:16"): eigener Name, eigenes Ziel in Tagen, aus
@@ -585,20 +585,16 @@ class Putzwerk:
                 await self._wait_open()
             self._prep = True
             self._pending = {"rooms": [], "ts": dt_util.utcnow().timestamp(), "src": "hauswerk"}
+            t0 = dt_util.utcnow().timestamp()
             await self.hass.services.async_call("vacuum", "start", {"entity_id": vac}, blocking=False, context=self._ctx)
             for _ in range(30):  # warten, bis er losfährt
                 s = self._st(vac)
                 if s is not None and s.state == "cleaning":
                     break
                 await asyncio.sleep(1)
-            # „saugt“ meldet er schon beim Abdocken – erst danach rollt er los; die Fahrzeit zählt ab dem Abdocken
-            chg = self.parts().get("charging")
-            for _ in range(15):
-                cs = self._st(chg) if chg else None
-                if cs is None or cs.state != "on":
-                    break
-                await asyncio.sleep(1)
-            await asyncio.sleep(OUT_UNDOCK_S + max(2.0, min(30.0, float(self.settings.get("pw_out_s") or 6))))
+            # feste Zeit ab dem Startbefehl (Abdocken inklusive) – so hält er jedes Mal an derselben Stelle
+            total = max(3.0, min(60.0, float(self.settings.get("pw_out_total_s") or 11)))
+            await asyncio.sleep(max(0.0, total - (dt_util.utcnow().timestamp() - t0)))
             # anhalten – nur, wenn er noch fährt (nicht, wenn inzwischen jemand anders eingegriffen hat). Während er noch abdockt bzw.
             # gerade losrollt, überhört der Roboter „Pause“ manchmal: prüfen und bis zu dreimal wiederholen.
             for attempt in range(OUT_PAUSE_TRIES):

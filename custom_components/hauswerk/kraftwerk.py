@@ -147,5 +147,5 @@ class Kraftwerk:
                 out += [v for v in value if isinstance(v, str) and ":" not in v]
         out += [r["entity"] for r in self.settings.get("kw_surplus") or [] if r.get("entity")]
         for dev in self.settings.get("kw_appliances") or []:
-            out += [dev[k] for k in ("power", "door", "status") if dev.get(k)]
+            out += [dev[k] for k in ("power", "door", "status", "remain") if dev.get(k)]
         return out
