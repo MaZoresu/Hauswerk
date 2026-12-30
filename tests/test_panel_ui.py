@@ -5626,3 +5626,34 @@ def test_startseite_erledigt_oder_ausblenden(panel):
     p.wait(400)
     assert any(m.get("type") == "hauswerk/dienste/task_done" and m.get("task") == "auto:dw:rods" for m in p.sent())
     assert not any(m.get("type") == "hauswerk/dienste/task_snooze" for m in p.sent())
+
+
+def test_zu_tun_detail_fenster(panel):
+    """Zeile in „Zu tun“ antippen → Fenster mit Einzelheiten: was los ist, seit wann, „Was tun?“, und von dort
+    erledigen/ausblenden („Kenne ich“ bei neuen Geräten) oder genau ins Modul springen („Ansehen“)."""
+    p = panel
+    p.view("start")
+    p.wait(400)
+    p.js(f"() => {EL}.shadowRoot.querySelector('.now-box .now-t').click()")
+    p.wait(300)
+    assert str(p.js(f"{EL}._pop?.id")).startswith("mel:")
+    txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    assert "Was tun?" in txt.replace("WAS TUN?", "Was tun?") and "Zu tun" in txt, txt
+    assert p.has('#pop [data-action="now-ack"]') or p.has('#pop [data-action="now-done"]')
+    if p.has('#pop [data-action="net-do"][data-a="known"]'):
+        assert "Kenne ich" in txt
+    go = p.js(f"{EL}.shadowRoot.querySelector('#pop .mel-foot [data-hint]')?.dataset.action")
+    assert go, "kein Sprung ins Modul"
+    p.click('#pop .mel-foot [data-hint]')
+    p.wait(400)
+    assert not str(p.js(f"{EL}._pop?.id") or "").startswith("mel:")
+    # Wartung: „Erledigt“ im Fenster erledigt wirklich
+    p.js(f"{EL}._closePop()")
+    p.js(f"""(() => {{ const e = {EL}; e._status.dienste.tasks = [{{ id: 'auto:dw:rods', name: 'P2S: Führungsstangen reinigen und ölen', auto: true, left: 0, mod: 'druckwerk', note: 'fällig seit 12 Druckstunden' }}]; e._status.dienste.tickets = []; e._memoGen++; }})()""")
+    k = p.js(f"{EL}._ackKey({EL}._mList('wartung').find((h) => h.text.startsWith('P2S')))")
+    p.js(f"{EL}._openPop('mel:{k}')")
+    p.wait(300)
+    assert "fällig seit 12 Druckstunden" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop [data-action="now-done"]')
+    p.wait(400)
+    assert any(m.get("type") == "hauswerk/dienste/task_done" and m.get("task") == "auto:dw:rods" for m in p.sent())

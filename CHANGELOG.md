@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.216 – 30. Dezember 2026
+
+- „Zu tun“: Eine Zeile antippen öffnet jetzt ein Fenster mit den Einzelheiten statt gleich ins Modul zu springen – was los ist (ganzer Text), seit wann, Raum bzw. Intervall und „Was tun?“ mit einem kurzen Rat (z. B. Leuchte: Strom und Funk prüfen; neues Gerät: „Kenne ich“ oder in der FRITZ!Box sperren; Wartung: Teil wechseln, dann „Erledigt“).
+- Von dort direkt: „Erledigt“ (Wartung) bzw. „Ausblenden“, „Kenne ich“ bei neuen Geräten – oder „Ansehen“, das genau an die Stelle im Modul springt (Gerät, Raum, Leuchte, Wartung).
+- Gilt für die Startseite, die „Zu tun“-Zeile in den Modulen und die Liste „alle“.
+
 ## 2026.12.215 – 30. Dezember 2026
 
 - Startseite „Zu tun“: Bei Wartungsaufgaben erledigt „Erledigt“ die Aufgabe jetzt wirklich – wie unter Wartung: Zähler im Gerät zurück (z. B. Druckstunden, Bürsten), Eintrag im Verlauf, das Intervall beginnt neu. Aufgaben mit Messwert oder Fachbetrieb öffnen dafür das Fenster „Erledigt“.

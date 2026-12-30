@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.215";
+const VERSION = "2026.12.216";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3831,12 +3831,12 @@ class HauswerkPanel extends HTMLElement {
     const want = mod === "hauswerk" ? "wartung" : mod;
     return this._meldungen().filter((m) => !want || area(m) === want).map((m) => {
       const lvl = m.stufe === "alarm" ? "err" : "warn";
-      if (m.hint) return { ...m.hint, mod: m.mod, lvl: m.hint.lvl === "err" ? "err" : lvl, stufe: m.stufe, crit: m.stufe === "alarm" || m.hint.crit };
+      if (m.hint) return { ...m.hint, mod: m.mod, src: m.src, lvl: m.hint.lvl === "err" ? "err" : lvl, stufe: m.stufe, crit: m.stufe === "alarm" || m.hint.crit };
       const go = m.go?.pop ? { action: "pop-open", data: { pop: m.go.pop } } : m.go?.tab ? { action: "tab", data: { tab: m.go.tab } }
         : m.src === "bell" ? { action: "pop-open", data: { pop: "hints" } }
         : m.src === "maint" || m.mod === "wartung" ? { action: "tab", data: { tab: "maint" } }
         : m.src === "room" ? { action: "tab", data: { tab: "overview" } } : { action: "tab", data: { tab: MODULES.find((x) => x.id === m.mod)?.views?.[0] || "start" } };
-      return { key: m.key, mod: m.mod, text: m.text, sub: m.sub, icon: m.icon || "mdi:alert-circle-outline", lvl, stufe: m.stufe, crit: m.stufe === "alarm", ...go };
+      return { key: m.key, mod: m.mod, src: m.src, kind: m.kind, text: m.text, sub: m.sub, icon: m.icon || "mdi:alert-circle-outline", lvl, stufe: m.stufe, crit: m.stufe === "alarm", ...go };
     });
   }
 
@@ -3897,7 +3897,7 @@ class HauswerkPanel extends HTMLElement {
     const h = list[0];
     const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
     return `<div class="hstrip now-strip mc-todo-strip"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><b class="mc-todo-l">Zu tun</b>
-      <button class="now-t grow" data-action="${h.action}" data-hint="1" ${data}><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
+      <button class="now-t grow" data-action="pop-open" data-pop="mel:${esc(this._ackKey(h))}"><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
       ${list.length > 1 ? `<button class="link tiny" data-action="pop-open" data-pop="todo:${mod}">+${list.length - 1}</button>` : ""}${mtLink}</div>`;
   }
 
@@ -4044,6 +4044,68 @@ class HauswerkPanel extends HTMLElement {
         <button class="link small" data-action="now-unack" data-key="${esc(this._ackKey(h))}">wieder anzeigen</button></div>`; }).join("")}`;
   }
 
+  /** Was tun? Kurzer Rat je Art der Meldung – sonst nichts (dann stehen die Einzelheiten im Modul). */
+  _melAdvice(h, t) {
+    const k = String(h.key || ""), x = `${h.text} ${h.sub || ""}`.toLowerCase(), kind = h.kind || "";
+    if (t) return t.bat ? "Batterie wechseln, dann „Gewechselt“." : t.dev && t.reset ? "Teil wechseln bzw. reinigen, dann „Zurücksetzen“ – Hauswerk setzt den Zähler im Gerät zurück."
+      : t.dev ? "Teil wechseln bzw. reinigen, dann „Erledigt“. Den Zähler am Gerät (bzw. in seiner App) zurücksetzen – sonst meldet es sich weiter."
+      : "Erledigen und dann „Erledigt“ – das Intervall beginnt neu.";
+    const R = [
+      [/^tk:/.test(k), "Das ist ein Ticket unter Wartung. Dort Status setzen: „In Arbeit“, „Wartet“ oder „Erledigt“."],
+      [kind === "smoke" || /rauch|feuer/.test(x), "Sofort nachsehen! Bei Feuer: Haus verlassen, 112."],
+      [kind === "water" || /wasser erkannt/.test(x), "Sofort nachsehen und Wasser abstellen."],
+      [/^ww_netnew:/.test(k), "Kennst du das Gerät? Dann „Kenne ich“. Sonst in der FRITZ!Box sperren (Heimnetz › Netzwerk)."],
+      [/^ww_netwrong:/.test(k), "Das Gerät in seiner App bzw. in der FRITZ!Box ins richtige WLAN umziehen."],
+      [/^ww_inet/.test(k), "Router neu starten. Hilft das nicht: Störungsmeldung des Anbieters prüfen."],
+      [/^ww_nas/.test(k), "NAS prüfen: Strom, Netzwerkkabel; bei Platten-Warnung erst sichern, dann tauschen."],
+      [/^ww_backup/.test(k), "Unter Einstellungen › System › Backups nachsehen, warum es nicht geklappt hat."],
+      [kind === "radio" || /funk/.test(x), "Batterie und Abstand zur Zentrale prüfen. Unter Netzwerk › Funk steht, welches Gerät."],
+      [kind === "light_offline" || /leuchte nicht erreichbar|licht schaltet nicht/.test(x), "Strom da (Schalter, Sicherung)? Funk-Leuchte: näher an die Zentrale bzw. einen Repeater. Ist sie wieder erreichbar, verschwindet der Punkt von selbst."],
+      [kind === "net" || /offline|nicht erreichbar/.test(x), "Strom und Netzwerk prüfen. Kommt das Gerät wieder, verschwindet der Punkt von selbst."],
+      [kind === "window" || /fenster offen|fenster .*offen/.test(x), "Fenster schließen – die Heizung macht danach von selbst weiter."],
+      [kind === "cold" || /bleibt kalt/.test(x), "Heizkörper entlüften, danach prüfen, ob der Ventilstift klemmt."],
+      [/notbetrieb/.test(x), "Thermostat prüfen: Batterie, Funk. Bis es wieder antwortet, heizt der Raum mit festem Wert."],
+      [kind === "door" || /tor .*offen|tür .*offen|offen$/.test(x), "Tür bzw. Tor schließen."],
+      [/braucht mehr strom/.test(x), "Abtauen, Türdichtung und Lüftungsgitter prüfen."],
+      [kind === "boiler" || kind === "boiler_alarm" || /therme|wasserdruck/.test(x), "Wasserdruck an der Therme prüfen bzw. nachfüllen; bei Störungscode den Fachbetrieb rufen."],
+      [kind === "print_alarm" || /drucker|druck abgebrochen/.test(x), "Am Drucker nachsehen – Druckwerk zeigt Kamera und Fehlertext."],
+      [kind === "vacuum_alarm" || /saugroboter/.test(x), "Saugroboter freimachen bzw. zurück in die Station setzen."],
+      [kind === "storm" || kind === "warn" || /sturm|unwetter|warnung/.test(x), "Fenster schließen, Rollläden und lose Dinge draußen sichern."],
+      [kind === "battery" || /batterie/.test(x), "Batterie wechseln, danach unter Wartung „Gewechselt“."],
+    ];
+    return (R.find(([ok]) => ok) || [])[1] || "";
+  }
+
+  /** Eine Meldung im Detail: was los ist, seit wann, was zu tun ist – und von hier aus erledigen, ausblenden oder ins Modul springen. */
+  _melPop(key) {
+    const close = `<button class="secondary" data-action="pop-close">Schließen</button>`;
+    const h = this._mList().find((x) => this._ackKey(x) === key);
+    if (!h) return { icon: "mdi:check-circle-outline", c: C.ok, title: "Nicht mehr offen", sub: "", body: `<p class="muted">Der Punkt ist erledigt bzw. ausgeblendet.</p>`, foot: `<span class="grow"></span>${close}` };
+    const area = h.mod === "hauswerk" ? "wartung" : h.mod;
+    const m0 = MODULES.find((x) => x.id === h.mod) || MODULES.find((x) => x.id === area) || MODULES.find((x) => x.id === "hauswerk");
+    const m = area === "wartung" ? { ...m0, name: "Wartung" } : m0;
+    const t = this._rowTask(h);
+    const srv = (this._status?.meldungen || []).find((x) => x.key === h.key);
+    const since = srv?.at ? this._wwAgo(new Date(srv.at * 1000).toISOString()) : t?.due ? `fällig seit ${new Date(t.due).toLocaleDateString("de-DE", { day: "numeric", month: "short" })}` : "";
+    const tip = this._melAdvice(h, t);
+    const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
+    // Sprung ins Modul: genau dorthin, wo es steht (Gerät, Raum, Leuchte …), sonst auf die Modulseite
+    const can = this._admin || !["room-edit", "plan-open", "plan-sel"].includes(h.action);
+    const goLbl = h.action === "pop-open" ? "Einzelheiten" : "Ansehen";
+    const go = can && h.action ? `<button class="secondary" data-action="${esc(h.action)}" data-hint="1" ${data}><ha-icon icon="mdi:arrow-right"></ha-icon>${esc(goLbl)}</button>` : "";
+    const extra = String(h.key || "").startsWith("ww_netnew:") && this._sysAdmin
+      ? `<button class="secondary" data-action="net-do" data-a="known" data-key="${esc(String(h.key).slice(10))}"><ha-icon icon="mdi:check"></ha-icon>Kenne ich</button>` : "";
+    const logo = MODULE_LOGOS[area === "wartung" ? "wartung" : m?.logo || area] || MODULE_LOGOS.wartung || "";
+    return { icon: h.icon || "mdi:alert-circle-outline", c: h.stufe === "alarm" ? C.alert : "#f59e0b", title: h.text, sub: `${m?.name || "Hauswerk"} · ${h.stufe === "alarm" ? "Alarm" : "Zu tun"}`,
+      body: `<div class="mel">
+        ${logo ? `<span class="mel-logo">${logo}</span>` : ""}
+        ${h.sub || t?.note ? `<p class="mel-what">${esc(h.sub || t?.note || "")}</p>` : ""}
+        <div class="mel-meta">${[since, t?.room || h.room, t && t.every_d ? this._miEveryTxt(t.every_d) : ""].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</div>
+        ${tip ? `<div class="mel-do"><b><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon>Was tun?</b><p>${esc(tip)}</p></div>` : ""}
+      </div>`,
+      foot: `<div class="mel-foot">${go}<span class="grow"></span>${extra}${this._rowDoneBtn(h).replace('class="secondary small"', 'class="primary"').replace('class="primary small"', 'class="primary"')}</div>` };
+  }
+
   /** Wartungsaufgabe hinter einer Zeile „Zu tun“ (fällig) – dann erledigt „Erledigt“ sie wirklich. */
   _rowTask(h) {
     const tt = String(h.text || "").toLowerCase();
@@ -4078,13 +4140,12 @@ class HauswerkPanel extends HTMLElement {
       const h = open[0];
       const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
       return `<div class="hstrip now-strip"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>
-        <button class="now-t grow" data-action="${h.action}" data-hint="1" ${data}><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
+        <button class="now-t grow" data-action="pop-open" data-pop="mel:${esc(this._ackKey(h))}"><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
         ${this._rowDoneBtn(h)}
         ${open.length > 1 ? `<button class="link tiny" data-action="pop-open" data-pop="nowlist">+${open.length - 1}</button>` : ""}</div>`;
     }
     const row = (h) => {
       const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
-      const can = this._admin || !["room-edit", "plan-open", "plan-sel"].includes(h.action);
       const done = this._rowDoneBtn(h);
       const logo = opt.mods && h.mod && h.mod !== "hauswerk" ? MODULE_LOGOS[MODULES.find((m) => m.id === h.mod)?.logo || h.mod] : "";
       const nk = this._ackKey(h);
@@ -4093,7 +4154,7 @@ class HauswerkPanel extends HTMLElement {
       seenMap[boxId] = nextSeen;
       const mc = MOD_STRIPE[h.mod] || "";
       return `<div class="now-r ${fresh ? "fresh" : ""} ${mc ? "mstripe" : ""}" ${mc ? `style="--ms:${mc}"` : ""}><span class="sr-ic ${logo ? "logo" : ""}" ${logo ? `title="${esc(MODULES.find((m) => m.id === h.mod)?.name || "")}"` : ""}>${logo || `<ha-icon icon="${h.icon}"></ha-icon>`}</span>
-        <button class="now-t" ${can ? `data-action="${h.action}" data-hint="1" ${data}` : "disabled"}><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</button>${done}</div>`;
+        <button class="now-t" data-action="pop-open" data-pop="mel:${esc(nk)}"><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</button>${done}</div>`;
     };
     if (opt.all) return open.map(row).join("") + this._ackedRows(warn);
     const max = opt.max || 3;
@@ -15608,6 +15669,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           <p class="muted small">${t?.last_done ? `Zuletzt erledigt am ${new Date(t.last_done).toLocaleDateString("de-DE")}.` : "Noch nie als erledigt eingetragen – „Erledigt“ antippen, wenn es gerade gemacht wurde."} Das Intervall zählt ab „Erledigt“.</p>`,
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
     }
+    if (id.startsWith("mel:")) return this._melPop(id.slice(4));
     if (id.startsWith("msnooze:")) {
       const tid = id.slice(8);
       const t = (this._status?.dienste?.tasks || []).find((x) => x.id === tid);
@@ -18418,6 +18480,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           const tt = String(el.dataset.t || "").toLowerCase();
           for (const b of (this._status?.bell || []).filter((x) => tt && String(x.title).toLowerCase() === tt))
             this._ws({ type: "hauswerk/bell", op: "seen", key: b.key }).catch(() => {});
+          if (String(this._pop?.id || "").startsWith("mel:")) this._closePop();
           this._toast("Erledigt – unter Wartung eingetragen");
           await this._maintReload(res?.status);
         } catch (e) {
@@ -18444,6 +18507,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             .then((r) => { if (r?.status && this._status) { this._status.dienste = r.status; this._memoGen++; this._renderMain(); this._renderChrome(); } }).catch(() => {});
         for (const b of (this._status?.bell || []).filter((x) => tt && String(x.title).toLowerCase() === tt))
           this._ws({ type: "hauswerk/bell", op: "seen", key: b.key }).then((r) => { if (this._status) this._status.bell = r.bell || []; this._memoGen++; this._renderChrome(); }).catch(() => {});
+        if (String(this._pop?.id || "").startsWith("mel:")) this._closePop();
         const redraw = () => { this._renderMain(); if (this._pop) this._renderPop(); };
         if (rowEl && !calm) setTimeout(redraw, 420); else redraw();
         this._toast("Ausgeblendet – auf allen Geräten bis Mitternacht");
@@ -24226,6 +24290,18 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .sv-mod.sv-err { position:relative; } .sv-mod.sv-err .sv-logo { width:min(3.4vw, 4.6vh); height:min(3.4vw, 4.6vh); }
 .sv-mod.sv-err .sv-n { position:absolute; top:-8px; right:-12px; min-width:22px; height:22px; padding:0 6px; box-sizing:border-box; border-radius:11px; background:var(--mc-err,#ef4444); color:#fff; font-size:13px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; border:2px solid #000; }
 .mc-mt-src { display:inline-flex; width:16px; height:16px; margin-right:5px; vertical-align:-3px; }
+.mel { display:flex; flex-direction:column; gap:10px; position:relative; }
+.mel-foot { display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:100%; }
+.mel-foot button { white-space:nowrap; }
+.mel-logo { position:absolute; right:0; top:-4px; width:34px; height:34px; opacity:.9; }
+.mel-logo svg { width:34px; height:34px; }
+.mel-what { margin:0; font-size:15px; line-height:1.45; padding-right:42px; }
+.mel-meta { display:flex; flex-wrap:wrap; gap:6px; }
+.mel-meta span { font-size:12px; color:var(--muted); background:color-mix(in srgb, var(--muted) 12%, transparent); border-radius:999px; padding:2px 9px; }
+.mel-do { border-radius:12px; padding:10px 12px; background:color-mix(in srgb, #f59e0b 10%, transparent); }
+.mel-do b { display:flex; align-items:center; gap:6px; font-size:13px; }
+.mel-do b ha-icon { --mdc-icon-size:16px; color:#f59e0b; }
+.mel-do p { margin:4px 0 0; font-size:14px; line-height:1.45; }
 .mc-mt-src .mlogo, .mc-mt-src svg { width:16px; height:16px; display:block; }
 .mc-mt-link { display:inline-flex; align-items:center; gap:4px; flex:none; border:0; background:color-mix(in srgb, var(--mc-warn, #f59e0b) 12%, transparent); color:inherit; font:inherit; font-size:12px; font-weight:600; border-radius:999px; padding:3px 10px; cursor:pointer; white-space:nowrap; }
 .mc-mt-link ha-icon { --mdc-icon-size:15px; color:var(--mc-warn, #f59e0b); }
