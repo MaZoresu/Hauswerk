@@ -1143,7 +1143,7 @@ class Wachwerk:
             rems[g] = rem
             await self._act_close({"eid": close, "gate": g}, "automatisch nach 15 Min.")
             self.haus.clear(key)
-            self.haus.notify(f"ww_gate_auto:{g}", "door", f"{self._name(g)} wird geschlossen", "war abends noch offen – Wachwerk schließt es")
+            self.haus.notify(f"ww_gate_auto:{g}", "door", f"{self._name(g)} wird geschlossen", "war abends noch offen – Wachwerk schließt es", open=False)
 
     # ------------------------------------------------------------ Mehr überwachen: Garten, Internet, Strom, Geräte, Kühlschrank, Frost, UV
     def more(self) -> dict[str, Any]:
@@ -1287,7 +1287,7 @@ class Wachwerk:
             mins = round((now - hb) / 60)
             self._persist["power_last"] = {"at": hb, "min": mins, "how": "Home Assistant war aus"}
             self.haus.notify("ww_power_boot", "outage", f"Home Assistant war {self._dur(mins)} aus",
-                             f"seit {dt_util.as_local(dt_util.utc_from_timestamp(hb)).strftime('%H:%M')} Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen.", actions=[{"title": "Gesehen", "do": "ack"}])
+                             f"seit {dt_util.as_local(dt_util.utc_from_timestamp(hb)).strftime('%H:%M')} Uhr – vermutlich Stromausfall. Uhren, Router und Geräte prüfen.", actions=[{"title": "Gesehen", "do": "ack"}], open=False)
             self.log.add("security", f"Home Assistant war {self._dur(mins)} aus", "vermutlich Stromausfall", module="wachwerk")
             self._event("power", f"Home Assistant war {self._dur(mins)} aus")
         self._persist["hb"] = now
@@ -1302,7 +1302,10 @@ class Wachwerk:
         inet = x.get("internet")
         st = self.hass.states.get(inet) if inet else None
         down = self._persist.get("net_down")
+        if st is not None and st.state == "on":
+            self.haus.melde_weg("ww_inet")
         if st is not None and st.state == "off":
+            self.haus.melde("ww_inet", "netzwerk", "alarm", "Internet weg", "Router bzw. Anschluss prüfen", icon="mdi:web-off", src="wachwerk")
             if not down:
                 self._persist["net_down"] = self._since(inet) or now
                 self._event("net", "Internet weg")
@@ -1317,7 +1320,7 @@ class Wachwerk:
             self._event("net", f"Internet wieder da – war {self._dur(mins)} weg")
             if mins >= 2:
                 self.haus.notify("ww_net", "net", f"Internet war {self._dur(mins)} weg",
-                                 f"von {dt_util.as_local(dt_util.utc_from_timestamp(down)).strftime('%H:%M')} bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an", actions=[{"title": "Gesehen", "do": "ack"}])
+                                 f"von {dt_util.as_local(dt_util.utc_from_timestamp(down)).strftime('%H:%M')} bis jetzt – Nachrichten aus der Zeit kamen eventuell nicht an", actions=[{"title": "Gesehen", "do": "ack"}], open=False)
                 self.log.add("security", f"Internet war {self._dur(mins)} weg", None, module="wachwerk")
             self._save()
         for d in x.get("devices") or []:
@@ -1409,7 +1412,7 @@ class Wachwerk:
             self._persist["power_down"] = None
             self._persist["power_last"] = {"at": down, "min": round(mins), "how": "Geräte offline"}
             self.haus.clear("ww_power")
-            self.haus.notify("ww_power_back", "outage", "Strom wieder da", f"war etwa {self._dur(mins)} weg – Uhren und Geräte prüfen", actions=[{"title": "Gesehen", "do": "ack"}])
+            self.haus.notify("ww_power_back", "outage", "Strom wieder da", f"war etwa {self._dur(mins)} weg – Uhren und Geräte prüfen", actions=[{"title": "Gesehen", "do": "ack"}], open=False)
             self.log.add("security", "Strom wieder da", f"etwa {self._dur(mins)}", module="wachwerk")
             self._event("power", f"Strom wieder da – etwa {self._dur(mins)} weg")
             self._save()

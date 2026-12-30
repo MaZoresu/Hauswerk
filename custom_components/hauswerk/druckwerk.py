@@ -471,12 +471,12 @@ class Druckwerk:
         if ok:
             off = " – Steckdose geht nach dem Abkühlen aus" if self.settings.get("dw_off") and self.settings.get("dw_plug") else ""
             self.haus.notify(f"dw_done:{rec['t0']}", "print", f"{name} fertig", f"{task} – {txt}{off}", image=self._cover_url(),
-                             actions=[{"title": "Ansehen", "uri": "/hauswerk/druckwerk/drucker"}])
+                             actions=[{"title": "Ansehen", "uri": "/hauswerk/druckwerk/drucker"}], open=False)
             self.log.add("info", f"{name} fertig", f"{task} · {txt}", module="druckwerk")
             self._event(f"Fertig – {task} · {txt}")
         elif status == "failed" or status == "idle":
             pr = f" bei {rec['prog']} %" if rec["prog"] is not None else ""
-            self.haus.notify(f"dw_fail:{rec['t0']}", "print_alarm", f"{name}: Druck abgebrochen", f"{task}{pr} · {txt}", image=self._cover_url(), actions=[{"title": "Ansehen", "uri": "/hauswerk/druckwerk/drucker"}])
+            self.haus.notify(f"dw_fail:{rec['t0']}", "print_alarm", f"{name}: Druck abgebrochen", f"{task}{pr} · {txt}", image=self._cover_url(), actions=[{"title": "Ansehen", "uri": "/hauswerk/druckwerk/drucker"}], open=False)
             self.log.add("warning", f"{name}: Druck abgebrochen", f"{task}{pr} · {txt}", module="druckwerk")
             self._event(f"Abgebrochen{pr} – {task}")
         else:

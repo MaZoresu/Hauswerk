@@ -1380,7 +1380,8 @@ def test_jetzt_wichtig_und_quittieren(panel):
             p.wait()
             assert any(m.get("type") == "hauswerk/ack" and m.get("key") == key for m in p.sent())  # zentral, für alle Geräte
             assert key in p.js(f"{EL}._status.acks")
-            assert any(p.js(f"(h) => {EL}._ackKey(h)", h) == key for h in p.js(f"{EL}._hints()"))  # Glocke behält es
+            # Glocke bzw. Meldungsliste behält es (quittiert heißt nicht erledigt)
+            assert any(p.js(f"(h) => {EL}._ackKey(h)", h) == key for h in p.js(f"{EL}._hints()")) or any(m["key"] == key for m in p.js(f"{EL}._status.meldungen || []"))
     # Bildschirmschoner: nur Warnungen, keine normalen Hinweise – Müll steht als Termin
     p.js(f"() => {{ {EL}._status.waste_due = {{ when: 'heute', types: ['Biotonne'] }}; {EL}._cal = [{{ title: 'Biotonne', allDay: true, start: new Date().toISOString().slice(0, 10) }}]; {EL}._calLoad = () => {{}}; {EL}._saverShow(); }}")
     p.wait(200)
@@ -3505,7 +3506,7 @@ def test_wachwerk_netzwerk_seite(panel):
     p.view("network")
     p.wait(600)
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("Internet", "4 online", "Mesh", "4 von 4", "MazorNAS", "Zu tun", "Neu: Galaxy-A52", "Kenne ich",
+    for w in ("Internet", "4 online", "Mesh", "4 von 4", "MazorNAS", "Zu tun", "Neues Gerät im Netz", "Galaxy-A52", "Kenne ich",
               "ANTELA Kaffeemaschine im falschen Netz", "weitere zeigen"):
         assert w in txt, (w, txt)
     assert "iPhone Jens" not in txt                     # Geräteliste nicht auf der Übersicht
@@ -3617,7 +3618,10 @@ def test_netzwerk_mesh_schwach_aufwecken(panel):
     p.click('[data-action="net-node"][data-v=""]')
     p.view("network")
     p.wait()
-    p.js(f"(() => {{ const n = {EL}._status.wachwerk.nas.list[0]; n.on = false; n.wol = true; {EL}._renderMain(); }})()")
+    # NAS aus: Netzwerk meldet es selbst an die Meldungsliste → Zeile mit „Aufwecken“
+    p.js(f"""(() => {{ const e = {EL}; const n = e._status.wachwerk.nas.list[0]; n.on = false; n.wol = true;
+      e._status.meldungen = [...(e._status.meldungen || []), {{ key: 'ww_nas_off:q1', mod: 'netzwerk', kind: 'nas', stufe: 'todo', title: n.name + ' nicht erreichbar', message: 'seit 12 Min.' }}];
+      e._memoGen++; e._renderMain(); }})()""")
     p.wait(300)
     p.click('[data-action="net-do"][data-a="wake"]')
     p.wait(400)
@@ -4522,7 +4526,7 @@ def test_einheitliche_abzeichen(panel):
         if mod and B.get(mod, {}).get("n"):
             assert n == str(B[mod]["n"]), (el_id, n, B[mod])
     # Glocke: Anlass auf „aus“ → zählt nicht mehr
-    p.js(f"() => {{ const e = {EL}; e._status.bell = [{{ key: 'k1', title: 'Testnachricht XY', message: '', kind: 'window', important: false, at: new Date().toISOString(), actions: [] }}]; e._memoGen++; }}")
+    p.js(f"() => {{ const e = {EL}; e._status.meldungen = [{{ key: 'k1', mod: 'heizwerk', title: 'Testnachricht XY', message: '', kind: 'window', stufe: 'todo', at: 1 }}]; e._memoGen++; }}")
     assert any(m["text"] == "Testnachricht XY" for m in p.js(f"{EL}._meldungen()"))
     p.js(f"() => {{ const e = {EL}; e._data.settings.notify_badge = {{ window: 'off' }}; e._memoGen++; }}")
     assert not any(m["text"] == "Testnachricht XY" for m in p.js(f"{EL}._meldungen()"))
@@ -5522,3 +5526,46 @@ def test_eine_meldungsliste_ueberall_gleich(panel):
     shown = p.js(f"{EL}.shadowRoot.querySelectorAll('#saver .sv-u').length")
     assert shown <= max(items, 0) and shown == min(items, p.js(f"{EL}._tabClock().max")), (shown, items)
     p.js(f"() => {{ delete {EL}._saverNight; {EL}._saverHide && {EL}._saverHide(); }}")
+
+
+def test_module_melden_selbst_netzwerk(panel):
+    """Schritt 3: Netzwerk meldet selbst an die Meldungsliste – die Karte „Zu tun“ der Netzwerk-Seite zeigt genau die Punkte
+    des Modul-Symbols (mit „Kenne ich“), Hinweise darunter ohne Zahl; Wachwerk hat die gemeinsame „Zu tun“-Leiste."""
+    p = panel
+    p.js("localStorage.setItem('hauswerk.mc','1')")
+    p.view("network")
+    p.wait(800)
+    n_badge = p.js(f"{EL}._modBadges().netzwerk?.n || 0")
+    card = p.js(f"[...{EL}.shadowRoot.querySelectorAll('.mc-ww-c')].find((c) => c.querySelector('.mc-ch')?.innerText.startsWith('Zu tun'))?.innerText || ''")
+    assert "Neues Gerät im Netz" in card and "im falschen Netz" in card, card
+    assert n_badge >= 2 and p.js(f"{EL}._netTodo({EL}._netData, {EL}._nwSt().nas, {{}}).n") == n_badge
+    assert p.has('[data-action="net-do"][data-a="known"]')
+    p.view("security")
+    p.wait(400)
+    if p.js(f"{EL}._mList('wachwerk').length"):
+        assert p.has(".mc-todo-strip")
+
+
+def test_wer_erfaehrt_was_je_empfaenger(panel):
+    """Schritt 4: je Empfänger Stufe ab, Module und „nur zu Hause/unterwegs“ – gespeichert als notify_rules, Übersicht zeigt es."""
+    p = panel
+    p.js(f"() => {{ {EL}._settings = null; {EL}._nkTab = null; {EL}._nkGrp = null; {EL}._openPop('notify'); }}")
+    p.wait()
+    p.click('#pop [data-action="nk-tab"][data-v="ch:svc:mobile_app_pixel_8"]')
+    assert "WER ERFÄHRT WAS" in p.js(f"{EL}.shadowRoot.querySelector('#pop .nk-card').innerText").upper()
+    ch = "svc:mobile_app_pixel_8"
+    p.click(f'#pop [data-action="nk-rule"][data-ch="{ch}"][data-k="min"][data-v="alarm"]')
+    p.click(f'#pop [data-action="nk-rule"][data-ch="{ch}"][data-k="mods"][data-v="wachwerk"]')
+    p.click(f'#pop [data-action="nk-rule"][data-ch="{ch}"][data-k="where"][data-v="home"]')
+    r = p.js(f"{EL}._settings.notify_rules['{ch}']")
+    assert r["min"] == "alarm" and r["mods"] == ["wachwerk"] and r["where"] == "home", r
+    assert p.has(f'#pop select[data-nk-person="{ch}"]')
+    p.click(f'#pop [data-action="nk-rule"][data-ch="{ch}"][data-k="mods"][data-v=""]')
+    p.click(f'#pop [data-action="nk-rule"][data-ch="{ch}"][data-k="where"][data-v="any"]')
+    assert p.js(f"{EL}._settings.notify_rules['{ch}']") == {"min": "alarm"}
+    p.click('#pop [data-action="nk-tab"][data-v="home"]')
+    assert "nur Alarm" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.click('#pop [data-action="nk-tab"][data-v="ch:svc:mobile_app_pixel_8"]')
+    p.click(f'#pop [data-action="nk-rule"][data-ch="{ch}"][data-k="min"][data-v="all"]')
+    assert ch not in (p.js(f"{EL}._settings.notify_rules") or {})
+    p.js(f"{EL}._closePop()")

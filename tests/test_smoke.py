@@ -8545,3 +8545,46 @@ def test_geraet_restdauer_haelt_und_beendet(hw):
         assert app.status()["gs"]["state"] == "done"
 
     asyncio.run(run())
+
+
+def test_meldungsliste_und_wer_erfaehrt_was(hw):
+    """Schritt 3+4: jede Nachricht mit offenem Anlass steht in der Meldungsliste (auch wenn sie keiner aufs Handy bekommt),
+    reine Mitteilungen und Ereignisse nicht; clear() bzw. melde_sync() räumt sie weg. Zustellregeln je Empfänger:
+    Stufe ab, Module, nur zu Hause bzw. unterwegs – Alarm kommt immer."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+        hass = Hass()
+        hass.set("person.jens", "not_home", {}, "Jens")
+        log, haus, ctl = await _setup(hw, hass)
+        await haus.async_save_settings({"notify_channels": ["svc:mobile_app_pixel", "svc:mobile_app_ipad"], "notify_quiet": False,
+                                        "notify_window": "off"})
+        hass.services_ok = True
+        haus.notify("win:kz", "window", "Fenster offen", "Kinderzimmer")
+        haus.notify("vac:done", "vacuum", "Saugroboter fertig", "Wohnzimmer")
+        haus.notify("dw_done:1", "print", "Drucker fertig", "Teil", open=False)
+        haus.notify("ww_fire", "smoke", "Rauch!", "Küche")
+        m = {x["key"]: x for x in haus.status()["meldungen"]}
+        assert set(m) == {"win:kz", "ww_fire"}, m
+        assert m["win:kz"]["mod"] == "heizwerk" and m["win:kz"]["stufe"] == "todo" and m["ww_fire"]["stufe"] == "alarm"
+        assert [x["key"] for x in haus.status()["meldungen"]][0] == "ww_fire", "Alarm zuerst"
+        haus.clear("win:kz")
+        assert "win:kz" not in {x["key"] for x in haus.status()["meldungen"]}
+        haus.melde_sync("netzwerk:netz", {"a": {"mod": "netzwerk", "title": "A im falschen Netz"}, "b": {"mod": "netzwerk", "title": "B"}})
+        haus.melde_sync("netzwerk:netz", {"b": {"mod": "netzwerk", "title": "B"}})
+        keys = {x["key"] for x in haus.status()["meldungen"]}
+        assert "b" in keys and "a" not in keys
+        # Wer erfährt was: iPad nur Alarm, Handy nur Wachwerk und nur zu Hause
+        await haus.async_save_settings({"notify_rules": {"svc:mobile_app_ipad": {"min": "alarm"},
+                                                         "svc:mobile_app_pixel": {"mods": ["wachwerk"], "where": "home", "person": "person.jens"}},
+                                        "notify_door": "normal", "notify_smoke": "normal"})
+        sent = haus.send(["svc:mobile_app_pixel", "svc:mobile_app_ipad"], "Tür offen", "seit 10 Min.", kind="door")
+        assert sent == [], sent  # iPad: Stufe zu niedrig; Handy: Jens ist unterwegs
+        hass.set("person.jens", "home", {}, "Jens")
+        assert haus.send(["svc:mobile_app_pixel", "svc:mobile_app_ipad"], "Tür offen", "seit 11 Min.", kind="door") == ["svc:mobile_app_pixel"]
+        assert haus.send(["svc:mobile_app_pixel", "svc:mobile_app_ipad"], "Fenster", "offen", kind="window") == [], "falsches Modul"
+        hass.set("person.jens", "not_home", {}, "Jens")
+        assert set(haus.send(["svc:mobile_app_pixel", "svc:mobile_app_ipad"], "Rauch!", "Flur", kind="smoke")) == {"svc:mobile_app_pixel", "svc:mobile_app_ipad"}, "Alarm kommt immer"
+
+    asyncio.run(run())

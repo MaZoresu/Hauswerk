@@ -867,3 +867,18 @@ def test_battery_forecast():
     assert L.battery_forecast([(d, 80) for d in range(30)], 20) is None  # kein Abfall
     assert L.battery_forecast([(0, 50), (1, 49)], 20) is None  # zu wenig Daten
     assert L.battery_forecast([(d, 30 - d) for d in range(20)], 20, 19) == 0  # schon unter der Grenze
+
+
+def test_meldung_stufe_und_zustellregel():
+    meldung_stufe, rule_allows = L.meldung_stufe, L.rule_allows
+    assert meldung_stufe("smoke") == "alarm" and meldung_stufe("window", important=True) == "alarm"
+    assert meldung_stufe("window") == "todo" and meldung_stufe("vacuum") == "hint"
+    assert rule_allows(None, "todo", "heizwerk", None) == (True, "")
+    assert rule_allows({"min": "alarm"}, "todo", "heizwerk", None)[0] is False
+    assert rule_allows({"min": "alarm"}, "alarm", "heizwerk", False)[0] is True
+    assert rule_allows({"min": "todo"}, "hint", "putzwerk", None)[0] is False
+    assert rule_allows({"min": "todo"}, "hint", "kraftwerk", None, device=True)[0] is True  # Gerät fertig: Auswahl am Gerät
+    assert rule_allows({"mods": ["wachwerk"]}, "todo", "heizwerk", None) == (False, "Modul")
+    assert rule_allows({"where": "home"}, "todo", "heizwerk", False) == (False, "zu Hause")
+    assert rule_allows({"where": "home"}, "todo", "heizwerk", None)[0] is True  # unbekannt → zustellen
+    assert rule_allows({"where": "away", "mods": ["wachwerk"]}, "alarm", "heizwerk", True)[0] is True  # Alarm immer

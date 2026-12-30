@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.210 – 30. Dezember 2026
+
+**Module melden selbst (Konzept Schritt 3)**
+- Hauswerk führt jetzt im Server eine Meldungsliste: Jedes offene Problem steht dort genau einmal (feste Kennung) und verschwindet von selbst, wenn die Ursache weg ist. Das gilt auch dann, wenn die Benachrichtigung dazu aus ist oder nur ins Protokoll geht – „Zu tun“ ist für alle gleich, Benachrichtigungen sind persönlich.
+- Reine Mitteilungen und Ereignisse (fertig, Tipps, „Internet war 12 Min. weg“, „Strom wieder da“) sind keine offene Meldung.
+- Netzwerk meldet selbst: Internet weg, Gerät im falschen Netz, Backup fehlgeschlagen bzw. nicht angekommen, neue Geräte, NAS, Funk. Die Karte „Zu tun“ der Netzwerk-Seite zeigt genau diese Punkte (mit „Kenne ich“ und „Aufwecken“), Hinweise wie schwache Verbindungen darunter ohne Zahl.
+- Wachwerk hat jetzt auch die gemeinsame „Zu tun“-Leiste unter den Reitern.
+
+**Wer erfährt was (Konzept Schritt 4)**
+- Benachrichtigungen › Empfänger: je Empfänger „Stufe“ (Alles, Ab Zu tun, Nur Alarm), „Module“ und „Wo“ (Immer, nur zu Hause, nur unterwegs – mit Person). Alarm kommt immer. „Gerät fertig“ richtet sich weiter nach der Auswahl am Gerät.
+- Die bisherigen Anlässe bleiben als Feineinstellung; ohne Regel ändert sich nichts. Was eine Regel zurückhält, steht im Protokoll.
+
 ## 2026.12.209 – 30. Dezember 2026
 
 **Eine Liste für „Zu tun“ (Konzept Schritt 1+2)**

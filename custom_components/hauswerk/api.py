@@ -266,6 +266,12 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("notify_icons"): bool,
         vol.Optional("notify_bundle"): CHANNELS,
         vol.Optional("notify_off"): vol.All([CHANNEL], vol.Length(max=30)),
+        vol.Optional("notify_rules"): vol.All(dict, vol.Length(max=30), {CHANNEL: {
+            vol.Optional("min"): vol.In(["all", "todo", "alarm"]),
+            vol.Optional("mods"): vol.Any(None, vol.All([vol.In(["heizwerk", "rollwerk", "kraftwerk", "lichtwerk", "beetwerk", "wachwerk", "putzwerk", "druckwerk", "netzwerk", "hauswerk"])], vol.Length(max=10))),
+            vol.Optional("where"): vol.In(["any", "home", "away"]),
+            vol.Optional("person"): vol.Any(None, vol.All(str, vol.Match(r"^person\.[a-z0-9_]+$"))),
+        }}),
         vol.Optional("notify_storm"): NOTIFY_MODE,
         vol.Optional("notify_cover"): NOTIFY_MODE,
         vol.Optional("notify_light_away"): NOTIFY_MODE,

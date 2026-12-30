@@ -2277,3 +2277,40 @@ def status_delta(status: dict, dig: dict, sub: dict, last: dict, last_sub: dict)
     if gone_sub:
         out["_gone_sub"] = gone_sub
     return out
+
+
+# ------------------------------------------------------------ Meldungsliste und Zustellregeln je Empfänger
+# reine Mitteilungen (fertig, Tipps, Berichte) – keine offene Meldung, nur Nachricht
+MELDUNG_NOTE_KINDS = frozenset({"vacuum", "curve", "vent", "vent_done", "uv", "pollen", "brief", "weekly", "mower_guard",
+                                "irrigation", "bell", "updates", "waste", "frostout", "appliance", "power"})
+# Anlässe, bei denen sofort gehandelt werden muss
+MELDUNG_ALARM_KINDS = frozenset({"smoke", "water", "intruder", "outage", "boiler_alarm", "print_alarm", "vacuum_alarm",
+                                 "irrigation_alarm", "storm"})
+STUFE_RANK = {"hint": 0, "todo": 1, "alarm": 2}
+
+
+def meldung_stufe(kind: str | None, important: bool = False) -> str:
+    """Stufe einer Nachricht: alarm | todo | hint (Mitteilung ohne Handlungsbedarf)."""
+    if important or (kind or "") in MELDUNG_ALARM_KINDS:
+        return "alarm"
+    if (kind or "") in MELDUNG_NOTE_KINDS:
+        return "hint"
+    return "todo"
+
+
+def rule_allows(rule: dict | None, stufe: str, mod: str | None, at_home: bool | None, device: bool = False) -> tuple[bool, str]:
+    """Zustellregel eines Empfängers: Stufe ab …, nur bestimmte Module, nur zu Hause bzw. unterwegs.
+    Alarm kommt immer. „Gerät fertig“ (device) richtet sich nach der Auswahl am Gerät, nicht nach der Stufe.
+    Rückgabe (erlaubt, Grund falls nicht)."""
+    if not rule or stufe == "alarm":
+        return True, ""
+    least = rule.get("min") or "all"
+    if not device and least != "all" and STUFE_RANK.get(stufe, 1) < STUFE_RANK.get(least, 0):
+        return False, "Stufe"
+    mods = rule.get("mods")
+    if mods and mod and mod not in mods:
+        return False, "Modul"
+    where = rule.get("where") or "any"
+    if where != "any" and at_home is not None and (where == "home") != at_home:
+        return False, "zu Hause" if where == "home" else "unterwegs"
+    return True, ""

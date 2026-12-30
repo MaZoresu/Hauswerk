@@ -177,6 +177,12 @@ const status = {
   hm_links: { available: true, at: new Date(Date.now() - 2 * 3600e3).toISOString(), error: null, rooms: { a1: hmLinksA1 },
     findings: [{ level: "warn", room: null, entity: null, text: "WTH Kinderzimmer Jonte ist in der CCU mit keinem Gerät verknüpft – Heizkörper bzw. Fußbodenheizung folgen ihm nicht" },
       { level: "info", room: null, entity: null, text: "A_Fußbodenheizung: Kanal 6 ist keinem Wandthermostat zugeordnet – Heizkreis ohne Regelung?" }], devices: {} },
+  // Meldungsliste vom Server (Module melden selbst)
+  meldungen: [
+    { key: "ww_netnew:aa:99", mod: "netzwerk", kind: "net", stufe: "todo", title: "Neues Gerät im Netz", message: "Galaxy-A52 – 192.168.179.23 · Gastnetz", at: Math.round(Date.now() / 1000) - 3600 },
+    { key: "radio:silent", mod: "netzwerk", kind: "radio", stufe: "todo", title: "1 Funk-Gerät antwortet nicht", message: "A_Poolpumpe:Garten", at: Math.round(Date.now() / 1000) - 1800 },
+    { key: "ww_netwrong:aa:03", mod: "netzwerk", stufe: "todo", title: "ANTELA Kaffeemaschine im falschen Netz", message: "steht im Heimnetz, soll ins Smart-Home", icon: "mdi:swap-horizontal", src: "netzwerk:netz", go: { pop: "netdev:aa:03" }, at: Math.round(Date.now() / 1000) - 7200 },
+  ],
   notify: { sent: 3, held: 1, log: 2, failed: 0, queued: 0,
     health: { "svc:mobile_app_pixel_8": { ok: true, at: new Date(Date.now() - 50 * 60e3).toISOString() } },
     last: [{ at: new Date(Date.now() - 50 * 60e3).toISOString(), title: "Fenster schließen", message: "Bad: genug gelüftet (10 Min. um)", kind: "vent_done", state: "sent", how: "gesendet an Pixel 8" },

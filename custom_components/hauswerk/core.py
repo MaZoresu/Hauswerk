@@ -38,7 +38,7 @@ from .const import (
     NOTIFY_REPEAT,
 )
 from .log import Protokoll, log_settings
-from .logic import distance_km, in_quiet_hours, is_vacation, keyword_match, keywords, vacation_period, with_emoji
+from .logic import MELDUNG_NOTE_KINDS, distance_km, in_quiet_hours, meldung_stufe, rule_allows, is_vacation, keyword_match, keywords, vacation_period, with_emoji
 from . import geraet
 
 
@@ -89,6 +89,7 @@ async def async_calendar_events(hass: HomeAssistant, entity_id: str, start, end)
 
 
 
+MELDUNG_TTL = 72 * 3600  # Sekunden: Meldung, die ihr Modul so lange nicht mehr bestätigt hat, gilt als erledigt
 EXTRA_TTL = 30.0  # Sekunden: so lange gilt der Status eines Moduls, wenn es sich nicht selbst gemeldet hat
 
 # Benachrichtigung → Modul (für das Logo in der Mitteilung)
@@ -153,6 +154,7 @@ class Haus:
         self.action_handlers: dict[str, Any] = {}  # Name → async (data, by) – von den Modulen eingetragen
         self._bundle: dict[str, dict] = {}         # Kanal → {last, items, timer}  # (Kanal, Titel, Text) → gesendet um: gegen Doppel nach Neuladen o. Ä.
         self._active: set[str] = set()
+        self._mel: dict[str, dict] = {}    # Meldungsliste: offene Probleme aller Module {key: {mod, kind, stufe, title, message, at, seen}}
         self._bell: dict[str, dict] = {}   # Hauswerk-Glocke: offene Nachrichten {key: {at, title, message, kind, room, actions}}
         # Wettervorhersage (Frost)
         self._fc_at = 0.0
@@ -221,6 +223,7 @@ class Haus:
         self._actions = {k: v for k, v in (stored.get("notify_actions") or {}).items() if v.get("exp", 0) > now}
         self._acked = dict(stored.get("notify_acked") or {})
         self._bell = {k: v for k, v in (stored.get("bell") or {}).items() if isinstance(v, dict)}
+        self._mel = {k: v for k, v in (stored.get("meldungen") or {}).items() if isinstance(v, dict) and now - v.get("seen", 0) < MELDUNG_TTL}
         # Hauswerk-Glocke als Kanal: einmalig zu den Standard-Kanälen und allen eigenen Auswahlen je Anlass
         if not self.settings.get("notify_bell_init"):
             self.settings["notify_bell_init"] = True
@@ -244,7 +247,7 @@ class Haus:
     def _data(self) -> dict:
         return {"settings": self.settings, "notify_health": self.notify_health, "notify_hist": self.notify_hist[-40:],
                 "notify_actions": self._actions, "notify_acked": self._acked, "notify_sent": self._sent, "board_ack": getattr(self, "board_ack", {}), "plan_skip": getattr(self, "plan_skip", {}), "notify_titles": getattr(self, "_sent_title", {}), "notify_snooze": self._snooze, "notify_hold": self._hold, "frost_day": self._frost_day,
-                "live": getattr(self, "_live", {}), "pushes": getattr(self, "_pushes", {}), "bell": getattr(self, "_bell", {})}
+                "live": getattr(self, "_live", {}), "pushes": getattr(self, "_pushes", {}), "bell": getattr(self, "_bell", {}), "meldungen": getattr(self, "_mel", {})}
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 2)
@@ -803,6 +806,13 @@ class Haus:
             return list(routes[kind])
         return list(self.settings.get("notify_channels") or [])
 
+    def person_home(self, person: str | None) -> bool | None:
+        """Ist die Person zu Hause? None = unbekannt (keine Person gewählt bzw. Zustand fehlt)."""
+        st = self.hass.states.get(person) if person else None
+        if st is None or st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return None
+        return st.state == STATE_HOME
+
     def channel_name(self, ch: str) -> str:
         if ch == "ha":
             return "Home Assistant"
@@ -850,9 +860,18 @@ class Haus:
         paused = set(self.settings.get("notify_off") or [])
         sent = []
         targets: set[str] = set()
+        rules = self.settings.get("notify_rules") or {}
+        stufe = meldung_stufe(kind, important)
+        mod = KIND_MODULE.get(kind or "", "hauswerk")
         for ch in dict.fromkeys(channels):
             if ch in paused:
                 continue  # Empfänger pausiert (Benachrichtigungen › Empfänger)
+            if ch != "bell" and (rule := rules.get(ch)):
+                # Wer erfährt was: Stufe ab …, Module, nur zu Hause bzw. unterwegs (Alarm kommt immer)
+                ok, why = rule_allows(rule, stufe, mod, self.person_home(rule.get("person")), device=kind == "appliance")
+                if not ok:
+                    self.log.add("notify", "Nicht an Empfänger", f"{self.channel_name(ch)}: {title} – Regel {why}")
+                    continue
             # dieselbe App über zwei Einträge (Dienst mobile_app_x und Entität notify.x): nur einmal schicken
             target = f"svc:{svc}" if (svc := self.app_service(ch)) else ch
             if target in targets:
@@ -1063,7 +1082,8 @@ class Haus:
     @callback
     def notify(self, key: str, kind: str, title: str, message: str,
                room: str | None = None, room_name: str | None = None, quiet_why: str | None = None,
-               image: str | None = None, actions: list[dict] | None = None, channels: list[str] | None = None) -> None:
+               image: str | None = None, actions: list[dict] | None = None, channels: list[str] | None = None,
+               open: bool | None = None) -> None:
         """Nachricht je nach Art: aufs Handy (normal oder wichtig), nur ins Protokoll oder gar nicht.
 
         Dieselbe Nachricht (key) kommt erst wieder, wenn sie mit clear() erledigt ist oder
@@ -1071,6 +1091,9 @@ class Haus:
         und danach gesendet, falls der Anlass dann noch besteht; wichtige kommen sofort.
         """
         mode = self.notify_mode(kind)
+        # Meldungsliste: offenes Problem (nicht bei reinen Mitteilungen bzw. Ereignissen) – unabhängig davon, wer es aufs Handy bekommt
+        if open is not False and (open or kind not in MELDUNG_NOTE_KINDS):
+            self.melde(key, KIND_MODULE.get(kind, "hauswerk"), meldung_stufe(kind, mode == "important"), title, message, kind=kind)
         if mode == "off":
             return
         if quiet_why:
@@ -1250,6 +1273,49 @@ class Haus:
             self.log.add("notify", "Glocke: gesehen", f"{n} Nachricht{'en' if n != 1 else ''}{f' · {by}' if by else ''}")
         return n
 
+    # ------------------------------------------------------------ Meldungsliste (eine Quelle für alle Anzeigen)
+    def melde(self, key: str, mod: str, stufe: str, title: str, message: str = "", kind: str | None = None,
+              icon: str | None = None, src: str | None = None, go: dict | None = None) -> None:
+        """Ein Modul meldet ein offenes Problem (fester Schlüssel – doppelt geht nicht). Endet mit melde_weg() bzw. clear()."""
+        now = round(dt_util.utcnow().timestamp())
+        old = self._mel.get(key)
+        item = {"mod": mod, "kind": kind, "stufe": stufe if stufe in ("alarm", "todo", "hint") else "todo", "title": str(title)[:160],
+                "message": str(message or "")[:300], "at": (old or {}).get("at") or now, "seen": now}
+        if icon:
+            item["icon"] = icon
+        if src:
+            item["src"] = src
+        if go:
+            item["go"] = go
+        changed = old is None or any(old.get(k) != item.get(k) for k in ("stufe", "title", "message", "mod"))
+        self._mel[key] = item
+        if changed:
+            self._save()
+            self._bell_changed()
+        elif now - (old or {}).get("seen", 0) > 3600:
+            self._save()
+
+    def melde_weg(self, key: str) -> bool:
+        if self._mel.pop(key, None) is None:
+            return False
+        self._save()
+        self._bell_changed()
+        return True
+
+    def melde_sync(self, src: str, items: dict[str, dict]) -> None:
+        """Alle Meldungen einer Quelle auf einmal: neue eintragen, nicht mehr gemeldete entfernen."""
+        for k in [k for k, v in self._mel.items() if v.get("src") == src and k not in items]:
+            self.melde_weg(k)
+        for k, v in items.items():
+            self.melde(k, v.get("mod") or "hauswerk", v.get("stufe") or "todo", v.get("title") or "", v.get("message") or "",
+                       kind=v.get("kind"), icon=v.get("icon"), src=src, go=v.get("go"))
+
+    def meldungen(self) -> list[dict]:
+        now = dt_util.utcnow().timestamp()
+        for k in [k for k, v in self._mel.items() if now - v.get("seen", 0) > MELDUNG_TTL]:
+            self._mel.pop(k, None)
+        return sorted(({"key": k, **v} for k, v in self._mel.items()), key=lambda x: (-{"alarm": 2, "todo": 1}.get(x["stufe"], 0), x.get("at") or 0))
+
     def bell_list(self) -> list[dict]:
         return sorted(({"key": k, **v} for k, v in self._bell.items()), key=lambda x: x.get("at") or "", reverse=True)
 
@@ -1267,6 +1333,7 @@ class Haus:
             self.hass.async_create_task(self._async_call(
                 "persistent_notification", "dismiss", {"notification_id": self._ha_id(key)}))
         self._active.discard(key)
+        self.melde_weg(key)
         self.bell_drop(key)
         was_sent = self._sent.pop(key, None) is not None
         self._queued.pop(key, None)
@@ -1875,6 +1942,7 @@ class Haus:
             "away": self.away,
             "notify": self.notify_summary(),
             "bell": self.bell_list(),
+            "meldungen": self.meldungen(),
             "acks": self.board_acks(),
             "approaching": self.approaching,
             "presence_force": self.settings.get("presence_force"),

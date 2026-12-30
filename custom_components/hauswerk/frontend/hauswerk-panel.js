@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.209";
+const VERSION = "2026.12.210";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -661,6 +661,9 @@ const KW_VIEWS = [
 ];
 // Einstellungsseiten der Module: nur noch über Einstellungen (Zahnrad) erreichbar, nicht in der Unterleiste der Module
 const SET_VIEWS = ["house", "settings", "shutset", "kwset", "lightset", "gardenset", "secset", "vacset", "printset", "netset", "plans"];
+// Module für „Wer erfährt was“ (Server-Namen)
+const NK_RULE_MODS = [["heizwerk", "Heizwerk"], ["rollwerk", "Rollwerk"], ["kraftwerk", "Kraftwerk"], ["lichtwerk", "Lichtwerk"], ["beetwerk", "Beetwerk"],
+  ["wachwerk", "Wachwerk"], ["putzwerk", "Putzwerk"], ["druckwerk", "Druckwerk"], ["netzwerk", "Netzwerk"], ["hauswerk", "Wartung & Haus"]];
 // Farbe je Modul für den Streifen links an „Zu tun“
 const MOD_STRIPE = { heizen: "var(--mc-heat)", rollwerk: "var(--mc-shutter)", kraftwerk: "var(--mc-power)", lichtwerk: "var(--mc-light)", beetwerk: "var(--mc-garden)",
   wachwerk: "var(--mc-err)", putzwerk: "var(--mc-clean)", druckwerk: "var(--mc-print)", netzwerk: "var(--mc-net)", wartung: "#1D9E75", hauswerk: "#1D9E75", termine: "var(--mc-cal)" };
@@ -1628,7 +1631,7 @@ class HauswerkPanel extends HTMLElement {
     // ⓘ-Knopf nur noch in Heizwerk (in den anderen Modulen auf Wunsch entfernt)
     const INFO_MODS = ["heizen"];
     const withInfo = (html0) => { const html = one(html0); return (INFO_MODS.includes(curMod) && MOD_HELP[curMod] && /<\/nav>\s*$/.test(html) ? html.replace(/<\/nav>\s*$/, `<span class="grow"></span><button class="hnav mc-info" data-action="pop-open" data-pop="modinfo:${curMod}" title="So funktioniert ${esc(MODULES.find((m) => m.id === curMod)?.name || "")}" aria-label="Erklärung"><ha-icon icon="mdi:information-outline"></ha-icon></button></nav>`) : html); };
-    const strip = curMod && !["wachwerk", "netzwerk"].includes(curMod) && this._data && !this._error ? this._modTodoStrip(curMod) : "";
+    const strip = curMod && curMod !== "netzwerk" && this._data && !this._error ? this._modTodoStrip(curMod) : "";
     const ok = this._data && !this._error;
     const navs = ok ? withInfo((REPORT_IDS.includes(this._tab) ? this._repNavHtml() : "") + (MODULES[0].views.includes(this._tab) ? this._heatNavHtml() : "") + (MODULES[1].views.includes(this._tab) ? this._rwNavHtml() : "") + (MODULES[2].views.includes(this._tab) ? this._kwNavHtml() : "") + (MODULES[3].views.includes(this._tab) ? this._lwNavHtml() : "") + (PW_LIVE.includes(this._tab) ? this._pwNavHtml() : "") + (DW_LIVE.includes(this._tab) ? this._dwNavHtml() : "") + (["security"].includes(this._tab) ? this._wwNavHtml() : "") + (NW_LIVE.includes(this._tab) ? this._nwNavHtml() : "")) : "";
     // Tablet: Unterleiste (Reiter des Moduls) und Seitenknöpfe in die Fußzeile – oben bleibt mehr Platz
@@ -3774,13 +3777,27 @@ class HauswerkPanel extends HTMLElement {
         add({ src: "live", key: this._ackKey(u), mod: /Sturm/.test(u.text) ? "rollwerk" : "heizen", text: u.text, sub: u.sub, icon: u.icon, stufe: "alarm", hint: u });
       }
       const batDue = new Set((this._status?.dienste?.tasks || []).filter((t) => String(t.id).startsWith("auto:bat:") && t.left != null && t.left <= 0).map((t) => t.id.slice(9)));
-      for (const b of this._status?.bell || []) {
-        const mode = badge[b.kind] || "num";
-        if (mode === "off" || NOTE.has(b.kind) || this._acked(b.key)) continue;
-        if (b.kind === "battery" && batDue.has(String(b.key).replace(/^battery:/, ""))) continue;  // steht schon als „Batterie wechseln“ in der Wartung
-        const mod = ["battery", "maint"].includes(b.kind) ? "wartung" : { Heizwerk: "heizen", Rollwerk: "rollwerk", Kraftwerk: "kraftwerk", Lichtwerk: "lichtwerk", Beetwerk: "beetwerk", Wachwerk: "wachwerk",
-          Putzwerk: "putzwerk", Druckwerk: "druckwerk", Netzwerk: "netzwerk", Wartung: "wartung" }[kinds[b.kind]?.g] || "hauswerk";
-        add({ src: "bell", key: b.key, mod, kind: b.kind, text: b.title, sub: b.message, icon: kinds[b.kind]?.icon, stufe: b.important || ALARM.test(b.title) ? "alarm" : "todo", dot: mode === "dot" });
+      const MODS = { heizwerk: "heizen", Heizwerk: "heizen", Rollwerk: "rollwerk", Kraftwerk: "kraftwerk", Lichtwerk: "lichtwerk", Beetwerk: "beetwerk", Wachwerk: "wachwerk",
+        Putzwerk: "putzwerk", Druckwerk: "druckwerk", Netzwerk: "netzwerk", Wartung: "wartung" };
+      const srv = this._status?.meldungen;
+      if (Array.isArray(srv)) {
+        // Meldungsliste vom Server: jedes Modul meldet seine offenen Probleme selbst (auch ohne Nachricht aufs Handy)
+        for (const m of srv) {
+          const mode = badge[m.kind] || "num";
+          if (m.stufe === "hint" || mode === "off" || this._acked(m.key)) continue;
+          if (m.kind === "battery" && batDue.has(String(m.key).replace(/^battery:/, ""))) continue;  // steht schon als „Batterie wechseln“ in der Wartung
+          const mod = ["battery", "maint"].includes(m.kind) ? "wartung" : MODS[m.mod] || m.mod || "hauswerk";
+          add({ src: "srv", key: m.key, mod, kind: m.kind, text: m.title, sub: m.message, icon: m.icon || kinds[m.kind]?.icon, go: m.go,
+            stufe: m.stufe === "alarm" || ALARM.test(m.title) ? "alarm" : "todo", dot: mode === "dot" });
+        }
+      } else {
+        for (const b of this._status?.bell || []) {
+          const mode = badge[b.kind] || "num";
+          if (mode === "off" || NOTE.has(b.kind) || this._acked(b.key)) continue;
+          if (b.kind === "battery" && batDue.has(String(b.key).replace(/^battery:/, ""))) continue;
+          const mod = ["battery", "maint"].includes(b.kind) ? "wartung" : MODS[kinds[b.kind]?.g] || "hauswerk";
+          add({ src: "bell", key: b.key, mod, kind: b.kind, text: b.title, sub: b.message, icon: kinds[b.kind]?.icon, stufe: b.important || ALARM.test(b.title) ? "alarm" : "todo", dot: mode === "dot" });
+        }
       }
       // Zu tun (Hinweise, Störungen) – quittierte nicht
       for (const h of this._todoAll(true)) {
@@ -3818,8 +3835,9 @@ class HauswerkPanel extends HTMLElement {
     return this._meldungen().filter((m) => !want || area(m) === want).map((m) => {
       const lvl = m.stufe === "alarm" ? "err" : "warn";
       if (m.hint) return { ...m.hint, mod: m.mod, lvl: m.hint.lvl === "err" ? "err" : lvl, stufe: m.stufe, crit: m.stufe === "alarm" || m.hint.crit };
-      const go = m.src === "bell" ? { action: "pop-open", data: { pop: "hints" } }
-        : m.src === "maint" ? { action: "tab", data: { tab: "maint" } }
+      const go = m.go?.pop ? { action: "pop-open", data: { pop: m.go.pop } } : m.go?.tab ? { action: "tab", data: { tab: m.go.tab } }
+        : m.src === "bell" ? { action: "pop-open", data: { pop: "hints" } }
+        : m.src === "maint" || m.mod === "wartung" ? { action: "tab", data: { tab: "maint" } }
         : m.src === "room" ? { action: "tab", data: { tab: "overview" } } : { action: "tab", data: { tab: MODULES.find((x) => x.id === m.mod)?.views?.[0] || "start" } };
       return { key: m.key, mod: m.mod, text: m.text, sub: m.sub, icon: m.icon || "mdi:alert-circle-outline", lvl, stufe: m.stufe, crit: m.stufe === "alarm", ...go };
     });
@@ -11563,42 +11581,43 @@ class HauswerkPanel extends HTMLElement {
     </div>`;
   }
 
-  /** „Zu tun“: alles, was Aufmerksamkeit braucht, in einer Karte – mit Aktion je Zeile. */
+  /** „Zu tun“ der Netzwerk-Seite: dieselbe Meldungsliste wie Symbol, Leiste und Startseite (Netzwerk meldet selbst),
+   *  darunter Hinweise (nur hier, ohne Zahl) – schwache Verbindungen, verschwundene Geräte, schlafende Server. */
   _netTodo(D, ns, net) {
-    const rows = [];
-    const li = (icon, c, title, sub, act = "", btn = "") => rows.push(`<div class="mc-ww-li" ${act}><ha-icon icon="${icon}" style="color:${c}"></ha-icon><span class="grow"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${btn}</div>`);
-    const E = "var(--mc-err)", W = "var(--mc-warn)";
+    const rows = [], tips = [];
+    const li = (to, icon, c, title, sub, act = "", btn = "") => to.push(`<div class="mc-ww-li" ${act}><ha-icon icon="${icon}" style="color:${c}"></ha-icon><span class="grow"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span>${btn}</div>`);
+    const E = "var(--mc-err)", W = "var(--mc-warn)", I = "var(--muted)";
     const adm = this._sysAdmin;
-    if (net?.online === false) li("mdi:web-off", E, "Internet weg", net.down ? `seit ${new Date(net.down * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : "");
     const devs = D?.devices || [];
-    for (const d of devs.filter((x) => x.watch && !x.on && !x.sleep)) li("mdi:lan-disconnect", E, `${d.name} offline`, d.last ? `zuletzt ${this._wwAgo(new Date(d.last * 1000).toISOString())}` : "", `role="button" data-action="pop-open" data-pop="netdev:${esc(d.key)}"`);
-    for (const x of ns?.list || []) {
-      const waking = ns.wake && ns.wake.id === x.id && Date.now() / 1000 - ns.wake.at < 330;
-      if (!x.on) li(x.sleep ? "mdi:sleep" : "mdi:power", x.sleep ? "var(--muted)" : E, x.sleep ? `${x.name} schläft` : `${x.name} nicht erreichbar`, waking ? "wird geweckt …" : "", 'role="button" data-action="net-tab" data-v="srv"',
-        adm && x.wol && !waking ? `<button class="mc-chip on" data-action="net-do" data-a="wake" data-key="${esc(x.id)}"><span>Aufwecken</span></button>` : "");
-      for (const i of x.issues || []) if (i.id !== "off") li(i.id.startsWith("vol:") ? "mdi:database-alert-outline" : "mdi:harddisk", i.lvl === "bad" ? E : W, `${x.name}: ${i.text}`, "", 'role="button" data-action="net-tab" data-v="srv"');
+    const nasL = ns?.list || [];
+    for (const h of this._mList("netzwerk")) {
+      const k = String(h.key || "");
+      const dk = k.match(/^ww_(?:netnew|netwatch|netwrong):(.+)$/)?.[1];
+      const nas = nasL.find((x) => k === `ww_nas_off:${x.id}` || k.startsWith(`ww_nas:${x.id}:`));
+      const waking = nas && ns.wake && ns.wake.id === nas.id && Date.now() / 1000 - ns.wake.at < 330;
+      const act = dk ? `role="button" data-action="pop-open" data-pop="netdev:${esc(dk)}"` : nas ? 'role="button" data-action="net-tab" data-v="srv"'
+        : h.action ? `role="button" data-action="${esc(h.action)}" ${Object.entries(h.data || {}).map(([a, v]) => `data-${a}="${esc(v)}"`).join(" ")}` : "";
+      const btn = adm && k.startsWith("ww_netnew:") ? `<button class="mc-chip on" data-action="net-do" data-a="known" data-key="${esc(dk)}"><span>Kenne ich</span></button>`
+        : adm && nas && !nas.on && nas.wol && !waking ? `<button class="mc-chip on" data-action="net-do" data-a="wake" data-key="${esc(nas.id)}"><span>Aufwecken</span></button>` : "";
+      li(rows, h.icon || "mdi:lan-disconnect", h.stufe === "alarm" ? E : W, h.text, waking ? "wird geweckt …" : h.sub || "", act, btn);
     }
+    // Hinweise – nur auf dieser Seite, zählen nicht
+    for (const x of nasL.filter((x) => !x.on && x.sleep)) li(tips, "mdi:sleep", I, `${x.name} schläft`, "", 'role="button" data-action="net-tab" data-v="srv"',
+      adm && x.wol ? `<button class="mc-chip on" data-action="net-do" data-a="wake" data-key="${esc(x.id)}"><span>Aufwecken</span></button>` : "");
     const b = ns?.backup;
-    if (b?.failed) li("mdi:backup-restore", E, "Backup fehlgeschlagen", b.failed.why || "", 'role="button" data-action="net-tab" data-v="srv"');
-    else if (b?.missing?.length) li("mdi:backup-restore", W, `Backup nicht angekommen: ${b.missing.join(", ")}`, "neuestes automatisches Backup fehlt dort", 'role="button" data-action="net-tab" data-v="srv"');
-    else if (b?.known && !b.external) li("mdi:backup-restore", W, "Backups liegen nur auf Home Assistant", "auf den NAS legen – so geht’s", 'role="button" data-action="net-tab" data-v="srv"');
-    for (const d of devs.filter((x) => x.new)) li("mdi:help-network-outline", W, `Neu: ${d.name}`, [d.ip, d.net === "gast" ? "Gastnetz" : "", d.vendor].filter(Boolean).join(" · "), `role="button" data-action="pop-open" data-pop="netdev:${esc(d.key)}"`,
-      adm ? `<button class="mc-chip on" data-action="net-do" data-a="known" data-key="${esc(d.key)}"><span>Kenne ich</span></button>` : "");
-    const NETS = { heim: "Heimnetz", smart: "Smart-Home", gast: "Gastnetz" };
-    for (const d of devs.filter((x) => x.wrong)) li("mdi:swap-horizontal", W, `${d.name} im falschen Netz`, `steht im ${NETS[d.net]}, soll ins ${NETS[d.want]}`, `role="button" data-action="pop-open" data-pop="netdev:${esc(d.key)}"`);
-    for (const n of (D?.mesh?.nodes || []).filter((x) => x.role === "repeater" && !x.online)) li("mdi:access-point-network-off", E, `${n.short} offline`, "Repeater");
-    for (const n of (D?.mesh?.nodes || []).filter((x) => x.hint)) li("mdi:lan-pending", W, `Repeater ${n.short}`, n.hint, `role="button" data-action="net-node" data-v="${esc(n.id)}"`);
-    for (const w of (D?.mesh?.weak || []).slice(0, 3)) li("mdi:wifi-strength-1-alert", W, `Schwach: ${w.name}`, [w.mbit != null ? `${w.mbit} Mbit/s` : "", w.score != null ? `${w.score} %` : "", w.band, w.tip].filter(Boolean).join(" · "), `role="button" data-action="pop-open" data-pop="netdev:${esc(w.key)}"`);
-    if ((D?.mesh?.weak_n || 0) > 3) li("mdi:wifi-strength-1", W, `${D.mesh.weak_n - 3} weitere schwache Verbindungen`, "", 'role="button" data-action="net-f" data-v="weak"');
-    for (const i of this._status?.radio?.watch?.issues || []) li(i.id === "silent" ? "mdi:access-point-off" : i.id === "carrier" ? "mdi:sine-wave" : "mdi:speedometer-slow",
-      i.lvl === "err" ? E : W, i.text, i.sub || "", 'role="button" data-action="pop-open" data-pop="radio"');
-    const lostN = (D?.devices || []).filter((d) => d.lost).length;
-    if (lostN) li("mdi:ghost-outline", W, `${lostN} ${lostN === 1 ? "Gerät" : "Geräte"} verschwunden`, "seit Wochen nicht mehr gesehen – in der FRITZ!Box aufräumen", 'role="button" data-action="net-f" data-v="lost"');
-    if (!rows.length) return { n: 0, html: "" };
+    if (b?.known && !b.external && !b.failed && !b.missing?.length) li(tips, "mdi:backup-restore", I, "Backups liegen nur auf Home Assistant", "auf den NAS legen – so geht’s", 'role="button" data-action="net-tab" data-v="srv"');
+    for (const n of (D?.mesh?.nodes || []).filter((x) => x.hint)) li(tips, "mdi:lan-pending", I, `Repeater ${n.short}`, n.hint, `role="button" data-action="net-node" data-v="${esc(n.id)}"`);
+    for (const w of (D?.mesh?.weak || []).slice(0, 3)) li(tips, "mdi:wifi-strength-1-alert", I, `Schwach: ${w.name}`, [w.mbit != null ? `${w.mbit} Mbit/s` : "", w.score != null ? `${w.score} %` : "", w.band, w.tip].filter(Boolean).join(" · "), `role="button" data-action="pop-open" data-pop="netdev:${esc(w.key)}"`);
+    if ((D?.mesh?.weak_n || 0) > 3) li(tips, "mdi:wifi-strength-1", I, `${D.mesh.weak_n - 3} weitere schwache Verbindungen`, "", 'role="button" data-action="net-f" data-v="weak"');
+    const lostN = devs.filter((d) => d.lost).length;
+    if (lostN) li(tips, "mdi:ghost-outline", I, `${lostN} ${lostN === 1 ? "Gerät" : "Geräte"} verschwunden`, "seit Wochen nicht mehr gesehen – in der FRITZ!Box aufräumen", 'role="button" data-action="net-f" data-v="lost"');
+    if (!rows.length && !tips.length) return { n: 0, html: "" };
+    const n = rows.length;
+    if (tips.length) rows.push(`<div class="mc-ww-tiph">Hinweise</div>`, ...tips);
     const MAX = 4, all = this._netTodoAll || rows.length <= MAX + 1;
     const more = all ? (rows.length > MAX + 1 ? `<button class="mc-chip" data-action="net-todo"><span>weniger</span></button>` : "")
       : `<button class="mc-chip" data-action="net-todo"><span>${rows.length - MAX} weitere zeigen</span></button>`;
-    return { n: rows.length, html: `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Zu tun</span><small style="color:var(--mc-warn);font-weight:600">${rows.length}</small></div>${(all ? rows : rows.slice(0, MAX)).join("")}${more ? `<div class="mc-chips" style="margin-top:6px">${more}</div>` : ""}</section>` };
+    return { n, html: `<section class="card mc-card mc-ww-c"><div class="mc-ch"><span>Zu tun</span>${n ? `<small style="color:var(--mc-warn);font-weight:600">${n}</small>` : `<small>nichts zu tun</small>`}</div>${(all ? rows : rows.slice(0, MAX)).join("")}${more ? `<div class="mc-chips" style="margin-top:6px">${more}</div>` : ""}</section>` };
   }
 
   /** Reiter „Geräte“: Suche, Filter, nach Knoten gruppiert, Offline eingeklappt. */
@@ -14021,6 +14040,39 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
     this._refreshSettings();
   }
 
+  /** Person zu einem Empfänger raten: App „mobile_app_pixel_8“ ↔ Person mit device_tracker.pixel_8. */
+  _nkPersonOf(id) {
+    const S = this._hass?.states || {};
+    const svc = (this._isApp(id) && String(id).replace(/^(svc|ent):(notify\.)?/, "")) || "";
+    const dev = svc.replace(/^mobile_app_/, "");
+    if (!dev) return null;
+    return Object.keys(S).find((e) => e.startsWith("person.") && (S[e].attributes?.device_trackers || []).some((t) => t === `device_tracker.${dev}` || t.endsWith(`.${dev}`))) || null;
+  }
+
+  /** Zustellregel eines Empfängers in Worten (für Übersicht und Karte). */
+  _nkRuleTxt(r) {
+    if (!r) return "alles";
+    const M = Object.fromEntries(NK_RULE_MODS);
+    return [{ all: "alles", todo: "ab Zu tun", alarm: "nur Alarm" }[r.min || "all"], r.mods?.length ? r.mods.map((m) => M[m] || m).join(", ") : "",
+      { home: "nur zu Hause", away: "nur unterwegs" }[r.where] || ""].filter(Boolean).join(" · ");
+  }
+
+  /** „Wer erfährt was“ je Empfänger: Stufe ab, Module, nur zu Hause bzw. unterwegs – Alarm kommt immer. */
+  _nkRuleHtml(p, id, dis) {
+    const r = (p.notify_rules || {})[id] || {};
+    const S = this._hass?.states || {};
+    const persons = [...new Set([...(p.persons || []), ...Object.keys(S).filter((e) => e.startsWith("person."))])];
+    const who = r.person || this._nkPersonOf(id);
+    const seg = (k, v, l, cur) => `<button class="seg ${cur === v ? "on" : ""}" data-action="nk-rule" data-ch="${esc(id)}" data-k="${k}" data-v="${v}" ${dis}>${l}</button>`;
+    const mods = r.mods || [];
+    return `<div class="nk-who"><div class="nk-kgl" style="--c:#64748b">Wer erfährt was</div>
+      <div class="nk-o"><span>Stufe<small>Alarm kommt immer</small></span><div class="segs small">${[["all", "Alles"], ["todo", "Ab Zu tun"], ["alarm", "Nur Alarm"]].map(([v, l]) => seg("min", v, l, r.min || "all")).join("")}</div></div>
+      <div class="nk-o nk-o-w"><span>Module</span><div class="pchips nk-kinds">${`<button class="pchip ${mods.length ? "" : "on"}" data-action="nk-rule" data-ch="${esc(id)}" data-k="mods" data-v="" aria-pressed="${!mods.length}" ${dis}><i></i>Alle</button>`}${NK_RULE_MODS.map(([m, l]) => `<button class="pchip ${mods.includes(m) ? "on" : ""}" data-action="nk-rule" data-ch="${esc(id)}" data-k="mods" data-v="${m}" aria-pressed="${mods.includes(m)}" ${dis}><i></i>${l}</button>`).join("")}</div></div>
+      <div class="nk-o"><span>Wo</span><div class="segs small">${[["any", "Immer"], ["home", "Zu Hause"], ["away", "Unterwegs"]].map(([v, l]) => seg("where", v, l, r.where || "any")).join("")}</div>
+        ${(r.where || "any") !== "any" ? `<select data-nk-person="${esc(id)}" ${dis}><option value="">Person wählen …</option>${persons.map((e) => `<option value="${esc(e)}" ${who === e ? "selected" : ""}>${esc(S[e]?.attributes?.friendly_name || e)}</option>`).join("")}</select>${who ? "" : `<small class="muted">ohne Person gilt „Immer“</small>`}` : ""}</div>
+    </div>`;
+  }
+
   _notifyPop(p, { minutes, segs, sw, head, dis }) {
     if (p.notify_channels == null) p.notify_channels = [...(p.notify_targets || []).map((t) => `svc:${t}`), ...(p.notify_ha ? ["ha"] : [])];
     for (const x of NK_KINDS) {
@@ -14146,6 +14198,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
             ${win ? `<div class="nrow"><input type="time" data-nk-hours="${esc(id)}" data-i="0" value="${esc(win[0])}" ${dis}><span>–</span><input type="time" data-nk-hours="${esc(id)}" data-i="1" value="${esc(win[1])}" ${dis}></div><small class="muted">außerhalb nur Wichtiges</small>` : ""}</div>
           ${voice ? "" : `<label class="nk-o"><span>Bündeln<small>mehrere Meldungen binnen 5 Min. zu einer</small></span><span class="switch"><input type="checkbox" data-action="nk-bundle" data-ch="${esc(id)}" ${bundle.has(id) ? "checked" : ""} ${dis}><span></span></span></label>`}
         </div>
+        ${id === "bell" ? "" : this._nkRuleHtml(p, id, dis)}
         <div class="nk-ca">
           ${this._admin ? `<button class="secondary small" data-action="ch-test1" data-ch="${esc(id)}"><ha-icon icon="mdi:send-outline"></ha-icon>Testen</button>` : ""}
           <button class="link" data-action="nk-remove" data-ch="${esc(id)}" ${dis}><ha-icon icon="mdi:close"></ha-icon>Entfernen</button>
@@ -14202,7 +14255,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       const c = chInfo(id), h = health[id], off = paused.has(id);
       const st = off ? "pausiert" : h ? (h.ok ? `zugestellt ${hm(h.at)}` : "Fehler beim Zustellen") : c.ok ? "bereit" : "nicht erreichbar";
       return `<button class="nk-row ${off ? "paused" : ""} ${h && !h.ok && !off ? "bad" : ""}" data-action="nk-tab" data-v="ch:${esc(id)}"><ha-icon icon="${NK_GICON[c.group] || "mdi:bell-outline"}"></ha-icon>
-        <span class="grow"><b>${esc(c.label)}</b><small>${off ? "" : dot(id)}${esc(st)}${(p.notify_channels || []).includes(id) ? " · Standard" : ""}</small></span><em>${off ? "–" : `${kindsOf(id)} Anlässe`}</em><ha-icon class="nk-chev" icon="mdi:chevron-right"></ha-icon></button>`;
+        <span class="grow"><b>${esc(c.label)}</b><small>${off ? "" : dot(id)}${esc(st)}${(p.notify_channels || []).includes(id) ? " · Standard" : ""}${(p.notify_rules || {})[id] ? ` · ${esc(this._nkRuleTxt(p.notify_rules[id]))}` : ""}</small></span><em>${off ? "–" : `${kindsOf(id)} Anlässe`}</em><ha-icon class="nk-chev" icon="mdi:chevron-right"></ha-icon></button>`;
     };
     const grpOpen = this._nkGrp;
     const modRow = (g) => {
@@ -17589,6 +17642,15 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
       this._renderPop();
       return;
     }
+    if (t.dataset.nkPerson !== undefined && this._settings && isChange) {
+      const rules = { ...(this._settings.notify_rules || {}) };
+      const r = { ...(rules[t.dataset.nkPerson] || {}) };
+      r.person = t.value || null;
+      rules[t.dataset.nkPerson] = r;
+      this._settings.notify_rules = rules;
+      this._refreshSettings();
+      return;
+    }
     if (t.dataset.nkHours !== undefined && this._settings) {
       const h = { ...(this._settings.notify_hours || {}) };
       const cur = [...(h[t.dataset.nkHours] || ["08:00", "21:00"])];
@@ -19404,6 +19466,24 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         const h = { ...(this._settings.notify_hours || {}) };
         if (el.dataset.v) h[el.dataset.ch] = el.dataset.v.split("-"); else delete h[el.dataset.ch];
         this._settings.notify_hours = h;
+        this._refreshSettings();
+        break;
+      }
+      case "nk-rule": {
+        const rules = { ...(this._settings.notify_rules || {}) };
+        const ch = el.dataset.ch, k = el.dataset.k, v = el.dataset.v;
+        const r = { ...(rules[ch] || {}) };
+        if (k === "mods") {
+          const set = new Set(r.mods || []);
+          if (!v) set.clear(); else if (set.has(v)) set.delete(v); else set.add(v);
+          r.mods = set.size && set.size < NK_RULE_MODS.length ? [...set] : null;
+        } else r[k] = v;
+        if (k === "where" && v !== "any" && !r.person) r.person = this._nkPersonOf(ch) || null;
+        for (const [x, d] of [["min", "all"], ["where", "any"]]) if (r[x] === d) delete r[x];
+        if (!r.mods) delete r.mods;
+        if (!r.where) delete r.person;
+        if (Object.keys(r).length) rules[ch] = r; else delete rules[ch];
+        this._settings.notify_rules = rules;
         this._refreshSettings();
         break;
       }
@@ -23759,6 +23839,7 @@ em.nb { font-style:normal; }
 .br-last { margin-top:8px; }
 .br-send { white-space:nowrap; }
 
+.mc-ww-tiph{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:8px 0 2px}
 /* Leerer Zustand „Zu tun“ */
 .mc-mod .mc-prog { position:absolute; left:12px; right:12px; bottom:7px; height:4px; border-radius:99px; background:color-mix(in srgb, var(--pc, var(--mc)) 18%, transparent); overflow:hidden; pointer-events:none; }
 .mc-mod .mc-prog i { display:block; height:100%; width:var(--p); border-radius:inherit; background:var(--pc, var(--mc)); transition:width .8s ease; position:relative; overflow:hidden; }
@@ -24322,6 +24403,10 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .nk-o { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; }
 .nk-o > span:first-child { min-width:60px; color:var(--muted); }
 .nk-o small { display:block; font-size:11px; color:var(--muted); }
+.nk-who { display:flex; flex-direction:column; gap:6px; margin-top:4px; }
+.nk-who .nk-o-w { flex-direction:column; align-items:stretch; gap:4px; }
+.nk-who .nk-o-w .pchips { justify-content:flex-start; }
+.nk-who select { max-width:100%; }
 .nk-ca { display:flex; justify-content:space-between; align-items:center; }
 .nk-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:12px; }
 .nk-stats span { border-radius:12px; padding:8px; background:color-mix(in srgb, var(--c) 12%, transparent); text-align:center; }

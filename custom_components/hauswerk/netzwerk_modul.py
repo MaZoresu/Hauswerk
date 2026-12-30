@@ -271,13 +271,13 @@ class Netzwerk:
                 p["nas_wake"] = None
                 changed = True
                 mins = (now - wk["at"]) / 60
-                self.haus.notify(f"ww_nas_wake:{n['id']}", "nas", f"{n['name']} ist wach", f"nach {max(1, round(mins))} Min. erreichbar")
+                self.haus.notify(f"ww_nas_wake:{n['id']}", "nas", f"{n['name']} ist wach", f"nach {max(1, round(mins))} Min. erreichbar", open=False)
                 self._event("net", f"{n['name']} aufgeweckt")
             elif now - wk["at"] > 300:
                 p["nas_wake"] = None
                 changed = True
                 name = n["name"] if n else "NAS"
-                self.haus.notify(f"ww_nas_wake:{wk['id']}", "nas", f"{name} reagiert nicht", "Wake-on-LAN im QNAP eingeschaltet? (Systemsteuerung › Hardware › Allgemein) – sonst Strom prüfen")
+                self.haus.notify(f"ww_nas_wake:{wk['id']}", "nas", f"{name} reagiert nicht", "Wake-on-LAN im QNAP eingeschaltet? (Systemsteuerung › Hardware › Allgemein) – sonst Strom prüfen", open=False)
                 self.log.add("security", f"{name} reagiert nicht auf Wake-on-LAN", None, module="netzwerk")
         self._nas = lst
         # Backups von Home Assistant
@@ -286,11 +286,20 @@ class Netzwerk:
         if b and b.get("failed"):
             f = b["failed"]
             self.haus.notify(f"ww_backup_fail:{f['at']}", "nas", "Backup fehlgeschlagen",
-                             (f"{f['why']} – " if f.get("why") else "") + "Einstellungen › System › Backups prüfen", actions=[{"title": "Gesehen", "do": "ack"}])
+                             (f"{f['why']} – " if f.get("why") else "") + "Einstellungen › System › Backups prüfen", actions=[{"title": "Gesehen", "do": "ack"}], open=False)
             if p.get("backup_fail_told") != f["at"]:
                 p["backup_fail_told"] = f["at"]
                 self.log.add("security", "Backup fehlgeschlagen", f.get("why") or "", module="netzwerk")
                 changed = True
+        # Meldungsliste: Backup-Stand (fehlgeschlagen bzw. nicht angekommen) – so lange, wie es so ist
+        bk: dict[str, dict] = {}
+        if b and b.get("failed"):
+            bk["ww_backup"] = {"mod": "netzwerk", "stufe": "todo", "title": "Backup fehlgeschlagen", "message": b["failed"].get("why") or "",
+                               "icon": "mdi:backup-restore", "go": {"tab": "network"}}
+        elif b and b.get("missing"):
+            bk["ww_backup"] = {"mod": "netzwerk", "stufe": "todo", "title": f"Backup nicht angekommen: {', '.join(b['missing'])}",
+                               "message": "neuestes automatisches Backup fehlt dort", "icon": "mdi:backup-restore", "go": {"tab": "network"}}
+        self.haus.melde_sync("netzwerk:backup", bk)
         if changed:
             self._save()
         return lst
@@ -413,6 +422,13 @@ class Netzwerk:
                 elif d["on"]:
                     self.haus.clear(key)
         p["net_told"] = told[-200:]
+        # Meldungsliste: Gerät im falschen Netz (Netzwerk meldet selbst – keine eigene „Zu tun“-Karte mehr)
+        nets = netzwerk.NETS
+        self.haus.melde_sync("netzwerk:netz", {
+            f"ww_netwrong:{d['key']}": {"mod": "netzwerk", "stufe": "todo", "title": f"{d['name']} im falschen Netz",
+                                       "message": f"steht im {nets.get(d['net'], d['net'])}, soll ins {nets.get(d['want'], d['want'])}",
+                                       "icon": "mdi:swap-horizontal", "go": {"pop": f"netdev:{d['key']}"}}
+            for d in res["devices"] if d.get("wrong") and d.get("want")})
         self._net = res
         smp = netzwerk.tp_sample(netzwerk.throughput(self.hass))
         if smp is not None:
