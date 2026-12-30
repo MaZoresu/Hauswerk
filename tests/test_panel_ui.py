@@ -5603,3 +5603,26 @@ def test_wartung_aus_den_modulen_verweis_und_intervall(panel):
     p.wait(300)
     saved = [m for m in p.sent() if m.get("type") == "hauswerk/heizen/settings/save" and "hd_mi_every" in (m.get("settings") or {})]
     assert saved and saved[-1]["settings"]["hd_mi_every"] == {"auto:mi:ams": 180}, saved
+
+
+def test_startseite_erledigt_oder_ausblenden(panel):
+    """Startseite „Zu tun“: Wartungsaufgabe → „Erledigt“ erledigt sie wirklich (task_done wie unter Wartung);
+    Störung/Meldung → „Ausblenden“ (bis Mitternacht für alle), kein Erledigen."""
+    p = panel
+    p.js(f"""(() => {{ const e = {EL}; const d = e._status.dienste;
+      d.tasks = [{{ id: 'auto:dw:rods', name: 'Bambu Lab P2S: Führungsstangen reinigen und ölen', auto: true, left: 0, mod: 'druckwerk', note: 'fällig' }}];
+      d.tickets = []; e._status.meldungen = [{{ key: 'lw_off:x', mod: 'lichtwerk', kind: 'light_offline', stufe: 'todo', title: 'Leuchte nicht erreichbar', message: 'Wohnzimmer' }}];
+      e._memoGen++; }})()""")
+    p.view("start")
+    p.js(f"() => {{ {EL}._memoGen++; {EL}._lastMain = null; {EL}._renderMain(); }}")
+    p.wait(300)
+    p.js(f"{EL}._openPop('todo-all')")
+    p.wait(300)
+    rows = p.js(f"[...{EL}.shadowRoot.querySelectorAll('#pop .now-r')].map((r) => [r.querySelector('.now-t b').textContent, r.querySelector('button:last-child').textContent.trim(), r.querySelector('button:last-child').dataset.action])")
+    by = {t: (l, a) for t, l, a in rows}
+    assert by["Bambu Lab P2S: Führungsstangen reinigen und ölen"] == ("Erledigt", "now-done"), rows
+    assert by["Leuchte nicht erreichbar"] == ("Ausblenden", "now-ack"), rows
+    p.click('#pop [data-action="now-done"]')
+    p.wait(400)
+    assert any(m.get("type") == "hauswerk/dienste/task_done" and m.get("task") == "auto:dw:rods" for m in p.sent())
+    assert not any(m.get("type") == "hauswerk/dienste/task_snooze" for m in p.sent())

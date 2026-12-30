@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.214";
+const VERSION = "2026.12.215";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4044,6 +4044,26 @@ class HauswerkPanel extends HTMLElement {
         <button class="link small" data-action="now-unack" data-key="${esc(this._ackKey(h))}">wieder anzeigen</button></div>`; }).join("")}`;
   }
 
+  /** Wartungsaufgabe hinter einer Zeile „Zu tun“ (fällig) – dann erledigt „Erledigt“ sie wirklich. */
+  _rowTask(h) {
+    const tt = String(h.text || "").toLowerCase();
+    return (this._status?.dienste?.tasks || []).find((t) => t.left != null && t.left <= 0 && !t.ticket
+      && (h.key === `mt:${t.id}` || [String(t.name).toLowerCase(), `wartung fällig: ${String(t.name).toLowerCase()}`].includes(tt))) || null;
+  }
+
+  /** Knopf einer Zeile „Zu tun“: Wartung → „Erledigt“ (wirklich, wie unter Wartung), sonst „Ausblenden“ (bis Mitternacht, für alle). */
+  _rowDoneBtn(h) {
+    if (h.data?.app) return `<button class="primary small" data-action="app-act" data-id="${esc(h.data.app)}" data-a="ack"><ha-icon icon="mdi:check"></ha-icon>Gesehen</button>`;
+    const t = this._rowTask(h);
+    if (t) {
+      const label = t.bat ? "Gewechselt" : t.dev && t.reset ? "Zurücksetzen" : "Erledigt";
+      // mit Messwert bzw. Fachbetrieb: erst das Fenster „Erledigt“ (Wert, Kosten, Foto)
+      const attrs = !t.auto && (t.unit || t.pro) ? `data-action="pop-open" data-pop="mdone:${esc(t.id)}"` : `data-action="now-done" data-id="${esc(t.id)}"`;
+      return `<button class="secondary small" ${attrs} data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}" title="Erledigt – wird unter Wartung eingetragen${t.dev && t.reset ? ", Zähler im Gerät zurückgesetzt" : ""}"><ha-icon icon="${t.dev && t.reset ? "mdi:restore" : "mdi:check"}"></ha-icon>${label}</button>`;
+    }
+    return `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}" title="Bis Mitternacht auf allen Geräten ausblenden – kommt wieder, wenn es dann noch so ist"><ha-icon icon="mdi:eye-off-outline"></ha-icon>Ausblenden</button>`;
+  }
+
   _nowBox(warn, full = false, opt = {}) {
     // je Liste merken, welche Zeilen schon zu sehen waren – neue rutschen beim nächsten Zeichnen sanft herein
     const boxId = `${full ? 1 : 0}${opt.mods ? 1 : 0}${this._tablet ? 1 : 0}`;
@@ -4059,15 +4079,13 @@ class HauswerkPanel extends HTMLElement {
       const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
       return `<div class="hstrip now-strip"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>
         <button class="now-t grow" data-action="${h.action}" data-hint="1" ${data}><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
-        ${h.data?.app ? `<button class="primary small" data-action="app-act" data-id="${esc(h.data.app)}" data-a="ack">Gesehen</button>` : `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}">Erledigt</button>`}
+        ${this._rowDoneBtn(h)}
         ${open.length > 1 ? `<button class="link tiny" data-action="pop-open" data-pop="nowlist">+${open.length - 1}</button>` : ""}</div>`;
     }
     const row = (h) => {
       const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
       const can = this._admin || !["room-edit", "plan-open", "plan-sel"].includes(h.action);
-      const done = h.data?.app
-        ? `<button class="primary small" data-action="app-act" data-id="${esc(h.data.app)}" data-a="ack"><ha-icon icon="mdi:check"></ha-icon>Gesehen</button>`
-        : `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}" title="Für heute auf allen Geräten ausblenden"><ha-icon icon="mdi:check"></ha-icon>Erledigt</button>`;
+      const done = this._rowDoneBtn(h);
       const logo = opt.mods && h.mod && h.mod !== "hauswerk" ? MODULE_LOGOS[MODULES.find((m) => m.id === h.mod)?.logo || h.mod] : "";
       const nk = this._ackKey(h);
       const fresh = prevSeen && !prevSeen.has(nk);
@@ -18387,6 +18405,28 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         if (this._pop && el.closest("#pop")) this._renderPop();
         break;
       }
+      case "now-done": {
+        // Wartung von der Startseite: wirklich erledigen – wie unter Wartung (Zähler zurück, Verlauf, Intervall neu)
+        const rowEl = el.closest(".now-r");
+        const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+        const lastOne = this._mList().length === 1;
+        if (rowEl && !calm) { rowEl.classList.add("ack-out"); el.classList.add("ack-ok"); }
+        if (lastOne) this._allDoneAt = Date.now();
+        el.disabled = true;
+        try {
+          const res = await this._ws({ type: "hauswerk/dienste/task_done", task: el.dataset.id });
+          const tt = String(el.dataset.t || "").toLowerCase();
+          for (const b of (this._status?.bell || []).filter((x) => tt && String(x.title).toLowerCase() === tt))
+            this._ws({ type: "hauswerk/bell", op: "seen", key: b.key }).catch(() => {});
+          this._toast("Erledigt – unter Wartung eingetragen");
+          await this._maintReload(res?.status);
+        } catch (e) {
+          el.disabled = false;
+          this._toast("Nicht erledigt – bitte noch einmal");
+        }
+        if (this._pop) this._renderPop();
+        break;
+      }
       case "now-ack": {
         // Belohnung: Haken und Wisch-Animation, war es der letzte Punkt: „Alles erledigt“ mit Konfetti
         const lastOne = this._mList().length === 1;
@@ -18406,7 +18446,7 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           this._ws({ type: "hauswerk/bell", op: "seen", key: b.key }).then((r) => { if (this._status) this._status.bell = r.bell || []; this._memoGen++; this._renderChrome(); }).catch(() => {});
         const redraw = () => { this._renderMain(); if (this._pop) this._renderPop(); };
         if (rowEl && !calm) setTimeout(redraw, 420); else redraw();
-        this._toast("Quittiert – auf allen Geräten bis Mitternacht");
+        this._toast("Ausgeblendet – auf allen Geräten bis Mitternacht");
         break;
       }
       case "tc-set": {

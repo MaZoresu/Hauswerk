@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.215 – 30. Dezember 2026
+
+- Startseite „Zu tun“: Bei Wartungsaufgaben erledigt „Erledigt“ die Aufgabe jetzt wirklich – wie unter Wartung: Zähler im Gerät zurück (z. B. Druckstunden, Bürsten), Eintrag im Verlauf, das Intervall beginnt neu. Aufgaben mit Messwert oder Fachbetrieb öffnen dafür das Fenster „Erledigt“.
+- Bei Störungen und Meldungen heißt der Knopf jetzt „Ausblenden“: für alle Geräte bis Mitternacht, danach wieder da, wenn es dann noch so ist.
+
 ## 2026.12.214 – 30. Dezember 2026
 
 - „Zu tun“: Drucker-Wartung (z. B. „Führungsstangen reinigen und ölen“) stand doppelt – einmal als Aufgabe unter Wartung und einmal als alte Meldung aus Version 2026.12.210 (noch mit dem früheren Druckernamen). Solche alten Einträge werden jetzt entfernt; Wartung aus den Modulen steht nur noch einmal.
