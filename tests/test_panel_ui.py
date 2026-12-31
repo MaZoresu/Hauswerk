@@ -5629,24 +5629,24 @@ def test_startseite_erledigt_oder_ausblenden(panel):
 
 
 def test_zu_tun_detail_fenster(panel):
-    """Zeile in „Zu tun“ antippen → Fenster mit Einzelheiten: was los ist, seit wann, „Was tun?“, und von dort
-    erledigen/ausblenden („Kenne ich“ bei neuen Geräten) oder genau ins Modul springen („Ansehen“)."""
+    """Zeile in „Zu tun“ antippen → ins Modul wechseln und dort ein Fenster öffnen: das Gerät (neues Gerät im Netz)
+    bzw. die Meldung mit Einzelheiten, „Was tun?“ und Erledigt/Ausblenden."""
     p = panel
     p.view("start")
     p.wait(400)
-    p.js(f"() => {EL}.shadowRoot.querySelector('.now-box .now-t').click()")
+    p.js(f"() => {EL}.shadowRoot.querySelectorAll('.now-box .now-t')[0].click()")
+    p.wait(500)
+    assert p.js(f"{EL}._tab") == "network" and p.js(f"{EL}._pop?.id") == "netdev:aa:99"
+    p.js(f"{EL}._closePop()")
+    p.view("start")
     p.wait(300)
-    assert str(p.js(f"{EL}._pop?.id")).startswith("mel:")
+    p.js(f"() => {EL}.shadowRoot.querySelectorAll('.now-box .now-t')[1].click()")
+    p.wait(500)
+    assert p.js(f"{EL}._tab") == "network" and str(p.js(f"{EL}._pop?.id")).startswith("mel:")
     txt = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    assert "Was tun?" in txt.replace("WAS TUN?", "Was tun?") and "Zu tun" in txt, txt
-    assert p.has('#pop [data-action="now-ack"]') or p.has('#pop [data-action="now-done"]')
-    if p.has('#pop [data-action="net-do"][data-a="known"]'):
-        assert "Kenne ich" in txt
-    go = p.js(f"{EL}.shadowRoot.querySelector('#pop .mel-foot [data-hint]')?.dataset.action")
-    assert go, "kein Sprung ins Modul"
-    p.click('#pop .mel-foot [data-hint]')
-    p.wait(400)
-    assert not str(p.js(f"{EL}._pop?.id") or "").startswith("mel:")
+    assert "WAS TUN?" in txt.upper() and "Gemeldet" in txt, txt
+    assert p.has('#pop [data-action="now-ack"]')
+    assert not p.has('#pop .mel-foot [data-hint]'), "schon im Modul – kein Sprung nötig"
     # Wartung: „Erledigt“ im Fenster erledigt wirklich
     p.js(f"{EL}._closePop()")
     p.js(f"""(() => {{ const e = {EL}; e._status.dienste.tasks = [{{ id: 'auto:dw:rods', name: 'P2S: Führungsstangen reinigen und ölen', auto: true, left: 0, mod: 'druckwerk', note: 'fällig seit 12 Druckstunden' }}]; e._status.dienste.tickets = []; e._memoGen++; }})()""")

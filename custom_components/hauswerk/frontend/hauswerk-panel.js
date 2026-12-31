@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.216";
+const VERSION = "2026.12.217";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3897,7 +3897,7 @@ class HauswerkPanel extends HTMLElement {
     const h = list[0];
     const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
     return `<div class="hstrip now-strip mc-todo-strip"><ha-icon icon="mdi:alert-circle-outline"></ha-icon><b class="mc-todo-l">Zu tun</b>
-      <button class="now-t grow" data-action="pop-open" data-pop="mel:${esc(this._ackKey(h))}"><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
+      <button class="now-t grow" data-action="mel-go" data-key="${esc(this._ackKey(h))}"><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
       ${list.length > 1 ? `<button class="link tiny" data-action="pop-open" data-pop="todo:${mod}">+${list.length - 1}</button>` : ""}${mtLink}</div>`;
   }
 
@@ -4092,7 +4092,8 @@ class HauswerkPanel extends HTMLElement {
     // Sprung ins Modul: genau dorthin, wo es steht (Gerät, Raum, Leuchte …), sonst auf die Modulseite
     const can = this._admin || !["room-edit", "plan-open", "plan-sel"].includes(h.action);
     const goLbl = h.action === "pop-open" ? "Einzelheiten" : "Ansehen";
-    const go = can && h.action ? `<button class="secondary" data-action="${esc(h.action)}" data-hint="1" ${data}><ha-icon icon="mdi:arrow-right"></ha-icon>${esc(goLbl)}</button>` : "";
+    const here = h.action === "tab" && h.data?.tab === this._tab;
+    const go = can && h.action && !here ? `<button class="secondary" data-action="${esc(h.action)}" data-hint="1" ${data}><ha-icon icon="mdi:arrow-right"></ha-icon>${esc(goLbl)}</button>` : "";
     const extra = String(h.key || "").startsWith("ww_netnew:") && this._sysAdmin
       ? `<button class="secondary" data-action="net-do" data-a="known" data-key="${esc(String(h.key).slice(10))}"><ha-icon icon="mdi:check"></ha-icon>Kenne ich</button>` : "";
     const logo = MODULE_LOGOS[area === "wartung" ? "wartung" : m?.logo || area] || MODULE_LOGOS.wartung || "";
@@ -4102,8 +4103,37 @@ class HauswerkPanel extends HTMLElement {
         ${h.sub || t?.note ? `<p class="mel-what">${esc(h.sub || t?.note || "")}</p>` : ""}
         <div class="mel-meta">${[since, t?.room || h.room, t && t.every_d ? this._miEveryTxt(t.every_d) : ""].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("")}</div>
         ${tip ? `<div class="mel-do"><b><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon>Was tun?</b><p>${esc(tip)}</p></div>` : ""}
+        ${this._melFacts(h, t, srv)}
       </div>`,
       foot: `<div class="mel-foot">${go}<span class="grow"></span>${extra}${this._rowDoneBtn(h).replace('class="secondary small"', 'class="primary"').replace('class="primary small"', 'class="primary"')}</div>` };
+  }
+
+  /** Nähere Informationen zu einer Meldung: betroffenes Gerät (Zustand, seit wann), Termine, Zähler. */
+  _melFacts(h, t, srv) {
+    const S = this._hass?.states || {};
+    const D = (iso) => new Date(iso).toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+    const kv = [];
+    // betroffene Entitäten: aus der Meldung (eid, ent, ids) bzw. aus dem Gerät der Wartungsaufgabe
+    const ids = [...new Set([h.eid, h.ent, h.entity, h.data?.eid, h.data?.entity, ...(Array.isArray(h.ids) ? h.ids : []), ...(Array.isArray(h.ents) ? h.ents : []), t?.eid]
+      .filter((e) => typeof e === "string" && e.includes(".") && S[e]))].slice(0, 3);
+    const ST = { on: "an", off: "aus", unavailable: "nicht erreichbar", unknown: "unbekannt", open: "offen", closed: "zu", home: "zu Hause", not_home: "unterwegs" };
+    for (const e of ids) {
+      const st = S[e];
+      const val = ST[st.state] || `${st.state}${st.attributes?.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : ""}`;
+      kv.push([st.attributes?.friendly_name || e, `${val} · seit ${this._wwAgo(st.last_changed)}`]);
+    }
+    if (srv?.at) kv.push(["Gemeldet", `${new Date(srv.at * 1000).toLocaleString("de-DE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} Uhr`]);
+    if (t) {
+      if (t.device) kv.push(["Gerät", t.device]);
+      if (t.room) kv.push(["Raum", t.room]);
+      if (t.due) kv.push(["Fällig", D(t.due)]);
+      if (t.frac != null) kv.push(["Rest", `${Math.round(t.frac * 100)} %`]);
+      if (t.every_d) kv.push(["Wie oft", this._miEveryTxt(t.every_d)]);
+      if (t.mi || t.last_done) kv.push(["Zuletzt erledigt", t.last_done ? D(t.last_done) : "noch nie eingetragen"]);
+      if (t.note && t.note !== h.sub) kv.push(["Hinweis", t.note]);
+    }
+    if (!kv.length) return "";
+    return `<div class="mel-facts">${kv.map(([k, v]) => `<div class="mc-dw-kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
   }
 
   /** Wartungsaufgabe hinter einer Zeile „Zu tun“ (fällig) – dann erledigt „Erledigt“ sie wirklich. */
@@ -4140,7 +4170,7 @@ class HauswerkPanel extends HTMLElement {
       const h = open[0];
       const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
       return `<div class="hstrip now-strip"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>
-        <button class="now-t grow" data-action="pop-open" data-pop="mel:${esc(this._ackKey(h))}"><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
+        <button class="now-t grow" data-action="mel-go" data-key="${esc(this._ackKey(h))}"><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
         ${this._rowDoneBtn(h)}
         ${open.length > 1 ? `<button class="link tiny" data-action="pop-open" data-pop="nowlist">+${open.length - 1}</button>` : ""}</div>`;
     }
@@ -4154,7 +4184,7 @@ class HauswerkPanel extends HTMLElement {
       seenMap[boxId] = nextSeen;
       const mc = MOD_STRIPE[h.mod] || "";
       return `<div class="now-r ${fresh ? "fresh" : ""} ${mc ? "mstripe" : ""}" ${mc ? `style="--ms:${mc}"` : ""}><span class="sr-ic ${logo ? "logo" : ""}" ${logo ? `title="${esc(MODULES.find((m) => m.id === h.mod)?.name || "")}"` : ""}>${logo || `<ha-icon icon="${h.icon}"></ha-icon>`}</span>
-        <button class="now-t" data-action="pop-open" data-pop="mel:${esc(nk)}"><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</button>${done}</div>`;
+        <button class="now-t" data-action="mel-go" data-key="${esc(nk)}"><b>${esc(h.text)}</b>${h.sub ? `<small>${esc(h.sub)}</small>` : ""}</button>${done}</div>`;
     };
     if (opt.all) return open.map(row).join("") + this._ackedRows(warn);
     const max = opt.max || 3;
@@ -18467,6 +18497,21 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         if (this._pop && el.closest("#pop")) this._renderPop();
         break;
       }
+      case "mel-go": {
+        // „Zu tun“ antippen: ins Modul wechseln und dort das passende Fenster öffnen (Gerät, Einzelheiten der Meldung …)
+        const key = el.dataset.key;
+        const h = this._mList().find((x) => this._ackKey(x) === key);
+        if (this._pop) this._closePop();
+        if (!h) break;
+        const area = h.mod === "hauswerk" ? "wartung" : h.mod;
+        const m = MODULES.find((x) => x.id === area) || MODULES.find((x) => x.id === h.mod);
+        const dk = String(h.key || "").match(/^ww_(?:netnew|netwatch|netwrong|net):(.+)$/)?.[1];
+        const view = area === "wartung" ? "maint" : (h.action === "tab" && h.data?.tab) || (dk ? "network" : null) || m?.views?.[0];
+        if (view && this._tab !== view) this._setView(view);
+        await new Promise((r) => requestAnimationFrame(() => r()));
+        this._openPop(h.action === "pop-open" && h.data?.pop ? h.data.pop : dk ? `netdev:${dk}` : `mel:${key}`);
+        break;
+      }
       case "now-done": {
         // Wartung von der Startseite: wirklich erledigen – wie unter Wartung (Zähler zurück, Verlauf, Intervall neu)
         const rowEl = el.closest(".now-r");
@@ -24291,6 +24336,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .sv-mod.sv-err .sv-n { position:absolute; top:-8px; right:-12px; min-width:22px; height:22px; padding:0 6px; box-sizing:border-box; border-radius:11px; background:var(--mc-err,#ef4444); color:#fff; font-size:13px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; border:2px solid #000; }
 .mc-mt-src { display:inline-flex; width:16px; height:16px; margin-right:5px; vertical-align:-3px; }
 .mel { display:flex; flex-direction:column; gap:10px; position:relative; }
+.mel-facts { display:flex; flex-direction:column; gap:2px; }
 .mel-foot { display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:100%; }
 .mel-foot button { white-space:nowrap; }
 .mel-logo { position:absolute; right:0; top:-4px; width:34px; height:34px; opacity:.9; }

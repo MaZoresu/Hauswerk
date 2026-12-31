@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.217 – 31. Dezember 2026
+
+- „Zu tun“ antippen: Hauswerk wechselt ins Modul und öffnet dort gleich das passende Fenster – bei Geräten im Netz das Gerät selbst (IP, Netz, „Kenne ich“), sonst die Meldung mit Einzelheiten.
+- Das Fenster zeigt jetzt mehr: betroffenes Gerät mit Zustand und seit wann, wann gemeldet, bei Wartung Gerät, Raum, fällig am, Rest in %, wie oft und zuletzt erledigt – dazu „Was tun?“ und „Erledigt“ bzw. „Ausblenden“.
+
 ## 2026.12.216 – 30. Dezember 2026
 
 - „Zu tun“: Eine Zeile antippen öffnet jetzt ein Fenster mit den Einzelheiten statt gleich ins Modul zu springen – was los ist (ganzer Text), seit wann, Raum bzw. Intervall und „Was tun?“ mit einem kurzen Rat (z. B. Leuchte: Strom und Funk prüfen; neues Gerät: „Kenne ich“ oder in der FRITZ!Box sperren; Wartung: Teil wechseln, dann „Erledigt“).
