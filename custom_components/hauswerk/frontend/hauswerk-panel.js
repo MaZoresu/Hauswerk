@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.218";
+const VERSION = "2026.12.219";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2461,7 +2461,7 @@ class HauswerkPanel extends HTMLElement {
         const free = ROWS - used();
         if (free > 0) {
           const ok = (k) => !calm(items[k]) && !fixed(items[k]) && !items[k].matches(".mc-grid");
-          const g = vis.filter((k) => ok(k) && items[k].querySelector(".tf-fig, .dwp-fig, .bcurve, .pw-map, .mc-pw-map, .vmap, .mc-dw-cam, .mc-ww-cam, img, .mc-ww-tl, .mc-today, .tl, .kwflow"));
+          const g = vis.filter((k) => ok(k) && (items[k].matches(".mc-cons") || items[k].querySelector(".tf-fig, .dwp-fig, .bcurve, .pw-map, .mc-pw-map, .vmap, .mc-dw-cam, .mc-ww-cam, img, .mc-ww-tl, .mc-today, .tl, .kwflow")));
           // ohne Grafik/Liste: die letzte Karte nur um bis zu 2 Zeilen strecken – sonst entstünden leere Karten
           const tgt = g.length ? g[g.length - 1] : single || free > 2 ? null : [...vis].reverse().find(ok);
           if (tgt != null) span[tgt] += free;
@@ -2514,6 +2514,18 @@ class HauswerkPanel extends HTMLElement {
       multi.style.flex = "none";
       multi.style.height = `${rowsPx(left)}px`;
       cols.forEach((col) => fit12(col, rowsPx(left), left, K));
+      // Listen in Karten (z. B. „Verbraucher jetzt“): nur ganze Zeilen, der Rest hinter „Mehr“
+      cols.forEach((col) => col.querySelectorAll(":scope > .tg-item.mc-cons").forEach((card) => {
+        const rows = [...card.querySelectorAll(".kc-row")];
+        rows.forEach((r) => { r.style.display = ""; });
+        card.style.position = "relative";
+        const cb = card.getBoundingClientRect().bottom - 40 * kz;
+        const cut = rows.filter((r) => r.getBoundingClientRect().bottom > cb);
+        if (!cut.length) return;
+        const full = clean(card);
+        cut.forEach((r) => { r.style.display = "none"; });
+        moreBtn(card, full, titleOf(card), `+${cut.length} mehr`);
+      }));
     } else {
       // Eine Spalte: Kachelreihen und Karten untereinander im Seitenraster
       const tiles = (c) => c.matches(".mc-grid") && !!c.querySelector(":scope > .mc-tile");
@@ -9949,7 +9961,8 @@ class HauswerkPanel extends HTMLElement {
     const hint = this._apStartHint(fl);
     const rows = ready.length ? `<div class="mc-sec">Bereit</div><section class="card ap-ready">${ready.map((c) => this._apRow(c, S(c), hint)).join("")}</section>` : "";
     const cons = fl ? this._kwDevCons(fl) : "";
-    if (T) return `<div class="mc-page mc-kwdev-wall">${head}<div class="mc-kw2 ap-wall"><div>${cards || `<section class="card mc-card ap-none"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Gerade läuft nichts.</span></section>`}${today}</div><div>${ctlCard}${rows}${cons}</div></div></div>`;
+    // Tablet: „Bereit“ entfällt (die Geräte stehen links in „Heute“ bzw. als Kachel, sobald sie laufen) – der Platz geht an „Verbraucher jetzt“
+    if (T) return `<div class="mc-page mc-kwdev-wall">${head}<div class="mc-kw2 ap-wall"><div>${cards || `<section class="card mc-card ap-none"><ha-icon icon="mdi:check-circle-outline"></ha-icon><span>Gerade läuft nichts.</span></section>`}${today}</div><div>${ctlCard}${cons}</div></div></div>`;
     return `<div class="mc-page">${head}${cards}${ctlCard}${today}${rows}${cons}</div>`;
   }
 
@@ -10321,7 +10334,7 @@ class HauswerkPanel extends HTMLElement {
     if (!c) return "";
     const rules = c.rules || [];
     const any = rules.length || p.kw_standby_on || p.kw_protect_on;
-    if (!any) return this._admin ? `<section class="card mc-card kw-ctl"><div class="mc-ch"><span>Steuern</span></div><p class="muted small">Kraftwerk kann Geräte bei Sonnenstrom einschalten, Standby nachts ausschalten und den Akku vor trüben Tagen schonen.</p>
+    if (!any) return this._admin ? `<section class="card mc-card kw-ctl"><div class="mc-ch"><span>Steuern</span></div><p class="muted small kw-ctl-tx">Kraftwerk kann Geräte bei Sonnenstrom einschalten, Standby nachts ausschalten und den Akku vor trüben Tagen schonen.</p>
       <div class="ap-acts"><button class="secondary small" data-action="pop-open" data-pop="kwsur"><ha-icon icon="mdi:solar-power-variant-outline"></ha-icon>Überschuss nutzen</button><button class="secondary small" data-action="pop-open" data-pop="kwsby"><ha-icon icon="mdi:power-sleep"></ha-icon>Standby nachts aus</button><button class="secondary small" data-action="pop-open" data-pop="kwprot"><ha-icon icon="mdi:battery-heart-variant"></ha-icon>Akku schützen</button></div></section>` : "";
     const col = { on: "var(--mc-on, #22c55e)", done: "var(--mc-on, #22c55e)", wait: "#f59e0b", manual: "var(--muted)", off: "var(--muted)" };
     const lbl = { on: "läuft", done: "gestartet", wait: "wartet", manual: "von Hand", off: "aus" };
@@ -24348,6 +24361,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .mel-do b { display:flex; align-items:center; gap:6px; font-size:13px; }
 .mel-do b ha-icon { --mdc-icon-size:16px; color:#f59e0b; }
 .mel-do p { margin:4px 0 0; font-size:14px; line-height:1.45; }
+:host([tablet]) .kw-ctl .kw-ctl-tx { display:none; }
 .mc-mt-src .mlogo, .mc-mt-src svg { width:16px; height:16px; display:block; }
 .mc-mt-link { display:inline-flex; align-items:center; gap:4px; flex:none; border:0; background:color-mix(in srgb, var(--mc-warn, #f59e0b) 12%, transparent); color:inherit; font:inherit; font-size:12px; font-weight:600; border-radius:999px; padding:3px 10px; cursor:pointer; white-space:nowrap; }
 .mc-mt-link ha-icon { --mdc-icon-size:15px; color:var(--mc-warn, #f59e0b); }

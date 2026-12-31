@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.219 – 31. Dezember 2026
+
+- Tablet, Kraftwerk › Geräte: „Bereit“ entfällt – laufende und fertige Geräte stehen links als Kachel. „Verbraucher jetzt“ bekommt den freien Platz und zeigt ganze Zeilen, der Rest hinter „+N mehr“.
+- „Steuern“ auf dem Tablet ohne Erklärtext – eine Rasterzeile kleiner.
+
 ## 2026.12.218 – 31. Dezember 2026
 
 - Offene Fenster sind kein „Zu tun“ mehr: „Fenster offen“, „Fenster lange offen“ und „Fenster schließen“ zählen nicht mehr am Symbol, auf der Startseite und in der Leiste. Heizwerk zeigt offene Fenster weiter auf seiner Seite und regelt sie selbst (Fensterpause); die Nachrichten aufs Handy bleiben wie eingestellt.
