@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.219";
+const VERSION = "2026.12.220";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -21568,7 +21568,10 @@ span.mc-chip { cursor:default; }
 :host([tablet]) .dwp-sl svg { width:30px; height:30px; flex:none; }
 :host([tablet]) .dwp-sl > em { order:-1; }
 :host([tablet]) .dwp-job { padding-bottom:8px; } :host([tablet]) .dwp-job > img, :host([tablet]) .dwp-job > ha-icon { width:52px; height:52px; }
-:host([tablet]) .mc-dw-cam .mc-dw-pic { max-height:150px; overflow:hidden; } :host([tablet]) .mc-dw-cam .mc-dw-pic img { max-height:150px; width:100%; object-fit:cover; }
+/* Tablet: Kamerabild füllt die ganze Kachel (Höhe aus dem Raster) – gemessen wird mit 150 px, den Rest bekommt das Bild */
+:host([tablet]) .mc-dw-cam { display:flex; flex-direction:column; }
+:host([tablet]) .mc-dw-cam .mc-dw-pic { position:relative; flex:1 1 150px; min-height:150px; max-height:none; overflow:hidden; }
+:host([tablet]) .mc-dw-cam .mc-dw-pic img { position:absolute; inset:0; width:100%; height:100%; max-height:none; object-fit:cover; }
 .dwp-fig { position:relative; width:100%; max-width:640px; margin:0 auto; aspect-ratio:640 / 330; }
 .dwp-svg { position:absolute; left:50%; top:0; height:100%; transform:translateX(-50%); overflow:visible; }
 .dwp-svg .dwp-ld polyline { vector-effect:non-scaling-stroke; }
