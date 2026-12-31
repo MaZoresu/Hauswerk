@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2026.12.218 – 31. Dezember 2026
+
+- Offene Fenster sind kein „Zu tun“ mehr: „Fenster offen“, „Fenster lange offen“ und „Fenster schließen“ zählen nicht mehr am Symbol, auf der Startseite und in der Leiste. Heizwerk zeigt offene Fenster weiter auf seiner Seite und regelt sie selbst (Fensterpause); die Nachrichten aufs Handy bleiben wie eingestellt.
+- Weiter als Alarm: Regen bei offenem Fenster und „Fenster offen – sehr kalt“.
+
 ## 2026.12.217 – 31. Dezember 2026
 
 - „Zu tun“ antippen: Hauswerk wechselt ins Modul und öffnet dort gleich das passende Fenster – bei Geräten im Netz das Gerät selbst (IP, Netz, „Kenne ich“), sonst die Meldung mit Einzelheiten.

@@ -2283,6 +2283,8 @@ def status_delta(status: dict, dig: dict, sub: dict, last: dict, last_sub: dict)
 # reine Mitteilungen (fertig, Tipps, Berichte) – keine offene Meldung, nur Nachricht
 MELDUNG_NOTE_KINDS = frozenset({"vacuum", "curve", "vent", "vent_done", "uv", "pollen", "brief", "weekly", "mower_guard",
                                 "irrigation", "bell", "updates", "waste", "frostout", "appliance", "power"})
+# Zustände, die nur Nachricht sind und nicht in „Zu tun“ zählen (Fenster offen: Heizwerk regelt das selbst)
+MELDUNG_STATUS_KINDS = frozenset({"window", "vent_done"})
 # Anlässe, bei denen sofort gehandelt werden muss
 MELDUNG_ALARM_KINDS = frozenset({"smoke", "water", "intruder", "outage", "boiler_alarm", "print_alarm", "vacuum_alarm",
                                  "irrigation_alarm", "storm"})

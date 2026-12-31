@@ -38,7 +38,7 @@ from .const import (
     NOTIFY_REPEAT,
 )
 from .log import Protokoll, log_settings
-from .logic import MELDUNG_NOTE_KINDS, distance_km, in_quiet_hours, meldung_stufe, rule_allows, is_vacation, keyword_match, keywords, vacation_period, with_emoji
+from .logic import MELDUNG_NOTE_KINDS, MELDUNG_STATUS_KINDS, distance_km, in_quiet_hours, meldung_stufe, rule_allows, is_vacation, keyword_match, keywords, vacation_period, with_emoji
 from . import geraet
 
 
@@ -226,7 +226,7 @@ class Haus:
         self._acked = dict(stored.get("notify_acked") or {})
         self._bell = {k: v for k, v in (stored.get("bell") or {}).items() if isinstance(v, dict)}
         self._mel = {k: v for k, v in (stored.get("meldungen") or {}).items() if isinstance(v, dict) and now - v.get("seen", 0) < MELDUNG_TTL
-                     and not k.startswith(MAINT_TASK_KEYS)}  # Wartung (Messer, Druckstunden) steht als Aufgabe unter Wartung
+                     and not k.startswith(MAINT_TASK_KEYS) and v.get("kind") not in MELDUNG_STATUS_KINDS}  # Wartung (Messer, Druckstunden) steht als Aufgabe unter Wartung
         # Hauswerk-Glocke als Kanal: einmalig zu den Standard-Kanälen und allen eigenen Auswahlen je Anlass
         if not self.settings.get("notify_bell_init"):
             self.settings["notify_bell_init"] = True
@@ -1096,10 +1096,10 @@ class Haus:
         mode = self.notify_mode(kind)
         # Meldungsliste: offenes Problem (nicht bei reinen Mitteilungen bzw. Ereignissen) – unabhängig davon, wer es aufs Handy bekommt
         # Wartung aus den Modulen (Messer, Verschleiß, Druckstunden) steht als Aufgabe unter Wartung – keine zweite Meldung im Modul
-        if open is not False and (open or kind not in MELDUNG_NOTE_KINDS) and not key.startswith(MAINT_TASK_KEYS):
+        if open is not False and (open or kind not in MELDUNG_NOTE_KINDS) and not key.startswith(MAINT_TASK_KEYS) and kind not in MELDUNG_STATUS_KINDS:
             mod = "hauswerk" if key.startswith(MAINT_MOD_KEYS) else KIND_MODULE.get(kind, "hauswerk")
             self.melde(key, mod, meldung_stufe(kind, mode == "important"), title, message, kind=kind)
-        elif key.startswith(MAINT_TASK_KEYS):
+        elif key.startswith(MAINT_TASK_KEYS) or kind in MELDUNG_STATUS_KINDS:
             self.melde_weg(key)  # aus älteren Versionen noch in der Liste – die Aufgabe steht unter Wartung
         if mode == "off":
             return

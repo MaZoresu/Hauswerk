@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2026.12.217";
+const VERSION = "2026.12.218";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3766,7 +3766,7 @@ class HauswerkPanel extends HTMLElement {
         out.push(x);
       };
       // Nachrichten (Glocke): gleiche Art wie auf dem Handy – reine Mitteilungen („fertig“, Tipps, Berichte) sind keine offenen Meldungen
-      const NOTE = new Set(["vacuum", "print", "curve", "vent", "uv", "pollen", "brief", "weekly", "mower_guard", "irrigation", "bell", "updates", "waste", "frostout"]);
+      const NOTE = new Set(["window", "vent_done", "vacuum", "print", "curve", "vent", "uv", "pollen", "brief", "weekly", "mower_guard", "irrigation", "bell", "updates", "waste", "frostout"]);
       const kinds = Object.fromEntries(NK_KINDS.map((k) => [k.k, k]));
       // Akutes, das nicht als Hinweis kommt: Sturm, Regen bei offenem Fenster
       for (const u of this._urgent().filter((h) => h.live)) {
@@ -3803,11 +3803,11 @@ class HauswerkPanel extends HTMLElement {
         const mod = h.data?.tab === "maint" || /^Wartung fällig|^Batterie wechseln/i.test(h.text) ? "wartung" : h.mod || "hauswerk";
         add({ src: "hint", key: this._ackKey(h), mod, text: h.text, sub: h.sub, stufe: ALARM.test(h.text) ? "alarm" : "todo", hint: h });
       }
-      // Heizwerk: offene Fenster und Notbetrieb je Raum (falls nicht schon als Hinweis da)
+      // Heizwerk: Notbetrieb je Raum (falls nicht schon als Hinweis da)
       const rs = this._status?.rooms || {};
       for (const r of this._rooms()) {
         if (rs[r.id]?.emergency && !this._acked(`emerg:${r.id}`)) add({ src: "room", key: `emerg:${r.id}`, mod: "heizen", text: `Notbetrieb ${r.name}`, sub: this._emergText(rs[r.id].emergency), icon: "mdi:thermometer-alert", stufe: "alarm" });
-        if (rs[r.id]?.windows_open && !this._acked(`win:${r.id}`)) add({ src: "room", key: `win:${r.id}`, mod: "heizen", text: `Fenster offen ${r.name}`, sub: "", icon: "mdi:window-open-variant", stufe: "todo" });
+        // offene Fenster sind kein „Zu tun“ – Heizwerk regelt das selbst (Fensterpause), die Seite zeigt es
       }
       // Wartung: fällige Aufgaben
       const txt = out.map((x) => String(x.text).toLowerCase());

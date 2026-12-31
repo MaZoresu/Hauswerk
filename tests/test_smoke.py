@@ -8561,16 +8561,17 @@ def test_meldungsliste_und_wer_erfaehrt_was(hw):
         await haus.async_save_settings({"notify_channels": ["svc:mobile_app_pixel", "svc:mobile_app_ipad"], "notify_quiet": False,
                                         "notify_window": "off"})
         hass.services_ok = True
-        haus.notify("win:kz", "window", "Fenster offen", "Kinderzimmer")
+        haus.notify("win:kz", "window", "Fenster lange offen", "Kinderzimmer")  # Zustand – nur Nachricht, kein „Zu tun“
+        haus.notify("cold:kz", "cold", "Heizkörper bleibt kalt", "Kinderzimmer")
         haus.notify("vac:done", "vacuum", "Saugroboter fertig", "Wohnzimmer")
         haus.notify("dw_done:1", "print", "Drucker fertig", "Teil", open=False)
         haus.notify("ww_fire", "smoke", "Rauch!", "Küche")
         m = {x["key"]: x for x in haus.status()["meldungen"]}
-        assert set(m) == {"win:kz", "ww_fire"}, m
-        assert m["win:kz"]["mod"] == "heizwerk" and m["win:kz"]["stufe"] == "todo" and m["ww_fire"]["stufe"] == "alarm"
+        assert set(m) == {"cold:kz", "ww_fire"}, m
+        assert m["cold:kz"]["mod"] == "heizwerk" and m["cold:kz"]["stufe"] == "todo" and m["ww_fire"]["stufe"] == "alarm"
         assert [x["key"] for x in haus.status()["meldungen"]][0] == "ww_fire", "Alarm zuerst"
-        haus.clear("win:kz")
-        assert "win:kz" not in {x["key"] for x in haus.status()["meldungen"]}
+        haus.clear("cold:kz")
+        assert "cold:kz" not in {x["key"] for x in haus.status()["meldungen"]}
         haus.melde_sync("netzwerk:netz", {"a": {"mod": "netzwerk", "title": "A im falschen Netz"}, "b": {"mod": "netzwerk", "title": "B"}})
         haus.melde_sync("netzwerk:netz", {"b": {"mod": "netzwerk", "title": "B"}})
         keys = {x["key"] for x in haus.status()["meldungen"]}
