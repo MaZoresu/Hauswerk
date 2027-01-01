@@ -3248,6 +3248,13 @@ def test_putzwerk_grundriss(panel):
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r').length") == 6
     # Station und echte Fahrspur aus dem Kartenbild (Roborock) – Station außerhalb der Räume (Garage)
     assert p.has('.mc-pw-plan .pwp-path') and not p.has('.mc-pw-plan .pwp-trail')
+    # Fahrstrecke vereinfacht (nicht jede Bahn) und der Anbau endet unten vor der Station
+    n = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan .pwp-path').getAttribute('d').split(/[ML]/).length")
+    raw = p.js(f"{EL}._status.putzwerk.mapgeo.EG.path[0].length")
+    assert n < raw * 0.8, (n, raw)
+    gap = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const a = sr.querySelector('.pwp-r[data-k="EG:21"] rect').getBoundingClientRect();
+      const d = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect(); return d.top - a.bottom; }})()""")
+    assert gap > -4, gap
     out = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const b = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect();
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
       return ![...sr.querySelectorAll('.mc-pw-plan .pwp-r rect')].some((r) => {{ const q = r.getBoundingClientRect(); return cx > q.left + 2 && cx < q.right - 2 && cy > q.top + 2 && cy < q.bottom - 2; }}); }})()""")

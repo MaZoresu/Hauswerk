@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.9";
+const VERSION = "2027.1.10";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7513,6 +7513,15 @@ class HauswerkPanel extends HTMLElement {
         }
       });
     }
+    // Station: ein Raum, der über sie reicht, endet von unten her kurz davor (z. B. der Anbau bis kurz vor die Garage)
+    if (mg?.dock) {
+      const M = 550, MX = 800, [dx, dy] = mg.dock;  // seitlich etwas großzügiger: die Station steht meist an der Wand
+      for (const o of R) {
+        const b = o.b;
+        if (dx + MX <= b[0] || dx - MX >= b[2] || dy + M <= b[1] || dy - M >= b[3]) continue;
+        if (dy + M < b[3] - 400) b[1] = dy + M;
+      }
+    }
     // Ausschnitt: alle Räume plus Station und Fahrspur aus dem Kartenbild (die Station steht oft außerhalb, z. B. in der Garage)
     const mpts = [...(mg?.dock ? [mg.dock] : []), ...(mg?.bot ? [mg.bot] : []), ...((mg?.path || []).flat())]
       .filter((q2) => Array.isArray(q2) && q2[0] > x0 - 2500 && q2[0] < x1 + 2500 && q2[1] > y0 - 2500 && q2[1] < y1 + 2500);
@@ -7568,7 +7577,7 @@ class HauswerkPanel extends HTMLElement {
     // weiche Linie durch die Räume
     const path = pts.length > 1 ? pts.map((o, i) => (i ? `L${o.p[0].toFixed(1)} ${o.p[1].toFixed(1)}` : `M${o.p[0].toFixed(1)} ${o.p[1].toFixed(1)}`)).join(" ") : "";
     // Fahrspur: die echte Strecke aus dem Kartenbild, sonst eine Linie durch die Räume
-    const real = (mg?.path || []).map((sg) => sg.filter(inView).map(P)).filter((sg) => sg.length > 1);
+    const real = this._pwPathSimple(mg?.path || []).map((sg) => sg.filter(inView).map(P)).filter((sg) => sg.length > 1);
     const realD = real.map((sg) => sg.map((q2, i) => `${i ? "L" : "M"}${q2[0].toFixed(1)} ${q2[1].toFixed(1)}`).join(" ")).join(" ");
     const trailSvg = realD ? `<path class="pwp-path ${running ? "run" : ""}" d="${realD}"></path>`
       : path ? `<path class="pwp-trail ${running ? "run" : ""}" d="${path}"></path>${pts.map((o) => `<circle class="pwp-tp" cx="${o.p[0].toFixed(1)}" cy="${o.p[1].toFixed(1)}" r="2.6"></circle>`).join("")}` : "";
@@ -7578,6 +7587,42 @@ class HauswerkPanel extends HTMLElement {
         ${robot.docked ? `<path class="dock" d="M-15 9 V-9 a6 6 0 0 1 6 -6 h18 a6 6 0 0 1 6 6 V9 Z"></path>` : `<circle class="halo" r="17"></circle>`}
         <circle class="disc" r="11"></circle><circle class="lid" r="4.2"></circle><path class="bump" d="M-8.5 -6.5 A11 11 0 0 1 8.5 -6.5"></path></g>` : "";
     return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${trailSvg}${dockSvg}${bot}</g></svg>`;
+  }
+
+  /** Fahrstrecke vereinfacht: grobes Raster (80 cm), jede Zelle nur beim ersten Besuch – so bleibt eine Schlangenlinie
+   *  durch die Räume statt jeder einzelnen Bahn; gerade Stücke zusammengefasst (Douglas-Peucker 25 cm). Teile der Strecke
+   *  und gesprungene Stellen werden eine Linie. */
+  _pwPathSimple(segs, cell = 800, eps = 250) {
+    const dp = (pts) => {
+      if (pts.length < 3) return pts;
+      const [a, b] = [pts[0], pts[pts.length - 1]];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let idx = 0, dmax = 0;
+      for (let i = 1; i < pts.length - 1; i++) {
+        // Rundkurs (Anfang = Ende, z. B. Station): Abstand zum Anfang statt zur Geraden
+        const d = L < 1 ? Math.hypot(pts[i][0] - a[0], pts[i][1] - a[1]) : Math.abs((b[0] - a[0]) * (a[1] - pts[i][1]) - (a[0] - pts[i][0]) * (b[1] - a[1])) / L;
+        if (d > dmax) { dmax = d; idx = i; }
+      }
+      return dmax > eps ? [...dp(pts.slice(0, idx + 1)).slice(0, -1), ...dp(pts.slice(idx))] : [a, b];
+    };
+    const seen = new Set(), out = [];
+    const all = segs.flat();
+    for (let i = 0; i < all.length; i++) {
+      const q = all[i], prev = all[i - 1];
+      // lange Strecken zwischen zwei Punkten (z. B. über viele Zellen): Zwischenpunkte, damit keine Zelle übersprungen wird
+      const n = prev ? Math.max(1, Math.ceil(Math.hypot(q[0] - prev[0], q[1] - prev[1]) / (cell / 2))) : 1;
+      for (let t = 1; t <= n; t++) {
+        const x = prev ? prev[0] + ((q[0] - prev[0]) * t) / n : q[0], y = prev ? prev[1] + ((q[1] - prev[1]) * t) / n : q[1];
+        const ci = Math.floor(x / cell), cj = Math.floor(y / cell), key = `${ci}|${cj}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push([(ci + 0.5) * cell, (cj + 0.5) * cell]);
+      }
+    }
+    // erster und letzter Punkt genau (Station)
+    if (all.length && out.length) { out.unshift(all[0]); out.push(all[all.length - 1]); }
+    const r = dp(out);
+    return r.length > 1 ? [r] : [];
   }
 
   _pwRows(p) {
@@ -24669,7 +24714,7 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .pwp-bot .lid { fill:var(--mc-clean, #14b8a6); }
 .pwp-bot .bump { fill:none; stroke:var(--mc-clean, #14b8a6); stroke-width:1.6; stroke-linecap:round; }
 .pwp-bot .dock { fill:var(--line); stroke:var(--muted); stroke-width:1; opacity:.9; }
-.pwp-path { fill:none; stroke:var(--mc-clean,#14b8a6); stroke-width:1.3; stroke-linejoin:round; stroke-linecap:round; opacity:.75; }
+.pwp-path { fill:none; stroke:var(--mc-clean,#14b8a6); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; opacity:.6; }
 .pwp-path.run { opacity:.95; }
 .pwp-dock .dock { fill:var(--line); stroke:var(--muted); stroke-width:1; }
 .pwp-dock .bolt { fill:var(--mc-on,#16a34a); }

@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.10 – 1. Januar 2027
+
+- Putzwerk: Die Fahrstrecke auf dem Grundriss ist vereinfacht – statt jeder einzelnen Bahn eine grobe Linie durch die Räume (Raster 80 cm, jede Stelle nur einmal), damit der Grundriss übersichtlich bleibt.
+- Putzwerk: Ein Raum, der über die Station reicht, endet von unten her kurz davor – der Anbau reicht so nur noch bis kurz vor die Garage.
+
 ## 2027.1.9 – 1. Januar 2027
 
 - Zurück auf den Stand von 2027.1.6: Putzwerk-Grundriss wieder mit Rechtecken nach den Angaben des Roboters, Station und Fahrstrecke aus den Kartendaten. Die Auswertung des Kartenbilds aus 2027.1.7 und 2027.1.8 (Raumformen, angeglichene Rechtecke, Garage als Schrank) ist wieder entfernt.
