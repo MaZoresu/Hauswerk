@@ -8823,3 +8823,19 @@ def test_grundriss_kacheln_unter_der_fahrspur():
     assert r["e"] == [20000, 22000, 24000, 24000], r
     k = r["k"]
     assert k[0] <= 20100 and k[1] <= 24300 and k[2] >= 23900 and k[3] >= 25900, r
+
+
+def test_putzwerk_grundriss_nach_plan(hw):
+    """Grundriss nach Plan (Außenwände): wird gespeichert und im Status je Karte mitgegeben."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        hass = Hass()
+        hass.set("vacuum.s7", "docked", {"battery_level": 100}, "Robiboter")
+        log, haus, ctl = await _setup(hw, hass)
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        lay = {"EG": {"rooms": {"22": [[20200, 26600, 20900, 28750], [20900, 25950, 23850, 28750]], "16": [[15300, 26600, 16600, 28750]]}}}
+        await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_layout": lay}, by="Test")
+        assert pw.status()["layout"] == lay
+    asyncio.run(run())

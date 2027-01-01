@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.13";
+const VERSION = "2027.1.14";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7432,7 +7432,7 @@ class HauswerkPanel extends HTMLElement {
     const byName = (n) => A.find((r) => [nrm(r.name), nrm(r.robot)].includes(nrm(n)))?.key;
     const lastRun = (ps.runs || [])[(ps.runs || []).length - 1];
     const trail = onMap ? (running ? [...(run.visited || []), live].filter(Boolean) : (lastRun?.names || []).map(byName).filter(Boolean)) : [];
-    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail, mg, tiles: (ps.tiles || {})[cur] || null }) : "";
+    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail, mg, tiles: (ps.tiles || {})[cur] || null, plan: ps.layout?.[cur]?.rooms || null }) : "";
     const legend = running ? `<i style="--c:var(--mc-clean,#14b8a6)"></i>gereinigt <i style="--c:var(--muted)"></i>kommt noch`
       : `<i style="--c:var(--mc-on)"></i>sauber <i style="--c:var(--mc-warn)"></i>fällig <i style="--c:var(--mc-err)"></i>überfällig`;
     this._pwPlanOut = plan ? { html: plan, legend, map: cur } : null;
@@ -7463,15 +7463,21 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Grundriss der Karte: Räume als Flächen nach Lage am Roboter – Ampel, beim Saugen Fortschritt, antippen = wählen. */
-  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [], mg = null, tiles = null }) {
-    // Kacheln: Rechteck um die echte Fläche jedes Raums aus dem Kartenbild (Lage und Größe wie im Grundriss); sonst die
-    // Angaben des Roboters, deren Lücken aufgefüllt werden
-    const useT = !!tiles && A.some((r) => tiles[r.seg]);
-    const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...((useT && tiles[r.seg]) || geo[r.seg])] }));
+  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [], mg = null, tiles = null, plan = null }) {
+    // Grundriss nach Plan (Außenwände, je Raum ein oder mehrere Rechtecke) hat Vorrang; sonst Kacheln: Rechteck um die
+    // echte Fläche jedes Raums aus dem Kartenbild; sonst die Angaben des Roboters, deren Lücken aufgefüllt werden
+    const usePl = !!plan && A.some((r) => plan[r.seg]?.length);
+    const useT = usePl || (!!tiles && A.some((r) => tiles[r.seg]));
+    const R = A.filter((r) => geo[r.seg] || (usePl && plan[r.seg]?.length)).map((r) => {
+      const parts = usePl && plan[r.seg]?.length ? plan[r.seg].map((q) => [...q]) : null;
+      const b = parts ? [Math.min(...parts.map((q) => q[0])), Math.min(...parts.map((q) => q[1])), Math.max(...parts.map((q) => q[2])), Math.max(...parts.map((q) => q[3]))]
+        : [...((useT && tiles?.[r.seg]) || geo[r.seg])];
+      return { r, b, parts };
+    });
     if (!R.length) return "";
     // Die Rechtecke vom Roboter überlappen sich (Räume sind selten rechteckig): Überlappung jeweils in der Mitte teilen,
     // entlang der Achse mit der kleineren Überschneidung – so entsteht ein sauberer Grundriss ohne Doppelflächen.
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < (usePl ? 0 : 3); pass++) {
       for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
         const a2 = R[i].b, b2 = R[j].b;
         const ox = Math.min(a2[2], b2[2]) - Math.max(a2[0], b2[0]), oy = Math.min(a2[3], b2[3]) - Math.max(a2[1], b2[1]);
@@ -7540,7 +7546,9 @@ class HauswerkPanel extends HTMLElement {
     const list = R.map((o) => ({ ...o, q: box(o.b) })).sort((a, b) => b.q.w * b.q.h - a.q.w * a.q.h);
     // Beschriftung in die Mitte des Teils, den kein kleinerer Raum verdeckt
     const free = (i) => {
-      const q = list[i].q, pts = [];
+      const pp = list[i].parts;
+      const big = pp?.length > 1 ? pp.reduce((a2, b2) => ((b2[2] - b2[0]) * (b2[3] - b2[1]) > (a2[2] - a2[0]) * (a2[3] - a2[1]) ? b2 : a2)) : null;
+      const q = big ? box(big) : list[i].q, pts = [];
       for (let a = 1; a < 12; a++) for (let b = 1; b < 12; b++) {
         const px = q.x + (q.w * a) / 12, py = q.y + (q.h * b) / 12;
         if (!list.slice(i + 1).some((o) => px > o.q.x && px < o.q.x + o.q.w && py > o.q.y && py < o.q.y + o.q.h)) pts.push([px, py]);
@@ -7561,8 +7569,10 @@ class HauswerkPanel extends HTMLElement {
       const fs = Math.max(9, Math.min(15, fw / Math.max(4, r.name.length * 0.62)));
       const two = fh > fs * 3.2 && fw > 50;
       const on = sel.has(r.key);
+      const multi = o.parts?.length > 1 ? this._pwUnionPath(o.parts, P) : "";
       return `<g class="pwp-r ${on ? "sel" : ""} ${now ? "live" : ""}" style="--c:${c}" data-action="pw-room" data-k="${esc(r.key)}" role="button" aria-pressed="${on}" aria-label="${esc(r.name)}">
-        <rect x="${(q.x + 1.25).toFixed(1)}" y="${(q.y + 1.25).toFixed(1)}" width="${Math.max(2, q.w - 2.5).toFixed(1)}" height="${Math.max(2, q.h - 2.5).toFixed(1)}" rx="6" style="fill-opacity:${fill}"></rect>
+        ${multi ? `<path class="pwp-u" d="${multi}" style="fill-opacity:${fill}"></path>`
+          : `<rect x="${(q.x + 1.25).toFixed(1)}" y="${(q.y + 1.25).toFixed(1)}" width="${Math.max(2, q.w - 2.5).toFixed(1)}" height="${Math.max(2, q.h - 2.5).toFixed(1)}" rx="6" style="fill-opacity:${fill}"></rect>`}
         <text x="${cx.toFixed(1)}" y="${(cy - (two ? fs * 0.25 : -fs * 0.35)).toFixed(1)}" font-size="${fs.toFixed(1)}">${esc(r.name)}</text>
         ${two && sub ? `<text class="s" x="${cx.toFixed(1)}" y="${(cy + fs * 1.05).toFixed(1)}" font-size="${(fs * 0.82).toFixed(1)}">${esc(sub)}</text>` : ""}
         ${on ? `<circle cx="${(q.x + q.w - 12).toFixed(1)}" cy="${(q.y + 12).toFixed(1)}" r="8" class="ck"></circle><path d="M${(q.x + q.w - 16).toFixed(1)} ${(q.y + 12).toFixed(1)} l3 3 l5 -6" class="ckm"></path>` : ""}</g>`;
@@ -7590,6 +7600,48 @@ class HauswerkPanel extends HTMLElement {
         ${robot.docked ? `<path class="dock" d="M-15 9 V-9 a6 6 0 0 1 6 -6 h18 a6 6 0 0 1 6 6 V9 Z"></path>` : `<circle class="halo" r="17"></circle>`}
         <circle class="disc" r="11"></circle><circle class="lid" r="4.2"></circle><path class="bump" d="M-8.5 -6.5 A11 11 0 0 1 8.5 -6.5"></path></g>` : "";
     return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${trailSvg}${dockSvg}${bot}</g></svg>`;
+  }
+
+  /** Umriss mehrerer Rechtecke eines Raums (mm) als ein Pfad: rechtwinklig, runde Ecken, etwas nach innen (Fuge wie bei den Kacheln). */
+  _pwUnionPath(parts, P, inset = 1.25, rad = 6) {
+    const xs = [...new Set(parts.flatMap((q) => [q[0], q[2]]))].sort((a, b) => a - b);
+    const ys = [...new Set(parts.flatMap((q) => [q[1], q[3]]))].sort((a, b) => a - b);
+    const inside = (i, j) => i >= 0 && j >= 0 && i < xs.length - 1 && j < ys.length - 1 && parts.some((q) => {
+      const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2; return cx > q[0] && cx < q[2] && cy > q[1] && cy < q[3]; });
+    const nxt = new Map(), edge = (a, b) => { const k = a.join(","); (nxt.get(k) || nxt.set(k, []).get(k)).push(b); };
+    for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) {
+      if (!inside(i, j)) continue;
+      if (!inside(i, j - 1)) edge([i, j], [i + 1, j]);
+      if (!inside(i + 1, j)) edge([i + 1, j], [i + 1, j + 1]);
+      if (!inside(i, j + 1)) edge([i + 1, j + 1], [i, j + 1]);
+      if (!inside(i - 1, j)) edge([i, j + 1], [i, j]);
+    }
+    const loops = [];
+    while (nxt.size) {
+      const start = nxt.keys().next().value; let cur = start; const lp = [];
+      for (let g = 0; g < 1000; g++) {
+        const ends = nxt.get(cur); if (!ends?.length) break;
+        const n = ends.pop(); if (!ends.length) nxt.delete(cur);
+        lp.push(cur.split(",").map(Number)); cur = n.join(","); if (cur === start) break;
+      }
+      const simp = lp.filter((p, k) => { const a = lp[(k - 1 + lp.length) % lp.length], b = lp[(k + 1) % lp.length]; return !((a[0] === p[0] && p[0] === b[0]) || (a[1] === p[1] && p[1] === b[1])); });
+      if (simp.length >= 4) loops.push(simp.map(([i, j]) => P([xs[i], ys[j]])));
+    }
+    if (!loops.length) return "";
+    const area = (lp) => lp.reduce((a, p, i) => { const q = lp[(i + 1) % lp.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+    const main = loops.reduce((a, b) => (Math.abs(area(b)) > Math.abs(area(a)) ? b : a));
+    const sg = area(main) >= 0 ? 1 : -1;
+    const nrm = (u, v) => { const dx = v[0] - u[0], dy = v[1] - u[1], L = Math.hypot(dx, dy) || 1; return sg > 0 ? [-dy / L, dx / L] : [dy / L, -dx / L]; };
+    return loops.map((lp) => {
+      const n = lp.length;
+      const pts = lp.map((p, i) => { const a = lp[(i - 1 + n) % n], b = lp[(i + 1) % n], n1 = nrm(a, p), n2 = nrm(p, b); return [p[0] + inset * (n1[0] + n2[0]), p[1] + inset * (n1[1] + n2[1])]; });
+      return pts.map((p, i) => {
+        const a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+        const la = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1, lb = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1, r = Math.min(rad, la / 2, lb / 2);
+        const s1 = [p[0] + ((a[0] - p[0]) * r) / la, p[1] + ((a[1] - p[1]) * r) / la], s2 = [p[0] + ((b[0] - p[0]) * r) / lb, p[1] + ((b[1] - p[1]) * r) / lb];
+        return `${i ? "L" : "M"}${s1[0].toFixed(1)} ${s1[1].toFixed(1)} Q${p[0].toFixed(1)} ${p[1].toFixed(1)} ${s2[0].toFixed(1)} ${s2[1].toFixed(1)}`;
+      }).join(" ") + " Z";
+    }).join(" ");
   }
 
   /** Fahrstrecke vereinfacht: grobes Raster (80 cm), jede Zelle nur beim ersten Besuch – so bleibt eine Schlangenlinie
@@ -24740,13 +24792,13 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .pwf-g .grow { display:flex; flex-direction:column; min-width:0; } .pwf-g small { color:var(--muted); font-size:12px; }
 .pwf-g .pw-gate { width:34px; flex:none; }
 .pwp-r { cursor:pointer; }
-.pwp-r rect { fill:var(--c); stroke:var(--c); stroke-width:1.2; transition:fill-opacity .2s; }
-.pwp-r:hover rect { stroke-width:2.2; }
+.pwp-r rect, .pwp-r .pwp-u { fill:var(--c); stroke:var(--c); stroke-width:1.2; transition:fill-opacity .2s; }
+.pwp-r:hover rect, .pwp-r:hover .pwp-u { stroke-width:2.2; }
 .pwp-r text { fill:var(--text, var(--primary-text-color)); text-anchor:middle; font-weight:600; pointer-events:none; }
 .pwp-r text.s { fill:var(--muted); font-weight:400; }
-.pwp-r.sel rect { stroke:#7c3aed; stroke-width:3; }
+.pwp-r.sel rect, .pwp-r.sel .pwp-u { stroke:#7c3aed; stroke-width:3; }
 .pwp-r .ck { fill:#7c3aed; } .pwp-r .ckm { fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-.pwp-r.live rect { stroke-width:3; animation:pwpPulse 1.6s ease-in-out infinite; }
+.pwp-r.live rect, .pwp-r.live .pwp-u { stroke-width:3; animation:pwpPulse 1.6s ease-in-out infinite; }
 @keyframes pwpPulse { 50% { stroke-opacity:.3; } }
 @media (prefers-reduced-motion: reduce) { .pwp-r.live rect { animation:none; } }
 .mc-pw-pv { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }

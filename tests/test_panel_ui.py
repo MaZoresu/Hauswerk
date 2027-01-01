@@ -3252,6 +3252,10 @@ def test_putzwerk_grundriss(panel):
     n = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan .pwp-path').getAttribute('d').split(/[ML]/).length")
     raw = p.js(f"{EL}._status.putzwerk.mapgeo.EG.path[0].length")
     assert n < raw * 0.8, (n, raw)
+    # Grundriss nach Plan: Küche aus zwei Rechtecken als ein Umriss (L-Form), die übrigen Räume als Rechteck
+    assert p.has('.pwp-r[data-k="EG:22"] .pwp-u') and not p.has('.pwp-r[data-k="EG:22"] rect')
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r rect').length") == 5
+    assert p.js(f"{EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:22\"] .pwp-u').getAttribute('d').split('Q').length") == 7
     # Kacheln aus dem Kartenbild: Station rechts am Anbau (wie im Kartenbild), der Anbau wird nicht gekürzt
     pos = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const a = sr.querySelector('.pwp-r[data-k="EG:21"] rect').getBoundingClientRect();
       const d = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect(); return [d.x + d.width / 2 - a.right, d.y + d.height / 2 - a.top, a.height]; }})()""")

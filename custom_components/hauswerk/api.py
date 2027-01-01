@@ -308,6 +308,10 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("pw_garage_catch"): bool,
         vol.Optional("pw_garage_close_out"): bool,
         vol.Optional("pw_dock_room"): vol.Any(None, vol.All(str, vol.Length(max=40))),
+        vol.Optional("pw_layout"): vol.All({vol.All(str, vol.Length(max=40)): {
+            vol.Optional("rooms"): vol.All({vol.All(str, vol.Length(max=20)): vol.All(
+                [vol.All([vol.Coerce(float)], vol.Length(min=4, max=4))], vol.Length(min=1, max=6))}, vol.Length(max=60))}},
+            vol.Length(max=8)),
         vol.Optional("pw_garage_out_delay"): vol.All(vol.Coerce(int), vol.Range(min=15, max=600)),
         vol.Optional("pw_garage_power"): bool,
         vol.Optional("pw_auto"): bool,
