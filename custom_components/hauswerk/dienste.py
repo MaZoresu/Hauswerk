@@ -20,7 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import perf
-from .tickets import Tickets, eligible as ticket_eligible
+from .tickets import Tickets
 from . import geraet
 from .const import (DOMAIN, MODULE_CLEAN, MODULE_PRINT, MODULE_GARDEN, MODULE_HEATING, MODULE_LIGHT, MODULE_POWER, MODULE_SECURITY, MODULE_NETWORK,
                     MODULE_SHUTTER, SERVICES_STORAGE_KEY)

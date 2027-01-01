@@ -1496,7 +1496,7 @@ class Rollwerk:
         dismissed = self._persist.get("learn_no") or {}
         now = dt_util.utcnow().timestamp()
         groups: dict[tuple, list] = {}
-        for d, pid, kind, free, m, plan in self._persist.get("learn") or []:
+        for d, pid, kind, free, m, _plan in self._persist.get("learn") or []:
             if d >= cutoff and pid in self.profiles:
                 groups.setdefault((pid, kind, int(free)), []).append(m)
         out = []

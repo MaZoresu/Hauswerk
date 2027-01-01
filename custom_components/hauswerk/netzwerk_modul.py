@@ -356,7 +356,6 @@ class Netzwerk:
     def nas_status(self) -> dict[str, Any] | None:
         if not self.settings.get("ww_nas", True):
             return None
-        from . import nas  # noqa: PLC0415
         lst = getattr(self, "_nas", None)
         if lst is None:
             lst = self._nas_scan()

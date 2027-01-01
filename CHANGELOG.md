@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.18 – 1. Januar 2027
+
+- **Tablet nachts neu laden:** Im Tabletmodus startet Hauswerk einmal pro Nacht neu (Standard 3 Uhr, einstellbar unter Hauswerk › Tabletmodus › „Nachts neu laden“; Aus/2–5 Uhr) – nur wenn 10 Minuten niemand bedient hat. In Fully startet die ganze App neu, sonst lädt die Seite neu. Gibt Speicher frei, den der Browser über Tage ansammelt.
+- **Automatische Codeprüfung:** Jede Änderung wird jetzt zusätzlich mit ruff (Python) und ESLint (Panel) geprüft – unbekannte Namen, doppelte Funktionen und Schlüssel, toter Code. Vier ungenutzte Importe entfernt.
+- **Vorschau mit echten Daten:** Neue Aktion „Vorschau-Daten (Entwicklung)“ (`hauswerk.vorschau_daten`, nur lesen, nur für Administratoren) liefert einen Schnappschuss von allem, was das Panel zeigt – ohne E-Mail-, IP- und MAC-Adressen, Token und Koordinaten. Damit lassen sich Änderungen vor dem Veröffentlichen mit den echten Räumen, Geräten und Werten prüfen; die Entwickler-Vorschau öffnet ihn mit `?snap=…`.
+
 ## 2027.1.17 – 1. Januar 2027
 
 Prüfung von Code und Darstellung:

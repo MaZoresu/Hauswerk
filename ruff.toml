@@ -1,0 +1,10 @@
+# Codeprüfung (läuft in „Prüfen“): nur Regeln, die echte Fehler finden – keine Stilfragen.
+target-version = "py313"
+line-length = 200
+extend-exclude = ["dev", "tests"]
+
+[lint]
+# F: Pyflakes (unbekannte Namen, ungenutzte Importe), E9: Syntax, PLE: Pylint-Fehler, B: Bugbear (typische Fehlerquellen)
+select = ["F", "E9", "PLE", "B"]
+# B905 zip() ohne strict – gewollt; B023 Hilfsfunktion in Schleife – in Hauswerk immer sofort benutzt
+ignore = ["B905", "B023"]

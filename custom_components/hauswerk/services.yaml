@@ -26,3 +26,4 @@ grundriss_nach_plan:
       example: '{"22": [[20200, 26600, 20900, 28750], [20900, 25950, 23850, 28750]]}'
       selector:
         object:
+vorschau_daten:

@@ -4,6 +4,7 @@
 <style>body{margin:0}</style></head>
 <!--
   Vorschau des Panels ohne Home Assistant: einfach im Browser öffnen (Doppelklick genügt).
+  Mit echten Daten: ?snap=snap/haus.json (Antwort der Aktion „hauswerk.vorschau_daten“, über einen kleinen Webserver).
   Zustände, Räume, Pläne, Wetter und Protokoll sind erfunden; Speichern wirkt nur bis zum Neuladen.
   Navigiert wird über die Menüs im Panel; die Browser-Adresse ändert sich dabei nicht.
   Symbole (ha-icon) gibt es nur in Home Assistant; hier bleiben die Kacheln dafür leer.
@@ -811,6 +812,32 @@ const hass = {
 </script>
 <script src="../custom_components/hauswerk/frontend/hauswerk-panel.js"></script>
 <script>
+// Vorschau mit echten Daten: vorschau.html?snap=snap/haus.json – Schnappschuss aus der Aktion „hauswerk.vorschau_daten“
+// (Antwort als JSON speichern, z. B. unter dev/snap/ – der Ordner kommt nicht ins Repository).
+(() => {
+  const src = new URLSearchParams(location.search).get("snap");
+  if (!src) return;
+  try {
+    const x = new XMLHttpRequest();
+    x.open("GET", src, false);
+    x.send();
+    let snap = JSON.parse(x.responseText);
+    if (snap.service_response) snap = snap.service_response;      // so wie Home Assistant die Antwort liefert
+    if (snap.response) snap = snap.response;
+    const swap = (obj, val) => { for (const k of Object.keys(obj)) delete obj[k]; Object.assign(obj, val || {}); };
+    swap(states, snap.states); swap(areas, snap.areas); swap(devices, snap.devices); swap(entities, snap.entities);
+    swap(settings, snap.get.settings); swap(rooms, snap.get.rooms); swap(status, snap.get.status);
+    const base = hass.callWS;
+    hass.callWS = async (msg) => {
+      if (msg.type === "hauswerk/heizen/get") return { ...snap.get, is_admin: true, user_admin: true };
+      return base(msg);
+    };
+    window.hwSnap = snap;
+    document.title = "Hauswerk – Vorschau mit echten Daten";
+  } catch (e) {
+    console.error("Schnappschuss nicht lesbar:", e);
+  }
+})();
 const el = document.createElement("hauswerk-panel");
 el.panel = { url_path: "hauswerk" };
 el.narrow = window.innerWidth < 700;

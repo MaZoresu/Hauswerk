@@ -98,7 +98,7 @@ def hw(tmp_path_factory):
     pkg = root / "hw"
     pkg.mkdir()
     _mod("homeassistant.config_entries", ConfigEntry=object)
-    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py", "technik.py", "kalender.py", "tickets.py", "therme.py", "legionella.py"):
+    for name in ("controller.py", "core.py", "logic.py", "const.py", "log.py", "rollwerk.py", "kraftwerk.py", "rename.py", "appliance.py", "appliance_logic.py", "light_logic.py", "lichtwerk.py", "hmlinks.py", "beetwerk.py", "wachwerk.py", "putzwerk.py", "druckwerk.py", "sicherheit.py", "netzwerk.py", "nas.py", "netzwerk_modul.py", "briefing.py", "automationen.py", "dienste.py", "kw_watch.py", "kw_control.py", "jahr.py", "batnotes.py", "geraet.py", "updates.py", "devmaint.py", "perf.py", "rwcal.py", "raumklima.py", "funk.py", "vergeben.py", "tagesplan.py", "technik.py", "kalender.py", "tickets.py", "therme.py", "legionella.py", "vorschau.py", "grundriss.py"):
         shutil.copy(SRC / name, pkg / name)
     (pkg / "__init__.py").write_text("")
     sys.path.insert(0, str(root))
@@ -8868,3 +8868,14 @@ def test_panel_keine_doppelten_methoden():
     names = ["".join(m) for m in re.findall(r"^  (?:async |static )?(get |set )?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{", src, re.M)]
     dup = sorted(n for n, c in Counter(names).items() if c > 1 and n not in ("constructor", "if", "for", "while", "switch", "catch"))
     assert not dup, f"doppelt definiert: {dup}"
+
+
+def test_vorschau_daten_unkenntlich(hw):
+    """Schnappschuss für die Vorschau: E-Mail, IP, MAC, Token und Koordinaten werden unkenntlich gemacht."""
+    import importlib
+    v = importlib.import_module(hw.Putzwerk.__module__.rsplit(".", 1)[0] + ".vorschau")
+    out = v.scrub({"a": "Jens <jens@example.com> an 192.168.178.41, MAC AA:BB:CC:DD:EE:FF", "access_token": "abc",
+                   "nested": [{"latitude": 51.3, "entity_picture": "/api/x?token=abc", "name": "Küche"}], "n": 3})
+    assert "example.com" not in out["a"] and "192.168" not in out["a"] and "AA:BB" not in out["a"]
+    assert out["access_token"] == "…" and out["nested"][0]["latitude"] == "…" and out["nested"][0]["entity_picture"] == "…"
+    assert out["nested"][0]["name"] == "Küche" and out["n"] == 3

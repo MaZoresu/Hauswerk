@@ -4205,6 +4205,9 @@ def test_tagesablauf_seite(panel):
     p.wait(500)
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     assert "jetzt" in txt and "Schritte heute" in txt, txt
+    if not p.has(".dpl .dp-r") and p.has('[data-action="day-past"]'):
+        p.click('[data-action="day-past"]')  # spät abends ist alles vorbei und eingeklappt
+        p.wait(200)
     assert p.has(".dpl .dp-r") and p.has(".dp-now")
     items = p.js(f"{EL}._dayPlan.items")
     fut = [i for i, x in enumerate(items) if not x["past"] and x["keys"]]
@@ -4228,7 +4231,7 @@ def test_tagesablauf_seite(panel):
     if p.has('[data-action="day-past"]'):
         n = len(p.js(f"[...{EL}.shadowRoot.querySelectorAll('.dpl .dp-r')]"))
         p.click('[data-action="day-past"]')
-        assert len(p.js(f"[...{EL}.shadowRoot.querySelectorAll('.dpl .dp-r')]")) > n
+        assert len(p.js(f"[...{EL}.shadowRoot.querySelectorAll('.dpl .dp-r')]")) != n  # auf- bzw. zugeklappt
     # Termine: Karte „Hauswerk heute“, unter „Mehr“ die Kachel
     p.view("agenda")
     p.wait(300)
@@ -5766,3 +5769,19 @@ def test_raum_ohne_thermostat_kachel(panel):
     html = p.js(f"({EL}.shadowRoot.getElementById('room-zz') || {{}}).outerHTML || ''")
     assert "setup" in html and "Abstellraum" in html, html[:300]
     assert "[object Object]" not in p.js(f"{EL}.shadowRoot.getElementById('main').innerText")
+
+
+def test_tablet_nachts_neu_laden(panel):
+    """Tablet: nachts zur eingestellten Stunde einmal neu starten (Fully) – nur ohne Bedienung, höchstens einmal am Tag."""
+    p = panel
+    p.js(f"""() => {{ window.__restarts = 0; window.fully = {{ restartApp: () => {{ window.__restarts++; }}, bind: () => {{}} }};
+        const e = {EL}; e._tablet = true; e._tabletSet('reload', '3'); e._tabletSet('reloaded', ''); e._lastAct = Date.now() - 3600000; }}""")
+    chk = lambda h, m: p.js(f"{EL}._tabletReloadCheck(new Date(2027, 0, 2, {h}, {m}))")
+    assert chk(2, 50) is False
+    assert chk(3, 5) is True and p.js("window.__restarts") == 1
+    assert chk(3, 15) is False                                   # heute schon
+    p.js(f"() => {{ {EL}._tabletSet('reloaded', ''); {EL}._lastAct = Date.now(); }}")
+    assert chk(3, 20) is False                                   # gerade bedient
+    p.js(f"() => {{ {EL}._tabletSet('reload', 'off'); {EL}._lastAct = 0; }}")
+    assert chk(3, 25) is False and p.js("window.__restarts") == 1
+    p.js(f"() => {{ delete window.fully; {EL}._tablet = false; {EL}._tabletSet('reload', '3'); }}")

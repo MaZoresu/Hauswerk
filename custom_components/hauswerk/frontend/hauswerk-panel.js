@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.17";
+const VERSION = "2027.1.18";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2271,6 +2271,8 @@ class HauswerkPanel extends HTMLElement {
       <div class="field"><span>Nacht von … bis</span><div class="segs small">${["20", "21", "22", "23", "0"].map((v) => opt("night_from", v, `${v} Uhr`, this._tabletOpt("night_from", "22"))).join("")}</div>
         <div class="segs small" style="margin-top:6px">${["5", "6", "7", "8"].map((v) => opt("night_to", v, `${v} Uhr`, this._tabletOpt("night_to", "6"))).join("")}</div></div>
       ${this._tabletOpt("night", "dim") === "off" && !window.fully ? `<p class="muted small"><ha-icon icon="mdi:information-outline"></ha-icon>„Display aus“ geht nur in Fully mit JavaScript-Schnittstelle – sonst wie „Schwarz“.</p>` : ""}
+      <div class="field"><span><ha-icon icon="mdi:restart"></ha-icon> Nachts neu laden</span><div class="segs small">${[["off", "Aus"], ["2", "2 Uhr"], ["3", "3 Uhr"], ["4", "4 Uhr"], ["5", "5 Uhr"]].map(([v, l]) => opt("reload", v, l, this._tabletOpt("reload", "3"))).join("")}</div></div>
+      <p class="muted small">Gibt Speicher frei, den der Browser über Tage ansammelt – einmal pro Nacht, nur wenn 10 Min. niemand bedient hat.${window.fully?.restartApp ? " In Fully startet dafür die ganze App neu." : ""}</p>
       <div class="field"><span><ha-icon icon="mdi:motion-sensor"></ha-icon> Aufwecken bei Bewegung (z. B. Bewegungsmelder im Flur)</span>${this._picker("tablet_wake", this._settings?.tablet_wake || [])}</div>
       <p class="muted small">Gilt für alle Tablets; Bewegung hält den Bildschirm außerdem wach. In Fully kann zusätzlich die Bewegungserkennung der Kamera wecken (Fully › Bewegungserkennung).</p>
       <p class="muted small"><ha-icon icon="mdi:calendar"></ha-icon>Termine im Bildschirmschoner (z. B. Müllabfuhr) kommen aus <button class="link inline" data-action="settings-go" data-sub="calendars">Hauswerk › Kalender</button>.</p>
@@ -2998,10 +3000,29 @@ class HauswerkPanel extends HTMLElement {
     if (fresh) this._wake();
   }
 
+  /** Tablet nachts neu laden (Standard 3 Uhr): gibt Speicher frei, den der Kiosk-Browser über Tage ansammelt.
+   *  Nur wenn 10 Min. niemand bedient hat, höchstens einmal am Tag; in Fully startet die App neu, sonst lädt die Seite neu. */
+  _tabletReloadCheck(now = new Date()) {
+    const at = this._tabletOpt("reload", "3");
+    if (!this._tablet || at === "off") return false;
+    const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+    if (now.getHours() !== Number(at) || now.getMinutes() > 30 || this._tabletOpt("reloaded", "") === day) return false;
+    if (Date.now() - (this._lastAct || 0) < 600000) return false;
+    this._tabletSet("reloaded", day);
+    try {
+      if (window.fully?.restartApp && this._tabletOpt("reload_how", "app") === "app") window.fully.restartApp();
+      else location.reload();
+    } catch (e) {
+      location.reload();
+    }
+    return true;
+  }
+
   _saverTick() {
     const min = Number(this._tabletOpt("saver", "2"));
     const el = this.shadowRoot.getElementById("saver");
     if (!el) return;
+    if (this._tabletReloadCheck()) return;
     if (!el.hidden) return this._saverRender();
     const idle = Date.now() - (this._lastAct || 0);
     if (min > 0 && this._data && idle >= min * 60000) return this._saverShow();

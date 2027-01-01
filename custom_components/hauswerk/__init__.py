@@ -155,6 +155,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     from .putzwerk import async_setup_services as _pw_services  # noqa: PLC0415
 
     _pw_services(hass, clean)
+    from . import vorschau  # noqa: PLC0415
+
+    vorschau.async_setup(hass)
     entry.async_on_unload(async_track_renames(hass, entry))
     await _async_register_panel(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

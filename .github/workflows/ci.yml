@@ -1,6 +1,6 @@
 name: Prüfen
 
-# Bei jedem Push und Pull Request: Tests, hassfest (Home-Assistant-Prüfung) und HACS-Prüfung
+# Bei jedem Push und Pull Request: Tests, Codeprüfung, hassfest (Home-Assistant-Prüfung) und HACS-Prüfung
 on:
   push:
   pull_request:
@@ -37,6 +37,21 @@ jobs:
         run: |
           M=$(jq -r .version custom_components/hauswerk/manifest.json)
           grep -q "^## $M " CHANGELOG.md || { echo "::error::In CHANGELOG.md fehlt „## $M“"; exit 1; }
+
+  lint:
+    name: Codeprüfung
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      - name: Python (ruff – ungenutzte bzw. unbekannte Namen, typische Fehler)
+        run: pip install ruff==0.16.9 && ruff check custom_components/hauswerk
+      - name: Panel (ESLint – unbekannte Namen, doppelte Funktionen und Schlüssel, toter Code)
+        run: npm install --no-save --no-audit --no-fund eslint@10.1.0 && npx eslint custom_components/hauswerk/frontend/hauswerk-panel.js
 
   panel:
     name: Panel-Klicktests (${{ matrix.shard }}/3)

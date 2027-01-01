@@ -12,7 +12,7 @@ import uuid
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_CALL_SERVICE, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (
@@ -57,7 +57,6 @@ from .logic import (
     vent_helps,
     vent_learned_minutes,
     vent_plan,
-    vent_tau,
     vent_tau_why,
     next_dry_hour,
     compute_target,

@@ -1266,9 +1266,13 @@ def ws_get(hass: HomeAssistant, connection, msg) -> None:
     ctl = _ctl(hass)
     if ctl is None:
         return _not_ready(connection, msg)
-    connection.send_result(
-        msg["id"],
-        {
+    connection.send_result(msg["id"], get_payload(hass, _may_edit(hass, connection), connection.user.is_admin, getattr(connection.user, "name", None)))
+
+
+def get_payload(hass: HomeAssistant, is_admin: bool, user_admin: bool, user_name: str | None) -> dict[str, Any]:
+    """Alles, was das Panel beim Öffnen lädt (auch für die Vorschau mit echten Daten)."""
+    ctl = _ctl(hass)
+    return {
             "settings": _settings(hass),
             "rooms": ctl.rooms,
             "plans": ctl.plans,
@@ -1283,11 +1287,10 @@ def ws_get(hass: HomeAssistant, connection, msg) -> None:
                           "automations": _lw(hass).automations()} if _lw(hass) else None,
             "defaults": TYPE_DEFAULTS,
             "modes": MODES,
-            "is_admin": _may_edit(hass, connection),
-            "user_admin": connection.user.is_admin,
-            "user_name": getattr(connection.user, "name", None),
-        },
-    )
+            "is_admin": is_admin,
+            "user_admin": user_admin,
+            "user_name": user_name,
+    }
 
 
 _DIGEST: dict[str, Any] = {"id": None, "keys": {}}

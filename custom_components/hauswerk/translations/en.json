@@ -42,6 +42,10 @@
           "description": "Segment id → list of rectangles."
         }
       }
+    },
+    "vorschau_daten": {
+      "name": "Preview data (development)",
+      "description": "Returns a snapshot of everything the Hauswerk panel shows (without e-mail, IP and MAC addresses, tokens and coordinates) – for testing with real data. Read-only, administrators only."
     }
   }
 }

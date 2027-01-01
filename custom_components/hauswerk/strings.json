@@ -42,6 +42,10 @@
           "description": "Segment-Nummer → Liste von Rechtecken."
         }
       }
+    },
+    "vorschau_daten": {
+      "name": "Vorschau-Daten (Entwicklung)",
+      "description": "Liefert einen Schnappschuss von allem, was das Hauswerk-Panel zeigt (ohne E-Mail-, IP- und MAC-Adressen, Token und Koordinaten) – für Tests mit echten Daten. Nur lesen, nur für Administratoren."
     }
   }
 }
