@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.15 – 1. Januar 2027
+
+- Neue Aktion „Grundriss nach Plan (Putzwerk)“ (`hauswerk.grundriss_nach_plan`): setzt den genauen Grundriss einer Karte – je Raum ein oder mehrere Rechtecke in Roboter-Koordinaten – oder entfernt ihn wieder.
+
 ## 2027.1.14 – 1. Januar 2027
 
 - Putzwerk: „Grundriss nach Plan“ – ein genauer Grundriss der Außenwände (je Raum ein oder mehrere Rechtecke, z. B. eine Küche in L-Form) hat Vorrang vor den Kacheln aus dem Kartenbild. Räume aus mehreren Rechtecken werden als ein Umriss gezeichnet. Station und Fahrstrecke bleiben aus den Kartendaten.

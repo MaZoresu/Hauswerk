@@ -1238,3 +1238,34 @@ class Putzwerk:
         except Exception:  # noqa: BLE001
             pass
         return []
+
+
+SERVICE_PLAN = "grundriss_nach_plan"
+
+
+def async_setup_services(hass: HomeAssistant, pw: "Putzwerk") -> None:
+    """Aktion „Grundriss nach Plan“: genaue Räume (Außenwände) je Karte setzen oder entfernen."""
+    import voluptuous as vol  # noqa: PLC0415
+    from homeassistant.core import SupportsResponse  # noqa: PLC0415
+
+    from .const import DOMAIN  # noqa: PLC0415
+
+    if hass.services.has_service(DOMAIN, SERVICE_PLAN):
+        return
+    rect = vol.All([vol.Coerce(float)], vol.Length(min=4, max=4))
+    schema = vol.Schema({
+        vol.Required("karte"): vol.All(str, vol.Length(min=1, max=40)),
+        vol.Optional("raeume"): vol.Any(None, vol.All({vol.Coerce(str): vol.All([rect], vol.Length(min=1, max=6))}, vol.Length(max=60))),
+    })
+
+    async def _handle(call) -> dict[str, Any]:
+        lay = {k: v for k, v in (pw.settings.get("pw_layout") or {}).items()}
+        m, rooms = call.data["karte"], call.data.get("raeume")
+        if rooms:
+            lay[m] = {"rooms": {str(k): [[round(x) for x in r] for r in v] for k, v in rooms.items()}}
+        else:
+            lay.pop(m, None)
+        await pw.async_save_settings({"pw_layout": lay}, by="Aktion Grundriss nach Plan")
+        return {"karte": m, "raeume": len(rooms or {}), "entfernt": not rooms}
+
+    hass.services.async_register(DOMAIN, SERVICE_PLAN, _handle, schema=schema, supports_response=SupportsResponse.OPTIONAL)

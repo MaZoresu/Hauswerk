@@ -28,6 +28,20 @@
           "description": "So viele Jahre voraus nach Einzelterminen suchen."
         }
       }
+    },
+    "grundriss_nach_plan": {
+      "name": "Grundriss nach Plan (Putzwerk)",
+      "description": "Setzt den genauen Grundriss einer Karte: je Raum (Segment-Nummer) ein oder mehrere Rechtecke [x0, y0, x1, y1] in Roboter-Koordinaten (mm). Ohne Räume wird der Plan der Karte entfernt.",
+      "fields": {
+        "karte": {
+          "name": "Karte",
+          "description": "Name der Karte, z. B. EG."
+        },
+        "raeume": {
+          "name": "Räume",
+          "description": "Segment-Nummer → Liste von Rechtecken."
+        }
+      }
     }
   }
 }

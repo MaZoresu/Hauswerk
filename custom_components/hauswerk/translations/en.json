@@ -28,6 +28,20 @@
           "description": "How many years ahead to look."
         }
       }
+    },
+    "grundriss_nach_plan": {
+      "name": "Floor plan by drawing (Putzwerk)",
+      "description": "Sets the exact floor plan of a map: per room (segment id) one or more rectangles [x0, y0, x1, y1] in robot coordinates (mm). Without rooms the map's plan is removed.",
+      "fields": {
+        "karte": {
+          "name": "Map",
+          "description": "Map name, e.g. EG."
+        },
+        "raeume": {
+          "name": "Rooms",
+          "description": "Segment id → list of rectangles."
+        }
+      }
     }
   }
 }

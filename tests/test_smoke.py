@@ -8838,4 +8838,21 @@ def test_putzwerk_grundriss_nach_plan(hw):
         lay = {"EG": {"rooms": {"22": [[20200, 26600, 20900, 28750], [20900, 25950, 23850, 28750]], "16": [[15300, 26600, 16600, 28750]]}}}
         await pw.async_save_settings({"pw_vacuum": "vacuum.s7", "pw_layout": lay}, by="Test")
         assert pw.status()["layout"] == lay
+        # Aktion „Grundriss nach Plan“: setzen und entfernen (braucht voluptuous)
+        try:
+            import voluptuous  # noqa: F401
+        except ImportError:
+            return
+        mod = sys.modules[hw.Putzwerk.__module__]
+        hc = sys.modules["homeassistant.core"]
+        if not hasattr(hc, "SupportsResponse"):
+            hc.SupportsResponse = types.SimpleNamespace(OPTIONAL="optional")
+        reg = {}
+        hass.services = types.SimpleNamespace(has_service=lambda d, s: False, async_register=lambda d, s, h, **kw: reg.setdefault(s, (h, kw["schema"])))
+        mod.async_setup_services(hass, pw)
+        h, schema = reg["grundriss_nach_plan"]
+        r = await h(types.SimpleNamespace(data=schema({"karte": "OG", "raeume": {16: [[1, 2, 3, 4]]}})))
+        assert r["raeume"] == 1 and pw.settings["pw_layout"]["OG"] == {"rooms": {"16": [[1, 2, 3, 4]]}} and "EG" in pw.settings["pw_layout"]
+        await h(types.SimpleNamespace(data=schema({"karte": "OG"})))
+        assert "OG" not in pw.settings["pw_layout"]
     asyncio.run(run())
