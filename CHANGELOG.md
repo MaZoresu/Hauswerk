@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.16 – 1. Januar 2027
+
+- Putzwerk: Die Garage auf dem Grundriss zeigt ihre Öffnung – offene Seite zum nächsten Raum (dorthin fährt der Roboter hinaus), in der Garage schaut der Roboter zur Öffnung.
+
 ## 2027.1.15 – 1. Januar 2027
 
 - Neue Aktion „Grundriss nach Plan (Putzwerk)“ (`hauswerk.grundriss_nach_plan`): setzt den genauen Grundriss einer Karte – je Raum ein oder mehrere Rechtecke in Roboter-Koordinaten – oder entfernt ihn wieder.

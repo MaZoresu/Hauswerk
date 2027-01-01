@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.15";
+const VERSION = "2027.1.16";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7595,10 +7595,29 @@ class HauswerkPanel extends HTMLElement {
     const trailSvg = realD ? `<path class="pwp-path ${running ? "run" : ""}" d="${realD}"></path>`
       : path ? `<path class="pwp-trail ${running ? "run" : ""}" d="${path}"></path>${pts.map((o) => `<circle class="pwp-tp" cx="${o.p[0].toFixed(1)}" cy="${o.p[1].toFixed(1)}" r="2.6"></circle>`).join("")}` : "";
     // Station immer zeigen (auch wenn der Roboter unterwegs ist)
-    const dockSvg = dockP && !(robot?.docked) ? `<g class="pwp-dock" transform="translate(${dockP[0].toFixed(1)} ${dockP[1].toFixed(1)})" aria-label="Station"><path class="dock" d="M-11 7 V-7 a5 5 0 0 1 5 -5 h12 a5 5 0 0 1 5 5 V7 Z"></path><path class="bolt" d="M1 -7 L-3 1 H0 L-1 6 L3 -2 H0 Z"></path></g>` : "";
+    // Garage: offene Seite zum nächsten Raum (dorthin fährt der Roboter hinaus) – Richtung aus der Lage zu den Räumen
+    let dockRot = 0;
+    if (dockP) {
+      let best = null;
+      for (const o of list) {
+        const q = o.q, cx = Math.max(q.x, Math.min(dockP[0], q.x + q.w)), cy = Math.max(q.y, Math.min(dockP[1], q.y + q.h));
+        const d = Math.hypot(cx - dockP[0], cy - dockP[1]);
+        if (!best || d < best.d) best = { d, dx: cx - dockP[0], dy: cy - dockP[1], q };
+      }
+      if (best) {
+        let { dx, dy } = best;
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {  // Station liegt im Raum: zur Mitte des Raums hin
+          dx = best.q.x + best.q.w / 2 - dockP[0]; dy = best.q.y + best.q.h / 2 - dockP[1];
+        }
+        dockRot = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 180 : 0) : (dy < 0 ? -90 : 90);
+      }
+    }
+    const garage = (big) => { const k2 = big ? 1.25 : 1;
+      return `<g transform="rotate(${dockRot}) scale(${k2})"><path class="gfl" d="M-14 -13 H12 V13 H-14 Z"></path><path class="dock" d="M12 -13 H-9 a5 5 0 0 0 -5 5 V8 a5 5 0 0 0 5 5 H12"></path></g>`; };
+    const dockSvg = dockP && !(robot?.docked) ? `<g class="pwp-dock" transform="translate(${dockP[0].toFixed(1)} ${dockP[1].toFixed(1)})" aria-label="Station">${garage(false)}<path class="bolt" d="M1 -7 L-3 1 H0 L-1 6 L3 -2 H0 Z"></path></g>` : "";
     const bot = rb ? `<g class="pwp-bot ${robot.moving ? "mv" : ""} ${robot.err ? "err" : ""}" transform="translate(${rb[0].toFixed(1)} ${rb[1].toFixed(1)})" aria-label="${robot.docked ? "Station" : "Roboter"}">
-        ${robot.docked ? `<path class="dock" d="M-15 9 V-9 a6 6 0 0 1 6 -6 h18 a6 6 0 0 1 6 6 V9 Z"></path>` : `<circle class="halo" r="17"></circle>`}
-        <circle class="disc" r="11"></circle><circle class="lid" r="4.2"></circle><path class="bump" d="M-8.5 -6.5 A11 11 0 0 1 8.5 -6.5"></path></g>` : "";
+        ${robot.docked ? garage(true) : `<circle class="halo" r="17"></circle>`}
+        <g transform="rotate(${robot.docked ? dockRot + 90 : 0})"><circle class="disc" r="11"></circle><circle class="lid" r="4.2"></circle><path class="bump" d="M-8.5 -6.5 A11 11 0 0 1 8.5 -6.5"></path></g></g>` : "";
     return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${trailSvg}${dockSvg}${bot}</g></svg>`;
   }
 
@@ -24768,10 +24787,10 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .pwp-bot .disc { fill:var(--card, #1f2937); stroke:var(--mc-clean, #14b8a6); stroke-width:2.2; }
 .pwp-bot .lid { fill:var(--mc-clean, #14b8a6); }
 .pwp-bot .bump { fill:none; stroke:var(--mc-clean, #14b8a6); stroke-width:1.6; stroke-linecap:round; }
-.pwp-bot .dock { fill:var(--line); stroke:var(--muted); stroke-width:1; opacity:.9; }
+.pwp-bot .dock, .pwp-dock .dock { fill:none; stroke:var(--muted); stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+.pwp-bot .gfl, .pwp-dock .gfl { fill:var(--line); opacity:.55; stroke:none; }
 .pwp-path { fill:none; stroke:var(--mc-clean,#14b8a6); stroke-width:2; stroke-linejoin:round; stroke-linecap:round; opacity:.6; }
 .pwp-path.run { opacity:.95; }
-.pwp-dock .dock { fill:var(--line); stroke:var(--muted); stroke-width:1; }
 .pwp-dock .bolt { fill:var(--mc-on,#16a34a); }
 .pwp-bot .halo { fill:var(--mc-clean, #14b8a6); opacity:.18; }
 .pwp-bot.mv .halo { animation:pwpHalo 1.6s ease-in-out infinite; }

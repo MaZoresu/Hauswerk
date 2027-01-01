@@ -3256,6 +3256,8 @@ def test_putzwerk_grundriss(panel):
     assert p.has('.pwp-r[data-k="EG:22"] .pwp-u') and not p.has('.pwp-r[data-k="EG:22"] rect')
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r rect').length") == 5
     assert p.js(f"{EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:22\"] .pwp-u').getAttribute('d').split('Q').length") == 7
+    # Garage: offene Seite zum Anbau (links), der Roboter schaut hinaus
+    assert "rotate(180)" in p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan .pwp-bot g').getAttribute('transform')")
     # Kacheln aus dem Kartenbild: Station rechts am Anbau (wie im Kartenbild), der Anbau wird nicht gekürzt
     pos = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const a = sr.querySelector('.pwp-r[data-k="EG:21"] rect').getBoundingClientRect();
       const d = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect(); return [d.x + d.width / 2 - a.right, d.y + d.height / 2 - a.top, a.height]; }})()""")
