@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.7";
+const VERSION = "2027.1.8";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7432,7 +7432,7 @@ class HauswerkPanel extends HTMLElement {
     const byName = (n) => A.find((r) => [nrm(r.name), nrm(r.robot)].includes(nrm(n)))?.key;
     const lastRun = (ps.runs || [])[(ps.runs || []).length - 1];
     const trail = onMap ? (running ? [...(run.visited || []), live].filter(Boolean) : (lastRun?.names || []).map(byName).filter(Boolean)) : [];
-    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail, mg, shapes: (ps.shapes || {})[cur] || null }) : "";
+    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail, mg, rects: (ps.rects || {})[cur] || null, garage: ps.garage || null }) : "";
     const legend = running ? `<i style="--c:var(--mc-clean,#14b8a6)"></i>gereinigt <i style="--c:var(--muted)"></i>kommt noch`
       : `<i style="--c:var(--mc-on)"></i>sauber <i style="--c:var(--mc-warn)"></i>fällig <i style="--c:var(--mc-err)"></i>überfällig`;
     this._pwPlanOut = plan ? { html: plan, legend, map: cur } : null;
@@ -7463,18 +7463,13 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Grundriss der Karte: Räume als Flächen nach Lage am Roboter – Ampel, beim Saugen Fortschritt, antippen = wählen. */
-  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [], mg = null, shapes = null }) {
-    const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...geo[r.seg]], sh: (shapes || {})[r.seg] || null }));
+  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [], mg = null, rects = null, garage = null }) {
+    // Rechtecke: aus dem Kartenbild angeglichen (Hauptteil jedes Raums), sonst die Angaben des Roboters
+    const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...((rects || {})[r.seg] || geo[r.seg])] }));
     if (!R.length) return "";
-    // Echte Raumformen aus dem Kartenbild: Rechteck = Umriss der Form, keine Angleichung der Rechtecke nötig
-    const useSh = R.some((o) => o.sh?.length);
-    for (const o of R) if (o.sh?.length) {
-      const xs = o.sh.flat().map((q2) => q2[0]), ys = o.sh.flat().map((q2) => q2[1]);
-      o.b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    }
     // Die Rechtecke vom Roboter überlappen sich (Räume sind selten rechteckig): Überlappung jeweils in der Mitte teilen,
     // entlang der Achse mit der kleineren Überschneidung – so entsteht ein sauberer Grundriss ohne Doppelflächen.
-    for (let pass = 0; pass < (useSh ? 0 : 3); pass++) {
+    for (let pass = 0; pass < 3; pass++) {
       for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
         const a2 = R[i].b, b2 = R[j].b;
         const ox = Math.min(a2[2], b2[2]) - Math.max(a2[0], b2[0]), oy = Math.min(a2[3], b2[3]) - Math.max(a2[1], b2[1]);
@@ -7494,15 +7489,19 @@ class HauswerkPanel extends HTMLElement {
     const y0 = Math.min(...R.map((o) => o.b[1])), y1 = Math.max(...R.map((o) => o.b[3]));
     // Lücken schließen: alle Räume wachsen gleichmäßig in kleinen Schritten, bis sie an einen Nachbarn oder den Rand stoßen –
     // so füllen die Räume den Plan ohne Freiflächen.
+    // nur Fugen schließen (Wände, kleine Lücken) – echte Freiflächen (z. B. außen neben dem Anbau) bleiben frei
+    const GROW = rects ? 700 : Infinity;
+    R.forEach((o) => { o.b0 = [...o.b]; });
     const hit = (b, i) => R.some((o, j) => j !== i && Math.min(b[2], o.b[2]) - Math.max(b[0], o.b[0]) > 1 && Math.min(b[3], o.b[3]) - Math.max(b[1], o.b[1]) > 1);
     const step = Math.max(x1 - x0, y1 - y0) / 120;
-    for (let it = 0, moved = !useSh; moved && it < 200; it++) {
+    for (let it = 0, moved = true; moved && it < 200; it++) {
       moved = false;
       R.forEach((o, i) => {
         for (const [k, d, lim] of [[0, -1, x0], [2, 1, x1], [1, -1, y0], [3, 1, y1]]) {
           if (o.b[k] === lim) continue;
           const nb = [...o.b];
-          nb[k] = d < 0 ? Math.max(lim, nb[k] - step) : Math.min(lim, nb[k] + step);
+          nb[k] = d < 0 ? Math.max(lim, o.b0[k] - GROW, nb[k] - step) : Math.min(lim, o.b0[k] + GROW, nb[k] + step);
+          if (nb[k] === o.b[k]) continue;
           if (!hit(nb, i)) { o.b = nb; moved = true; continue; }
           // bis an den Nachbarn heran (bündig, ohne Spalt)
           let edge = nb[k];
@@ -7533,36 +7532,8 @@ class HauswerkPanel extends HTMLElement {
     const box = (b) => ({ x: (b[0] - vx0) * k, y: (vy1 - b[3]) * ky, w: (b[2] - b[0]) * k, h: (b[3] - b[1]) * ky });
     const list = R.map((o) => ({ ...o, q: box(o.b) })).sort((a, b) => b.q.w * b.q.h - a.q.w * a.q.h);
     // Beschriftung in die Mitte des Teils, den kein kleinerer Raum verdeckt
-    // Punkt in der Form (gerade/ungerade Regel über alle Linienzüge)
-    const inSh = (sh, x, y) => {
-      let inside = false;
-      for (const lp of sh) for (let a2 = 0, b2 = lp.length - 1; a2 < lp.length; b2 = a2++) {
-        const [xa, ya] = lp[a2], [xb, yb] = lp[b2];
-        if ((ya > y) !== (yb > y) && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) inside = !inside;
-      }
-      return inside;
-    };
     const free = (i) => {
       const q = list[i].q, pts = [];
-      const sh = list[i].sh;
-      if (sh?.length) {
-        // Beschriftung an den Punkt der Form mit dem meisten Platz (Abstand zum Rand), Breite = freie Strecke dort
-        const [bx0, by0, bx1, by1] = list[i].b;
-        let best = null;
-        for (let a = 1; a < 16; a++) for (let b = 1; b < 16; b++) {
-          const x = bx0 + ((bx1 - bx0) * a) / 16, y = by0 + ((by1 - by0) * b) / 16;
-          if (!inSh(sh, x, y)) continue;
-          let dl = 0, dr = 0, du = 0, dd = 0;
-          const st = Math.max(bx1 - bx0, by1 - by0) / 60;
-          while (inSh(sh, x - dl - st, y) && dl < bx1 - bx0) dl += st;
-          while (inSh(sh, x + dr + st, y) && dr < bx1 - bx0) dr += st;
-          while (inSh(sh, x, y - du - st) && du < by1 - by0) du += st;
-          while (inSh(sh, x, y + dd + st) && dd < by1 - by0) dd += st;
-          const sc = Math.min(dl, dr) * 0.6 + Math.min(du, dd);
-          if (!best || sc > best.sc) best = { sc, x: x + (dr - dl) / 2, y, w: dl + dr, h: du + dd };
-        }
-        if (best) { const [px2, py2] = P([best.x, best.y]); return [px2, py2, best.w * k, best.h * ky]; }
-      }
       for (let a = 1; a < 12; a++) for (let b = 1; b < 12; b++) {
         const px = q.x + (q.w * a) / 12, py = q.y + (q.h * b) / 12;
         if (!list.slice(i + 1).some((o) => px > o.q.x && px < o.q.x + o.q.w && py > o.q.y && py < o.q.y + o.q.h)) pts.push([px, py]);
@@ -7583,14 +7554,11 @@ class HauswerkPanel extends HTMLElement {
       const fs = Math.max(9, Math.min(15, fw / Math.max(4, r.name.length * 0.62)));
       const two = fh > fs * 3.2 && fw > 50;
       const on = sel.has(r.key);
-      const shD = o.sh?.length ? o.sh.map((lp) => lp.map((q2, n) => { const [u, v] = P(q2); return `${n ? "L" : "M"}${u.toFixed(1)} ${v.toFixed(1)}`; }).join(" ") + " Z").join(" ") : "";
       return `<g class="pwp-r ${on ? "sel" : ""} ${now ? "live" : ""}" style="--c:${c}" data-action="pw-room" data-k="${esc(r.key)}" role="button" aria-pressed="${on}" aria-label="${esc(r.name)}">
-        ${shD ? `<path class="pwp-sh" d="${shD}" fill-rule="evenodd" style="fill-opacity:${fill}"></path>`
-          : `<rect x="${(q.x + 1.25).toFixed(1)}" y="${(q.y + 1.25).toFixed(1)}" width="${Math.max(2, q.w - 2.5).toFixed(1)}" height="${Math.max(2, q.h - 2.5).toFixed(1)}" rx="6" style="fill-opacity:${fill}"></rect>`}
+        <rect x="${(q.x + 1.25).toFixed(1)}" y="${(q.y + 1.25).toFixed(1)}" width="${Math.max(2, q.w - 2.5).toFixed(1)}" height="${Math.max(2, q.h - 2.5).toFixed(1)}" rx="6" style="fill-opacity:${fill}"></rect>
         <text x="${cx.toFixed(1)}" y="${(cy - (two ? fs * 0.25 : -fs * 0.35)).toFixed(1)}" font-size="${fs.toFixed(1)}">${esc(r.name)}</text>
         ${two && sub ? `<text class="s" x="${cx.toFixed(1)}" y="${(cy + fs * 1.05).toFixed(1)}" font-size="${(fs * 0.82).toFixed(1)}">${esc(sub)}</text>` : ""}
-        ${on ? (() => { const kx = shD ? cx + Math.min(fw / 2 - 4, 40) : q.x + q.w - 12, ky2 = shD ? cy - fs * 1.6 : q.y + 12;
-          return `<circle cx="${kx.toFixed(1)}" cy="${ky2.toFixed(1)}" r="8" class="ck"></circle><path d="M${(kx - 4).toFixed(1)} ${ky2.toFixed(1)} l3 3 l5 -6" class="ckm"></path>`; })() : ""}</g>`;
+        ${on ? `<circle cx="${(q.x + q.w - 12).toFixed(1)}" cy="${(q.y + 12).toFixed(1)}" r="8" class="ck"></circle><path d="M${(q.x + q.w - 16).toFixed(1)} ${(q.y + 12).toFixed(1)} l3 3 l5 -6" class="ckm"></path>` : ""}</g>`;
     }).join("");
     // Mittelpunkte der Räume (freier Teil) für Fahrspur und Roboter
     const ctr = new Map(list.map((o, i) => { const f = free(i); return [o.r.key, [f[0], f[1] + Math.min(18, o.q.h / 4)]]; }));
@@ -7609,12 +7577,29 @@ class HauswerkPanel extends HTMLElement {
     const realD = real.map((sg) => sg.map((q2, i) => `${i ? "L" : "M"}${q2[0].toFixed(1)} ${q2[1].toFixed(1)}`).join(" ")).join(" ");
     const trailSvg = realD ? `<path class="pwp-path ${running ? "run" : ""}" d="${realD}"></path>`
       : path ? `<path class="pwp-trail ${running ? "run" : ""}" d="${path}"></path>${pts.map((o) => `<circle class="pwp-tp" cx="${o.p[0].toFixed(1)}" cy="${o.p[1].toFixed(1)}" r="2.6"></circle>`).join("")}` : "";
+    // Garage im Schrank: Kasten um die Station, Tür zur Seite des nächsten Raums (offen/zu wie die Garage)
+    let cabSvg = "";
+    if (dockP && garage) {
+      const cw = Math.max(34, 900 * k), ch = Math.max(34, 900 * ky);
+      let best = null;
+      for (const o of list) {
+        const q = o.q, d = [["l", Math.abs(dockP[0] - (q.x + q.w))], ["r", Math.abs(q.x - dockP[0])], ["t", Math.abs(dockP[1] - (q.y + q.h))], ["b", Math.abs(q.y - dockP[1])]];
+        for (const [side, dist] of d) if (!best || dist < best.dist) best = { side, dist };
+      }
+      const x = dockP[0] - cw / 2, y = dockP[1] - ch / 2, sd = best?.side || "l";
+      const door = { l: [x, y, x, y + ch], r: [x + cw, y, x + cw, y + ch], t: [x, y, x + cw, y], b: [x, y + ch, x + cw, y + ch] }[sd];
+      const op = garage.open;
+      const dl = op ? { l: [x, y, x - ch * 0.7, y - ch * 0.25], r: [x + cw, y, x + cw + ch * 0.7, y - ch * 0.25], t: [x, y, x - cw * 0.25, y - cw * 0.7], b: [x, y + ch, x - cw * 0.25, y + ch + cw * 0.7] }[sd] : door;
+      cabSvg = `<g class="pwp-cab ${op ? "open" : ""}" aria-label="Garage ${op ? "offen" : "zu"}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" rx="3"></rect>
+        ${op ? `<line class="gap" x1="${door[0].toFixed(1)}" y1="${door[1].toFixed(1)}" x2="${door[2].toFixed(1)}" y2="${door[3].toFixed(1)}"></line>` : ""}
+        <line class="door" x1="${dl[0].toFixed(1)}" y1="${dl[1].toFixed(1)}" x2="${dl[2].toFixed(1)}" y2="${dl[3].toFixed(1)}"></line></g>`;
+    }
     // Station immer zeigen (auch wenn der Roboter unterwegs ist)
     const dockSvg = dockP && !(robot?.docked) ? `<g class="pwp-dock" transform="translate(${dockP[0].toFixed(1)} ${dockP[1].toFixed(1)})" aria-label="Station"><path class="dock" d="M-11 7 V-7 a5 5 0 0 1 5 -5 h12 a5 5 0 0 1 5 5 V7 Z"></path><path class="bolt" d="M1 -7 L-3 1 H0 L-1 6 L3 -2 H0 Z"></path></g>` : "";
     const bot = rb ? `<g class="pwp-bot ${robot.moving ? "mv" : ""} ${robot.err ? "err" : ""}" transform="translate(${rb[0].toFixed(1)} ${rb[1].toFixed(1)})" aria-label="${robot.docked ? "Station" : "Roboter"}">
         ${robot.docked ? `<path class="dock" d="M-15 9 V-9 a6 6 0 0 1 6 -6 h18 a6 6 0 0 1 6 6 V9 Z"></path>` : `<circle class="halo" r="17"></circle>`}
         <circle class="disc" r="11"></circle><circle class="lid" r="4.2"></circle><path class="bump" d="M-8.5 -6.5 A11 11 0 0 1 8.5 -6.5"></path></g>` : "";
-    return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${trailSvg}${dockSvg}${bot}</g></svg>`;
+    return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${cabSvg}${trailSvg}${dockSvg}${bot}</g></svg>`;
   }
 
   _pwRows(p) {
@@ -24709,6 +24694,10 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .pwp-path { fill:none; stroke:var(--mc-clean,#14b8a6); stroke-width:1.3; stroke-linejoin:round; stroke-linecap:round; opacity:.75; }
 .pwp-path.run { opacity:.95; }
 .pwp-dock .dock { fill:var(--line); stroke:var(--muted); stroke-width:1; }
+.pwp-cab rect { fill:color-mix(in srgb, var(--muted) 12%, transparent); stroke:var(--muted); stroke-width:1.4; }
+.pwp-cab .door { stroke:var(--muted); stroke-width:2.4; stroke-linecap:round; }
+.pwp-cab .gap { stroke:var(--card, #fff); stroke-width:3; }
+.pwp-cab.open .door { stroke:var(--mc-clean,#14b8a6); }
 .pwp-dock .bolt { fill:var(--mc-on,#16a34a); }
 .pwp-bot .halo { fill:var(--mc-clean, #14b8a6); opacity:.18; }
 .pwp-bot.mv .halo { animation:pwpHalo 1.6s ease-in-out infinite; }
@@ -24729,15 +24718,15 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .pwf-g .grow { display:flex; flex-direction:column; min-width:0; } .pwf-g small { color:var(--muted); font-size:12px; }
 .pwf-g .pw-gate { width:34px; flex:none; }
 .pwp-r { cursor:pointer; }
-.pwp-r rect, .pwp-r .pwp-sh { fill:var(--c); stroke:var(--c); stroke-width:1.2; stroke-linejoin:round; transition:fill-opacity .2s; }
-.pwp-r:hover rect, .pwp-r:hover .pwp-sh { stroke-width:2.2; }
+.pwp-r rect { fill:var(--c); stroke:var(--c); stroke-width:1.2; transition:fill-opacity .2s; }
+.pwp-r:hover rect { stroke-width:2.2; }
 .pwp-r text { fill:var(--text, var(--primary-text-color)); text-anchor:middle; font-weight:600; pointer-events:none; }
 .pwp-r text.s { fill:var(--muted); font-weight:400; }
-.pwp-r.sel rect, .pwp-r.sel .pwp-sh { stroke:#7c3aed; stroke-width:3; }
+.pwp-r.sel rect { stroke:#7c3aed; stroke-width:3; }
 .pwp-r .ck { fill:#7c3aed; } .pwp-r .ckm { fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-.pwp-r.live rect, .pwp-r.live .pwp-sh { stroke-width:3; animation:pwpPulse 1.6s ease-in-out infinite; }
+.pwp-r.live rect { stroke-width:3; animation:pwpPulse 1.6s ease-in-out infinite; }
 @keyframes pwpPulse { 50% { stroke-opacity:.3; } }
-@media (prefers-reduced-motion: reduce) { .pwp-r.live rect, .pwp-r.live .pwp-sh { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .pwp-r.live rect { animation:none; } }
 .mc-pw-pv { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
 .mc-pw-lg { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
 .mc-pw-lg i { display:inline-block; width:10px; height:10px; border-radius:3px; background:var(--c); opacity:.7; margin-left:6px; }

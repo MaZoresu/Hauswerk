@@ -1104,7 +1104,7 @@ class Putzwerk:
             "room_now": rs.state if rs is not None and rs.state not in BAD else None, "room_key": self._room_key(rs.state if rs is not None else None), "dock_room": self.settings.get("pw_dock_room"),
             "run": {"rooms": run.get("rooms") or [], "visited": run.get("visited") or [], "src": run.get("src"), "prog": prog, "start": run.get("start"),
                     "repeat": run.get("repeat", 1)} if run else None,
-            "map_img": img, "images": imgs, "due": [r["name"] for r in due], "geo": self._geo(imgs), "mapgeo": self._mapgeo(), "shapes": self._persist.get("shapes") or {},
+            "map_img": img, "images": imgs, "due": [r["name"] for r in due], "geo": self._geo(imgs), "mapgeo": self._mapgeo(), "rects": self._persist.get("rects") or {},
             "auto": {"on": bool(self.settings.get("pw_auto")), "today": self._persist.get("auto_day") == dt_util.now().date().isoformat(),
                      "running": self._auto_run},
         }
@@ -1138,14 +1138,16 @@ class Putzwerk:
         return out
 
     async def _shapes_refresh(self) -> None:
-        """Raumformen aus den Kartenbildern (Farbe je Raum) – nur neu, wenn sich ein Bild geändert hat, höchstens alle 10 Min."""
+        """Rechtecke der Räume aus den Kartenbildern (Farbe je Raum) – nur neu, wenn sich ein Bild geändert hat, höchstens alle 10 Min."""
         now = dt_util.utcnow().timestamp()
         if now - getattr(self, "_shapes_ts", 0.0) < 600:
             return
         self._shapes_ts = now
         geo = self._geo(self._images())
-        src = self._persist.setdefault("shapes_src", {})
-        store = self._persist.setdefault("shapes", {})
+        self._persist.pop("shapes", None)  # frühere Umriss-Daten (2027.1.7)
+        self._persist.pop("shapes_src", None)
+        src = self._persist.setdefault("rects_src", {})
+        store = self._persist.setdefault("rects", {})
         changed = False
         for m, eid in self._geo_images(self._images()).items():
             st = self.hass.states.get(eid)

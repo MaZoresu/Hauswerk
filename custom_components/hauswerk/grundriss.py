@@ -1,9 +1,9 @@
-"""Grundriss aus dem Kartenbild des Saugroboters: echte Raumformen statt Rechtecke.
+"""Grundriss aus dem Kartenbild des Saugroboters: je Raum das Rechteck, das die echte Raumform am besten trifft.
 
 Das Kartenbild (z. B. „Robiboter EG_custom“ der Roborock-Integration) färbt jeden Raum in einer eigenen Farbe und
 liefert Kalibrierpunkte (Roboter-Koordinaten ↔ Bildpunkte). Je Raum wird die Farbe in der Mitte seines Rechtecks
-bestimmt, dann in einem Raster (CELL mm) gezählt, welche Zellen diese Farbe tragen. Die Umrisse der Zellen werden zu
-geschlossenen Linienzügen verbunden – in Roboter-Koordinaten, also passend zu Station und Fahrspur.
+bestimmt, dann in einem Raster (CELL mm) gezählt, welche Zellen diese Farbe tragen. Daraus das Rechteck mit der
+meisten eigenen und der wenigsten fremden Fläche – die Angaben des Roboters (Umriss aller Teile) sind oft zu groß.
 Reine Logik ohne Home Assistant; das Bild kommt als PIL-Bild herein.
 """
 from __future__ import annotations
@@ -43,52 +43,8 @@ def _near(p: tuple, q: tuple) -> bool:
     return abs(p[0] - q[0]) <= TOL and abs(p[1] - q[1]) <= TOL and abs(p[2] - q[2]) <= TOL
 
 
-def loops(cells: set[tuple[int, int]]) -> list[list[tuple[int, int]]]:
-    """Umrisse einer Zellmenge (Spalte, Zeile) als geschlossene Linienzüge in Rasterpunkten, gerade Stücke zusammengefasst."""
-    nxt: dict[tuple[int, int], list[tuple[int, int]]] = {}
-
-    def edge(a: tuple[int, int], b: tuple[int, int]) -> None:
-        nxt.setdefault(a, []).append(b)
-
-    for (i, j) in cells:
-        if (i, j - 1) not in cells:
-            edge((i, j), (i + 1, j))
-        if (i + 1, j) not in cells:
-            edge((i + 1, j), (i + 1, j + 1))
-        if (i, j + 1) not in cells:
-            edge((i + 1, j + 1), (i, j + 1))
-        if (i - 1, j) not in cells:
-            edge((i, j + 1), (i, j))
-    out = []
-    while nxt:
-        start = next(iter(nxt))
-        path = [start]
-        cur = start
-        while True:
-            ends = nxt.get(cur)
-            if not ends:
-                break
-            n = ends.pop()
-            if not ends:
-                del nxt[cur]
-            cur = n
-            if cur == start:
-                break
-            path.append(cur)
-        # gerade Stücke zusammenfassen
-        simp = []
-        for k, p in enumerate(path):
-            a, b = path[k - 1], path[(k + 1) % len(path)]
-            if (a[0] == p[0] == b[0]) or (a[1] == p[1] == b[1]):
-                continue
-            simp.append(p)
-        if len(simp) >= 4:
-            out.append(simp)
-    return out
-
-
-def shapes(img: Any, cal: list[dict[str, Any]], rooms: dict[str, list[float]]) -> dict[str, list[list[list[int]]]]:
-    """Raumformen je Segment: {seg: [[[x, y], …], …]} in Roboter-Koordinaten (mm). img = PIL-Bild."""
+def shapes(img: Any, cal: list[dict[str, Any]], rooms: dict[str, list[float]]) -> dict[str, list[int]]:
+    """Je Segment das Rechteck [x0, y0, x1, y1] (mm, Roboter-Koordinaten), das die Raumform im Kartenbild am besten trifft."""
     tr = affine(cal)
     if tr is None:
         return {}
@@ -105,23 +61,36 @@ def shapes(img: Any, cal: list[dict[str, Any]], rooms: dict[str, list[float]]) -
         return None
 
     step = max(1.0, 1 / max(1e-6, (a * a + d * d) ** 0.5))  # etwa ein Bildpunkt in mm
-    out: dict[str, list[list[list[int]]]] = {}
+    out: dict[str, list[int]] = {}
+    fine: dict[str, set[tuple[int, int]]] = {}
+    # Raumfarben: Anteile je Farbe im Rechteck des Roboters; die Rechtecke überlappen, daher nacheinander vergeben –
+    # zuerst die eindeutigsten Paare (Raum, Farbe), jede Farbe nur einmal
+    hist: dict[str, Counter] = {}
     for seg, (x0, y0, x1, y1) in rooms.items():
-        # Raumfarbe: häufigste Farbe im mittleren Teil des Rechtecks
         cnt: Counter = Counter()
-        mx, my = (x1 - x0) / 4, (y1 - y0) / 4
-        yy = y0 + my
-        while yy <= y1 - my:
-            xx = x0 + mx
-            while xx <= x1 - mx:
+        yy = y0
+        while yy <= y1:
+            xx = x0
+            while xx <= x1:
                 p = at(xx, yy)
-                if p is not None:
+                if p is not None and max(p[:3]) - min(p[:3]) > 12:  # Grau/Weiß/Schwarz = Wände, Hintergrund, Fahrspur
                     cnt[p[:3]] += 1
                 xx += step * 2
             yy += step * 2
-        if not cnt:
+        if cnt:
+            hist[seg] = cnt
+    pairs = sorted(((n / sum(cnt.values()), seg, col) for seg, cnt in hist.items() for col, n in cnt.most_common(4)), reverse=True)
+    color: dict[str, tuple] = {}
+    used: list[tuple] = []
+    for share, seg, col in pairs:
+        if seg in color or share < 0.05 or any(_near(col, u) for u in used):
             continue
-        col = cnt.most_common(1)[0][0]
+        color[seg] = col
+        used.append(col)
+    for seg, (x0, y0, x1, y1) in rooms.items():
+        if seg not in color:
+            continue
+        col = color[seg]
         # Zellen mit dieser Farbe – im Rechteck plus Rand (Räume sind selten rechteckig)
         pad = 4 * CELL
         i0, i1 = int((x0 - pad) // CELL), int((x1 + pad) // CELL)
@@ -141,10 +110,42 @@ def shapes(img: Any, cal: list[dict[str, Any]], rooms: dict[str, list[float]]) -
                     cells.add((i, j))
         # nur das größte zusammenhängende Stück (andere Räume derselben Farbe weiter weg zählen nicht)
         cells = _largest(cells)
-        if len(cells) < 4:
-            continue
-        out[str(seg)] = [[[p[0] * CELL, p[1] * CELL] for p in lp] for lp in loops(cells)]
+        if len(cells) >= 4:
+            fine[str(seg)] = cells
+    # je Raum das Rechteck, das die Form am besten trifft (Fläche des Raums darin minus fremde Fläche)
+    taken = {c: seg for seg, cells in fine.items() for c in cells}
+    for seg, cells in fine.items():
+        r = best_rect(cells, taken, seg)
+        if r:
+            out[seg] = [r[0] * CELL, r[1] * CELL, (r[2] + 1) * CELL, (r[3] + 1) * CELL]
     return out
+
+
+def best_rect(cells: set[tuple[int, int]], taken: dict[tuple[int, int], str], seg: str) -> tuple[int, int, int, int] | None:
+    """Rechteck (i0, j0, i1, j1) mit der größten Summe: +1 je Zelle des Raums, −1 je Zelle eines anderen Raums,
+    −0,4 je leerer Zelle – so bleibt der Hauptteil, Zipfel und Flure fallen weg (2D-Kadane)."""
+    if not cells:
+        return None
+    i0, i1 = min(c[0] for c in cells), max(c[0] for c in cells)
+    j0, j1 = min(c[1] for c in cells), max(c[1] for c in cells)
+    W, H = i1 - i0 + 1, j1 - j0 + 1
+    w = [[(1.0 if (i0 + x, j0 + y) in cells else -1.0 if taken.get((i0 + x, j0 + y), seg) != seg else -0.4) for x in range(W)] for y in range(H)]
+    best, res = float("-inf"), None
+    for top in range(H):
+        col = [0.0] * W
+        for bot in range(top, H):
+            row = w[bot]
+            for x in range(W):
+                col[x] += row[x]
+            cur, start = 0.0, 0
+            for x in range(W):
+                if cur <= 0:
+                    cur, start = col[x], x
+                else:
+                    cur += col[x]
+                if cur > best:
+                    best, res = cur, (i0 + start, j0 + top, i0 + x, j0 + bot)
+    return res
 
 
 def _largest(cells: set[tuple[int, int]]) -> set[tuple[int, int]]:
