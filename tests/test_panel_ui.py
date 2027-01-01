@@ -3026,7 +3026,8 @@ def test_putzwerk_seite_und_einstellungen(panel):
     p.view("vacrobot")
     p.wait()
     page = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
-    for w in ("In der Station", "Akku 100 %", "Garage offen", "Saugstärke", "Wisch-Intensität", "Verbrauchsmaterial", "fällig"):
+    # „Roboter“ steht jetzt mit auf „Grundriss“: gezeichneter Roboter mit Werten (Akku, Bürsten, Filter …)
+    for w in ("In der Station", "Akku", "100 %", "Garage offen", "Saugstärke", "Wisch-Intensität", "Hauptbürste", "fällig", "Grundriss"):
         assert w in page, (w, page)
     assert "Karte" not in p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-r').innerText")
     # Wisch-Einstellung geht über Putzwerk (damit der Zustandssprung danach nicht als Start zählt)
@@ -3039,7 +3040,7 @@ def test_putzwerk_seite_und_einstellungen(panel):
     p.click('.mc-hh [data-action="pw-cmd"][data-v="start"]')
     p.wait(200)
     assert any(m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "start" for m in p.sent())
-    p.click('.mc-pw-g [data-action="pw-cmd"][data-v="garage_close"]')
+    p.click('.pwf-g [data-action="pw-cmd"][data-v="garage_close"]')
     p.wait(200)
     assert any(m["type"] == "hauswerk/putzwerk/cmd" and m["action"] == "garage_close" for m in p.sent())
     p.click('[data-action="pw-cmd"][data-v="fan"][data-fan="turbo"]')
@@ -3241,7 +3242,9 @@ def test_putzwerk_grundriss(panel):
     p.view("vacuum")
     p.wait()
     # Handy: Grundriss in der Raum-Karte über den Kacheln, keine eigene Karte mit dem Kartenbild
-    assert p.has('.mc-pw-rooms .mc-pw-plan') and p.has('.mc-pw-rooms .mc-pw-grid') and not p.has('.mc-pw-map')
+    assert p.has('.mc-pw-rooms .mc-pw-plan') and p.has('.mc-pw-rooms .mc-pw-grid')
+    # Roboter bzw. Station auf der Karte, letzte Fahrt als Linie
+    assert p.has('.mc-pw-plan .pwp-bot') and p.has('.mc-pw-plan .pwp-trail')
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r').length") == 6
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
     assert "Wohnzimmer" in txt and "Küche Anbau" in txt and "fällig" in txt, txt

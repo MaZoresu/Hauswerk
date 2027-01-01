@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.3 – 1. Januar 2027
+
+**Putzwerk: Grundriss mit Roboter auf einer Seite**
+- „Räume“ und „Roboter“ sind jetzt eine Seite „Grundriss“: links der Grundriss, rechts der gezeichnete Roboter.
+- Auf dem Grundriss: der Roboter im Raum, in dem er gerade saugt – bzw. seine Station in dem Raum, den er in der Station meldet – und die letzte Fahrt als gestrichelte Linie durch die Räume (beim Saugen: die schon gereinigten, die Linie läuft).
+- Der Roboter im Hauswerk-Stil mit Werten an Linien: Akku, Haupt- und Seitenbürste, Filter, Sensoren, Mopp und Wassertank. Fällige Teile rot, antippen führt zur Wartung. Darunter Saugstärke, Wisch-Einstellungen und die Garage.
+- Räume wählen wie bisher durch Antippen auf dem Grundriss, „Fällige wählen“ und „Reinigen“ darunter. Auf dem Tablet ohne die Raum-Kacheln (der Grundriss zeigt alles), am Handy und am Computer stehen sie weiter darunter.
+
 ## 2027.1.2 – 1. Januar 2027
 
 - Kraftwerk › Berichte › Jahr: in den ersten zwei Januarwochen die abgeschlossene Jahresbilanz des Vorjahres (Solar, Verbrauch, autark, Vorteil) statt eines fast leeren neuen Jahres.

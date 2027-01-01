@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.2";
+const VERSION = "2027.1.3";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -562,8 +562,8 @@ const WW_VIEWS = [
   { id: "secset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
 const PW_VIEWS = [
-  { id: "vacuum", slug: "saugroboter", name: "Räume", icon: "mdi:floor-plan" },
-  { id: "vacrobot", slug: "roboter", name: "Roboter", icon: "mdi:robot-vacuum" },
+  { id: "vacuum", slug: "saugroboter", name: "Grundriss", icon: "mdi:floor-plan" },
+  { id: "vacrobot", slug: "roboter", name: "Roboter", icon: "mdi:robot-vacuum", hidden: true },  // jetzt auf „Grundriss“
   { id: "vachist", slug: "verlauf", name: "Verlauf", icon: "mdi:chart-timeline-variant" },
   { id: "vacset", slug: "einstellungen", name: "Einstellungen", icon: "mdi:tune-variant", hidden: true },
 ];
@@ -7312,10 +7312,21 @@ class HauswerkPanel extends HTMLElement {
     const sels = (ps.selects || []).filter((x) => x.key !== "map").map((x) => { const cur = this._hass.states[x.entity]?.state ?? x.state; const opts = this._hass.states[x.entity]?.attributes?.options || x.options || [];
       return `<label class="field"><span>${esc(x.label)}</span><select data-pw-select="${esc(x.entity)}">${opts.map((o) => `<option value="${esc(o)}" ${o === cur ? "selected" : ""}>${esc(({ standard: "Standard", deep: "gründlich", deep_plus: "sehr gründlich", fast: "schnell", custom: "eigen", off: "aus", mild: "sanft", moderate: "mittel", intense: "stark", low: "wenig", medium: "mittel", high: "viel" })[o] || o)}</option>`).join("")}</select></label>`; }).join("");
     const att = [ps.mop != null ? `Mopp ${ps.mop ? "dran" : "ab"}` : "", ps.water_box != null ? `Wassertank ${ps.water_box ? "drin" : "fehlt"}` : ""].filter(Boolean).join(" · ");
+    void att;
+    // Roboter im Hauswerk-Stil: gezeichnet in der Mitte, Werte an Linien (Akku, Bürsten, Filter, Mopp …), darunter Bedienung und Garage
+    const tileV = (label, val, sub, tone, act = "") => `<div class="pwf-t ${tone || ""}" ${act}><small>${esc(label)}</small><b>${esc(val)}</b>${sub ? `<em>${esc(sub)}</em>` : ""}</div>`;
+    const cons2 = (ps.consumables || []).map((c) => tileV(c.label, c.hours <= 0 ? "fällig" : `${fmt(c.hours, 0)} Std.`, `${fmt(c.pct, 0)} %`, c.hours <= 0 ? "err" : c.pct < 15 ? "warn" : "", c.hours <= 0 ? 'role="button" data-action="tab" data-tab="maint"' : ""));
+    const batT = tileV("Akku", v.bat != null ? `${fmt(v.bat, 0)} %` : "–", v.state === "docked" ? ((v.bat ?? 100) < 100 ? "lädt" : "voll") : v.status || "", (v.bat ?? 100) < 20 ? "err" : "");
+    const mopT = ps.mop != null || ps.water_box != null ? tileV(ps.mop != null ? "Mopp" : "Wassertank", ps.mop != null ? (ps.mop ? "dran" : "ab") : ps.water_box ? "drin" : "fehlt",
+      ps.mop != null && ps.water_box != null ? `Wassertank ${ps.water_box ? "drin" : "fehlt"}` : "", ps.water_box === false || ps.water_short ? "warn" : "") : "";
+    const ts = [batT, ...cons2, mopT].filter(Boolean);
+    const half = Math.ceil(ts.length / 2);
+    const gateRow = g ? `<div class="pwf-g ${gOpen ? "" : "ok"}"><span class="pw-gate">${this._gateSvg({ state: ((x) => x === "on" ? "open" : x === "off" ? "closed" : x)(this._hass.states[g.entity]?.state ?? g.state) || (gOpen ? "open" : "closed"), pos: this._hass.states[g.entity]?.attributes?.current_position })}</span>
+      <span class="grow"><b>${esc(g.name)} ${gOpen ? "offen" : "zu"}</b><small>${esc(this._hass.states[g.entity]?.state === "opening" ? "öffnet gerade" : this._hass.states[g.entity]?.state === "closing" ? "schließt gerade" : g.auto ? "öffnet vor dem Start, schließt danach" : "nur von Hand")}</small></span>
+      ${gOpen ? chip("mdi:arrow-down", "Schließen", "", `data-action="pw-cmd" data-v="garage_close" ${v.state !== "docked" && moving ? "disabled" : ""}`) : chip("mdi:arrow-up", "Öffnen", "", `data-action="pw-cmd" data-v="garage_open"`)}</div>` : "";
     const robot = `<section class="card mc-card mc-pw-r"><div class="mc-ch"><span>${esc(ps.name)}</span><small>${esc(v.status || S[0])}</small></div>
-      <div class="mc-pw-bat">${this._pwArt(err.length ? "error" : v.state, S[1], { mop: !!ps.mop, charging: v.state === "docked" && (v.bat ?? 100) < 100 })}
-        <span class="grow"><b>${v.bat != null ? `${fmt(v.bat, 0)} %` : "–"}</b><i class="mc-pw-bar"><i style="width:${v.bat ?? 0}%;background:${(v.bat ?? 100) < 20 ? "var(--mc-err)" : "var(--mc-on)"}"></i></i><small>${esc(att)}</small></span></div>
-      ${fans}${sels}</section>`;
+      <div class="pwf"><div class="pwf-c l">${ts.slice(0, half).join("")}</div><div class="pwf-art">${this._pwArt(err.length ? "error" : v.state, S[1], { mop: !!ps.mop, charging: v.state === "docked" && (v.bat ?? 100) < 100 })}</div><div class="pwf-c r">${ts.slice(half).join("")}</div></div>
+      ${fans}${sels}${gateRow}</section>`;
     const garage = g ? `<section class="card mc-card mc-ww-c mc-pw-g"><div class="mc-ch"><span>Garage</span><small>${g.auto ? g.close_out ? "öffnet zum Aus- und Einfahren, sonst zu" : "öffnet vor dem Start · schließt nach der Rückkehr" : "nur von Hand"}</small></div>
       <div class="mc-ww-li mc-pw-gl ${gOpen ? "" : "ok"}"><span class="pw-gate">${this._gateSvg({ state: ((x) => x === "on" ? "open" : x === "off" ? "closed" : x)(this._hass.states[g.entity]?.state ?? g.state) || (gOpen ? "open" : "closed"), pos: this._hass.states[g.entity]?.attributes?.current_position })}</span><span><b>${esc(g.name)} ${gOpen ? "offen" : "zu"}</b><small>${esc(this._hass.states[g.entity]?.state === "opening" ? "öffnet gerade" : this._hass.states[g.entity]?.state === "closing" ? "schließt gerade" : "")}</small></span>
         ${gOpen ? chip("mdi:arrow-down", "Schließen", "", `data-action="pw-cmd" data-v="garage_close" ${v.state !== "docked" && moving ? "disabled" : ""}`) : chip("mdi:arrow-up", "Öffnen", "", `data-action="pw-cmd" data-v="garage_open"`)}</div></section>` : "";
@@ -7342,7 +7353,7 @@ class HauswerkPanel extends HTMLElement {
     const img = ps.map_img ? this._hass.states[ps.map_img] : null;
     const pic = img?.attributes?.entity_picture;
     const wide = T || (this.clientWidth || window.innerWidth) >= 900;
-    const roomsC = this._pwRooms(ps, v, rnow, wide ? null : (pic ? ps.map_img : ""));
+    const roomsC = this._pwRooms(ps, v, rnow, pic ? ps.map_img : "");
     const PL = wide ? this._pwPlanOut : null;
     const here = rnow && !["unknown", "unavailable"].includes(rnow) ? ` · 📍 ${esc(rnow)}` : "";
     const mapC = !wide && this._pwPlanOut ? "" : PL ? `<section class="card mc-card mc-pw-map"><div class="mc-ch"><span>Karte</span><small>${esc(PL.map || "")}${PL.map === ps.active_map ? here : ""}${pic ? ` · <button class="link tiny" data-action="more-info" data-entity="${esc(ps.map_img)}">Kartenbild</button>` : ""}</small></div>
@@ -7353,7 +7364,9 @@ class HauswerkPanel extends HTMLElement {
     const evs = [...(ps.events || [])].reverse().slice(0, 30).map((e) => ({ ...e, ic: "mdi:robot-vacuum", c: "var(--mc-clean)" }));
     const evC = evs.length ? `<section class="card mc-card"><div class="mc-ch"><span>Zuletzt</span></div>${this._tl(evs, hm, 6)}</section>` : "";
     // Bereiche wie bei Heizwerk: Räume (Räume, Karte) · Roboter (Bedienung, Garage, Verbrauchsmaterial) · Verlauf (Woche, Fahrten)
-    const parts = { rooms: [[roomsC], [mapC]], robot: [[robot], [garage, cons]], hist: [[weekC], [hist, evC]] }[part] || [[roomsC], [mapC]];
+    void garage; void cons; void mapC;
+    // Grundriss: Räume und Roboter auf einer Seite (früher „Räume“ und „Roboter“ getrennt)
+    const parts = { rooms: [[roomsC], [robot]], robot: [[roomsC], [robot]], hist: [[weekC], [hist, evC]] }[part] || [[roomsC], [robot]];
     if (wide) {
       return `<div class="mc-page ${T ? "mc-pw-wall" : ""}">${head}<div class="mc-ww3 mc-cols mc-pw2">${parts.map((c) => `<div class="mc-col">${c.filter(Boolean).join("")}</div>`).join("")}</div></div>`;
     }
@@ -7391,7 +7404,15 @@ class HauswerkPanel extends HTMLElement {
       <em>alle ${fmt(r.days, r.days % 1 ? 1 : 0)} ${r.days === 1 ? "Tag" : "Tage"}</em></button>`;
     const geo = (ps.geo || {})[cur] && A.some((r) => ps.geo[cur][r.seg]) ? ps.geo[cur] : null;
     const running = !!(ps.run && v.state === "cleaning" && (run.rooms || []).length);
-    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago }) : "";
+    // Roboter auf der Karte: beim Saugen im aktuellen Raum, sonst an der Station (der Raum, den er in der Station meldet)
+    const onMap = cur === ps.active_map;
+    const atKey = onMap ? (live || liveRoom?.key || null) : null;
+    const robot = atKey ? { key: atKey, docked: ["docked", "idle"].includes(v.state), moving: ["cleaning", "returning"].includes(v.state), err: v.state === "error" } : null;
+    // Fahrspur: beim Saugen die schon gereinigten Räume, sonst die letzte Fahrt – in der Reihenfolge der Räume
+    const byName = (n) => A.find((r) => [nrm(r.name), nrm(r.robot)].includes(nrm(n)))?.key;
+    const lastRun = (ps.runs || [])[(ps.runs || []).length - 1];
+    const trail = onMap ? (running ? [...(run.visited || []), live].filter(Boolean) : (lastRun?.names || []).map(byName).filter(Boolean)) : [];
+    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail }) : "";
     const legend = running ? `<i style="--c:var(--mc-clean,#14b8a6)"></i>gereinigt <i style="--c:var(--muted)"></i>kommt noch`
       : `<i style="--c:var(--mc-on)"></i>sauber <i style="--c:var(--mc-warn)"></i>fällig <i style="--c:var(--mc-err)"></i>überfällig`;
     this._pwPlanOut = plan ? { html: plan, legend, map: cur } : null;
@@ -7407,13 +7428,21 @@ class HauswerkPanel extends HTMLElement {
         <button class="mc-chip on" data-action="pw-clean" ${other && busy ? "disabled" : ""}><ha-icon icon="mdi:play"></ha-icon><span>Reinigen</span></button></div>`
       : due.length && !live ? `<div class="mc-pw-bar2"><span class="muted">Tippe Räume an, die gereinigt werden sollen</span><button class="mc-chip" data-action="pw-room-due"><ha-icon icon="mdi:check-all"></ha-icon><span>Fällige wählen</span></button></div>` : "";
     const tabs = maps.length > 1 ? `<div class="segs small mc-pw-maps">${maps.map((m) => `<button class="seg ${m === cur ? "on" : ""}" data-action="pw-map" data-m="${esc(m)}">${esc(m)}${m === ps.active_map ? " ●" : ""}</button>`).join("")}</div>` : "";
+    if (plan) {
+      // Grundriss statt Raum-Kacheln: Räume antippen = wählen; Roboter, Station und letzte Fahrt auf der Karte
+      const lastTxt = !running && trail.length && lastRun ? `Linie: letzte Fahrt ${new Date(lastRun.t * 1000).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}` : running ? "Linie: bisher gereinigt" : "";
+      return `<section class="card mc-card mc-pw-rooms mc-pw-map"><div class="mc-ch"><span>Grundriss</span><small>${A.length} ${A.length === 1 ? "Raum" : "Räume"}${maps.length > 1 ? ` · ${esc(cur)}` : ""}${inline ? ` · <button class="link tiny" data-action="more-info" data-entity="${esc(inline)}">Kartenbild</button>` : ""}</small></div>
+        ${tabs}<div class="mc-pw-lead">${lead}</div>${plan}<div class="mc-pw-pv"><span class="mc-pw-lg">${legend}${robot ? ` <i class="pw-rb"></i>${robot.docked ? "Station" : "Roboter"}` : ""}</span>${lastTxt ? `<small class="muted">${esc(lastTxt)}</small>` : ""}</div>
+        ${this._tablet ? "" : `<div class="mc-pw-grid">${A.map(tile).join("")}</div>`}${bar}
+        ${other && busy && sel.size ? `<p class="muted small">Die Karte lässt sich nur wechseln, wenn der Roboter in der Station steht.</p>` : ""}</section>`;
+    }
     return `<section class="card mc-card mc-pw-rooms"><div class="mc-ch"><span>Räume</span><small>${A.length} ${A.length === 1 ? "Raum" : "Räume"}${maps.length > 1 ? ` · Karte ${esc(cur)}` : ""}</small></div>
       ${tabs}<div class="mc-pw-lead">${lead}</div>${inline != null && plan ? `${plan}<div class="mc-pw-pv"><span class="mc-pw-lg">${legend}</span>${inline ? `<button class="link tiny" data-action="more-info" data-entity="${esc(inline)}">Kartenbild</button>` : ""}</div>` : ""}<div class="mc-pw-grid">${A.map(tile).join("")}</div>${bar}
       ${other && busy && sel.size ? `<p class="muted small">Die Karte lässt sich nur wechseln, wenn der Roboter in der Station steht.</p>` : ""}</section>`;
   }
 
   /** Grundriss der Karte: Räume als Flächen nach Lage am Roboter – Ampel, beim Saugen Fortschritt, antippen = wählen. */
-  _pwPlan(A, geo, { sel, live, run, running, ago }) {
+  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [] }) {
     const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...geo[r.seg]] }));
     if (!R.length) return "";
     // Die Rechtecke vom Roboter überlappen sich (Räume sind selten rechteckig): Überlappung jeweils in der Mitte teilen,
@@ -7497,7 +7526,20 @@ class HauswerkPanel extends HTMLElement {
         ${two && sub ? `<text class="s" x="${cx.toFixed(1)}" y="${(cy + fs * 1.05).toFixed(1)}" font-size="${(fs * 0.82).toFixed(1)}">${esc(sub)}</text>` : ""}
         ${on ? `<circle cx="${(q.x + q.w - 12).toFixed(1)}" cy="${(q.y + 12).toFixed(1)}" r="8" class="ck"></circle><path d="M${(q.x + q.w - 16).toFixed(1)} ${(q.y + 12).toFixed(1)} l3 3 l5 -6" class="ckm"></path>` : ""}</g>`;
     }).join("");
-    return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}</svg>`;
+    // Mittelpunkte der Räume (freier Teil) für Fahrspur und Roboter
+    const ctr = new Map(list.map((o, i) => { const f = free(i); return [o.r.key, [f[0], f[1] + Math.min(18, o.q.h / 4)]]; }));
+    const pts = [];
+    for (const k2 of trail) if (ctr.has(k2) && pts[pts.length - 1]?.k !== k2) pts.push({ k: k2, p: ctr.get(k2) });
+    const rb = robot && ctr.has(robot.key) ? ctr.get(robot.key) : null;
+    if (rb && robot.docked && pts.length && pts[pts.length - 1].k !== robot.key) pts.push({ k: robot.key, p: rb });  // zurück zur Station
+    if (rb && robot.docked && pts.length && pts[0].k !== robot.key) pts.unshift({ k: robot.key, p: rb });
+    // weiche Linie durch die Räume
+    const path = pts.length > 1 ? pts.map((o, i) => (i ? `L${o.p[0].toFixed(1)} ${o.p[1].toFixed(1)}` : `M${o.p[0].toFixed(1)} ${o.p[1].toFixed(1)}`)).join(" ") : "";
+    const trailSvg = path ? `<path class="pwp-trail ${running ? "run" : ""}" d="${path}"></path>${pts.map((o) => `<circle class="pwp-tp" cx="${o.p[0].toFixed(1)}" cy="${o.p[1].toFixed(1)}" r="2.6"></circle>`).join("")}` : "";
+    const bot = rb ? `<g class="pwp-bot ${robot.moving ? "mv" : ""} ${robot.err ? "err" : ""}" transform="translate(${rb[0].toFixed(1)} ${rb[1].toFixed(1)})" aria-label="${robot.docked ? "Station" : "Roboter"}">
+        ${robot.docked ? `<path class="dock" d="M-15 9 V-9 a6 6 0 0 1 6 -6 h18 a6 6 0 0 1 6 6 V9 Z"></path>` : `<circle class="halo" r="17"></circle>`}
+        <circle class="disc" r="11"></circle><circle class="lid" r="4.2"></circle><path class="bump" d="M-8.5 -6.5 A11 11 0 0 1 8.5 -6.5"></path></g>` : "";
+    return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${trailSvg}${bot}</g></svg>`;
   }
 
   _pwRows(p) {
@@ -12044,7 +12086,7 @@ class HauswerkPanel extends HTMLElement {
   _pwNavHtml() {
     const ps = this._status?.putzwerk || {};
     const due = (ps.due || []).length, st = this._hass?.states?.[ps.entity]?.state;
-    const badge = (id) => (id === "vacuum" && due ? `<em class="warn">${due} fällig</em>` : id === "vacrobot" && st === "cleaning" ? `<em class="ok">saugt</em>`
+    const badge = (id) => (id === "vacuum" && due ? `<em class="warn">${due} fällig</em>` : id === "vacuum" && st === "cleaning" ? `<em class="ok">saugt</em>` : id === "vacrobot" && st === "cleaning" ? `<em class="ok">saugt</em>`
       : id === "vacrobot" && (ps.consumables || []).some((c) => c.hours <= 0) ? `<em class="warn">Wartung</em>` : "");
     return `<nav class="heatnav">${PW_VIEWS.filter((v) => !v.hidden).map((v) => `<button class="hnav ${this._tab === v.id ? "on" : ""}" data-action="tab" data-tab="${v.id}"><ha-icon icon="${v.icon}"></ha-icon><span>${v.name}</span>${badge(v.id)}</button>`).join("")}</nav>`;
   }
@@ -24540,6 +24582,32 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .mc-ww-sub.mc-pl .mc-ch { margin-top:2px; }
 .mc-note.warn { color:var(--mc-warn); }
 .mc-pw-plan { display:block; width:100%; height:auto; margin:6px 0 4px; user-select:none; -webkit-tap-highlight-color:transparent; }
+.pwp-trail { fill:none; stroke:var(--mc-clean, #14b8a6); stroke-width:2.4; stroke-dasharray:5 5; stroke-linecap:round; stroke-linejoin:round; opacity:.85; }
+.pwp-trail.run { animation:pwpDash 1.2s linear infinite; }
+@keyframes pwpDash { to { stroke-dashoffset:-20; } }
+.pwp-tp { fill:var(--mc-clean, #14b8a6); }
+.pwp-bot .disc { fill:var(--card, #1f2937); stroke:var(--mc-clean, #14b8a6); stroke-width:2.2; }
+.pwp-bot .lid { fill:var(--mc-clean, #14b8a6); }
+.pwp-bot .bump { fill:none; stroke:var(--mc-clean, #14b8a6); stroke-width:1.6; stroke-linecap:round; }
+.pwp-bot .dock { fill:var(--line); stroke:var(--muted); stroke-width:1; opacity:.9; }
+.pwp-bot .halo { fill:var(--mc-clean, #14b8a6); opacity:.18; }
+.pwp-bot.mv .halo { animation:pwpHalo 1.6s ease-in-out infinite; }
+@keyframes pwpHalo { 50% { opacity:.05; } }
+.pwp-bot.err .disc, .pwp-bot.err .bump { stroke:var(--mc-err); } .pwp-bot.err .lid { fill:var(--mc-err); }
+@media (prefers-reduced-motion: reduce) { .pwp-trail.run, .pwp-bot.mv .halo { animation:none; } }
+.mc-pw-lg .pw-rb { display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid var(--mc-clean, #14b8a6); margin:0 3px 0 8px; vertical-align:-1px; }
+.pwf { display:grid; grid-template-columns:minmax(0,1fr) minmax(110px,1.1fr) minmax(0,1fr); align-items:center; gap:8px; margin:4px 0 10px; }
+.pwf-c { display:flex; flex-direction:column; gap:8px; }
+.pwf-art { display:flex; justify-content:center; } .pwf-art .pw-art { width:100%; max-width:200px; } .pwf-art .pw-art svg { width:100%; height:auto; }
+.pwf-t { position:relative; background:var(--line); border-radius:10px; padding:6px 9px; display:flex; flex-direction:column; min-width:0; }
+.pwf-t small { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pwf-t b { font-size:15px; font-weight:700; white-space:nowrap; } .pwf-t em { font-style:normal; font-size:11px; color:var(--muted); }
+.pwf-t.err b { color:var(--mc-err); } .pwf-t.warn b { color:var(--mc-warn); } .pwf-t[role=button] { cursor:pointer; }
+.pwf-c.l .pwf-t::after, .pwf-c.r .pwf-t::after { content:""; position:absolute; top:50%; width:14px; border-top:1px solid color-mix(in srgb, var(--muted) 60%, transparent); }
+.pwf-c.l .pwf-t::after { left:100%; } .pwf-c.r .pwf-t::after { right:100%; }
+.pwf-g { display:flex; align-items:center; gap:10px; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
+.pwf-g .grow { display:flex; flex-direction:column; min-width:0; } .pwf-g small { color:var(--muted); font-size:12px; }
+.pwf-g .pw-gate { width:34px; flex:none; }
 .pwp-r { cursor:pointer; }
 .pwp-r rect { fill:var(--c); stroke:var(--c); stroke-width:1.2; transition:fill-opacity .2s; }
 .pwp-r:hover rect { stroke-width:2.2; }
