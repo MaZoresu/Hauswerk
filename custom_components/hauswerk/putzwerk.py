@@ -195,6 +195,8 @@ class Putzwerk:
         stored = stored or {}
         self.settings.update({k: v for k, v in (stored.get("settings") or {}).items() if k in PW_KEYS})
         self._persist = stored.get("persist") or {}
+        for k in ("shapes", "shapes_src", "rects", "rects_src"):  # Kartenbild-Auswertung von 2027.1.7/1.8 – andere Bedeutung
+            self._persist.pop(k, None)
         run = self._persist.get("run")
         self._run = run if isinstance(run, dict) and run.get("start") else None
         self._first = first
@@ -880,6 +882,7 @@ class Putzwerk:
             self._persist.pop("run", None)
         self._visit()
         self._map_sync()
+        self.hass.async_create_task(self._shapes_refresh())
         await self.async_evaluate()
 
     async def async_evaluate(self) -> None:
@@ -1103,7 +1106,7 @@ class Putzwerk:
             "room_now": rs.state if rs is not None and rs.state not in BAD else None, "room_key": self._room_key(rs.state if rs is not None else None), "dock_room": self.settings.get("pw_dock_room"),
             "run": {"rooms": run.get("rooms") or [], "visited": run.get("visited") or [], "src": run.get("src"), "prog": prog, "start": run.get("start"),
                     "repeat": run.get("repeat", 1)} if run else None,
-            "map_img": img, "images": imgs, "due": [r["name"] for r in due], "geo": self._geo(imgs), "mapgeo": self._mapgeo(),
+            "map_img": img, "images": imgs, "due": [r["name"] for r in due], "geo": self._geo(imgs), "mapgeo": self._mapgeo(), "tiles": self._persist.get("tiles") or {},
             "auto": {"on": bool(self.settings.get("pw_auto")), "today": self._persist.get("auto_day") == dt_util.now().date().isoformat(),
                      "running": self._auto_run},
         }
@@ -1120,6 +1123,73 @@ class Putzwerk:
             if live.get("path"):
                 o["path"], o["live"] = live["path"], True
         return out
+
+    def _geo_images(self, imgs: list[str]) -> dict[str, str]:
+        """Je Karte das Kartenbild mit Raumangaben (z. B. „Robiboter EG_custom“)."""
+        out: dict[str, str] = {}
+        extra = [st.entity_id for st in self.hass.states.async_all("image") if isinstance(st.attributes.get("rooms"), dict)]
+        pool = list(dict.fromkeys([f"{e}_custom" for e in imgs] + extra + imgs))
+        for m in self._persist.get("maps") or []:
+            n = _norm(m["name"])
+            cand = [e for e in pool if n and (_norm(e).endswith(n + "custom") or _norm(e).endswith(n))]
+            for e in sorted(cand, key=lambda x: not x.endswith("_custom")):
+                st = self.hass.states.get(e)
+                if st is not None and isinstance(st.attributes.get("rooms"), dict) and st.attributes.get("rooms"):
+                    out[m["name"]] = e
+                    break
+        return out
+
+    async def _shapes_refresh(self) -> None:
+        """Kacheln der Räume (Rechteck um die echte Fläche) aus den Kartenbildern (Farbe je Raum) – nur neu, wenn sich ein Bild geändert hat, höchstens alle 10 Min."""
+        now = dt_util.utcnow().timestamp()
+        if now - getattr(self, "_shapes_ts", 0.0) < 600:
+            return
+        self._shapes_ts = now
+        geo = self._geo(self._images())
+        src = self._persist.setdefault("tiles_src", {})
+        store = self._persist.setdefault("tiles", {})
+        changed = False
+        for m, eid in self._geo_images(self._images()).items():
+            st = self.hass.states.get(eid)
+            cal = st.attributes.get("calibration_points") if st is not None else None
+            if not cal or m not in geo:
+                continue
+            stamp = f"{st.last_changed.isoformat()}|{sorted(geo[m].items())}"
+            if src.get(m) == stamp and m in store:
+                continue
+            data = await self._image_bytes(eid)
+            if not data:
+                continue
+            try:
+                res = await self.hass.async_add_executor_job(self._shapes_calc, data, cal, geo[m])
+            except Exception:  # noqa: BLE001
+                _LOGGER.debug("Raumformen aus %s nicht lesbar", eid, exc_info=True)
+                continue
+            if res:
+                store[m], src[m] = res, stamp
+                changed = True
+        if changed:
+            self._save()
+            self.haus.status_dirty("putzwerk")
+
+    @staticmethod
+    def _shapes_calc(data: bytes, cal: list, rooms: dict) -> dict:
+        from io import BytesIO  # noqa: PLC0415
+        from PIL import Image  # noqa: PLC0415
+        from . import grundriss  # noqa: PLC0415
+        with Image.open(BytesIO(data)) as im:
+            return grundriss.shapes(im, cal, rooms)
+
+    async def _image_bytes(self, eid: str) -> bytes | None:
+        try:
+            comp = self.hass.data.get("image")
+            ent = comp.get_entity(eid) if comp is not None and hasattr(comp, "get_entity") else None
+            if ent is None:
+                return None
+            return await ent.async_image()
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Kartenbild %s nicht lesbar", eid, exc_info=True)
+            return None
 
     def _geo(self, imgs: list[str]) -> dict[str, dict[str, list[float]]]:
         """Lage der Räume je Karte (Rechteck in Roboter-Koordinaten) – aus den Kartenbildern mit Raumangaben

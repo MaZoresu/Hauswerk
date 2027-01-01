@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.10";
+const VERSION = "2027.1.11";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7432,7 +7432,7 @@ class HauswerkPanel extends HTMLElement {
     const byName = (n) => A.find((r) => [nrm(r.name), nrm(r.robot)].includes(nrm(n)))?.key;
     const lastRun = (ps.runs || [])[(ps.runs || []).length - 1];
     const trail = onMap ? (running ? [...(run.visited || []), live].filter(Boolean) : (lastRun?.names || []).map(byName).filter(Boolean)) : [];
-    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail, mg }) : "";
+    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail, mg, tiles: (ps.tiles || {})[cur] || null }) : "";
     const legend = running ? `<i style="--c:var(--mc-clean,#14b8a6)"></i>gereinigt <i style="--c:var(--muted)"></i>kommt noch`
       : `<i style="--c:var(--mc-on)"></i>sauber <i style="--c:var(--mc-warn)"></i>fällig <i style="--c:var(--mc-err)"></i>überfällig`;
     this._pwPlanOut = plan ? { html: plan, legend, map: cur } : null;
@@ -7463,8 +7463,11 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Grundriss der Karte: Räume als Flächen nach Lage am Roboter – Ampel, beim Saugen Fortschritt, antippen = wählen. */
-  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [], mg = null }) {
-    const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...geo[r.seg]] }));
+  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [], mg = null, tiles = null }) {
+    // Kacheln: Rechteck um die echte Fläche jedes Raums aus dem Kartenbild (Lage und Größe wie im Grundriss); sonst die
+    // Angaben des Roboters, deren Lücken aufgefüllt werden
+    const useT = !!tiles && A.some((r) => tiles[r.seg]);
+    const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...((useT && tiles[r.seg]) || geo[r.seg])] }));
     if (!R.length) return "";
     // Die Rechtecke vom Roboter überlappen sich (Räume sind selten rechteckig): Überlappung jeweils in der Mitte teilen,
     // entlang der Achse mit der kleineren Überschneidung – so entsteht ein sauberer Grundriss ohne Doppelflächen.
@@ -7490,7 +7493,7 @@ class HauswerkPanel extends HTMLElement {
     // so füllen die Räume den Plan ohne Freiflächen.
     const hit = (b, i) => R.some((o, j) => j !== i && Math.min(b[2], o.b[2]) - Math.max(b[0], o.b[0]) > 1 && Math.min(b[3], o.b[3]) - Math.max(b[1], o.b[1]) > 1);
     const step = Math.max(x1 - x0, y1 - y0) / 120;
-    for (let it = 0, moved = true; moved && it < 200; it++) {
+    for (let it = 0, moved = !useT; moved && it < 200; it++) {
       moved = false;
       R.forEach((o, i) => {
         for (const [k, d, lim] of [[0, -1, x0], [2, 1, x1], [1, -1, y0], [3, 1, y1]]) {

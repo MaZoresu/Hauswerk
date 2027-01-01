@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.11 – 1. Januar 2027
+
+- Putzwerk: Grundriss im Stil „Kacheln“ – je Raum ein Rechteck um seine echte Fläche aus dem Kartenbild (z. B. „Robiboter EG_custom“ mit Kalibrierpunkten). Lage und Größe entsprechen dem Grundriss des Roboters, freie Flächen bleiben frei; die Lücken werden nicht mehr aufgefüllt.
+- Ohne Kartenbild mit Raumfarben bleibt es beim bisherigen Grundriss nach den Angaben des Roboters.
+
 ## 2027.1.10 – 1. Januar 2027
 
 - Putzwerk: Die Fahrstrecke auf dem Grundriss ist vereinfacht – statt jeder einzelnen Bahn eine grobe Linie durch die Räume (Raster 80 cm, jede Stelle nur einmal), damit der Grundriss übersichtlich bleibt.
