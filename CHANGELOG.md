@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.1 – 1. Januar 2027
+
+**Jahresrückblick**
+- Autark stimmt jetzt: Anteil des Verbrauchs im Haus, der nicht aus dem Netz kam (Netzbezug, Solar, Einspeisung und Akku). Bisher kam der Netzbezug in der neuen Form des Energie-Dashboards (ab Home Assistant 2025) nicht an – daher „100 % autark“.
+- Größte Verbraucher mit den Namen aus dem Energie-Dashboard (z. B. „Geschirrspüler“ statt des Sensornamens) und richtig in kWh – Steckdosen, die in Wh zählen, wurden bisher als kWh gelesen.
+
 ## 2026.12.220 – 31. Dezember 2026
 
 - Tablet, Druckwerk: Das Kamerabild füllt jetzt die ganze Kachel (Breite und Höhe aus dem Raster) statt nur eines schmalen Streifens.

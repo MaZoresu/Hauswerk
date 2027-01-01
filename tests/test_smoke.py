@@ -8628,3 +8628,33 @@ def test_wartung_aus_den_modulen(hw):
         assert "dw_mt:rods" not in {x["key"] for x in haus.status()["meldungen"]}
 
     asyncio.run(run())
+
+
+def test_jahresrueckblick_energie_neues_netzformat(hw):
+    """Autark im Verhältnis zum Verbrauch: Netz in der neuen Form (Zähler direkt an der Quelle), Akku, Einspeisung;
+    Zähler in kWh umgerechnet (units), Gerätenamen aus dem Energie-Dashboard."""
+    from datetime import date as _d
+    J = hw.jahr
+    seen = {}
+
+    async def fake(hass, ids, start, end, period, types, units=None):
+        seen[frozenset(ids)] = units
+        data = {"sensor.bezug": 2000.0, "sensor.solar": 1178.0, "sensor.einspeisung": 13.0, "sensor.akku_aus": 300.0, "sensor.akku_ein": 330.0,
+                "sensor.spueler": 361.0, "sensor.wama": 183.0}
+        return {i: [{"change": data[i]}] for i in ids if i in data}
+
+    prefs = {"energy_sources": [
+        {"type": "grid", "stat_energy_from": "sensor.bezug", "stat_energy_to": "sensor.einspeisung", "number_energy_price": 0.30},
+        {"type": "solar", "stat_energy_from": "sensor.solar"},
+        {"type": "battery", "stat_energy_from": "sensor.akku_aus", "stat_energy_to": "sensor.akku_ein"}],
+        "device_consumption": [{"name": "Geschirrspüler", "stat_consumption": "sensor.spueler"}, {"name": "Waschmaschine", "stat_consumption": "sensor.wama"}]}
+    orig = J._stats
+    J._stats = fake
+    try:
+        e = asyncio.run(J._energy(Hass(), prefs, _d(2026, 1, 1), _d(2027, 1, 1), _d(2025, 1, 1), _d(2026, 1, 1)))
+    finally:
+        J._stats = orig
+    use = 2000 + 1178 - 13 + 300 - 330
+    assert e["use"] == round(use, 1) and e["autark"] == round(100 * (1 - 2000 / use)), e  # 36 %, nicht 100 %
+    assert [t["name"] for t in e["top"]] == ["Geschirrspüler", "Waschmaschine"]
+    assert any(u == {"energy": "kWh"} for u in seen.values())

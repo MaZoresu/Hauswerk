@@ -41,8 +41,8 @@ def kwh(x: float | None) -> str:
     return "–" if x is None else f"{x:,.0f} kWh".replace(",", ".")
 
 
-async def _stats(hass, ids: set[str], start: date, end: date, period: str, types: set[str]) -> dict[str, list[dict]]:
-    return await geraet.async_stats(hass, ids, start, end, period, types)
+async def _stats(hass, ids: set[str], start: date, end: date, period: str, types: set[str], units: dict | None = None) -> dict[str, list[dict]]:
+    return await geraet.async_stats(hass, ids, start, end, period, types, units)
 
 
 def _sum(stats: dict, ids) -> float:
@@ -72,19 +72,31 @@ def _price(hass, flow: dict) -> float | None:
 async def _energy(hass, prefs: dict, start: date, end: date, pstart: date, pend: date) -> dict[str, Any] | None:
     src = prefs.get("energy_sources") or []
     solar = [s["stat_energy_from"] for s in src if s.get("type") == "solar" and s.get("stat_energy_from")]
-    fin = [f for s in src if s.get("type") == "grid" for f in s.get("flow_from") or [] if f.get("stat_energy_from")]
-    fout = [f for s in src if s.get("type") == "grid" for f in s.get("flow_to") or [] if f.get("stat_energy_to")]
+    grids = [s for s in src if s.get("type") == "grid"]
+    # Netz: ältere Form mit Listen (flow_from/flow_to), neuere Form (ab HA 2025.x) mit den Zählern direkt an der Quelle
+    fin = [f for s in grids for f in (s.get("flow_from") or ([s] if s.get("stat_energy_from") else [])) if f.get("stat_energy_from")]
+    fout = [f for s in grids for f in (s.get("flow_to") or ([{"stat_energy_to": s["stat_energy_to"], "stat_compensation": s.get("stat_compensation"),
+                                                               "number_energy_price": s.get("number_energy_price_export"),
+                                                               "entity_energy_price": s.get("entity_energy_price_export")}] if s.get("stat_energy_to") else []))
+            if f.get("stat_energy_to")]
     imp, exp = [f["stat_energy_from"] for f in fin], [f["stat_energy_to"] for f in fout]
     cost = [f["stat_cost"] for f in fin if f.get("stat_cost")]
     comp = [f["stat_compensation"] for f in fout if f.get("stat_compensation")]
-    devs = [d["stat_consumption"] for d in prefs.get("device_consumption") or [] if d.get("stat_consumption")]
-    ids = set(solar + imp + exp + cost + comp + devs)
+    bat_out = [s["stat_energy_from"] for s in src if s.get("type") == "battery" and s.get("stat_energy_from")]
+    bat_in = [s["stat_energy_to"] for s in src if s.get("type") == "battery" and s.get("stat_energy_to")]
+    dev_list = [d for d in prefs.get("device_consumption") or [] if d.get("stat_consumption")]
+    devs = [d["stat_consumption"] for d in dev_list]
+    dev_name = {d["stat_consumption"]: d.get("name") for d in dev_list if d.get("name")}
+    ids = set(solar + imp + exp + bat_out + bat_in + devs)
     if not (solar or imp):
         return None
-    now = await _stats(hass, ids, start, end, "month", {"change"})
-    prev = await _stats(hass, set(solar + imp + exp), pstart, pend, "month", {"change"})
+    # alle Zähler in kWh (Steckdosen zählen oft in Wh) – der Recorder rechnet um
+    now = await _stats(hass, ids, start, end, "month", {"change"}, units={"energy": "kWh"})
+    now.update(await _stats(hass, set(cost + comp), start, end, "month", {"change"}))
+    prev = await _stats(hass, set(solar + imp + exp), pstart, pend, "month", {"change"}, units={"energy": "kWh"})
     sol, im, ex = _sum(now, solar), _sum(now, imp), _sum(now, exp)
-    use = im + sol - ex
+    # Verbrauch im Haus = Netzbezug + Solar − Einspeisung ± Akku; autark = Anteil, der nicht aus dem Netz kam
+    use = im + sol - ex + _sum(now, bat_out) - _sum(now, bat_in)
     p_imp = (_sum(now, cost) / im) if cost and im else next((p for f in fin if (p := _price(hass, f)) is not None), None)
     p_exp = (_sum(now, comp) / ex) if comp and ex else next((p for f in fout if (p := _price(hass, f)) is not None), None)
     own = max(0.0, sol - ex)
@@ -92,6 +104,8 @@ async def _energy(hass, prefs: dict, start: date, end: date, pstart: date, pend:
     top = sorted(((sid, _sum(now, [sid])) for sid in devs), key=lambda x: -x[1])[:5]
 
     def name(sid: str) -> str:
+        if dev_name.get(sid):
+            return dev_name[sid]  # Name aus dem Energie-Dashboard (z. B. „Geschirrspüler“)
         st = hass.states.get(sid)
         n = (st.name if st is not None else None) or sid.split(".")[-1]
         for w in (" Energie", " Energy", " Verbrauch", " energy"):
