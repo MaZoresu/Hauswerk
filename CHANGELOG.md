@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.2 – 1. Januar 2027
+
+- Kraftwerk › Berichte › Jahr: in den ersten zwei Januarwochen die abgeschlossene Jahresbilanz des Vorjahres (Solar, Verbrauch, autark, Vorteil) statt eines fast leeren neuen Jahres.
+- Tablet-Raster: Karten konnten beim erneuten Einpassen kurz auf 0 schrumpfen und fehlten dann („Beetwerk“ sprang zwischen zwei Aufteilungen hin und her). Jetzt bleibt die Aufteilung stabil.
+
 ## 2027.1.1 – 1. Januar 2027
 
 **Jahresrückblick**

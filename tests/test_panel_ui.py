@@ -1909,7 +1909,8 @@ def test_therme(panel):
     p.click('#pop [data-action="bst"][data-span="month"]')
     p.wait(500)
     pop = p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
-    assert "wetterbereinigt" in pop and p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .bst-svg rect').length") >= 20
+    # Kalendermonat: ein Balken je Tag bis heute (am 1. also einer)
+    assert "wetterbereinigt" in pop and p.js(f"{EL}.shadowRoot.querySelectorAll('#pop .bst-svg rect').length") >= min(20, p.js("new Date().getDate()"))
     p.click('#pop [data-action="bst"][data-off="1"]')
     p.wait(500)
     assert p.js(f"{EL}._pop.draft.off") == 1
@@ -2306,7 +2307,9 @@ def test_heizwerk_sonne_heizkurve_ersparnis(panel):
     p.wait(1200)
     p.js(f"{EL}._renderMain()")
     p.wait(300)
-    assert p.has(".kyear") and "Hochrechnung" in p.js(f"{EL}.shadowRoot.querySelector('.kyear').textContent")
+    # laufendes Jahr mit Hochrechnung – bzw. Anfang Januar das abgeschlossene Vorjahr
+    ky = p.js(f"{EL}.shadowRoot.querySelector('.kyear')?.textContent || ''")
+    assert "Hochrechnung" in ky or "abgeschlossen" in ky, ky
     # Garten: Verbrauch und Hinweis
     _garden(p, "bwwat")
     txt = p.js(f"{EL}.shadowRoot.querySelector('#pop .bw-zones')?.textContent || ''")

@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.1";
+const VERSION = "2027.1.2";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -2341,6 +2341,18 @@ class HauswerkPanel extends HTMLElement {
         tin.querySelectorAll(".tg-item ha-icon, .tg-fix ha-icon").forEach((i) => this._tgRO.observe(i));
       }
       tin.querySelectorAll(".tg-item img, .tg-fix img").forEach((im) => { if (!im.complete) im.addEventListener("load", refit, { once: true }); });
+      // einmal nachpassen, wenn die Seite frisch gezeichnet ist: Diagramme, Schrift und Zoom stehen erst danach fest
+      const pg = tin.querySelector(":scope > .mc-page");
+      this._tgSettled = this._tgSettled || new WeakSet();
+      if (pg && !this._tgSettled.has(pg)) { this._tgSettled.add(pg); refit(); }
+      // Karten, die nachträglich dazukommen bzw. wegfallen (z. B. Hinweis nach dem Wetter-Laden): neu einpassen
+      this._tgMO?.disconnect();
+      if (typeof MutationObserver === "function") {
+        this._tgMO = new MutationObserver((ms) => {
+          if (ms.some((m) => [...m.addedNodes, ...m.removedNodes].some((n) => n.nodeType === 1 && !n.matches(".tg-more, .tg-ov")))) refit();
+        });
+        tin.querySelectorAll(":scope > .mc-page, :scope > .mc-page > *, .tg-cols > *").forEach((e) => this._tgMO.observe(e, { childList: true }));
+      }
       if (!this._tgFonts && document.fonts?.ready) { this._tgFonts = true; document.fonts.ready.then(refit); }
     } catch (_) { /* nur Komfort */ }
   }
@@ -2410,7 +2422,8 @@ class HauswerkPanel extends HTMLElement {
         col.style.height = "auto";
         col.style.gridTemplateRows = "";
         // erst alles vom letzten Durchlauf zurücksetzen – sonst fehlen ausgeblendete Karten („+N weitere“) beim Messen
-        [...col.children].forEach((c) => { c.classList.remove("tg-off", "tg-cut", "tg-grow"); c.style.gridRow = ""; c.style.gridAutoRows = ""; });
+        // flex: none – sonst schrumpfen Karten in der (noch festen) Spaltenhöhe auf 0 und fehlen beim Messen
+        [...col.children].forEach((c) => { c.classList.remove("tg-off", "tg-cut", "tg-grow"); c.style.gridRow = ""; c.style.gridAutoRows = ""; if (!c.matches(".tg-more, .tg-ov")) c.style.flex = "none"; });
         const items = [...col.children].filter((c) => !c.hidden && hOf(c) > 0 && !c.matches(".tg-more, .tg-ov"));
         // Kopfkarte und „Zu tun“-Zeile oben zählen nicht zum Raster: eigene Zeilen davor, die 12 Zeilen teilen sich den Rest
         const heads = [];
@@ -10509,9 +10522,12 @@ class HauswerkPanel extends HTMLElement {
 
   /** Jahresbilanz: dieses Jahr bis heute gegen das Vorjahr (gleicher Zeitraum) und Hochrechnung bis Jahresende. */
   _kwYearCard() {
-    const now = new Date();
-    const st = this._kwFetch("all", new Date(2015, 0, 1), now, "month");
-    const head = this._sectionHead("mdi:calendar-star", `Jahresbilanz ${now.getFullYear()}`, `<button class="link tiny" data-action="pop-open" data-pop="year">Rückblick über alle Module</button>`);
+    const real = new Date();
+    const st = this._kwFetch("all", new Date(2015, 0, 1), real, "month");
+    // Anfang Januar: das abgeschlossene Vorjahr zeigen (das neue Jahr hat noch kaum Werte)
+    const closed = real.getMonth() === 0 && real.getDate() <= 14;
+    const now = closed ? new Date(real.getFullYear() - 1, 11, 31, 23, 59) : real;
+    const head = this._sectionHead("mdi:calendar-star", `Jahresbilanz ${now.getFullYear()}${closed ? " · abgeschlossen" : ""}`, `<button class="link tiny" data-action="pop-open" data-pop="year">Rückblick über alle Module</button>`);
     if (!st) return `<section class="card">${head}<div class="chart-empty"><div class="spinner"></div></div></section>`;
     const P = this._kwPrefs();
     const Y = now.getFullYear(), M = now.getMonth();
@@ -10521,7 +10537,7 @@ class HauswerkPanel extends HTMLElement {
     if (!cur.some(Boolean)) return "";
     // Anteil des laufenden Monats (für den Vorjahresvergleich und die Hochrechnung)
     const dim = new Date(Y, M + 1, 0).getDate();
-    const frac = Math.min(1, (now.getDate() - 1 + now.getHours() / 24) / dim);
+    const frac = closed ? 1 : Math.min(1, (now.getDate() - 1 + now.getHours() / 24) / dim);
     const sum = (arr, k, upto, lastFrac = 1) => arr.slice(0, upto + 1).reduce((a, b, i) => a + (b ? (b[k] || 0) * (i === upto ? lastFrac : 1) : 0), 0);
     const pr = this._kwPrices(st.total);
     const adv = (b) => (b && pr.imp != null ? b.selfUse * pr.imp + b.exp * (pr.exp ?? 0) : 0);
@@ -10535,11 +10551,11 @@ class HauswerkPanel extends HTMLElement {
     const PV = [2.5, 4.5, 8, 11, 13, 13.5, 13.5, 12, 9, 6.5, 3.5, 2];
     const restMonths = (arr, k) => arr.slice(M + 1).reduce((a, b) => a + (b ? b[k] || 0 : 0), 0) + (arr[M] ? (arr[M][k] || 0) * (1 - frac) : 0);
     let fSolar = null, fUse = null;
-    if (P.solar.length) {
+    if (closed) { /* abgeschlossen: keine Hochrechnung */ } else if (P.solar.length) {
       if (hasPrev && pYtd.solar > 1) fSolar = ytd.solar + restMonths(prev, "solar") * Math.max(0.6, Math.min(1.5, ytd.solar / pYtd.solar));
       else { const done = PV.slice(0, M).reduce((a, b) => a + b, 0) + PV[M] * frac; fSolar = done > 5 ? (ytd.solar / done) * 100 : null; }
     }
-    if (hasPrev && pYtd.use > 1) fUse = ytd.use + restMonths(prev, "use") * Math.max(0.6, Math.min(1.5, ytd.use / pYtd.use));
+    if (closed) { /* – */ } else if (hasPrev && pYtd.use > 1) fUse = ytd.use + restMonths(prev, "use") * Math.max(0.6, Math.min(1.5, ytd.use / pYtd.use));
     else { const days = (now - new Date(Y, 0, 1)) / 86400000; fUse = days > 20 ? (ytd.use / days) * (365 + (Y % 4 === 0 ? 1 : 0)) : null; }
     const pct = (a, b) => (b > 0.5 ? Math.round((100 * (a - b)) / b) : null);
     const cmp = (a, b, good) => { const p = pct(a, b); return p == null ? "" : `<em class="${(p >= 0) === good ? "up" : "down"}">${p > 0 ? "+" : ""}${p} % zum Vorjahr</em>`; };
@@ -10556,8 +10572,8 @@ class HauswerkPanel extends HTMLElement {
     }).join("");
     return `<section class="card kyear">${head}
       <div class="kks">
-        ${showSolar ? k("mdi:solar-power-variant", "#f59e0b", this._kwKwh(ytd.solar), "erzeugt bis heute", hasPrev ? cmp(ytd.solar, pYtd.solar, true) : "") : ""}
-        ${k("mdi:home-lightning-bolt-outline", "#0ea5e9", this._kwKwh(ytd.use), "verbraucht bis heute", hasPrev ? cmp(ytd.use, pYtd.use, false) : "")}
+        ${showSolar ? k("mdi:solar-power-variant", "#f59e0b", this._kwKwh(ytd.solar), closed ? "erzeugt im Jahr" : "erzeugt bis heute", hasPrev ? cmp(ytd.solar, pYtd.solar, true) : "") : ""}
+        ${k("mdi:home-lightning-bolt-outline", "#0ea5e9", this._kwKwh(ytd.use), closed ? "verbraucht im Jahr" : "verbraucht bis heute", hasPrev ? cmp(ytd.use, pYtd.use, false) : "")}
         ${autark != null ? k("mdi:shield-sun-outline", "#22c55e", `${fmt(autark, 0)} %`, "autark", own != null ? `<em>${fmt(own, 0)} % selbst genutzt</em>` : "") : ""}
         ${pr.imp != null && showSolar ? k("mdi:piggy-bank-outline", "#ec4899", this._kwEur(advY), "Vorteil durch Solar", "") : ""}
       </div>
