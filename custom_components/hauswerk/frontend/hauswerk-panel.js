@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.4";
+const VERSION = "2027.1.5";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3799,6 +3799,9 @@ class HauswerkPanel extends HTMLElement {
         add({ src: "live", key: this._ackKey(u), mod: /Sturm/.test(u.text) ? "rollwerk" : "heizen", text: u.text, sub: u.sub, icon: u.icon, stufe: "alarm", hint: u });
       }
       const batDue = new Set((this._status?.dienste?.tasks || []).filter((t) => String(t.id).startsWith("auto:bat:") && t.left != null && t.left <= 0).map((t) => t.id.slice(9)));
+      // fällige Wartungsaufgaben: stehen selbst in der Liste (mit „Erledigt“) – die Nachricht „Wartung fällig“ dazu nicht noch einmal
+      const taskDue = new Set((this._status?.dienste?.tasks || []).filter((t) => t.left != null && t.left <= 0 && !t.ticket).map((t) => String(t.id)));
+      const ticketed = new Set((this._status?.dienste?.tasks || []).filter((t) => t.ticket && ["open", "work", "wait"].includes(t.ticket_status)).map((t) => String(t.id)));
       const MODS = { heizwerk: "heizen", Heizwerk: "heizen", Rollwerk: "rollwerk", Kraftwerk: "kraftwerk", Lichtwerk: "lichtwerk", Beetwerk: "beetwerk", Wachwerk: "wachwerk",
         Putzwerk: "putzwerk", Druckwerk: "druckwerk", Netzwerk: "netzwerk", Wartung: "wartung" };
       const srv = this._status?.meldungen;
@@ -3808,6 +3811,7 @@ class HauswerkPanel extends HTMLElement {
           const mode = badge[m.kind] || "num";
           if (m.stufe === "hint" || mode === "off" || this._acked(m.key)) continue;
           if (m.kind === "battery" && batDue.has(String(m.key).replace(/^battery:/, ""))) continue;  // steht schon als „Batterie wechseln“ in der Wartung
+          if (m.kind === "maint" && /^maint:/.test(m.key) && (taskDue.has(m.key.slice(6)) || ticketed.has(m.key.slice(6)))) continue;  // Aufgabe steht selbst da bzw. hat ein Ticket
           const mod = ["battery", "maint"].includes(m.kind) ? "wartung" : MODS[m.mod] || m.mod || "hauswerk";
           add({ src: "srv", key: m.key, mod, kind: m.kind, text: m.title, sub: m.message, icon: m.icon || kinds[m.kind]?.icon, go: m.go,
             stufe: m.stufe === "alarm" || ALARM.test(m.title) ? "alarm" : "todo", dot: mode === "dot" });
@@ -3838,13 +3842,13 @@ class HauswerkPanel extends HTMLElement {
       const txt = out.map((x) => String(x.text).toLowerCase());
       for (const t of (this._status?.dienste?.tasks || []).filter((t) => t.left != null && t.left <= 0)) {
         if (txt.some((x) => x.includes(String(t.name).toLowerCase()))) continue;  // schon als Hinweis da
-        if (this._acked(`mt:${t.id}`)) continue;
+        if (this._acked(`mt:${t.id}`) || t.ticket) continue;  // mit Ticket: wird in der Wartung verfolgt, kein neues „Zu tun“
         add({ src: "maint", key: `mt:${t.id}`, mod: "wartung", text: t.name, sub: t.note || "", icon: t.icon || "mdi:wrench-clock", stufe: "todo" });
       }
-      // Wartung: offene Tickets (offen bzw. in Arbeit)
+      // Offene Tickets: nur in der Wartung (Kachel, Liste) – nicht noch einmal unter „Zu tun“, dort werden sie schon verfolgt
       for (const t of (this._status?.dienste?.tickets || []).filter((t) => t.status === "open" || t.status === "work")) {
         if (this._acked(`tk:${t.id}`) || out.some((x) => String(x.text).toLowerCase() === String(t.title).toLowerCase())) continue;
-        add({ src: "maint", key: `tk:${t.id}`, mod: "wartung", text: t.title, sub: t.status === "work" ? "in Arbeit" : "Ticket offen", icon: "mdi:ticket-outline", stufe: "todo" });
+        add({ src: "maint", key: `tk:${t.id}`, mod: "wartung", text: t.title, sub: t.status === "work" ? "in Arbeit" : "Ticket offen", icon: "mdi:ticket-outline", stufe: "todo", modOnly: true });
       }
       return out;
     });
@@ -3854,7 +3858,7 @@ class HauswerkPanel extends HTMLElement {
   _mList(mod = null) {
     const area = (m) => (m.mod === "hauswerk" ? "wartung" : m.mod);
     const want = mod === "hauswerk" ? "wartung" : mod;
-    return this._meldungen().filter((m) => !want || area(m) === want).map((m) => {
+    return this._meldungen().filter((m) => (!want || area(m) === want) && (!m.modOnly || want === "wartung")).map((m) => {
       const lvl = m.stufe === "alarm" ? "err" : "warn";
       if (m.hint) return { ...m.hint, mod: m.mod, src: m.src, lvl: m.hint.lvl === "err" ? "err" : lvl, stufe: m.stufe, crit: m.stufe === "alarm" || m.hint.crit };
       const go = m.go?.pop ? { action: "pop-open", data: { pop: m.go.pop } } : m.go?.tab ? { action: "tab", data: { tab: m.go.tab } }
@@ -7404,9 +7408,12 @@ class HauswerkPanel extends HTMLElement {
       <em>alle ${fmt(r.days, r.days % 1 ? 1 : 0)} ${r.days === 1 ? "Tag" : "Tage"}</em></button>`;
     const geo = (ps.geo || {})[cur] && A.some((r) => ps.geo[cur][r.seg]) ? ps.geo[cur] : null;
     const running = !!(ps.run && v.state === "cleaning" && (run.rooms || []).length);
-    // Roboter auf der Karte: beim Saugen im aktuellen Raum, sonst an der Station (der Raum, den er in der Station meldet)
+    // Roboter auf der Karte: unterwegs im gemeldeten Raum; in der Station dort, wo die Station steht (eingestellt) –
+    // der Raumsensor meldet in der Station nur den letzten Raum, daher ohne Einstellung keine Station einzeichnen
     const onMap = cur === ps.active_map;
-    const atKey = onMap ? (live || liveRoom?.key || null) : null;
+    const docked = ["docked", "idle"].includes(v.state);
+    const dockKey = ps.dock_room && A.some((r) => r.key === ps.dock_room) ? ps.dock_room : null;
+    const atKey = docked ? dockKey : onMap ? (live || liveRoom?.key || null) : null;
     const robot = atKey ? { key: atKey, docked: ["docked", "idle"].includes(v.state), moving: ["cleaning", "returning"].includes(v.state), err: v.state === "error" } : null;
     // Fahrspur: beim Saugen die schon gereinigten Räume, sonst die letzte Fahrt – in der Reihenfolge der Räume
     const byName = (n) => A.find((r) => [nrm(r.name), nrm(r.robot)].includes(nrm(n)))?.key;
@@ -7432,7 +7439,7 @@ class HauswerkPanel extends HTMLElement {
       // Grundriss statt Raum-Kacheln: Räume antippen = wählen; Roboter, Station und letzte Fahrt auf der Karte
       const lastTxt = !running && trail.length && lastRun ? `Linie: letzte Fahrt ${new Date(lastRun.t * 1000).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}` : running ? "Linie: bisher gereinigt" : "";
       return `<section class="card mc-card mc-pw-rooms mc-pw-map"><div class="mc-ch"><span>Grundriss</span><small>${A.length} ${A.length === 1 ? "Raum" : "Räume"}${maps.length > 1 ? ` · ${esc(cur)}` : ""}${inline ? ` · <button class="link tiny" data-action="more-info" data-entity="${esc(inline)}">Kartenbild</button>` : ""}</small></div>
-        ${tabs}<div class="mc-pw-lead">${lead}</div>${plan}<div class="mc-pw-pv"><span class="mc-pw-lg">${legend}${robot ? ` <i class="pw-rb"></i>${robot.docked ? "Station" : "Roboter"}` : ""}</span>${lastTxt ? `<small class="muted">${esc(lastTxt)}</small>` : ""}</div>
+        ${tabs}<div class="mc-pw-lead">${lead}</div>${plan}<div class="mc-pw-pv"><span class="mc-pw-lg">${legend}${robot ? ` <i class="pw-rb"></i>${robot.docked ? "Station" : "Roboter"}` : ""}${this._admin ? ` <button class="link tiny" data-action="pop-open" data-pop="pwdock:${esc(cur)}">${dockKey ? "Station verschieben" : "Station einzeichnen"}</button>` : ""}</span>${lastTxt ? `<small class="muted">${esc(lastTxt)}</small>` : ""}</div>
         ${this._tablet ? "" : `<div class="mc-pw-grid">${A.map(tile).join("")}</div>`}${bar}
         ${other && busy && sel.size ? `<p class="muted small">Die Karte lässt sich nur wechseln, wenn der Roboter in der Station steht.</p>` : ""}</section>`;
     }
@@ -15770,6 +15777,17 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           <p class="muted small">${t?.last_done ? `Zuletzt erledigt am ${new Date(t.last_done).toLocaleDateString("de-DE")}.` : "Noch nie als erledigt eingetragen – „Erledigt“ antippen, wenn es gerade gemacht wurde."} Das Intervall zählt ab „Erledigt“.</p>`,
         foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
     }
+    if (id.startsWith("pwdock:")) {
+      const mapName = id.slice(7);
+      const ps = this._status?.putzwerk || {};
+      const rooms = (ps.rooms || []).filter((r) => !r.off && (!mapName || String(r.key).startsWith(`${mapName}:`)));
+      const curK = ps.dock_room || "";
+      const b = (k, label, icon) => `<button class="${k === curK ? "" : "secondary"}" data-action="pw-dock" data-k="${esc(k)}"><ha-icon icon="${icon}"></ha-icon>${esc(label)}</button>`;
+      return { icon: "mdi:home-import-outline", c: "#0891b2", title: "Wo steht die Station?", sub: `Putzwerk · Grundriss${mapName ? ` ${mapName}` : ""}`,
+        body: `<div class="mc-mt-snz">${rooms.map((r) => b(r.key, r.name, "mdi:floor-plan")).join("")}${b("", "Nicht einzeichnen", "mdi:map-marker-off-outline")}</div>
+          <p class="muted small">Der Roboter meldet in der Station nur den Raum, in dem er zuletzt war. Damit die Station am richtigen Platz steht, hier den Raum wählen, in dem bzw. an dem sie steht.</p>`,
+        foot: `<span class="grow"></span><button class="secondary" data-action="pop-close">Schließen</button>` };
+    }
     if (id.startsWith("mel:")) return this._melPop(id.slice(4));
     if (id.startsWith("msnooze:")) {
       const tid = id.slice(8);
@@ -18965,6 +18983,17 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         try {
           const r = await this._ws({ type: "hauswerk/notify/live_test", ...(el.dataset.ch ? { channel: el.dataset.ch } : {}) });
           this._toast(`Probe-Kachel an ${(r?.channels || []).join(", ")} – auf den Sperrbildschirm schauen`);
+        } catch (e) {
+          this._toast(e?.message || "Ging nicht");
+        }
+        break;
+      case "pw-dock":
+        try {
+          this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { pw_dock_room: el.dataset.k || null } });
+          if (this._status?.putzwerk) this._status.putzwerk.dock_room = el.dataset.k || null;
+          this._closePop();
+          this._memoGen++;
+          this._renderMain();
         } catch (e) {
           this._toast(e?.message || "Ging nicht");
         }

@@ -3394,7 +3394,23 @@ def test_wachwerk_und_hausdienste(hw):
         assert ww.status()["leave"] == []
         haus.away = True
         assert [o["name"] for o in ww.status()["leave"]] == names
+        # Meldung „noch offen“: verschwindet, sobald alles zu bzw. aus ist (auch ohne Heimkommen)
+        ww.leave_check(notify=True)
+        assert "ww_leave" in haus._mel
+        hass.set("binary_sensor.haustuer", "off", {"device_class": "door"}, "Haustür")
+        ww._leave_refresh()
+        assert "ww_leave" in haus._mel and "Haustür" not in haus._mel["ww_leave"]["message"]
+        for e in [x for x in hass.st if x.startswith("light.")]:
+            hass.set(e, "off", {}, hass.st[e].name if hasattr(hass.st[e], "name") else e)
+        ww._leave_refresh()
+        assert "ww_leave" not in haus._mel
+        # … bzw. sobald jemand heimkommt
+        hass.set("binary_sensor.haustuer", "on", {"device_class": "door"}, "Haustür")
+        ww.leave_check(notify=True)
+        assert "ww_leave" in haus._mel
         haus.away = False
+        ww._leave_refresh()
+        assert "ww_leave" not in haus._mel
         # Hausdienste
         hd = hw.Dienste(hass, log, haus)
         await hd.async_load()

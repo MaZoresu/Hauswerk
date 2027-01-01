@@ -53,6 +53,7 @@ PW_DEFAULTS: dict[str, Any] = {
     "pw_auto_vacation": False,  # auch im Urlaub
     "pw_out_total_s": 11,       # „Rausfahren“: so viele Sekunden nach dem Startbefehl hält er an (Wischpad nass machen) – inkl. Abdocken
     "pw_names": {},             # eigene Bezeichnungen
+    "pw_dock_room": None,       # Raum, in dem die Station steht (Grundriss); leer = nicht einzeichnen
     "pw_days": 3,               # Ziel: jeden Raum alle … Tage
     "pw_rooms": {},             # je Raum ("EG:16"): eigener Name, eigenes Ziel in Tagen, aus
 }
@@ -1014,7 +1015,7 @@ class Putzwerk:
                      "err": sum(1 for r in wk if r.get("err")), "days": week(runs + ([{"t0": run["start"]}] if run else []), now, off.total_seconds() if off else 0)},
             "runs": [{**r, "names": [rmap.get(k, k) for k in r.get("rooms") or []]} for r in runs[-10:]], "events": (self._persist.get("events") or [])[-30:], "parts": p,
             "rooms": rooms, "maps": [m["name"] for m in self._persist.get("maps") or []], "active_map": active, "days": _f(self.settings.get("pw_days")) or 3,
-            "room_now": rs.state if rs is not None and rs.state not in BAD else None, "room_key": self._room_key(rs.state if rs is not None else None),
+            "room_now": rs.state if rs is not None and rs.state not in BAD else None, "room_key": self._room_key(rs.state if rs is not None else None), "dock_room": self.settings.get("pw_dock_room"),
             "run": {"rooms": run.get("rooms") or [], "visited": run.get("visited") or [], "src": run.get("src"), "prog": prog, "start": run.get("start"),
                     "repeat": run.get("repeat", 1)} if run else None,
             "map_img": img, "images": imgs, "due": [r["name"] for r in due], "geo": self._geo(imgs),

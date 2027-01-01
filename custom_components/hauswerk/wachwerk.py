@@ -376,6 +376,8 @@ class Wachwerk:
         away = bool(getattr(self.haus, "away", False))
         if self._was_away is False and away and self.settings.get("ww_leave_check", True):
             self.leave_check(notify=True)
+        elif not away:
+            self._leave_refresh()  # jemand ist wieder da: „noch offen“ erledigt
         self._was_away = away
         # Urlaub aus einem Guss: zu Beginn Alarmanlage scharf, nach der Rückkehr (Urlaub vorbei und jemand zu Hause) wieder unscharf
         vac = bool(getattr(self.haus, "vacation", False))
@@ -393,6 +395,7 @@ class Wachwerk:
     async def _async_tick(self, _now=None) -> None:
         self.haus.status_dirty("wachwerk")  # Status im Panel beim nächsten Abruf neu berechnen
         await self.async_evaluate()
+        self._leave_refresh()
         sec = self._persist.get("sec") or {}
         if self.settings.get("ww_sec", True) and dt_util.utcnow().timestamp() - (sec.get("t") or 0) > 300:
             await self.async_security()
@@ -1741,6 +1744,20 @@ class Wachwerk:
             else:
                 self.haus.clear("ww_leave")
         return out
+
+    def _leave_refresh(self) -> None:
+        """„Niemand zu Hause – noch offen“ aktuell halten: weg, sobald alles zu bzw. aus ist oder jemand heimkommt;
+        sonst nur noch das, was weiterhin offen bzw. an ist."""
+        mel = getattr(self.haus, "_mel", None)
+        if not isinstance(mel, dict) or "ww_leave" not in mel:
+            return
+        out = self.leave_check() if getattr(self.haus, "away", False) else []
+        if not out:
+            self.haus.clear("ww_leave")
+            return
+        msg = ", ".join(f"{o['name']} {o['what']}" for o in out[:8]) + (f" und {len(out) - 8} weitere" if len(out) > 8 else "")
+        if mel["ww_leave"].get("message") != msg:
+            mel["ww_leave"]["message"] = msg
 
     # ------------------------------------------------------------ Alarmanlage
     async def async_alarm(self, action: str, by: str | None = None) -> None:

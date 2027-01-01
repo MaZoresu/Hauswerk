@@ -307,6 +307,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("pw_garage_close"): vol.All(vol.Coerce(int), vol.Range(min=0, max=900)),
         vol.Optional("pw_garage_catch"): bool,
         vol.Optional("pw_garage_close_out"): bool,
+        vol.Optional("pw_dock_room"): vol.Any(None, vol.All(str, vol.Length(max=40))),
         vol.Optional("pw_garage_out_delay"): vol.All(vol.Coerce(int), vol.Range(min=15, max=600)),
         vol.Optional("pw_garage_power"): bool,
         vol.Optional("pw_auto"): bool,

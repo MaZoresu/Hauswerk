@@ -3246,6 +3246,21 @@ def test_putzwerk_grundriss(panel):
     # Roboter bzw. Station auf der Karte, letzte Fahrt als Linie
     assert p.has('.mc-pw-plan .pwp-bot') and p.has('.mc-pw-plan .pwp-trail')
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r').length") == 6
+    # Station steht im eingestellten Raum (nicht im zuletzt gemeldeten „Küche Anbau“)
+    bx = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const b = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect();
+      const r = [...sr.querySelectorAll('.mc-pw-plan .pwp-r')].find((g) => g.dataset.k === 'EG:16').querySelector('rect').getBoundingClientRect();
+      const cx = b.x + b.width / 2, cy = b.y + b.height / 2; return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom; }})()""")
+    assert bx, "Station nicht im eingestellten Raum"
+    p.click('[data-pop^="pwdock:"]')
+    p.wait(300)
+    assert "Wo steht die Station?" in p.js(f"{EL}.shadowRoot.querySelector('#pop').innerText")
+    p.js(f"{EL}._closePop()")
+    # ohne Einstellung: keine Station einzeichnen
+    p.js(f"() => {{ {EL}._status.putzwerk.dock_room = null; {EL}._memoGen++; {EL}._renderMain(); }}")
+    p.wait()
+    assert not p.has('.mc-pw-plan .pwp-bot') and "Station einzeichnen" in p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-map').innerText")
+    p.js(f"() => {{ {EL}._status.putzwerk.dock_room = 'EG:16'; {EL}._memoGen++; {EL}._renderMain(); }}")
+    p.wait()
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
     assert "Wohnzimmer" in txt and "Küche Anbau" in txt and "fällig" in txt, txt
     # Wohnzimmer liegt links unten, Flur oben (y nach unten gespiegelt)
@@ -3725,7 +3740,8 @@ def test_layout_zu_tun_einheitlich(panel):
     p.js(f"{EL}._closePop()")
     # Eine Meldungsliste: Zahl im Schoner = Zahl an den Symbolen = Zeilen in „Zu tun“
     errs = p.js(f"{EL}._modErrors()")
-    assert sum(errs.values()) == p.js(f"{EL}._mList().length")
+    # offene Tickets zählen nur bei der Wartung, nicht unter „Zu tun“
+    assert sum(errs.values()) == p.js(f"{EL}._mList().length") + p.js(f"{EL}._meldungen().filter((m) => m.modOnly).length")
     for m, n in errs.items():
         assert p.js(f"{EL}._mList('{m}').length") == n, m
     # Namen ohne Seriennummer
@@ -4573,6 +4589,29 @@ def test_lueften_ohne_fensterkontakt_ausgeblendet(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-page').innerText")
     assert "Gästebad" in txt and "Wohnzimmer" not in txt, txt
     p.js("localStorage.removeItem('hauswerk.mc')")
+
+
+def test_zu_tun_ohne_doppelte_wartung_und_tickets(panel):
+    """Zu tun: eine fällige Wartungsaufgabe steht nur einmal da (mit „Erledigt“), nicht zusätzlich als Nachricht „Wartung fällig“;
+    Aufgaben mit offenem Ticket und offene Tickets stehen nicht unter „Zu tun“ – sie werden in der Wartung verfolgt."""
+    p = panel
+    p.js("localStorage.removeItem('hauswerk.ack')")
+    p.js(f"""() => {{ const d = {EL}._status.dienste || {{}};
+        const tasks = [{{ id: 'auto:dev:gs_rinse', name: 'Geschirrspüler: Klarspüler nachfüllen', note: 'jetzt', auto: true, dev: true, left: 0 }},
+          {{ id: 'auto:ent:event.funkgong_1', name: 'Entität nicht verfügbar: Funkgong Garten :1', auto: true, left: 0, ticket: 'tkx', ticket_status: 'open' }}];
+        {EL}._status.dienste = {{ ...d, tasks: [...tasks, ...(d.tasks || [])],
+          tickets: [{{ id: 'tkx', key: 'auto:ent:event.funkgong_1', title: 'Entität nicht verfügbar: Funkgong Garten :1', status: 'open' }}, ...(d.tickets || [])] }};
+        {EL}._status.meldungen = [...({EL}._status.meldungen || []),
+          {{ key: 'maint:auto:dev:gs_rinse', kind: 'maint', mod: 'hauswerk', title: 'Wartung fällig', message: 'Geschirrspüler: Klarspüler nachfüllen – jetzt', stufe: 'todo' }},
+          {{ key: 'maint:auto:ent:event.funkgong_1', kind: 'maint', mod: 'hauswerk', title: 'Wartung fällig', message: 'Funkgong Garten :1', stufe: 'todo' }}];
+        {EL}._memoGen++; }}""")
+    rows = p.js(f"{EL}._mList().map((m) => m.key + '|' + m.text + '|' + (m.sub || ''))")
+    rinse = [r for r in rows if "Klarspüler" in r]
+    assert len(rinse) == 1 and rinse[0].startswith("mt:auto:dev:gs_rinse"), rows
+    assert not any("Funkgong" in r or r.startswith("tk:") for r in rows), rows
+    # in der Wartung (Kachel) bleibt das Ticket – einmal
+    mt = p.js(f"{EL}._mList('hauswerk').map((m) => m.key)")
+    assert mt.count("tk:tkx") == 1 and "mt:auto:ent:event.funkgong_1" not in mt, mt
 
 
 def test_startseite_erledigt_stellt_wartung_zurueck(panel):

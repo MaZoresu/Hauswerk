@@ -2,6 +2,13 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.5 – 1. Januar 2027
+
+- Zu tun: Eine fällige Wartung steht nur noch einmal in der Liste – als Aufgabe mit „Erledigt“, nicht zusätzlich als Nachricht „Wartung fällig“.
+- Zu tun: Ist für einen Punkt schon ein Ticket angelegt, erscheint er nicht mehr unter „Zu tun“ (Startseite, Leiste, Fenster). Das Ticket steht weiter in der Wartung und ihrer Kachel.
+- Wachwerk: „Niemand zu Hause – noch offen“ verschwindet, sobald alles zu bzw. aus ist oder jemand heimkommt. Bis dahin steht nur noch drin, was weiterhin offen bzw. an ist.
+- Putzwerk: Die Station auf dem Grundriss steht jetzt in dem Raum, den du festlegst („Station einzeichnen“ unter dem Grundriss). In der Station meldet der Roboter nur den letzten Raum – daher wird ohne Angabe keine Station eingezeichnet.
+
 ## 2027.1.4 – 1. Januar 2027
 
 - Putzwerk: Garage öffnet jetzt auch bei der Raumreinigung rechtzeitig zur Rückfahrt. Der Roboter meldet dabei bis zur Ankunft „saugt“; die Rückfahrt wird jetzt am neuen Reinigungsende bzw. am Status („fährt zurück“) erkannt.
