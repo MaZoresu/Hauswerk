@@ -5755,3 +5755,14 @@ def test_zu_tun_detail_fenster(panel):
     p.click('#pop [data-action="now-done"]')
     p.wait(400)
     assert any(m.get("type") == "hauswerk/dienste/task_done" and m.get("task") == "auto:dw:rods" for m in p.sent())
+
+
+def test_raum_ohne_thermostat_kachel(panel):
+    """Raum ohne Thermostat: ruhige Kachel mit Knopf (nicht die To-do-Liste des Raums als Text)."""
+    p = panel
+    p.js(f"""() => {{ const e = {EL}; e._data.rooms = {{ ...e._data.rooms, zz: {{ id: 'zz', name: 'Abstellraum', climates: [], enabled: true }} }}; e._memoGen++; }}""")
+    p.view("overview")
+    p.wait()
+    html = p.js(f"({EL}.shadowRoot.getElementById('room-zz') || {{}}).outerHTML || ''")
+    assert "setup" in html and "Abstellraum" in html, html[:300]
+    assert "[object Object]" not in p.js(f"{EL}.shadowRoot.getElementById('main').innerText")

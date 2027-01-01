@@ -2,6 +2,14 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.17 – 1. Januar 2027
+
+Prüfung von Code und Darstellung:
+- Heizwerk: Räume ohne Thermostat zeigten statt ihrer Kachel nichts bzw. „[object Object]“ – zwei Funktionen hatten denselben Namen, die spätere überschrieb die frühere. Behoben; ein Test verhindert doppelte Namen künftig.
+- Startseite: Die Wartungskachel konnte abstürzen, wenn es weder Aufgaben noch Meldungen gab (unbekannte Variable). Behoben.
+- Doppelte Hilfsfunktion für den Raum einer Entität entfernt (gleiches Verhalten).
+- Alle Seiten auf Handy, Tablet und Computer durchgesehen: keine Überläufe, keine „undefined/NaN“-Texte, keine Fehler in der Konsole.
+
 ## 2027.1.16 – 1. Januar 2027
 
 - Putzwerk: Die Garage auf dem Grundriss zeigt ihre Öffnung – offene Seite zum nächsten Raum (dorthin fährt der Roboter hinaus), in der Garage schaut der Roboter zur Öffnung.

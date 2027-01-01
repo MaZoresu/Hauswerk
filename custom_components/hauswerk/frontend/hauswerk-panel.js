@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.16";
+const VERSION = "2027.1.17";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -4433,7 +4433,7 @@ class HauswerkPanel extends HTMLElement {
       const names = wl.map((h) => h.text);
       const late = wl.some((h) => h.stufe === "alarm") || mt.some((t) => !t.ticket && t.left != null && t.left < -14);
       mods.push({ tab: "maint", logo: "wartung", c: late ? "var(--mc-err)" : n ? "var(--mc-warn)" : "var(--mc-on)", name: "Wartung",
-        val: n ? `${n} zu tun` : "erledigt", sub: n ? names.slice(0, 2).join(", ") : mt.length || tks.length ? "nichts zu tun" : "noch keine Aufgaben", on: n > 0 });
+        val: n ? `${n} zu tun` : "erledigt", sub: n ? names.slice(0, 2).join(", ") : mt.length || (this._status?.dienste?.tickets || []).length ? "nichts zu tun" : "noch keine Aufgaben", on: n > 0 });
     }
     {
       this._calLoad?.();
@@ -5531,7 +5531,7 @@ class HauswerkPanel extends HTMLElement {
       </div></section>`;
     const day = this._planDay(0);
     const tile = (room) => {
-      if (!(room.climates || []).length) return this._roomSetup(room, true);
+      if (!(room.climates || []).length) return this._roomSetupTile(room, true);
       const s = st[room.id] || {};
       const mode = s.mode || "aus";
       const m = MODE[mode] || MODE.aus;
@@ -5867,8 +5867,8 @@ class HauswerkPanel extends HTMLElement {
       </div>`;
   }
 
-  /** Raum ohne Thermostat: ruhige graue Kachel mit genau einem Knopf. */
-  _roomSetup(room, mini = false) {
+  /** Raum ohne Thermostat: ruhige graue Kachel mit genau einem Knopf. (Eigener Name: _roomSetup liefert die To-dos eines Raums.) */
+  _roomSetupTile(room, mini = false) {
     return `
       <article class="${mini ? "rmini" : "room"} setup" id="room-${room.id}" style="--rc:${this._roomColor(room.id)}">
         <div class="${mini ? "rm-head" : "room-head"}">
@@ -5888,7 +5888,7 @@ class HauswerkPanel extends HTMLElement {
     return `Notbetrieb${since ? ` seit ${since}` : ""}: Raumfühler ${em.sensor_name || em.sensor} ${em.reason} – ${how}`;
   }
   _roomCard(room) {
-    if (!(room.climates || []).length) return this._roomSetup(room);
+    if (!(room.climates || []).length) return this._roomSetupTile(room);
     const s = this._status?.rooms?.[room.id] || {};
     const mode = s.mode || "aus";
     const until = s.override_until ? new Date(s.override_until).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : null;
@@ -9461,7 +9461,7 @@ class HauswerkPanel extends HTMLElement {
     const ent = this._hass?.entities?.[eid];
     const dev = ent?.device_id ? this._hass?.devices?.[ent.device_id] : null;
     const aid = ent?.area_id || dev?.area_id;
-    return aid ? this._hass?.areas?.[aid]?.name || aid : null;
+    return aid ? this._hass?.areas?.[aid]?.name || null : null;
   }
 
 
@@ -17597,13 +17597,6 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
   _pkState(field) {
     this._pk = this._pk || {};
     return (this._pk[field] = this._pk[field] || { tab: "suggest", q: "", dom: "", avail: false, open: false });
-  }
-
-  /** Raum einer Entität aus Home Assistant (der Entität selbst, sonst ihres Geräts). */
-  _areaOf(id) {
-    const ent = this._hass.entities?.[id];
-    const areaId = ent?.area_id || (ent?.device_id ? this._hass.devices?.[ent.device_id]?.area_id : null);
-    return areaId ? this._hass.areas?.[areaId]?.name || null : null;
   }
 
   /** An/aus eines Stellantriebs oder Heizkreises (switch, input_boolean, binary_sensor), sonst null. */

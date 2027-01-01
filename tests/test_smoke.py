@@ -8856,3 +8856,15 @@ def test_putzwerk_grundriss_nach_plan(hw):
         await h(types.SimpleNamespace(data=schema({"karte": "OG"})))
         assert "OG" not in pw.settings["pw_layout"]
     asyncio.run(run())
+
+
+def test_panel_keine_doppelten_methoden():
+    """Im Panel darf jede Methode nur einmal definiert sein – sonst überschreibt die spätere still die frühere
+    (so zeigte 2027.1.16 Räume ohne Thermostat falsch an)."""
+    import os
+    import re
+    from collections import Counter
+    src = open(os.path.join(os.path.dirname(__file__), "..", "custom_components", "hauswerk", "frontend", "hauswerk-panel.js"), encoding="utf-8").read()
+    names = ["".join(m) for m in re.findall(r"^  (?:async |static )?(get |set )?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{", src, re.M)]
+    dup = sorted(n for n, c in Counter(names).items() if c > 1 and n not in ("constructor", "if", "for", "while", "switch", "catch"))
+    assert not dup, f"doppelt definiert: {dup}"
