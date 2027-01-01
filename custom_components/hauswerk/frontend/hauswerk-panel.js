@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.5";
+const VERSION = "2027.1.6";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3784,9 +3784,12 @@ class HauswerkPanel extends HTMLElement {
       const fromKeys = new Set(from.map((f) => f.key).filter(Boolean));
       const covered = (x) => x.stufe !== "alarm" && (fromKeys.has(x.key) || from.some((f) => f.text && String(x.text).toLowerCase() === f.text.toLowerCase()
         && (!f.room || `${x.text} ${x.sub || ""}`.toLowerCase().includes(String(f.room).toLowerCase()))));
+      // als Ticket übernommen: steht in der Wartung (Ticket), nicht mehr unter „Zu tun“ – bis das Ticket erledigt ist
+      const melTk = new Set((this._status?.dienste?.tickets || []).filter((t) => t.mel && t.status !== "done").map((t) => String(t.mel)));
       const add = (x) => {
         const k = `${x.mod}|${String(x.text).toLowerCase()}`;
         if (seen.has(k) || (x.src !== "maint" && covered(x))) return;
+        if (melTk.has(String(x.key))) return;
         seen.add(k);
         out.push(x);
       };
@@ -4134,7 +4137,7 @@ class HauswerkPanel extends HTMLElement {
         ${tip ? `<div class="mel-do"><b><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon>Was tun?</b><p>${esc(tip)}</p></div>` : ""}
         ${this._melFacts(h, t, srv)}
       </div>`,
-      foot: `<div class="mel-foot">${go}<span class="grow"></span>${extra}${this._rowDoneBtn(h).replace('class="secondary small"', 'class="primary"').replace('class="primary small"', 'class="primary"')}</div>` };
+      foot: `<div class="mel-foot">${go}<span class="grow"></span>${extra}${this._rowTicketBtn(h, true)}${this._rowDoneBtn(h).replace('class="secondary small"', 'class="primary"').replace('class="primary small"', 'class="primary"')}</div>` };
   }
 
   /** Nähere Informationen zu einer Meldung: betroffenes Gerät (Zustand, seit wann), Termine, Zähler. */
@@ -4185,6 +4188,14 @@ class HauswerkPanel extends HTMLElement {
     return `<button class="secondary small" data-action="now-ack" data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}" title="Bis Mitternacht auf allen Geräten ausblenden – kommt wieder, wenn es dann noch so ist"><ha-icon icon="mdi:eye-off-outline"></ha-icon>Ausblenden</button>`;
   }
 
+  /** „Als Ticket“: Meldung zur Prüfung in die Wartung übernehmen (nicht bei Wartungsaufgaben und App-Meldungen). */
+  _rowTicketBtn(h, big = false) {
+    if (h.data?.app || this._rowTask(h) || h.src === "maint" || String(h.key || "").startsWith("tk:")) return "";
+    const a = `data-action="mel-ticket" data-key="${esc(this._ackKey(h))}" data-t="${esc(h.text)}" data-sub="${esc(h.sub || "")}" data-mod="${esc(h.mod || "")}"`;
+    return big ? `<button class="secondary" ${a}><ha-icon icon="mdi:ticket-outline"></ha-icon>Als Ticket</button>`
+      : `<button class="secondary small icon-only" ${a} title="Als Ticket in die Wartung übernehmen – wird dort geprüft und erledigt" aria-label="Als Ticket"><ha-icon icon="mdi:ticket-outline"></ha-icon></button>`;
+  }
+
   _nowBox(warn, full = false, opt = {}) {
     // je Liste merken, welche Zeilen schon zu sehen waren – neue rutschen beim nächsten Zeichnen sanft herein
     const boxId = `${full ? 1 : 0}${opt.mods ? 1 : 0}${this._tablet ? 1 : 0}`;
@@ -4200,12 +4211,12 @@ class HauswerkPanel extends HTMLElement {
       const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
       return `<div class="hstrip now-strip"><ha-icon icon="mdi:alert-circle-outline"></ha-icon>
         <button class="now-t grow" data-action="mel-go" data-key="${esc(this._ackKey(h))}"><b>${esc(h.text)}</b>${h.sub ? ` · ${esc(h.sub)}` : ""}</button>
-        ${this._rowDoneBtn(h)}
+        ${this._rowTicketBtn(h)}${this._rowDoneBtn(h)}
         ${open.length > 1 ? `<button class="link tiny" data-action="pop-open" data-pop="nowlist">+${open.length - 1}</button>` : ""}</div>`;
     }
     const row = (h) => {
       const data = Object.entries(h.data || {}).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ");
-      const done = this._rowDoneBtn(h);
+      const done = `<span class="now-btns">${this._rowTicketBtn(h)}${this._rowDoneBtn(h)}</span>`;
       const logo = opt.mods && h.mod && h.mod !== "hauswerk" ? MODULE_LOGOS[MODULES.find((m) => m.id === h.mod)?.logo || h.mod] : "";
       const nk = this._ackKey(h);
       const fresh = prevSeen && !prevSeen.has(nk);
@@ -7412,14 +7423,16 @@ class HauswerkPanel extends HTMLElement {
     // der Raumsensor meldet in der Station nur den letzten Raum, daher ohne Einstellung keine Station einzeichnen
     const onMap = cur === ps.active_map;
     const docked = ["docked", "idle"].includes(v.state);
+    const mg = (ps.mapgeo || {})[cur] || null;
     const dockKey = ps.dock_room && A.some((r) => r.key === ps.dock_room) ? ps.dock_room : null;
-    const atKey = docked ? dockKey : onMap ? (live || liveRoom?.key || null) : null;
+    // Station aus dem Kartenbild (Roborock) hat Vorrang; sonst der eingestellte Raum
+    const atKey = docked ? (mg?.dock ? "dock" : dockKey) : onMap ? (live || liveRoom?.key || null) : null;
     const robot = atKey ? { key: atKey, docked: ["docked", "idle"].includes(v.state), moving: ["cleaning", "returning"].includes(v.state), err: v.state === "error" } : null;
     // Fahrspur: beim Saugen die schon gereinigten Räume, sonst die letzte Fahrt – in der Reihenfolge der Räume
     const byName = (n) => A.find((r) => [nrm(r.name), nrm(r.robot)].includes(nrm(n)))?.key;
     const lastRun = (ps.runs || [])[(ps.runs || []).length - 1];
     const trail = onMap ? (running ? [...(run.visited || []), live].filter(Boolean) : (lastRun?.names || []).map(byName).filter(Boolean)) : [];
-    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail }) : "";
+    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail, mg }) : "";
     const legend = running ? `<i style="--c:var(--mc-clean,#14b8a6)"></i>gereinigt <i style="--c:var(--muted)"></i>kommt noch`
       : `<i style="--c:var(--mc-on)"></i>sauber <i style="--c:var(--mc-warn)"></i>fällig <i style="--c:var(--mc-err)"></i>überfällig`;
     this._pwPlanOut = plan ? { html: plan, legend, map: cur } : null;
@@ -7437,9 +7450,10 @@ class HauswerkPanel extends HTMLElement {
     const tabs = maps.length > 1 ? `<div class="segs small mc-pw-maps">${maps.map((m) => `<button class="seg ${m === cur ? "on" : ""}" data-action="pw-map" data-m="${esc(m)}">${esc(m)}${m === ps.active_map ? " ●" : ""}</button>`).join("")}</div>` : "";
     if (plan) {
       // Grundriss statt Raum-Kacheln: Räume antippen = wählen; Roboter, Station und letzte Fahrt auf der Karte
-      const lastTxt = !running && trail.length && lastRun ? `Linie: letzte Fahrt ${new Date(lastRun.t * 1000).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}` : running ? "Linie: bisher gereinigt" : "";
+      const lastT = mg?.path?.length && mg?.t ? mg.t : lastRun?.t;
+      const lastTxt = !running && (trail.length || mg?.path?.length) && lastT ? `Linie: letzte Fahrt ${new Date(lastT * 1000).toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })}` : running ? "Linie: bisher gereinigt" : "";
       return `<section class="card mc-card mc-pw-rooms mc-pw-map"><div class="mc-ch"><span>Grundriss</span><small>${A.length} ${A.length === 1 ? "Raum" : "Räume"}${maps.length > 1 ? ` · ${esc(cur)}` : ""}${inline ? ` · <button class="link tiny" data-action="more-info" data-entity="${esc(inline)}">Kartenbild</button>` : ""}</small></div>
-        ${tabs}<div class="mc-pw-lead">${lead}</div>${plan}<div class="mc-pw-pv"><span class="mc-pw-lg">${legend}${robot ? ` <i class="pw-rb"></i>${robot.docked ? "Station" : "Roboter"}` : ""}${this._admin ? ` <button class="link tiny" data-action="pop-open" data-pop="pwdock:${esc(cur)}">${dockKey ? "Station verschieben" : "Station einzeichnen"}</button>` : ""}</span>${lastTxt ? `<small class="muted">${esc(lastTxt)}</small>` : ""}</div>
+        ${tabs}<div class="mc-pw-lead">${lead}</div>${plan}<div class="mc-pw-pv"><span class="mc-pw-lg">${legend}${robot ? ` <i class="pw-rb"></i>${robot.docked ? "Station" : "Roboter"}` : ""}${this._admin && !mg?.dock ? ` <button class="link tiny" data-action="pop-open" data-pop="pwdock:${esc(cur)}">${dockKey ? "Station verschieben" : "Station einzeichnen"}</button>` : ""}</span>${lastTxt ? `<small class="muted">${esc(lastTxt)}</small>` : ""}</div>
         ${this._tablet ? "" : `<div class="mc-pw-grid">${A.map(tile).join("")}</div>`}${bar}
         ${other && busy && sel.size ? `<p class="muted small">Die Karte lässt sich nur wechseln, wenn der Roboter in der Station steht.</p>` : ""}</section>`;
     }
@@ -7449,7 +7463,7 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Grundriss der Karte: Räume als Flächen nach Lage am Roboter – Ampel, beim Saugen Fortschritt, antippen = wählen. */
-  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [] }) {
+  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [], mg = null }) {
     const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...geo[r.seg]] }));
     if (!R.length) return "";
     // Die Rechtecke vom Roboter überlappen sich (Räume sind selten rechteckig): Überlappung jeweils in der Mitte teilen,
@@ -7499,10 +7513,18 @@ class HauswerkPanel extends HTMLElement {
         }
       });
     }
-    const W = 400, k = W / Math.max(1, x1 - x0), H = Math.max(80, Math.min(520, (y1 - y0) * k));
-    const ky = H / Math.max(1, y1 - y0);
+    // Ausschnitt: alle Räume plus Station und Fahrspur aus dem Kartenbild (die Station steht oft außerhalb, z. B. in der Garage)
+    const mpts = [...(mg?.dock ? [mg.dock] : []), ...(mg?.bot ? [mg.bot] : []), ...((mg?.path || []).flat())]
+      .filter((q2) => Array.isArray(q2) && q2[0] > x0 - 2500 && q2[0] < x1 + 2500 && q2[1] > y0 - 2500 && q2[1] < y1 + 2500);
+    const pad = mpts.length ? 650 : 0;
+    const vx0 = Math.min(x0, ...mpts.map((q2) => q2[0] - pad)), vx1 = Math.max(x1, ...mpts.map((q2) => q2[0] + pad));
+    const vy0 = Math.min(y0, ...mpts.map((q2) => q2[1] - pad)), vy1 = Math.max(y1, ...mpts.map((q2) => q2[1] + pad));
+    const W = 400, k = W / Math.max(1, vx1 - vx0), H = Math.max(80, Math.min(520, (vy1 - vy0) * k));
+    const ky = H / Math.max(1, vy1 - vy0);
+    const P = (q2) => [(q2[0] - vx0) * k, (vy1 - q2[1]) * ky];
+    const inView = (q2) => Array.isArray(q2) && q2[0] >= vx0 && q2[0] <= vx1 && q2[1] >= vy0 && q2[1] <= vy1;
     // y nach unten (Bild), große Räume zuerst – kleinere liegen obendrauf
-    const box = (b) => ({ x: (b[0] - x0) * k, y: (y1 - b[3]) * ky, w: (b[2] - b[0]) * k, h: (b[3] - b[1]) * ky });
+    const box = (b) => ({ x: (b[0] - vx0) * k, y: (vy1 - b[3]) * ky, w: (b[2] - b[0]) * k, h: (b[3] - b[1]) * ky });
     const list = R.map((o) => ({ ...o, q: box(o.b) })).sort((a, b) => b.q.w * b.q.h - a.q.w * a.q.h);
     // Beschriftung in die Mitte des Teils, den kein kleinerer Raum verdeckt
     const free = (i) => {
@@ -7537,16 +7559,25 @@ class HauswerkPanel extends HTMLElement {
     const ctr = new Map(list.map((o, i) => { const f = free(i); return [o.r.key, [f[0], f[1] + Math.min(18, o.q.h / 4)]]; }));
     const pts = [];
     for (const k2 of trail) if (ctr.has(k2) && pts[pts.length - 1]?.k !== k2) pts.push({ k: k2, p: ctr.get(k2) });
-    const rb = robot && ctr.has(robot.key) ? ctr.get(robot.key) : null;
+    // Station und Roboter: aus dem Kartenbild, sonst Raummitte
+    const dockP = mg?.dock && inView(mg.dock) ? P(mg.dock) : null;
+    const botP = robot && !robot.docked && mg?.bot && inView(mg.bot) ? P(mg.bot) : null;
+    const rb = robot?.docked && dockP ? dockP : botP || (robot && ctr.has(robot.key) ? ctr.get(robot.key) : null);
     if (rb && robot.docked && pts.length && pts[pts.length - 1].k !== robot.key) pts.push({ k: robot.key, p: rb });  // zurück zur Station
     if (rb && robot.docked && pts.length && pts[0].k !== robot.key) pts.unshift({ k: robot.key, p: rb });
     // weiche Linie durch die Räume
     const path = pts.length > 1 ? pts.map((o, i) => (i ? `L${o.p[0].toFixed(1)} ${o.p[1].toFixed(1)}` : `M${o.p[0].toFixed(1)} ${o.p[1].toFixed(1)}`)).join(" ") : "";
-    const trailSvg = path ? `<path class="pwp-trail ${running ? "run" : ""}" d="${path}"></path>${pts.map((o) => `<circle class="pwp-tp" cx="${o.p[0].toFixed(1)}" cy="${o.p[1].toFixed(1)}" r="2.6"></circle>`).join("")}` : "";
+    // Fahrspur: die echte Strecke aus dem Kartenbild, sonst eine Linie durch die Räume
+    const real = (mg?.path || []).map((sg) => sg.filter(inView).map(P)).filter((sg) => sg.length > 1);
+    const realD = real.map((sg) => sg.map((q2, i) => `${i ? "L" : "M"}${q2[0].toFixed(1)} ${q2[1].toFixed(1)}`).join(" ")).join(" ");
+    const trailSvg = realD ? `<path class="pwp-path ${running ? "run" : ""}" d="${realD}"></path>`
+      : path ? `<path class="pwp-trail ${running ? "run" : ""}" d="${path}"></path>${pts.map((o) => `<circle class="pwp-tp" cx="${o.p[0].toFixed(1)}" cy="${o.p[1].toFixed(1)}" r="2.6"></circle>`).join("")}` : "";
+    // Station immer zeigen (auch wenn der Roboter unterwegs ist)
+    const dockSvg = dockP && !(robot?.docked) ? `<g class="pwp-dock" transform="translate(${dockP[0].toFixed(1)} ${dockP[1].toFixed(1)})" aria-label="Station"><path class="dock" d="M-11 7 V-7 a5 5 0 0 1 5 -5 h12 a5 5 0 0 1 5 5 V7 Z"></path><path class="bolt" d="M1 -7 L-3 1 H0 L-1 6 L3 -2 H0 Z"></path></g>` : "";
     const bot = rb ? `<g class="pwp-bot ${robot.moving ? "mv" : ""} ${robot.err ? "err" : ""}" transform="translate(${rb[0].toFixed(1)} ${rb[1].toFixed(1)})" aria-label="${robot.docked ? "Station" : "Roboter"}">
         ${robot.docked ? `<path class="dock" d="M-15 9 V-9 a6 6 0 0 1 6 -6 h18 a6 6 0 0 1 6 6 V9 Z"></path>` : `<circle class="halo" r="17"></circle>`}
         <circle class="disc" r="11"></circle><circle class="lid" r="4.2"></circle><path class="bump" d="M-8.5 -6.5 A11 11 0 0 1 8.5 -6.5"></path></g>` : "";
-    return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${trailSvg}${bot}</g></svg>`;
+    return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${trailSvg}${dockSvg}${bot}</g></svg>`;
   }
 
   _pwRows(p) {
@@ -18987,6 +19018,23 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
           this._toast(e?.message || "Ging nicht");
         }
         break;
+      case "mel-ticket": {
+        const key = el.dataset.key;
+        try {
+          const r = await this._ws({ type: "hauswerk/dienste/ticket", title: String(el.dataset.t || "Meldung").slice(0, 120), text: String(el.dataset.sub || "").slice(0, 200),
+            note: "von der Startseite übernommen", mel: String(key).slice(0, 120), mod: String(el.dataset.mod || "").slice(0, 20) });
+          if (r?.ok === false) throw new Error(r.error || "Ging nicht");
+          const d = this._status?.dienste;
+          if (d && !r?.existing) d.tickets = [{ id: r.id, title: el.dataset.t, sub: el.dataset.sub || "", status: "open", source: "mel", mel: key, mod: el.dataset.mod || null, created: new Date().toISOString(), notes: [] }, ...(d.tickets || [])];
+          if (this._pop) this._closePop();
+          this._memoGen++;
+          this._renderMain();
+          this._toast("Als Ticket übernommen – erledigen unter Wartung");
+        } catch (e) {
+          this._toast(e?.message || "Ging nicht");
+        }
+        break;
+      }
       case "pw-dock":
         try {
           this._data.settings = await this._ws({ type: "hauswerk/heizen/settings/save", settings: { pw_dock_room: el.dataset.k || null } });
@@ -22989,6 +23037,8 @@ summary { cursor:pointer; font-weight:600; margin-bottom:14px; }
 .now-r { display:flex; align-items:center; gap:10px; padding:7px 0; border-top:1px solid var(--line); }
 .now-r:first-of-type { border-top:none; }
 .now-r .sr-ic { color:#f59e0b; }
+.now-btns { display:flex; gap:6px; flex:none; align-items:center; } .now-btns .icon-only { min-width:44px; min-height:44px; padding:0; display:inline-flex; align-items:center; justify-content:center; } .now-strip .icon-only { min-width:40px; padding:0; }
+@media (max-width: 560px) { .now-btns:has(.icon-only) [data-action="now-ack"] { font-size:0; gap:0; min-width:44px; min-height:44px; padding:0; display:inline-flex; align-items:center; justify-content:center; } }
 .now-t { all:unset; cursor:pointer; flex:1; min-width:0; display:flex; flex-direction:column; }
 .now-t b { font-size:14px; } .now-t small { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #saver .sv-more { all:unset; cursor:pointer; display:inline-flex; align-items:center; gap:2px; padding:6px 12px; border-radius:999px; border:1px solid currentColor; opacity:.85; }
@@ -24619,6 +24669,10 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .pwp-bot .lid { fill:var(--mc-clean, #14b8a6); }
 .pwp-bot .bump { fill:none; stroke:var(--mc-clean, #14b8a6); stroke-width:1.6; stroke-linecap:round; }
 .pwp-bot .dock { fill:var(--line); stroke:var(--muted); stroke-width:1; opacity:.9; }
+.pwp-path { fill:none; stroke:var(--mc-clean,#14b8a6); stroke-width:1.3; stroke-linejoin:round; stroke-linecap:round; opacity:.75; }
+.pwp-path.run { opacity:.95; }
+.pwp-dock .dock { fill:var(--line); stroke:var(--muted); stroke-width:1; }
+.pwp-dock .bolt { fill:var(--mc-on,#16a34a); }
 .pwp-bot .halo { fill:var(--mc-clean, #14b8a6); opacity:.18; }
 .pwp-bot.mv .halo { animation:pwpHalo 1.6s ease-in-out infinite; }
 @keyframes pwpHalo { 50% { opacity:.05; } }

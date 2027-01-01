@@ -2,6 +2,18 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.6 – 1. Januar 2027
+
+**Putzwerk: Station und Fahrstrecke aus dem Kartenbild**
+- Der Grundriss übernimmt aus den Kartendaten der Roborock-Integration den Standort der Station und die echte Fahrstrecke der letzten Fahrt (unterwegs live, mit dem Roboter an seiner Position).
+- Steht die Station außerhalb der Räume (z. B. in der Garage), wird der Ausschnitt entsprechend erweitert.
+- „Station einzeichnen“ (Raum wählen) gibt es nur noch, wenn die Integration keine Kartendaten liefert.
+
+**Startseite: Meldungen als Ticket**
+- Jede Meldung unter „Zu tun“ hat einen Ticket-Knopf (im Fenster der Meldung: „Als Ticket“). Sie wandert damit in die Wartung und verschwindet aus „Zu tun“.
+- Erledigt wird das Ticket in der Wartung; dann verschwindet auch die Meldung – besteht das Problem weiter, meldet das Modul es neu.
+- Am Handy zeigen „Ticket“ und „Ausblenden“ nur ihr Symbol, damit der Text Platz hat.
+
 ## 2027.1.5 – 1. Januar 2027
 
 - Zu tun: Eine fällige Wartung steht nur noch einmal in der Liste – als Aufgabe mit „Erledigt“, nicht zusätzlich als Nachricht „Wartung fällig“.

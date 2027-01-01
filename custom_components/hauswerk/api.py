@@ -1064,7 +1064,9 @@ async def ws_task_snooze(hass: HomeAssistant, connection, msg) -> None:
                                   vol.Optional("note"): vol.All(str, vol.Length(max=500)),
                                   vol.Optional("text"): vol.All(str, vol.Length(max=200)),
                                   vol.Optional("person"): vol.Any(None, vol.All(str, vol.Match(r"^person\.[a-z0-9_]+$"))),
-                                  vol.Optional("status"): vol.In(["open", "work", "wait", "done"])})
+                                  vol.Optional("status"): vol.In(["open", "work", "wait", "done"]),
+                                  vol.Optional("mel"): vol.All(str, vol.Length(max=120)),
+                                  vol.Optional("mod"): vol.All(str, vol.Length(max=20))})
 @websocket_api.async_response
 async def ws_ticket(hass: HomeAssistant, connection, msg) -> None:
     """Ticket anlegen oder ändern (Status, zuständig) – wie „Erledigt“ für alle Benutzer."""

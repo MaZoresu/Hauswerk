@@ -7678,7 +7678,28 @@ def test_tickets_in_der_wartung(hw):
         assert t["status"] == "done" and any(n["kind"] == "status" and n["text"].startswith("erledigt") for n in t["notes"])
         r = await hd.async_ticket_save({"title": "Dachrinne verstopft", "room": "Garten", "person": "person.julia"}, by="Jens")
         assert r["ok"] and hd._tk.get(r["id"])["source"] == "manual"
+        # aus einer Meldung (Startseite): einmal anlegen; erledigt → Meldung weg
+        haus.melde("lw_off:light.x", "lichtwerk", "todo", "Leuchte nicht erreichbar", "Stehlampe", kind="light_offline")
+        r = await hd.async_ticket_save({"title": "Leuchte nicht erreichbar", "text": "Stehlampe", "mel": "lw_off:light.x", "mod": "lichtwerk"}, by="Jens")
+        t = hd._tk.get(r["id"])
+        assert t["source"] == "mel" and t["mel"] == "lw_off:light.x" and t["sub"] == "Stehlampe"
+        r2 = await hd.async_ticket_save({"title": "Leuchte nicht erreichbar", "mel": "lw_off:light.x"}, by="Jens")
+        assert r2.get("existing") and r2["id"] == r["id"]
+        await hd.async_ticket_save({"id": r["id"], "status": "done"}, by="Jens")
+        assert "lw_off:light.x" not in haus._mel
     asyncio.run(run())
+
+
+def test_putzwerk_kartendaten_station_und_spur(hw):
+    """Station, Roboter und Fahrspur aus den Kartendaten der Roborock-Integration (MapData), Spur ausgedünnt."""
+    mod = sys.modules[hw.Putzwerk.__module__]
+    P = lambda x, y: types.SimpleNamespace(x=x, y=y)  # noqa: E731
+    md = types.SimpleNamespace(charger=P(14900.4, 23300), vacuum_position=P(20000, 25000),
+                               path=types.SimpleNamespace(path=[[P(i * 10, i * 5) for i in range(1000)], [P(1, 1)]]))
+    g = mod.map_geo(md, max_pts=100)
+    assert g["dock"] == [14900, 23300] and g["bot"] == [20000, 25000]
+    assert len(g["path"]) == 1 and len(g["path"][0]) <= 101 and g["path"][0][-1] == [9990, 4995]
+    assert mod.map_geo(types.SimpleNamespace())["dock"] is None
 
 
 def test_wartung_stromloser_drucker_nicht_gemeldet(hw):

@@ -3244,9 +3244,18 @@ def test_putzwerk_grundriss(panel):
     # Handy: Grundriss in der Raum-Karte über den Kacheln, keine eigene Karte mit dem Kartenbild
     assert p.has('.mc-pw-rooms .mc-pw-plan') and p.has('.mc-pw-rooms .mc-pw-grid')
     # Roboter bzw. Station auf der Karte, letzte Fahrt als Linie
-    assert p.has('.mc-pw-plan .pwp-bot') and p.has('.mc-pw-plan .pwp-trail')
+    assert p.has('.mc-pw-plan .pwp-bot') and (p.has('.mc-pw-plan .pwp-trail') or p.has('.mc-pw-plan .pwp-path'))
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r').length") == 6
-    # Station steht im eingestellten Raum (nicht im zuletzt gemeldeten „Küche Anbau“)
+    # Station und echte Fahrspur aus dem Kartenbild (Roborock) – Station außerhalb der Räume (Garage)
+    assert p.has('.mc-pw-plan .pwp-path') and not p.has('.mc-pw-plan .pwp-trail')
+    out = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const b = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect();
+      const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+      return ![...sr.querySelectorAll('.mc-pw-plan .pwp-r rect')].some((r) => {{ const q = r.getBoundingClientRect(); return cx > q.left + 2 && cx < q.right - 2 && cy > q.top + 2 && cy < q.bottom - 2; }}); }})()""")
+    assert out, "Station sollte außerhalb der Räume stehen"
+    assert not p.has('[data-pop^="pwdock:"]')  # Station kommt aus dem Kartenbild – nichts festzulegen
+    # ohne Kartendaten: Station im eingestellten Raum (nicht im zuletzt gemeldeten „Küche Anbau“)
+    p.js(f"() => {{ {EL}._status.putzwerk._mg = {EL}._status.putzwerk.mapgeo; {EL}._status.putzwerk.mapgeo = {{}}; {EL}._memoGen++; {EL}._renderMain(); }}")
+    p.wait()
     bx = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const b = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect();
       const r = [...sr.querySelectorAll('.mc-pw-plan .pwp-r')].find((g) => g.dataset.k === 'EG:16').querySelector('rect').getBoundingClientRect();
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2; return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom; }})()""")
@@ -3259,14 +3268,14 @@ def test_putzwerk_grundriss(panel):
     p.js(f"() => {{ {EL}._status.putzwerk.dock_room = null; {EL}._memoGen++; {EL}._renderMain(); }}")
     p.wait()
     assert not p.has('.mc-pw-plan .pwp-bot') and "Station einzeichnen" in p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-map').innerText")
-    p.js(f"() => {{ {EL}._status.putzwerk.dock_room = 'EG:16'; {EL}._memoGen++; {EL}._renderMain(); }}")
+    p.js(f"() => {{ const ps = {EL}._status.putzwerk; ps.dock_room = 'EG:16'; ps.mapgeo = ps._mg; {EL}._memoGen++; {EL}._renderMain(); }}")
     p.wait()
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
     assert "Wohnzimmer" in txt and "Küche Anbau" in txt and "fällig" in txt, txt
     # Wohnzimmer liegt links unten, Flur oben (y nach unten gespiegelt)
     wz = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:20\"] rect'); return [+r.getAttribute('x'), +r.getAttribute('y')]; }})()")
     fl = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:17\"] rect'); return [+r.getAttribute('x'), +r.getAttribute('y')]; }})()")
-    assert wz[0] < 10 and wz[1] > fl[1], (wz, fl)
+    assert wz[0] < 40 and wz[1] > fl[1], (wz, fl)
     p.js(f"(() => {{ const g = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:22\"]'); g.dispatchEvent(new MouseEvent('click', {{bubbles: true, composed: true}})); }})()")
     p.wait(200)
     assert p.has('.pwp-r.sel[data-k="EG:22"] .ck')
@@ -4612,6 +4621,36 @@ def test_zu_tun_ohne_doppelte_wartung_und_tickets(panel):
     # in der Wartung (Kachel) bleibt das Ticket – einmal
     mt = p.js(f"{EL}._mList('hauswerk').map((m) => m.key)")
     assert mt.count("tk:tkx") == 1 and "mt:auto:ent:event.funkgong_1" not in mt, mt
+
+
+def test_startseite_meldung_als_ticket(panel):
+    """Startseite: eine Meldung „Zu tun“ lässt sich als Ticket übernehmen – sie verschwindet aus „Zu tun“, das Ticket steht
+    in der Wartung und wird dort erledigt. Wartungsaufgaben haben keinen Ticket-Knopf (dort gibt es „Erledigt“)."""
+    p = panel
+    p.js("localStorage.removeItem('hauswerk.ack')")
+    p.js(f"""() => {{ {EL}._status.meldungen = [...({EL}._status.meldungen || []),
+        {{ key: 'lw_off:light.stehlampe', kind: 'light_offline', mod: 'lichtwerk', title: 'Leuchte nicht erreichbar', message: 'Stehlampe Groß im Raum Esszimmer', stufe: 'todo' }}];
+        {EL}._memoGen++; }}""")
+    p.view("start")
+    p.js(f"() => {{ {EL}._memoGen++; {EL}._lastMain = null; {EL}._renderMain(); }}")
+    p.wait()
+    p.js(f"{EL}._openPop('todo-all')")
+    p.wait(300)
+    btn = '[data-action="mel-ticket"][data-key="lw_off:light.stehlampe"]'
+    assert p.has(btn), "Ticket-Knopf fehlt"
+    p.click(btn)
+    p.wait(300)
+    m = [x for x in p.sent() if x.get("type") == "hauswerk/dienste/ticket"]
+    assert m and m[-1]["mel"] == "lw_off:light.stehlampe" and m[-1]["title"] == "Leuchte nicht erreichbar" and m[-1]["mod"] == "lichtwerk", m
+    # Vorschau antwortet ohne Id: Ticket wie vom Server nachbilden
+    p.js(f"""() => {{ const d = {EL}._status.dienste; d.tickets = [{{ id: 'tkm', title: 'Leuchte nicht erreichbar', status: 'open', source: 'mel', mel: 'lw_off:light.stehlampe' }},
+        ...(d.tickets || []).filter((t) => t.mel !== 'lw_off:light.stehlampe')]; {EL}._memoGen++; }}""")
+    keys = p.js(f"{EL}._mList().map((x) => x.key)")
+    assert "lw_off:light.stehlampe" not in keys, keys
+    assert "tk:tkm" in p.js(f"{EL}._mList('hauswerk').map((x) => x.key)")
+    # erledigt in der Wartung → Meldung darf wieder erscheinen
+    p.js(f"() => {{ {EL}._status.dienste.tickets.find((t) => t.id === 'tkm').status = 'done'; {EL}._memoGen++; }}")
+    assert "lw_off:light.stehlampe" in p.js(f"{EL}._mList().map((x) => x.key)")
 
 
 def test_startseite_erledigt_stellt_wartung_zurueck(panel):

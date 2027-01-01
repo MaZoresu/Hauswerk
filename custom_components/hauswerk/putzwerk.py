@@ -138,6 +138,30 @@ def week(runs: list[dict[str, Any]], now: float, tz_off: float = 0) -> list[dict
 _f = geraet.num  # gemeinsamer Zahl-Umwandler (geraet.py)
 
 
+def map_geo(md: Any, max_pts: int = 400) -> dict[str, Any]:
+    """Station, Roboter und Fahrspur aus den Kartendaten der Roborock-Integration (MapData) – in denselben Koordinaten
+    wie die Räume. Die Fahrspur wird gleichmäßig ausgedünnt (höchstens max_pts Punkte), Teilstücke bleiben getrennt."""
+    def pt(p: Any) -> list[int] | None:
+        x, y = (_f(getattr(p, "x", None)), _f(getattr(p, "y", None))) if p is not None else (None, None)
+        return [round(x), round(y)] if x is not None and y is not None else None
+
+    out: dict[str, Any] = {"dock": pt(getattr(md, "charger", None)), "bot": pt(getattr(md, "vacuum_position", None)), "path": []}
+    path = getattr(md, "path", None)
+    segs = getattr(path, "path", None) if path is not None else None
+    if isinstance(segs, (list, tuple)):
+        segs = [s2 for s2 in segs if isinstance(s2, (list, tuple))]
+        if segs and not isinstance(segs[0], (list, tuple)):
+            segs = [segs]
+        total = sum(len(s2) for s2 in segs)
+        step = max(1, -(-total // max_pts))
+        for s2 in segs:
+            pts = [pt(p) for i, p in enumerate(s2) if i % step == 0 or i == len(s2) - 1]
+            pts = [p for p in pts if p]
+            if len(pts) > 1:
+                out["path"].append(pts)
+    return out
+
+
 class Putzwerk:
     def __init__(self, hass: HomeAssistant, log: Protokoll, haus: Haus) -> None:
         self.hass = hass
@@ -421,6 +445,66 @@ class Putzwerk:
             self._save()
             self.haus_push()
         return self._persist.get("maps") or []
+
+    def _robo_mapdata(self) -> Any:
+        """Kartendaten (MapData) der Roborock-Integration in Home Assistant: Station, Roboter, Fahrspur. Nur lesen."""
+        vac = self.settings.get("pw_vacuum")
+        try:
+            ent = er.async_get(self.hass).async_get(vac) if vac else None
+            if ent is None or ent.platform != "roborock":
+                return None
+            entry = self.hass.config_entries.async_get_entry(ent.config_entry_id) if ent.config_entry_id else None
+            rd = getattr(entry, "runtime_data", None)
+            coords: list[Any] = []
+            for name in ("v1", "a01", "b01", "coordinators"):
+                v = getattr(rd, name, None)
+                coords += list(v.values()) if isinstance(v, dict) else list(v) if isinstance(v, (list, tuple)) else []
+            norm = lambda x: re.sub(r"[^a-z0-9]", "", str(x or "").lower())  # noqa: E731
+            uid = norm(ent.unique_id)
+
+            def duid(c: Any) -> str:
+                for path in (("duid",), ("_duid",), ("duid_slug",), ("roborock_device_info", "device", "duid"), ("device", "duid"), ("_device", "duid")):
+                    o = c
+                    for a in path:
+                        o = getattr(o, a, None)
+                    if isinstance(o, str) and o:
+                        return norm(o)
+                return ""
+
+            pick = [c for c in coords if duid(c) and duid(c) in uid] or (coords if len(coords) == 1 else [])
+            for c in pick:
+                for path in (("properties_api",), ("device", "v1_properties"), ("_device", "v1_properties"), ("traits",), ()):
+                    o = c
+                    for a in path:
+                        o = getattr(o, a, None) if o is not None else None
+                    md = getattr(getattr(o, "map_content", None), "map_data", None) if o is not None else None
+                    if md is not None:
+                        return md
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Roborock-Kartendaten nicht lesbar", exc_info=True)
+        return None
+
+    def _map_sync(self) -> None:
+        """Station und Fahrspur der aktiven Karte übernehmen (Station merken, Fahrspur nach der Fahrt merken)."""
+        md = self._robo_mapdata()
+        m = self._active_map()
+        if md is None or not m:
+            self._map_live = None
+            return
+        g = map_geo(md)
+        self._map_live = {"map": m, **g}
+        st = self._st(self.settings.get("pw_vacuum"))
+        store = self._persist.setdefault("mapgeo", {}).setdefault(m, {})
+        changed = False
+        if g["dock"] and st is not None and st.state in ("docked", "idle") and store.get("dock") != g["dock"]:
+            store["dock"] = g["dock"]
+            changed = True
+        if g["path"] and st is not None and st.state in ("docked", "idle") and store.get("path") != g["path"]:
+            store["path"] = g["path"]
+            store["t"] = round(dt_util.utcnow().timestamp())
+            changed = True
+        if changed:
+            self._save()
 
     def _active_map(self) -> str | None:
         maps = self._persist.get("maps") or []
@@ -795,6 +879,7 @@ class Putzwerk:
             self._run = None  # Zustand kam nie zurück
             self._persist.pop("run", None)
         self._visit()
+        self._map_sync()
         await self.async_evaluate()
 
     async def async_evaluate(self) -> None:
@@ -1018,10 +1103,23 @@ class Putzwerk:
             "room_now": rs.state if rs is not None and rs.state not in BAD else None, "room_key": self._room_key(rs.state if rs is not None else None), "dock_room": self.settings.get("pw_dock_room"),
             "run": {"rooms": run.get("rooms") or [], "visited": run.get("visited") or [], "src": run.get("src"), "prog": prog, "start": run.get("start"),
                     "repeat": run.get("repeat", 1)} if run else None,
-            "map_img": img, "images": imgs, "due": [r["name"] for r in due], "geo": self._geo(imgs),
+            "map_img": img, "images": imgs, "due": [r["name"] for r in due], "geo": self._geo(imgs), "mapgeo": self._mapgeo(),
             "auto": {"on": bool(self.settings.get("pw_auto")), "today": self._persist.get("auto_day") == dt_util.now().date().isoformat(),
                      "running": self._auto_run},
         }
+
+    def _mapgeo(self) -> dict[str, Any]:
+        """Je Karte: Station und letzte Fahrspur (gemerkt); auf der aktiven Karte unterwegs der Roboter und die Spur live."""
+        out = {k: dict(v) for k, v in (self._persist.get("mapgeo") or {}).items() if isinstance(v, dict)}
+        live = getattr(self, "_map_live", None)
+        st = self._st(self.settings.get("pw_vacuum"))
+        if live and st is not None and st.state not in ("docked", "idle"):
+            o = out.setdefault(live["map"], {})
+            if live.get("bot"):
+                o["bot"] = live["bot"]
+            if live.get("path"):
+                o["path"], o["live"] = live["path"], True
+        return out
 
     def _geo(self, imgs: list[str]) -> dict[str, dict[str, list[float]]]:
         """Lage der Räume je Karte (Rechteck in Roboter-Koordinaten) – aus den Kartenbildern mit Raumangaben

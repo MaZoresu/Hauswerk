@@ -918,8 +918,17 @@ class Dienste:
             title = str(data.get("title") or "").strip()
             if not title:
                 return {"ok": False, "error": "Titel fehlt"}
+            mel = str(data.get("mel") or "").strip() or None
+            if mel:  # aus einer Meldung (Startseite „Als Ticket“): nicht doppelt anlegen
+                old = next((x for x in self._tk.items if x.get("mel") == mel and x.get("status") != "done"), None)
+                if old is not None:
+                    return {"ok": True, "id": old["id"], "existing": True}
             t = self._tk.create(now, title, room=data.get("room"), by=by, note=(data.get("note") or "").strip() or None,
                                 person=data.get("person") or None)
+            if mel:
+                t["mel"], t["mod"] = mel, str(data.get("mod") or "")[:20] or None
+                t["sub"] = str(data.get("text") or "")[:200]
+                t["source"] = "mel"
             self.log.add("settings", f"Ticket angelegt: {title}", by or "", module="haus")
         else:
             t = self._tk.get(tid)
@@ -941,6 +950,8 @@ class Dienste:
                     self.haus.clear(f"maint:{key}")
                     if key.startswith("auto:"):
                         self._persist.get("derived", {}).pop(key[5:], None)
+                if st == "done" and t.get("mel"):  # in der Wartung bestätigt: Meldung erledigt (kommt wieder, wenn das Problem bleibt)
+                    self.haus.clear(t["mel"])
                 if st != "open":
                     self.haus.clear(f"ticket:{t['id']}")
         self._save()
