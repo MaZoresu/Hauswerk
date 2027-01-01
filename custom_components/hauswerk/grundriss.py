@@ -44,7 +44,7 @@ def _near(p: tuple, q: tuple) -> bool:
 
 
 def shapes(img: Any, cal: list[dict[str, Any]], rooms: dict[str, list[float]]) -> dict[str, list[int]]:
-    """Je Segment das Rechteck [x0, y0, x1, y1] (mm, Roboter-Koordinaten), das die Raumform im Kartenbild am besten trifft."""
+    """Je Segment das Rechteck [x0, y0, x1, y1] (mm, Roboter-Koordinaten) um die Raumfläche im Kartenbild."""
     tr = affine(cal)
     if tr is None:
         return {}
@@ -63,34 +63,22 @@ def shapes(img: Any, cal: list[dict[str, Any]], rooms: dict[str, list[float]]) -
     step = max(1.0, 1 / max(1e-6, (a * a + d * d) ** 0.5))  # etwa ein Bildpunkt in mm
     out: dict[str, list[int]] = {}
     fine: dict[str, set[tuple[int, int]]] = {}
-    # Raumfarben: Anteile je Farbe im Rechteck des Roboters; die Rechtecke überlappen, daher nacheinander vergeben –
-    # zuerst die eindeutigsten Paare (Raum, Farbe), jede Farbe nur einmal
-    hist: dict[str, Counter] = {}
     for seg, (x0, y0, x1, y1) in rooms.items():
+        # Raumfarbe: häufigste Farbe im mittleren Teil des Rechtecks, das der Roboter meldet
         cnt: Counter = Counter()
-        yy = y0
-        while yy <= y1:
-            xx = x0
-            while xx <= x1:
+        mx, my = (x1 - x0) / 4, (y1 - y0) / 4
+        yy = y0 + my
+        while yy <= y1 - my:
+            xx = x0 + mx
+            while xx <= x1 - mx:
                 p = at(xx, yy)
-                if p is not None and not (max(p[:3]) - min(p[:3]) <= 12 and (max(p[:3]) > 215 or max(p[:3]) < 70)):  # Weiß/Schwarz = Fahrspur, Wände
+                if p is not None:
                     cnt[p[:3]] += 1
                 xx += step * 2
             yy += step * 2
-        if cnt:
-            hist[seg] = cnt
-    pairs = sorted(((n / sum(cnt.values()), seg, col) for seg, cnt in hist.items() for col, n in cnt.most_common(4)), reverse=True)
-    color: dict[str, tuple] = {}
-    used: list[tuple] = []
-    for share, seg, col in pairs:
-        if seg in color or share < 0.05 or any(_near(col, u) for u in used):
+        if not cnt:
             continue
-        color[seg] = col
-        used.append(col)
-    for seg, (x0, y0, x1, y1) in rooms.items():
-        if seg not in color:
-            continue
-        col = color[seg]
+        col = cnt.most_common(1)[0][0]
         # Zellen mit dieser Farbe – im Rechteck plus Rand (Räume sind selten rechteckig)
         pad = 4 * CELL
         i0, i1 = int((x0 - pad) // CELL), int((x1 + pad) // CELL)

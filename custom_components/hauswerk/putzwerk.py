@@ -1154,7 +1154,7 @@ class Putzwerk:
             cal = st.attributes.get("calibration_points") if st is not None else None
             if not cal or m not in geo:
                 continue
-            stamp = f"{st.last_changed.isoformat()}|{sorted(geo[m].items())}"
+            stamp = f"v2|{st.last_changed.isoformat()}|{sorted(geo[m].items())}"  # v2: Raumfarbe wie 2027.1.7
             if src.get(m) == stamp and m in store:
                 continue
             data = await self._image_bytes(eid)

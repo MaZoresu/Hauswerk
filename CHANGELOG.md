@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.12 – 1. Januar 2027
+
+- Putzwerk: Kacheln des Grundrisses korrigiert – die Farbe jedes Raums im Kartenbild wird wieder so bestimmt wie in 2027.1.7 (dort passten die Raumformen). 2027.1.11 hatte Räume verwechselt bzw. abgeschnitten (z. B. die Küche ohne ihren Teil nach unten). Die Kacheln werden nach dem Update neu berechnet.
+
 ## 2027.1.11 – 1. Januar 2027
 
 - Putzwerk: Grundriss im Stil „Kacheln“ – je Raum ein Rechteck um seine echte Fläche aus dem Kartenbild (z. B. „Robiboter EG_custom“ mit Kalibrierpunkten). Lage und Größe entsprechen dem Grundriss des Roboters, freie Flächen bleiben frei; die Lücken werden nicht mehr aufgefüllt.
