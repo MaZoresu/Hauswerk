@@ -3246,9 +3246,6 @@ def test_putzwerk_grundriss(panel):
     # Roboter bzw. Station auf der Karte, letzte Fahrt als Linie
     assert p.has('.mc-pw-plan .pwp-bot') and (p.has('.mc-pw-plan .pwp-trail') or p.has('.mc-pw-plan .pwp-path'))
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r').length") == 6
-    # Rechtecke wie bisher, aus dem Kartenbild angeglichen; Garage als Schrank um die Station (offen)
-    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r rect').length") == 6
-    assert p.has('.mc-pw-plan .pwp-cab.open')
     # Station und echte Fahrspur aus dem Kartenbild (Roborock) – Station außerhalb der Räume (Garage)
     assert p.has('.mc-pw-plan .pwp-path') and not p.has('.mc-pw-plan .pwp-trail')
     out = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const b = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect();
@@ -3276,8 +3273,8 @@ def test_putzwerk_grundriss(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
     assert "Wohnzimmer" in txt and "Küche Anbau" in txt and "fällig" in txt, txt
     # Wohnzimmer liegt links unten, Flur oben (y nach unten gespiegelt)
-    wz = p.js(f"(() => {{ const b = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:20\"] rect').getBBox(); return [b.x, b.y]; }})()")
-    fl = p.js(f"(() => {{ const b = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:17\"] rect').getBBox(); return [b.x, b.y]; }})()")
+    wz = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:20\"] rect'); return [+r.getAttribute('x'), +r.getAttribute('y')]; }})()")
+    fl = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:17\"] rect'); return [+r.getAttribute('x'), +r.getAttribute('y')]; }})()")
     assert wz[0] < 40 and wz[1] > fl[1], (wz, fl)
     p.js(f"(() => {{ const g = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:22\"]'); g.dispatchEvent(new MouseEvent('click', {{bubbles: true, composed: true}})); }})()")
     p.wait(200)

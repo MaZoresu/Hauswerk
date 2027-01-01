@@ -2,6 +2,10 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.9 – 1. Januar 2027
+
+- Zurück auf den Stand von 2027.1.6: Putzwerk-Grundriss wieder mit Rechtecken nach den Angaben des Roboters, Station und Fahrstrecke aus den Kartendaten. Die Auswertung des Kartenbilds aus 2027.1.7 und 2027.1.8 (Raumformen, angeglichene Rechtecke, Garage als Schrank) ist wieder entfernt.
+
 ## 2027.1.8 – 1. Januar 2027
 
 - Putzwerk: Der Grundriss ist wieder rechteckig wie zuvor, aber an das Kartenbild angeglichen: Je Raum nimmt Hauswerk das Rechteck, das seine echte Form am besten trifft (eigene Fläche darin, möglichst wenig fremde) – statt des zu großen Umrisses, den der Roboter meldet. Zipfel und Durchgänge fallen weg.

@@ -8760,31 +8760,3 @@ def test_jahresrueckblick_energie_neues_netzformat(hw):
     assert e["use"] == round(use, 1) and e["autark"] == round(100 * (1 - 2000 / use)), e  # 36 %, nicht 100 %
     assert [t["name"] for t in e["top"]] == ["Geschirrspüler", "Waschmaschine"]
     assert any(u == {"energy": "kWh"} for u in seen.values())
-
-
-def test_grundriss_rechtecke_aus_kartenbild():
-    """Kartenbild → je Raum das Rechteck, das die Form am besten trifft: Zipfel fällt weg, Fahrspur stört nicht,
-    überlappende Angaben des Roboters werden über die Farben getrennt."""
-    import importlib.util
-    import os
-    from PIL import Image, ImageDraw
-    spec = importlib.util.spec_from_file_location("grundriss_t", os.path.join(os.path.dirname(__file__), "..", "custom_components", "hauswerk", "grundriss.py"))
-    g = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(g)
-    cal = [{"vacuum": {"x": 25500, "y": 25500}, "map": {"x": 1064.0, "y": 644.0}}, {"vacuum": {"x": 35500, "y": 25500}, "map": {"x": 1864.0, "y": 644.0}},
-           {"vacuum": {"x": 25500, "y": 35500}, "map": {"x": 1064.0, "y": -156.0}}]
-    P = lambda x, y: (1064 + (x - 25500) * 0.08, 644 - (y - 25500) * 0.08)  # noqa: E731
-    im = Image.new("RGBA", (2000, 1200), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-
-    def R(x0, y0, x1, y1, c):
-        a, b = P(x0, y1), P(x1, y0)
-        d.rectangle([a[0], a[1], b[0], b[1]], fill=c)
-
-    R(20000, 26000, 24000, 28000, (120, 180, 240, 255))   # Küche mit Zipfel nach unten
-    R(21500, 24800, 22500, 26000, (120, 180, 240, 255))
-    R(20000, 22000, 24000, 25800, (240, 160, 120, 255))   # Esszimmer
-    d.line([P(20500, 22500), P(23500, 27500)], fill=(255, 255, 255, 255), width=2)  # Fahrspur im Bild
-    r = g.shapes(im, cal, {"k": [20000, 22400, 24200, 28650], "e": [19700, 22000, 24000, 26000]})
-    assert r["k"] == [20000, 26000, 24000, 28000] and r["e"] == [20000, 22000, 24000, 25800], r
-    assert g.affine([]) is None

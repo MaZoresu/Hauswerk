@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.8";
+const VERSION = "2027.1.9";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7432,7 +7432,7 @@ class HauswerkPanel extends HTMLElement {
     const byName = (n) => A.find((r) => [nrm(r.name), nrm(r.robot)].includes(nrm(n)))?.key;
     const lastRun = (ps.runs || [])[(ps.runs || []).length - 1];
     const trail = onMap ? (running ? [...(run.visited || []), live].filter(Boolean) : (lastRun?.names || []).map(byName).filter(Boolean)) : [];
-    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail, mg, rects: (ps.rects || {})[cur] || null, garage: ps.garage || null }) : "";
+    const plan = geo ? this._pwPlan(A, geo, { sel, live, run, running, ago, robot, trail, mg }) : "";
     const legend = running ? `<i style="--c:var(--mc-clean,#14b8a6)"></i>gereinigt <i style="--c:var(--muted)"></i>kommt noch`
       : `<i style="--c:var(--mc-on)"></i>sauber <i style="--c:var(--mc-warn)"></i>fällig <i style="--c:var(--mc-err)"></i>überfällig`;
     this._pwPlanOut = plan ? { html: plan, legend, map: cur } : null;
@@ -7463,9 +7463,8 @@ class HauswerkPanel extends HTMLElement {
   }
 
   /** Grundriss der Karte: Räume als Flächen nach Lage am Roboter – Ampel, beim Saugen Fortschritt, antippen = wählen. */
-  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [], mg = null, rects = null, garage = null }) {
-    // Rechtecke: aus dem Kartenbild angeglichen (Hauptteil jedes Raums), sonst die Angaben des Roboters
-    const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...((rects || {})[r.seg] || geo[r.seg])] }));
+  _pwPlan(A, geo, { sel, live, run, running, ago, robot = null, trail = [], mg = null }) {
+    const R = A.filter((r) => geo[r.seg]).map((r) => ({ r, b: [...geo[r.seg]] }));
     if (!R.length) return "";
     // Die Rechtecke vom Roboter überlappen sich (Räume sind selten rechteckig): Überlappung jeweils in der Mitte teilen,
     // entlang der Achse mit der kleineren Überschneidung – so entsteht ein sauberer Grundriss ohne Doppelflächen.
@@ -7489,9 +7488,6 @@ class HauswerkPanel extends HTMLElement {
     const y0 = Math.min(...R.map((o) => o.b[1])), y1 = Math.max(...R.map((o) => o.b[3]));
     // Lücken schließen: alle Räume wachsen gleichmäßig in kleinen Schritten, bis sie an einen Nachbarn oder den Rand stoßen –
     // so füllen die Räume den Plan ohne Freiflächen.
-    // nur Fugen schließen (Wände, kleine Lücken) – echte Freiflächen (z. B. außen neben dem Anbau) bleiben frei
-    const GROW = rects ? 700 : Infinity;
-    R.forEach((o) => { o.b0 = [...o.b]; });
     const hit = (b, i) => R.some((o, j) => j !== i && Math.min(b[2], o.b[2]) - Math.max(b[0], o.b[0]) > 1 && Math.min(b[3], o.b[3]) - Math.max(b[1], o.b[1]) > 1);
     const step = Math.max(x1 - x0, y1 - y0) / 120;
     for (let it = 0, moved = true; moved && it < 200; it++) {
@@ -7500,8 +7496,7 @@ class HauswerkPanel extends HTMLElement {
         for (const [k, d, lim] of [[0, -1, x0], [2, 1, x1], [1, -1, y0], [3, 1, y1]]) {
           if (o.b[k] === lim) continue;
           const nb = [...o.b];
-          nb[k] = d < 0 ? Math.max(lim, o.b0[k] - GROW, nb[k] - step) : Math.min(lim, o.b0[k] + GROW, nb[k] + step);
-          if (nb[k] === o.b[k]) continue;
+          nb[k] = d < 0 ? Math.max(lim, nb[k] - step) : Math.min(lim, nb[k] + step);
           if (!hit(nb, i)) { o.b = nb; moved = true; continue; }
           // bis an den Nachbarn heran (bündig, ohne Spalt)
           let edge = nb[k];
@@ -7577,29 +7572,12 @@ class HauswerkPanel extends HTMLElement {
     const realD = real.map((sg) => sg.map((q2, i) => `${i ? "L" : "M"}${q2[0].toFixed(1)} ${q2[1].toFixed(1)}`).join(" ")).join(" ");
     const trailSvg = realD ? `<path class="pwp-path ${running ? "run" : ""}" d="${realD}"></path>`
       : path ? `<path class="pwp-trail ${running ? "run" : ""}" d="${path}"></path>${pts.map((o) => `<circle class="pwp-tp" cx="${o.p[0].toFixed(1)}" cy="${o.p[1].toFixed(1)}" r="2.6"></circle>`).join("")}` : "";
-    // Garage im Schrank: Kasten um die Station, Tür zur Seite des nächsten Raums (offen/zu wie die Garage)
-    let cabSvg = "";
-    if (dockP && garage) {
-      const cw = Math.max(34, 900 * k), ch = Math.max(34, 900 * ky);
-      let best = null;
-      for (const o of list) {
-        const q = o.q, d = [["l", Math.abs(dockP[0] - (q.x + q.w))], ["r", Math.abs(q.x - dockP[0])], ["t", Math.abs(dockP[1] - (q.y + q.h))], ["b", Math.abs(q.y - dockP[1])]];
-        for (const [side, dist] of d) if (!best || dist < best.dist) best = { side, dist };
-      }
-      const x = dockP[0] - cw / 2, y = dockP[1] - ch / 2, sd = best?.side || "l";
-      const door = { l: [x, y, x, y + ch], r: [x + cw, y, x + cw, y + ch], t: [x, y, x + cw, y], b: [x, y + ch, x + cw, y + ch] }[sd];
-      const op = garage.open;
-      const dl = op ? { l: [x, y, x - ch * 0.7, y - ch * 0.25], r: [x + cw, y, x + cw + ch * 0.7, y - ch * 0.25], t: [x, y, x - cw * 0.25, y - cw * 0.7], b: [x, y + ch, x - cw * 0.25, y + ch + cw * 0.7] }[sd] : door;
-      cabSvg = `<g class="pwp-cab ${op ? "open" : ""}" aria-label="Garage ${op ? "offen" : "zu"}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" rx="3"></rect>
-        ${op ? `<line class="gap" x1="${door[0].toFixed(1)}" y1="${door[1].toFixed(1)}" x2="${door[2].toFixed(1)}" y2="${door[3].toFixed(1)}"></line>` : ""}
-        <line class="door" x1="${dl[0].toFixed(1)}" y1="${dl[1].toFixed(1)}" x2="${dl[2].toFixed(1)}" y2="${dl[3].toFixed(1)}"></line></g>`;
-    }
     // Station immer zeigen (auch wenn der Roboter unterwegs ist)
     const dockSvg = dockP && !(robot?.docked) ? `<g class="pwp-dock" transform="translate(${dockP[0].toFixed(1)} ${dockP[1].toFixed(1)})" aria-label="Station"><path class="dock" d="M-11 7 V-7 a5 5 0 0 1 5 -5 h12 a5 5 0 0 1 5 5 V7 Z"></path><path class="bolt" d="M1 -7 L-3 1 H0 L-1 6 L3 -2 H0 Z"></path></g>` : "";
     const bot = rb ? `<g class="pwp-bot ${robot.moving ? "mv" : ""} ${robot.err ? "err" : ""}" transform="translate(${rb[0].toFixed(1)} ${rb[1].toFixed(1)})" aria-label="${robot.docked ? "Station" : "Roboter"}">
         ${robot.docked ? `<path class="dock" d="M-15 9 V-9 a6 6 0 0 1 6 -6 h18 a6 6 0 0 1 6 6 V9 Z"></path>` : `<circle class="halo" r="17"></circle>`}
         <circle class="disc" r="11"></circle><circle class="lid" r="4.2"></circle><path class="bump" d="M-8.5 -6.5 A11 11 0 0 1 8.5 -6.5"></path></g>` : "";
-    return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${cabSvg}${trailSvg}${dockSvg}${bot}</g></svg>`;
+    return `<svg class="mc-pw-plan" viewBox="-2 -2 ${W + 4} ${(H + 4).toFixed(0)}" role="group" aria-label="Grundriss">${g}<g class="pwp-over" pointer-events="none">${trailSvg}${dockSvg}${bot}</g></svg>`;
   }
 
   _pwRows(p) {
@@ -24694,10 +24672,6 @@ a.secondary.sm.btnlink { min-height:34px; padding:0 10px; border-radius:10px; bo
 .pwp-path { fill:none; stroke:var(--mc-clean,#14b8a6); stroke-width:1.3; stroke-linejoin:round; stroke-linecap:round; opacity:.75; }
 .pwp-path.run { opacity:.95; }
 .pwp-dock .dock { fill:var(--line); stroke:var(--muted); stroke-width:1; }
-.pwp-cab rect { fill:color-mix(in srgb, var(--muted) 12%, transparent); stroke:var(--muted); stroke-width:1.4; }
-.pwp-cab .door { stroke:var(--muted); stroke-width:2.4; stroke-linecap:round; }
-.pwp-cab .gap { stroke:var(--card, #fff); stroke-width:3; }
-.pwp-cab.open .door { stroke:var(--mc-clean,#14b8a6); }
 .pwp-dock .bolt { fill:var(--mc-on,#16a34a); }
 .pwp-bot .halo { fill:var(--mc-clean, #14b8a6); opacity:.18; }
 .pwp-bot.mv .halo { animation:pwpHalo 1.6s ease-in-out infinite; }
