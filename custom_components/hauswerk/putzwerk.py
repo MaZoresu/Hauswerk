@@ -1139,6 +1139,14 @@ class Putzwerk:
                     break
         return out
 
+    def _map_path(self, m: str) -> list:
+        """Fahrspur, die im Kartenbild dieser Karte liegt: auf der aktiven Karte vollständig aus den Kartendaten, sonst die gemerkte."""
+        if m == self._active_map():
+            md = self._robo_mapdata()
+            if md is not None:
+                return map_geo(md, max_pts=50000)["path"]
+        return ((self._persist.get("mapgeo") or {}).get(m) or {}).get("path") or []
+
     async def _shapes_refresh(self) -> None:
         """Kacheln der Räume (Rechteck um die echte Fläche) aus den Kartenbildern (Farbe je Raum) – nur neu, wenn sich ein Bild geändert hat, höchstens alle 10 Min."""
         now = dt_util.utcnow().timestamp()
@@ -1154,14 +1162,14 @@ class Putzwerk:
             cal = st.attributes.get("calibration_points") if st is not None else None
             if not cal or m not in geo:
                 continue
-            stamp = f"v2|{st.last_changed.isoformat()}|{sorted(geo[m].items())}"  # v2: Raumfarbe wie 2027.1.7
+            stamp = f"v3|{st.last_changed.isoformat()}|{sorted(geo[m].items())}"  # v3: kräftige Farben, Fahrspur ausgeblendet
             if src.get(m) == stamp and m in store:
                 continue
             data = await self._image_bytes(eid)
             if not data:
                 continue
             try:
-                res = await self.hass.async_add_executor_job(self._shapes_calc, data, cal, geo[m])
+                res = await self.hass.async_add_executor_job(self._shapes_calc, data, cal, geo[m], self._map_path(m))
             except Exception:  # noqa: BLE001
                 _LOGGER.debug("Raumformen aus %s nicht lesbar", eid, exc_info=True)
                 continue
@@ -1173,12 +1181,12 @@ class Putzwerk:
             self.haus.status_dirty("putzwerk")
 
     @staticmethod
-    def _shapes_calc(data: bytes, cal: list, rooms: dict) -> dict:
+    def _shapes_calc(data: bytes, cal: list, rooms: dict, path: list | None = None) -> dict:
         from io import BytesIO  # noqa: PLC0415
         from PIL import Image  # noqa: PLC0415
         from . import grundriss  # noqa: PLC0415
         with Image.open(BytesIO(data)) as im:
-            return grundriss.shapes(im, cal, rooms)
+            return grundriss.shapes(im, cal, rooms, path=path)
 
     async def _image_bytes(self, eid: str) -> bytes | None:
         try:

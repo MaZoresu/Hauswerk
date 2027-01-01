@@ -8788,3 +8788,38 @@ def test_grundriss_kacheln_aus_kartenbild():
     r = g.shapes(im, cal, {"k": [20000, 22400, 24200, 28650], "e": [19700, 22000, 24000, 26000]})
     assert r["k"] == [20000, 24800, 24000, 28000] and r["e"] == [20000, 22000, 24000, 24700], r
     assert g.affine([]) is None
+
+
+def test_grundriss_kacheln_unter_der_fahrspur():
+    """Dichte Fahrspur im Kartenbild (in Farbe des Nachbarraums) verdeckt den Raum fast ganz: die Spur wird ausgeblendet,
+    die Fläche darunter zählt zum Raum – die Kachel hat die volle Größe. Graue Wände zählen nicht als Raumfarbe."""
+    import importlib.util
+    import os
+    from PIL import Image, ImageDraw
+    spec = importlib.util.spec_from_file_location("grundriss_t2", os.path.join(os.path.dirname(__file__), "..", "custom_components", "hauswerk", "grundriss.py"))
+    g = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g)
+    cal = [{"vacuum": {"x": 25500, "y": 25500}, "map": {"x": 1064.0, "y": 644.0}}, {"vacuum": {"x": 35500, "y": 25500}, "map": {"x": 1864.0, "y": 644.0}},
+           {"vacuum": {"x": 25500, "y": 35500}, "map": {"x": 1064.0, "y": -156.0}}]
+    P = lambda x, y: (1064 + (x - 25500) * 0.08, 644 - (y - 25500) * 0.08)  # noqa: E731
+    im = Image.new("RGBA", (2000, 1200), (28, 28, 28, 255))
+    d = ImageDraw.Draw(im)
+
+    def R(x0, y0, x1, y1, c):
+        a, b = P(x0, y1), P(x1, y0)
+        d.rectangle([a[0], a[1], b[0], b[1]], fill=c)
+
+    blue = (146, 191, 230, 255)
+    R(19800, 21800, 24200, 26200, (96, 108, 124, 255))      # graue Wand ringsum
+    R(20000, 22000, 24000, 24000, blue)                      # Esszimmer (blau)
+    R(20000, 24200, 24000, 26000, (235, 160, 60, 255))       # Küche (orange) …
+    path = []
+    for i, y in enumerate(range(24300, 25950, 60)):          # … fast ganz unter blauer Fahrspur
+        xa, xb = (20100, 23900) if i % 2 == 0 else (23900, 20100)
+        d.line([P(xa, y), P(xb, y)], fill=blue, width=4)
+        path.append([[xa, y], [xb, y]])
+    geo = {"e": [20000, 22000, 24000, 24100], "k": [20000, 24100, 24000, 26100]}
+    r = g.shapes(im, cal, geo, path=path)
+    assert r["e"] == [20000, 22000, 24000, 24000], r
+    k = r["k"]
+    assert k[0] <= 20100 and k[1] <= 24300 and k[2] >= 23900 and k[3] >= 25900, r

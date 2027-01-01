@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.13 – 1. Januar 2027
+
+- Putzwerk: Kacheln des Grundrisses passen jetzt zum Kartenbild. Geprüft am echten Kartenbild: Die Fahrspur im Bild (gleiches Blau wie das Esszimmer) verdeckte Küche und Anbau fast ganz, und graue Wände zählten als Raumfarbe – dadurch waren Räume verwechselt oder abgeschnitten. Jetzt zählen nur kräftige Farben, jede Farbe gehört nur einem Raum, und die Fahrspur aus den Kartendaten wird ausgeblendet; die Fläche darunter gehört zum Raum.
+- Die Station steht, wo sie laut Kartendaten steht (rechts am Anbau); mit Kacheln aus dem Kartenbild wird kein Raum mehr vor ihr gekürzt.
+
 ## 2027.1.12 – 1. Januar 2027
 
 - Putzwerk: Kacheln des Grundrisses korrigiert – die Farbe jedes Raums im Kartenbild wird wieder so bestimmt wie in 2027.1.7 (dort passten die Raumformen). 2027.1.11 hatte Räume verwechselt bzw. abgeschnitten (z. B. die Küche ohne ihren Teil nach unten). Die Kacheln werden nach dem Update neu berechnet.

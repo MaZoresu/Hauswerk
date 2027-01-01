@@ -3252,9 +3252,10 @@ def test_putzwerk_grundriss(panel):
     n = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan .pwp-path').getAttribute('d').split(/[ML]/).length")
     raw = p.js(f"{EL}._status.putzwerk.mapgeo.EG.path[0].length")
     assert n < raw * 0.8, (n, raw)
-    gap = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const a = sr.querySelector('.pwp-r[data-k="EG:21"] rect').getBoundingClientRect();
-      const d = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect(); return d.top - a.bottom; }})()""")
-    assert gap > -4, gap
+    # Kacheln aus dem Kartenbild: Station rechts am Anbau (wie im Kartenbild), der Anbau wird nicht gekürzt
+    pos = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const a = sr.querySelector('.pwp-r[data-k="EG:21"] rect').getBoundingClientRect();
+      const d = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect(); return [d.x + d.width / 2 - a.right, d.y + d.height / 2 - a.top, a.height]; }})()""")
+    assert pos[0] > -12 and 0 < pos[1] < pos[2], pos
     out = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const b = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect();
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
       return ![...sr.querySelectorAll('.mc-pw-plan .pwp-r rect')].some((r) => {{ const q = r.getBoundingClientRect(); return cx > q.left + 2 && cx < q.right - 2 && cy > q.top + 2 && cy < q.bottom - 2; }}); }})()""")

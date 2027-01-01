@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.12";
+const VERSION = "2027.1.13";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -7517,7 +7517,7 @@ class HauswerkPanel extends HTMLElement {
       });
     }
     // Station: ein Raum, der über sie reicht, endet von unten her kurz davor (z. B. der Anbau bis kurz vor die Garage)
-    if (mg?.dock) {
+    if (mg?.dock && !useT) {  // mit Kacheln aus dem Kartenbild stimmen die Räume schon – nichts kürzen
       const M = 550, MX = 800, [dx, dy] = mg.dock;  // seitlich etwas großzügiger: die Station steht meist an der Wand
       for (const o of R) {
         const b = o.b;
