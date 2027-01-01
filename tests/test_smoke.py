@@ -8760,3 +8760,26 @@ def test_jahresrueckblick_energie_neues_netzformat(hw):
     assert e["use"] == round(use, 1) and e["autark"] == round(100 * (1 - 2000 / use)), e  # 36 %, nicht 100 %
     assert [t["name"] for t in e["top"]] == ["Geschirrspüler", "Waschmaschine"]
     assert any(u == {"energy": "kWh"} for u in seen.values())
+
+
+def test_grundriss_raumformen_aus_kartenbild():
+    """Raumformen aus dem Kartenbild: Farbe je Raum, Raster, Umriss als Linienzug – L-Form bleibt L-Form."""
+    import importlib.util
+    import os
+    from PIL import Image, ImageDraw
+    spec = importlib.util.spec_from_file_location("grundriss_t", os.path.join(os.path.dirname(__file__), "..", "custom_components", "hauswerk", "grundriss.py"))
+    g = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g)
+    cal = [{"vacuum": {"x": 25500, "y": 25500}, "map": {"x": 1064.0, "y": 644.0}}, {"vacuum": {"x": 35500, "y": 25500}, "map": {"x": 1864.0, "y": 644.0}},
+           {"vacuum": {"x": 25500, "y": 35500}, "map": {"x": 1064.0, "y": -156.0}}]
+    P = lambda x, y: (1064 + (x - 25500) * 0.08, 644 - (y - 25500) * 0.08)  # noqa: E731
+    im = Image.new("RGBA", (2000, 1200), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.polygon([P(20000, 22000), P(24000, 22000), P(24000, 24000), P(22000, 24000), P(22000, 26000), P(20000, 26000)], fill=(120, 180, 240, 255))
+    a, b = P(24000, 26000), P(27000, 22000)
+    d.rectangle([a[0], a[1], b[0], b[1]], fill=(240, 160, 120, 255))
+    d.line([P(20500, 22500), P(23500, 23500)], fill=(255, 255, 255, 255), width=2)  # Fahrspur im Bild stört nicht
+    r = g.shapes(im, cal, {"1": [20000, 22000, 24000, 26000], "2": [24000, 22000, 27000, 26000]})
+    assert len(r["1"]) == 1 and sorted(map(tuple, r["1"][0])) == sorted([(20000, 22000), (24000, 22000), (24000, 24000), (22000, 24000), (22000, 26000), (20000, 26000)])
+    assert len(r["2"][0]) == 4
+    assert g.affine([]) is None

@@ -3246,18 +3246,21 @@ def test_putzwerk_grundriss(panel):
     # Roboter bzw. Station auf der Karte, letzte Fahrt als Linie
     assert p.has('.mc-pw-plan .pwp-bot') and (p.has('.mc-pw-plan .pwp-trail') or p.has('.mc-pw-plan .pwp-path'))
     assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r').length") == 6
+    # echte Raumformen aus dem Kartenbild (Umrisse statt Rechtecke), Insel in der Küche als Loch
+    assert p.js(f"{EL}.shadowRoot.querySelectorAll('.mc-pw-plan .pwp-r .pwp-sh').length") == 6
+    assert p.js(f"{EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:22\"] .pwp-sh').getAttribute('d').split('M').length") == 3
     # Station und echte Fahrspur aus dem Kartenbild (Roborock) – Station außerhalb der Räume (Garage)
     assert p.has('.mc-pw-plan .pwp-path') and not p.has('.mc-pw-plan .pwp-trail')
     out = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const b = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect();
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
-      return ![...sr.querySelectorAll('.mc-pw-plan .pwp-r rect')].some((r) => {{ const q = r.getBoundingClientRect(); return cx > q.left + 2 && cx < q.right - 2 && cy > q.top + 2 && cy < q.bottom - 2; }}); }})()""")
+      return ![...sr.querySelectorAll('.mc-pw-plan .pwp-r .pwp-sh, .mc-pw-plan .pwp-r rect')].some((r) => {{ const q = r.getBoundingClientRect(); return cx > q.left + 2 && cx < q.right - 2 && cy > q.top + 2 && cy < q.bottom - 2; }}); }})()""")
     assert out, "Station sollte außerhalb der Räume stehen"
     assert not p.has('[data-pop^="pwdock:"]')  # Station kommt aus dem Kartenbild – nichts festzulegen
     # ohne Kartendaten: Station im eingestellten Raum (nicht im zuletzt gemeldeten „Küche Anbau“)
     p.js(f"() => {{ {EL}._status.putzwerk._mg = {EL}._status.putzwerk.mapgeo; {EL}._status.putzwerk.mapgeo = {{}}; {EL}._memoGen++; {EL}._renderMain(); }}")
     p.wait()
     bx = p.js(f"""(() => {{ const sr = {EL}.shadowRoot; const b = sr.querySelector('.mc-pw-plan .pwp-bot').getBoundingClientRect();
-      const r = [...sr.querySelectorAll('.mc-pw-plan .pwp-r')].find((g) => g.dataset.k === 'EG:16').querySelector('rect').getBoundingClientRect();
+      const r = [...sr.querySelectorAll('.mc-pw-plan .pwp-r')].find((g) => g.dataset.k === 'EG:16').querySelector('.pwp-sh, rect').getBoundingClientRect();
       const cx = b.x + b.width / 2, cy = b.y + b.height / 2; return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom; }})()""")
     assert bx, "Station nicht im eingestellten Raum"
     p.click('[data-pop^="pwdock:"]')
@@ -3273,8 +3276,8 @@ def test_putzwerk_grundriss(panel):
     txt = p.js(f"{EL}.shadowRoot.querySelector('.mc-pw-plan').textContent")
     assert "Wohnzimmer" in txt and "Küche Anbau" in txt and "fällig" in txt, txt
     # Wohnzimmer liegt links unten, Flur oben (y nach unten gespiegelt)
-    wz = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:20\"] rect'); return [+r.getAttribute('x'), +r.getAttribute('y')]; }})()")
-    fl = p.js(f"(() => {{ const r = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:17\"] rect'); return [+r.getAttribute('x'), +r.getAttribute('y')]; }})()")
+    wz = p.js(f"(() => {{ const b = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:20\"] .pwp-sh, .pwp-r[data-k=\"EG:20\"] rect').getBBox(); return [b.x, b.y]; }})()")
+    fl = p.js(f"(() => {{ const b = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:17\"] .pwp-sh, .pwp-r[data-k=\"EG:17\"] rect').getBBox(); return [b.x, b.y]; }})()")
     assert wz[0] < 40 and wz[1] > fl[1], (wz, fl)
     p.js(f"(() => {{ const g = {EL}.shadowRoot.querySelector('.pwp-r[data-k=\"EG:22\"]'); g.dispatchEvent(new MouseEvent('click', {{bubbles: true, composed: true}})); }})()")
     p.wait(200)

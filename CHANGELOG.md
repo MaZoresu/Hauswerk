@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.7 – 1. Januar 2027
+
+- Putzwerk: Der Grundriss zeigt die echten Raumformen aus dem Kartenbild statt Rechtecke – L-Formen, Nischen und Inseln wie auf der Karte des Roboters. Hauswerk liest dazu die Farbe jedes Raums im Kartenbild (z. B. „Robiboter EG_custom“ mit Kalibrierpunkten) und zeichnet den Umriss auf 10 cm genau. Neu berechnet wird nur, wenn sich das Kartenbild ändert.
+- Die Beschriftung steht an der Stelle des Raums mit dem meisten Platz. Räume ohne erkennbare Form bleiben Rechtecke.
+
 ## 2027.1.6 – 1. Januar 2027
 
 **Putzwerk: Station und Fahrstrecke aus dem Kartenbild**
