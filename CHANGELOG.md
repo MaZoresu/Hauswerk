@@ -2,6 +2,12 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.4 – 1. Januar 2027
+
+- Putzwerk: Garage öffnet jetzt auch bei der Raumreinigung rechtzeitig zur Rückfahrt. Der Roboter meldet dabei bis zur Ankunft „saugt“; die Rückfahrt wird jetzt am neuen Reinigungsende bzw. am Status („fährt zurück“) erkannt.
+- Putzwerk: Ist das Tor zur Rückfahrt offen, schließt es nicht mehr zwischendurch („nach dem Ausfahren“).
+- Putzwerk: In der Station schließt das Tor erst, wenn Absaugen und Nachjustieren vorbei sind.
+
 ## 2027.1.3 – 1. Januar 2027
 
 **Putzwerk: Grundriss mit Roboter auf einer Seite**

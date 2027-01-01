@@ -5480,6 +5480,71 @@ def test_live_app_als_entitaet(hw):
     asyncio.run(run())
 
 
+def test_putzwerk_rueckfahrt_bei_raumreinigung(hw):
+    """Raumreinigung (Roborock): der Zustand bleibt bis zur Ankunft „saugt“. Die Rückfahrt wird am neuen Reinigungsende bzw.
+    am Status erkannt – Tor öffnet und schließt nicht gleich wieder. In der Station schließt es erst nach dem Absaugen."""
+    async def run():
+        STORES.clear()
+        REG.clear()
+        NOW[0] = datetime(2027, 1, 1, 10, 30, tzinfo=timezone.utc)
+        hass = Hass()
+        G = "cover.lumi_lumi_curtain_acn002"
+        hass.set("vacuum.s7", "docked", {"battery_level": 100}, "Robiboter")
+        hass.set(G, "closed", {"device_class": "shade"}, "Saugroboter Garage")
+        hass.set("sensor.s7_status", "charging", {}, "Robiboter Status")
+        hass.set("sensor.s7_letztes_reinigungsende", "2026-12-31T10:00:00+00:00", {}, "Robiboter Letztes Reinigungsende")
+        log, haus, ctl = await _setup(hw, hass)
+        pw = hw.Putzwerk(hass, log, haus)
+        await pw.async_load()
+        pw._prefill()
+        await pw.async_save_settings({"pw_garage_close": 10}, by="Test")
+        assert pw.parts()["end"] == "sensor.s7_letztes_reinigungsende"
+        # losgefahren, Tor wieder zu (Ausfahren erledigt)
+        pw._start_run("hauswerk", ["EG:21"])
+        hass.set("vacuum.s7", "cleaning", {"battery_level": 90}, "Robiboter")
+        hass.set("sensor.s7_status", "segment_cleaning", {}, "Robiboter Status")
+        NOW[0] += timedelta(minutes=20)
+        hass.calls.clear()
+        await pw.async_evaluate()
+        assert not any(c[1] == "open_cover" for c in hass.calls)
+        # fertig: Reinigungsende springt, Zustand bleibt „saugt“ → Tor auf
+        NOW[0] += timedelta(seconds=5)
+        hass.set("sensor.s7_letztes_reinigungsende", NOW[0].isoformat(), {}, "Robiboter Letztes Reinigungsende")
+        await pw._return_check()
+        assert ("cover", "open_cover", {"entity_id": G}) in hass.calls
+        assert "Reinigung fertig" in pw._persist["events"][-1]["x"]
+        # noch unterwegs: das Tor bleibt offen (kein Schließen „nach dem Ausfahren“)
+        hass.set(G, "open", {"device_class": "shade"}, "Saugroboter Garage")
+        hass.calls.clear()
+        NOW[0] += timedelta(minutes=2)
+        await pw.async_evaluate()
+        assert not any(c[1] == "close_cover" for c in hass.calls)
+        # angekommen, saugt die Station ab und justiert nach: noch nicht schließen
+        hass.set("vacuum.s7", "docked", {"battery_level": 88}, "Robiboter")
+        await pw._on_vacuum("cleaning", "docked")
+        hass.set("sensor.s7_status", "emptying_the_bin", {}, "Robiboter Status")
+        for _ in range(2):
+            NOW[0] += timedelta(seconds=10)
+            await pw.async_evaluate()
+        assert not any(c[1] == "close_cover" for c in hass.calls)
+        hass.set("sensor.s7_status", "charging", {}, "Robiboter Status")
+        NOW[0] += timedelta(seconds=11)
+        await pw.async_evaluate()
+        assert ("cover", "close_cover", {"entity_id": G}) in hass.calls
+        # Status „fährt zurück“ reicht ebenso
+        pw._start_run("hauswerk", ["EG:21"])
+        hass.set(G, "closed", {"device_class": "shade"}, "Saugroboter Garage")
+        hass.set("vacuum.s7", "cleaning", {"battery_level": 60}, "Robiboter")
+        hass.set("sensor.s7_status", "returning_home", {}, "Robiboter Status")
+        NOW[0] += timedelta(minutes=5)
+        pw._opened_at = 0
+        hass.calls.clear()
+        await pw._return_check()
+        assert ("cover", "open_cover", {"entity_id": G}) in hass.calls
+
+    asyncio.run(run())
+
+
 def test_putzwerk_garage_von_aussen_im_protokoll(hw):
     """Bewegt jemand anderes das Tor (Aqara-App, Taster, Automation, Benutzer), steht das mit Auslöser im Protokoll – Befehle von Putzwerk nicht doppelt."""
     async def run():

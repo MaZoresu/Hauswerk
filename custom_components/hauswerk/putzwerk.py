@@ -61,6 +61,10 @@ OUT_PAUSE_TRIES = 3  # „Pause“ beim Rausfahren so oft senden, bis er wirklic
 OUT_PAUSE_CHECK_S = 3.0  # so lange auf „pausiert“ warten, bevor erneut gesendet wird
 OUT_UNDOCK_S = 8.0  # Abdocken dauert, bevor er aus der Station rollt (Roborock meldet „saugt“ schon vorher)
 PENDING_S = 300                 # ein Befehl aus Putzwerk zählt für die Fahrt, die innerhalb von 5 Minuten beginnt
+# Statuswerte, an denen die Rückfahrt zu erkennen ist – bei der Raumreinigung meldet der Roboter oft nie „fährt zurück“
+RETURN_STATUS = ("returning_home", "returning", "back_to_home", "going_to_dock", "docking", "return_to_dock")
+# in der Station, aber noch beschäftigt (Absaugen, Mopp waschen, Nachjustieren) – Tor noch nicht schließen
+DOCK_BUSY = ("emptying_the_bin", "docking", "washing_the_mop", "washing_mop", "drying", "drying_the_mop", "returning_home", "going_to_wash_the_mop")
 CLOSE_RETRY_S = 180             # Schließen erst nach 3 Min. erneut senden, falls das Tor noch offen meldet
 MAPS_TTL = 3600
 RUNS_KEEP = 400
@@ -274,7 +278,8 @@ class Putzwerk:
     def _track(self) -> None:
         if self._state_unsub:
             self._state_unsub()
-        ids = [x for x in (self.settings.get("pw_vacuum"), self.settings.get("pw_garage"), self.parts().get("room")) if x]
+        p = self.parts()
+        ids = [x for x in (self.settings.get("pw_vacuum"), self.settings.get("pw_garage"), p.get("room"), p.get("status"), p.get("end")) if x]
         self._state_unsub = async_track_state_change_event(self.hass, ids, self._on_state) if ids else None
 
     def _open_recent(self) -> bool:
@@ -639,6 +644,8 @@ class Putzwerk:
             self.hass.async_create_task(self._on_vacuum(old.state if old is not None and old.state not in BAD else None, new.state, restart=old is None or old.state in BAD))
         elif new.entity_id == self.parts().get("room"):
             self._visit()
+        elif new.entity_id in (self.parts().get("status"), self.parts().get("end")):
+            self.hass.async_create_task(self._return_check())
         else:
             if new.entity_id == self.settings.get("pw_garage"):
                 self.hass.async_create_task(self._garage_moved(old, new))
@@ -711,6 +718,30 @@ class Putzwerk:
                 await self._finished()
         await self.async_evaluate()
 
+    def _run_over(self) -> str | None:
+        """Fährt er zurück, obwohl der Roboter noch „saugt“ meldet? Bei der Raumreinigung bleibt der Zustand bis zur Ankunft
+        auf „saugt“; zu erkennen ist die Rückfahrt am Status („fährt zurück“) oder am neuen Reinigungsende."""
+        st = self._st(self.settings.get("pw_vacuum"))
+        if st is None or st.state not in ("cleaning", "returning"):
+            return None
+        p = self.parts()
+        stat = self._st(p.get("status"))
+        if stat is not None and stat.state in RETURN_STATUS:
+            return "Rückfahrt"
+        end = self._st(p.get("end"))
+        t = dt_util.parse_datetime(end.state) if end is not None and end.state not in BAD else None
+        run = self._run
+        if t is not None and run and t.timestamp() >= run["start"] + 30 and dt_util.utcnow().timestamp() - t.timestamp() < 900:
+            return "Reinigung fertig – Rückfahrt"
+        return None
+
+    async def _return_check(self) -> None:
+        why = self._run_over()
+        g = self.settings.get("pw_garage")
+        if why and g and self.settings.get("pw_garage_auto", True) and self._garage_open() is False and self._busy is None:
+            await self._garage(True, why)
+        await self.async_evaluate()
+
     async def _finished(self) -> None:
         """Reinigung beendet: Räume gutschreiben, ins Fahrtenbuch und melden (Räume, Fläche, Dauer)."""
         p = self.parts()
@@ -778,6 +809,10 @@ class Putzwerk:
             if self._docked_since is None:
                 self._docked_since = now
             delay = float(self.settings.get("pw_garage_close") or 60)
+            # noch beschäftigt (Absaugen, Nachjustieren): Wartezeit beginnt erst danach
+            sb = self._st(self.parts().get("status"))
+            if sb is not None and sb.state in DOCK_BUSY:
+                self._docked_since = now
             # frühestens x s nach dem Öffnen und x s nach der Ankunft; nach einem Start hat der Roboter Zeit zum Losfahren
             # Zurückgekehrt (seit dem Öffnen draußen gewesen): nur die eingestellte Zeit ab der Ankunft.
             # Sonst (Tor gerade für einen Start geöffnet, er steht noch drin): ihm Zeit zum Losfahren lassen.
@@ -811,7 +846,10 @@ class Putzwerk:
             # nach dem Ausfahren wieder schließen (zur Rückfahrt öffnet es wieder)
             od = max(15.0, float(self.settings.get("pw_garage_close") or 60))  # eine Zeit für beides: nach dem Ausfahren und nach der Rückkehr
             gst = self._st(g)
-            if (st.state == "cleaning" and g and self.settings.get("pw_garage_auto", True) and self.settings.get("pw_garage_close_out", True)
+            over = self._run_over()
+            if (over and g and self.settings.get("pw_garage_auto", True) and self._busy is None and self._garage_open() is False):
+                await self._garage(True, over)  # Rückfahrt verpasst (Meldung kam ohne Zustandswechsel) – jetzt öffnen
+            if (st.state == "cleaning" and not over and g and self.settings.get("pw_garage_auto", True) and self.settings.get("pw_garage_close_out", True)
                     and not self._prep and self._busy is None and self._cleaning_since is not None
                     and now - self._cleaning_since >= od and now - self._opened_at >= od
                     and gst is not None and gst.state in ("open", "on")):
