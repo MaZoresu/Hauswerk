@@ -5785,3 +5785,23 @@ def test_tablet_nachts_neu_laden(panel):
     p.js(f"() => {{ {EL}._tabletSet('reload', 'off'); {EL}._lastAct = 0; }}")
     assert chk(3, 25) is False and p.js("window.__restarts") == 1
     p.js(f"() => {{ delete window.fully; {EL}._tablet = false; {EL}._tabletSet('reload', '3'); }}")
+
+
+def test_zu_tun_gleiche_meldungen_gebuendelt(panel):
+    """Mehrmals dieselbe Meldung (z. B. neue Geräte im Netz): eine Zeile mit Anzahl; „Als Ticket“ gilt für alle zusammen.
+    Meldungen zu einem Ticket („Ticket wieder offen“) stehen nur in der Wartung, nicht unter „Zu tun“."""
+    p = panel
+    p.js("localStorage.removeItem('hauswerk.ack')")
+    p.js(f"""() => {{ const e = {EL}; e._status.meldungen = [...(e._status.meldungen || []).filter((m) => !/^ww_netnew|^ticket:/.test(m.key)),
+        ...['aa:01', 'aa:02', 'aa:03'].map((mac) => ({{ key: 'ww_netnew:' + mac, mod: 'netzwerk', kind: 'net', stufe: 'todo', title: 'Neues Gerät im Netz', message: 'FRITZ!Box ' + mac }})),
+        {{ key: 'ticket:t9', mod: 'hauswerk', kind: 'maint', stufe: 'todo', title: 'Ticket wieder offen', message: 'Gerät offline: NAS – 3. Mal' }}];
+        e._status.dienste.tickets = (e._status.dienste.tickets || []).filter((t) => t.id !== 't9'); e._memoGen++; }}""")
+    rows = p.js(f"{EL}._mList().map((m) => m.key + '|' + m.text + '|' + (m.sub || ''))")
+    net = [r for r in rows if "Neues Gerät" in r]
+    assert len(net) == 1 and net[0].startswith("grp:netzwerk|") and "(3)" in net[0] and "und 1 weitere" in net[0], rows
+    assert not any("Ticket wieder offen" in r for r in rows), rows
+    assert any("Ticket wieder offen" in m for m in p.js(f"{EL}._mList('hauswerk').map((m) => m.text)"))
+    # als Ticket übernommen → die ganze Gruppe ist weg
+    key = net[0].split("|", 2)[0] + "|" + net[0].split("|", 2)[1]
+    p.js(f"""() => {{ const e = {EL}; e._status.dienste.tickets = [{{ id: 'tg', title: 'Neues Gerät im Netz (3)', status: 'open', source: 'mel', mel: {key!r} }}, ...e._status.dienste.tickets]; e._memoGen++; }}""")
+    assert not any("Neues Gerät" in r for r in p.js(f"{EL}._mList().map((m) => m.text)"))

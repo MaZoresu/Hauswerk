@@ -2,6 +2,11 @@
 
 Neueste Version oben. Versionen heißen ab Dezember 2026 **JJJJ.MM.Nr** – Jahr, Monat und laufende Nummer im Monat (z. B. 2026.12.5, 2026.12.6, im Januar 2027.1.1). Der Abschnitt einer Version erscheint automatisch als Release-Text auf GitHub und damit im Update-Dialog von Home Assistant (HACS).
 
+## 2027.1.19 – 2. Januar 2027
+
+- Zu tun: Kommt dieselbe Meldung mehrmals (z. B. 14× „Neues Gerät im Netz“), steht sie jetzt als eine Zeile mit Anzahl da („Neues Gerät im Netz (14)“ mit den ersten Geräten) – bisher erschien nur die erste, und nach „Als Ticket“ rückte die nächste nach, als wäre nichts passiert. „Als Ticket“ und „Ausblenden“ gelten für alle zusammen; antippen öffnet die Netzwerk-Liste.
+- Zu tun: Meldungen zu einem Ticket („Ticket wieder offen“) stehen nur noch in der Wartung, nicht mehr unter „Zu tun“ – das Ticket wird dort verfolgt.
+
 ## 2027.1.18 – 1. Januar 2027
 
 - **Tablet nachts neu laden:** Im Tabletmodus startet Hauswerk einmal pro Nacht neu (Standard 3 Uhr, einstellbar unter Hauswerk › Tabletmodus › „Nachts neu laden“; Aus/2–5 Uhr) – nur wenn 10 Minuten niemand bedient hat. In Fully startet die ganze App neu, sonst lädt die Seite neu. Gibt Speicher frei, den der Browser über Tage ansammelt.

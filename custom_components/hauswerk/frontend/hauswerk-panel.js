@@ -1,7 +1,7 @@
 /* Hauswerk – Panel für Home Assistant (Module: Heizwerk, Rollwerk, Kraftwerk; Licht, Garten geplant). Eigenständige Web-Komponente, kein Build nötig. */
 
 const HW_T_START = typeof performance !== "undefined" ? performance.now() : null; // Leistung: Skript geladen
-const VERSION = "2027.1.18";
+const VERSION = "2027.1.19";
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 const TYPES = {
   heizkoerper: {
@@ -3831,14 +3831,35 @@ class HauswerkPanel extends HTMLElement {
       const srv = this._status?.meldungen;
       if (Array.isArray(srv)) {
         // Meldungsliste vom Server: jedes Modul meldet seine offenen Probleme selbst (auch ohne Nachricht aufs Handy)
+        const keep = [];
         for (const m of srv) {
           const mode = badge[m.kind] || "num";
-          if (m.stufe === "hint" || mode === "off" || this._acked(m.key)) continue;
+          if (m.stufe === "hint" || mode === "off" || this._acked(m.key) || melTk.has(String(m.key))) continue;
           if (m.kind === "battery" && batDue.has(String(m.key).replace(/^battery:/, ""))) continue;  // steht schon als „Batterie wechseln“ in der Wartung
           if (m.kind === "maint" && /^maint:/.test(m.key) && (taskDue.has(m.key.slice(6)) || ticketed.has(m.key.slice(6)))) continue;  // Aufgabe steht selbst da bzw. hat ein Ticket
-          const mod = ["battery", "maint"].includes(m.kind) ? "wartung" : MODS[m.mod] || m.mod || "hauswerk";
-          add({ src: "srv", key: m.key, mod, kind: m.kind, text: m.title, sub: m.message, icon: m.icon || kinds[m.kind]?.icon, go: m.go,
-            stufe: m.stufe === "alarm" || ALARM.test(m.title) ? "alarm" : "todo", dot: mode === "dot" });
+          keep.push({ m, mode, mod: ["battery", "maint"].includes(m.kind) ? "wartung" : MODS[m.mod] || m.mod || "hauswerk" });
+        }
+        // Gleiche Meldung mehrfach (z. B. 14× „Neues Gerät im Netz“): eine Zeile mit Anzahl statt nur der ersten –
+        // „Als Ticket“ bzw. „Ausblenden“ gelten für alle zusammen
+        const groups = new Map();
+        for (const k of keep) {
+          const g = `${k.mod}|${String(k.m.title).toLowerCase()}`;
+          (groups.get(g) || groups.set(g, []).get(g)).push(k);
+        }
+        for (const [g, list] of groups) {
+          const { m, mode, mod } = list[0];
+          const gkey = `grp:${g}`;
+          // Meldung zu einem Ticket („Ticket wieder offen“): das Ticket steht in der Wartung – dort, nicht unter „Zu tun“
+          const modOnly = /^ticket:/.test(String(m.key));
+          if (list.length > 1) {
+            if (this._acked(gkey) || melTk.has(gkey)) continue;
+            const subs = list.map((x) => x.m.message).filter(Boolean);
+            add({ src: "srv", key: gkey, keys: list.map((x) => x.m.key), mod, kind: m.kind, text: `${m.title} (${list.length})`, sub: subs.slice(0, 2).join(" · ") + (subs.length > 2 ? ` · und ${subs.length - 2} weitere` : ""),
+              icon: m.icon || kinds[m.kind]?.icon, go: m.go, stufe: list.some((x) => x.m.stufe === "alarm") || ALARM.test(m.title) ? "alarm" : "todo", dot: mode === "dot", modOnly });
+          } else {
+            add({ src: "srv", key: m.key, mod, kind: m.kind, text: m.title, sub: m.message, icon: m.icon || kinds[m.kind]?.icon, go: m.go,
+              stufe: m.stufe === "alarm" || ALARM.test(m.title) ? "alarm" : "todo", dot: mode === "dot", modOnly });
+          }
         }
       } else {
         for (const b of this._status?.bell || []) {
@@ -18759,7 +18780,8 @@ ${this._sysAdmin ? "" : `<span class="grow"></span><button class="secondary" dat
         const area = h.mod === "hauswerk" ? "wartung" : h.mod;
         const m = MODULES.find((x) => x.id === area) || MODULES.find((x) => x.id === h.mod);
         const dk = String(h.key || "").match(/^ww_(?:netnew|netwatch|netwrong|net):(.+)$/)?.[1];
-        const view = area === "wartung" ? "maint" : (h.action === "tab" && h.data?.tab) || (dk ? "network" : null) || m?.views?.[0];
+        const grpNet = (h.keys || []).some((k) => /^ww_(?:netnew|netwatch|netwrong|net):/.test(String(k)));  // mehrere Geräte: die Netzwerk-Liste zeigt alle
+        const view = area === "wartung" ? "maint" : (h.action === "tab" && h.data?.tab) || (dk || grpNet ? "network" : null) || m?.views?.[0];
         if (view && this._tab !== view) this._setView(view);
         await new Promise((r) => requestAnimationFrame(() => r()));
         this._openPop(h.action === "pop-open" && h.data?.pop ? h.data.pop : dk ? `netdev:${dk}` : `mel:${key}`);
